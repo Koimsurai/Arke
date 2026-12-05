@@ -49,8 +49,8 @@ pub(crate) use arke_platform::windows::{
     app_id, cloud, devnotify, dragimage, e_hook, eject, elevation, external_pipe, fast_copy,
     fast_recycle, fileops, folder_visit, hotkey, http, icons, jumplist, long_path, menu,
     menu_parts, net, open_together, openinfolder, optical, packaged, pdf, picker, process,
-    program_drop, quick_access, recycle, redirection_guard, registry, shell_drop, takeover, text,
-    tray, viewsite, virtual_drop,
+    program_drop, quick_access, recycle, redirection_guard, registry, shell_drop, shell_new,
+    shell_notify, takeover, text, tray, viewsite, virtual_drop,
 };
 #[cfg(test)]
 pub(crate) use arke_platform::windows::{long_tempdir, set_file_times};
@@ -1139,8 +1139,11 @@ impl Shell for WinShell {
         let back = items
             .iter()
             .map(|item| {
-                // The original folder may be gone; recreate it, as Explorer's restore does.
-                let _ = std::fs::create_dir_all(&item.from);
+                // The original folder may be gone; recreate it, as Explorer's restore does, and
+                // tell Explorer windows about it.
+                if let Err(error) = shell_notify::make_folders(&item.from) {
+                    log::debug!("restore: {} can't be made: {error}", item.from.display());
+                }
                 crate::shell::PutBack {
                     now: item.now.clone(),
                     parent: item.from.clone(),
@@ -1323,11 +1326,35 @@ impl Shell for WinShell {
 
     fn packaged_commands(&self, kind: &str) -> Vec<String> {
         debug_assert!(!arke_core::fs::is_ui_thread());
-        crate::platform::windows::packaged::commands()
-            .into_iter()
+        crate::platform::windows::packaged::commands_kept()
+            .iter()
             .filter(|(_, types)| crate::shell::kind_matches(types, kind))
-            .map(|(clsid, _)| clsid)
+            .map(|(clsid, _)| clsid.clone())
             .collect()
+    }
+
+    fn packaged_commands_of_type(&self, kind: &str) -> Vec<String> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        crate::platform::windows::packaged::commands_kept()
+            .iter()
+            .filter(|(_, types)| types.iter().any(|t| t.eq_ignore_ascii_case(kind)))
+            .map(|(clsid, _)| clsid.clone())
+            .collect()
+    }
+
+    fn blocked_shell_extensions(&self) -> Arc<[String]> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        crate::platform::windows::menu_parts::blocked_extensions()
+    }
+
+    fn new_file_types(&self) -> crate::shell::NewTypes {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        crate::platform::windows::shell_new::types()
+    }
+
+    fn fill_new_file(&self, path: &Path, fill: &crate::shell::NewFill) -> Result<(), ShellError> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        crate::platform::windows::shell_new::fill(path, fill).map_err(ShellError::Io)
     }
 
     fn shell_menu_handlers(
@@ -1532,6 +1559,23 @@ impl Shell for WinShell {
         } else {
             open_with_dialog(path, owner)
         };
+        if com.is_ok() {
+            // SAFETY: pairs with the successful CoInitializeEx above.
+            unsafe { CoUninitialize() };
+        }
+        Ok(result?)
+    }
+
+    fn set_default_app(&self, path: &Path, owner: Option<WindowRef>) -> Result<(), ShellError> {
+        debug_assert!(
+            !arke_core::fs::is_ui_thread(),
+            "set_default_app must not run on the UI thread"
+        );
+        let owner = owner.map(|h| windows::Win32::Foundation::HWND(h.raw() as *mut _));
+        // SAFETY: initializes STA on this dedicated background thread, as `choose_app` does.
+        let com =
+            unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+        let result = set_default_app_dialog(path, owner);
         if com.is_ok() {
             // SAFETY: pairs with the successful CoInitializeEx above.
             unsafe { CoUninitialize() };
@@ -1774,6 +1818,9 @@ impl Shell for WinShell {
         );
         let _com = crate::platform::windows::fileops::Com::init()?;
         let mut made = Vec::new();
+        // The shortcuts made, told to Explorer windows and the desktop when this returns, also
+        // after a failure part way.
+        let mut told = shell_notify::Pending::default();
         for source in sources {
             let path = crate::shell::shortcut_path(source, dest, Path::exists);
             let target = wide(source.as_os_str());
@@ -1793,6 +1840,10 @@ impl Shell for WinShell {
             let file: IPersistFile = link.cast()?;
             // SAFETY: a plain call on a valid object; link_path is NUL-terminated and outlives it.
             unsafe { file.Save(PCWSTR(link_path.as_ptr()), true) }?;
+            told.push(shell_notify::Change::Created {
+                path: path.clone(),
+                is_dir: false,
+            });
             made.push(path);
         }
         Ok(made)
@@ -2536,6 +2587,32 @@ fn open_with_dialog(
         pcszFile: PCWSTR(file.as_ptr()),
         pcszClass: PCWSTR::null(),
         oaifInFlags: OAIF_EXEC,
+    };
+    // SAFETY: info and file are valid for the call; owner is Arke's own window or none.
+    // The dialog is shown by OpenWith.exe, so no third-party extensions load into Arke.
+    match unsafe { SHOpenWithDialog(owner, &raw const info) } {
+        Err(e) if e.code() == windows::Win32::Foundation::ERROR_CANCELLED.to_hresult() => Ok(()),
+        other => other,
+    }
+}
+
+/// `SHOpenWithDialog` as File Explorer's Properties "Change..." calls it (#830): the "from now
+/// on" chooser, registering the pick as the default app of the file's extension. No `OAIF_EXEC`,
+/// so nothing is opened. Blocks until the dialog closes; Cancel is not an error.
+fn set_default_app_dialog(
+    path: &Path,
+    owner: Option<windows::Win32::Foundation::HWND>,
+) -> windows::core::Result<()> {
+    use windows::Win32::UI::Shell::{
+        OAIF_ALLOW_REGISTRATION, OAIF_FORCE_REGISTRATION, OAIF_REGISTER_EXT, OPENASINFO,
+        SHOpenWithDialog,
+    };
+    // Past `MAX_PATH`, by a form short enough (#645).
+    let file = wide(long_path::shell_form(path).as_os_str());
+    let info = OPENASINFO {
+        pcszFile: PCWSTR(file.as_ptr()),
+        pcszClass: PCWSTR::null(),
+        oaifInFlags: OAIF_ALLOW_REGISTRATION | OAIF_REGISTER_EXT | OAIF_FORCE_REGISTRATION,
     };
     // SAFETY: info and file are valid for the call; owner is Arke's own window or none.
     // The dialog is shown by OpenWith.exe, so no third-party extensions load into Arke.

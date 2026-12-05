@@ -158,7 +158,7 @@ fn the_look_applies_as_it_is_picked(cx: &mut TestAppContext) {
 }
 
 /// Folder handling and the Start menu shortcut are only written by the step's Next, by the
-/// same rules as Settings › Startup.
+/// same rules as Settings › Integration.
 #[gpui::test]
 fn folder_handling_waits_for_next(cx: &mut TestAppContext) {
     let (_ws, cx) = start(cx);
@@ -323,6 +323,8 @@ fn whats_new_tab(cx: &mut VisualTestContext) -> bool {
 /// and is gone once the guide was done.
 #[gpui::test]
 fn an_update_offers_the_guide_in_whats_new(cx: &mut TestAppContext) {
+    // Versions with highlights: their pages open by themselves.
+    super::whats_new::use_highlights();
     let (ws, cx) = start(cx);
     change(cx, |s| s.whats_new_seen = Some("0.2.0".into()));
     cx.update(|_, cx| {
@@ -342,6 +344,7 @@ fn an_update_offers_the_guide_in_whats_new(cx: &mut TestAppContext) {
 /// The entry shows after the first update that has the guide only, even if it wasn't used.
 #[gpui::test]
 fn the_whats_new_entry_shows_once(cx: &mut TestAppContext) {
+    super::whats_new::use_highlights();
     let (ws, cx) = start(cx);
     change(cx, |s| s.whats_new_seen = Some("0.2.0".into()));
     for (version, entry) in [("0.3.0", true), ("0.4.0", false)] {

@@ -121,6 +121,79 @@ fn per_file_icon_types_are_asked_per_file() {
     assert!(MediaKey::type_icon(&file("plan.dwg", 10)).is_some());
 }
 
+/// A PNG that is only a header claiming `w`×`h` RGBA pixels: valid, but far too big to decode.
+fn png_claiming(w: u32, h: u32) -> Vec<u8> {
+    fn crc(data: &[u8]) -> u32 {
+        let mut crc = !0u32;
+        for &byte in data {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                crc = if crc & 1 == 1 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        !crc
+    }
+    let mut ihdr = b"IHDR".to_vec();
+    ihdr.extend_from_slice(&w.to_be_bytes());
+    ihdr.extend_from_slice(&h.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
+    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+    out.extend_from_slice(&13u32.to_be_bytes());
+    out.extend_from_slice(&ihdr);
+    out.extend_from_slice(&crc(&ihdr).to_be_bytes());
+    // The decoder reads the header up to the first image data, so there must be some.
+    for chunk in [&b"IDAT"[..], &b"IEND"[..]] {
+        out.extend_from_slice(&0u32.to_be_bytes());
+        out.extend_from_slice(chunk);
+        out.extend_from_slice(&crc(chunk).to_be_bytes());
+    }
+    out
+}
+
+/// An image whose header claims more pixels than Arke decodes (#824), or whose file is over its
+/// size limit, gets Windows' thumbnail instead of nothing; a damaged one still gets none.
+#[gpui::test]
+fn images_too_big_to_decode_ask_windows(cx: &mut TestAppContext) {
+    let big = arke_core::filetype::MAX_THUMBNAIL_SOURCE + 1;
+    let key = MediaKey::sized(Path::new(r"C:\pics824"), &file("scan.png", big), Some(192))
+        .expect("a key for an oversized image");
+    assert_eq!(key.kind, MediaKind::Video);
+
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\pics824",
+        vec![file("damaged.png", 100), file("huge.png", 100)],
+    );
+    fs.set_content(r"C:\pics824\huge.png", png_claiming(40_000, 40_000));
+    fs.set_content(r"C:\pics824\damaged.png", b"not an image".to_vec());
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\pics824");
+    wait_until(cx, &view, "load", loaded(r"C:\pics824"));
+
+    cx.simulate_keystrokes("ctrl-shift-2");
+    let expected = vec![(PathBuf::from(r"C:\pics824\huge.png"), MediaKind::Thumbnail)];
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while loaded_media(&view, cx) != expected {
+        assert!(
+            Instant::now() < deadline,
+            "fallback not loaded: {:?}",
+            loaded_media(&view, cx)
+        );
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(
+        *shell.video_thumbs.lock(),
+        [PathBuf::from(r"C:\pics824\huge.png")],
+        "only the too-large image is handed to Windows"
+    );
+}
+
 /// Grid view: thumbnails for local images, system icons only for .exe. One hung image doesn't
 /// block other thumbnails or input.
 #[gpui::test]

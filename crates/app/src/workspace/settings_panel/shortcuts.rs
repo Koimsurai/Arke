@@ -1,5 +1,6 @@
 //! Settings > Keyboard shortcuts: every command with its keys. Click a key to record a new one,
 //! Esc cancels, Backspace clears. A key another command has is shown with a choice to swap the two.
+//! A command whose keys were changed has the "modified" bar and "↺" every changed setting has.
 //!
 //! Only changes are stored (`Settings::shortcuts`); `commands.rs` rebinds the keys when they
 //! change, so a new shortcut works at once.
@@ -12,6 +13,7 @@ use rust_i18n::t;
 
 use super::SettingsPanel;
 use crate::a11y::A11yExt as _;
+use crate::assets::Icon;
 use crate::commands::{self, COMMANDS, Command, Overrides};
 use crate::keynav::KeyStop as _;
 use crate::platform::hotkey::HotkeyError;
@@ -52,8 +54,14 @@ impl Page {
 }
 
 /// The page: the search box with "Reset all", then a row per command.
-pub(super) fn draw(p: &super::Page<'_>, cx: &mut Context<SettingsPanel>) -> Vec<AnyElement> {
-    section(&p.s.shortcuts, &p.panel.shortcuts, p.window, cx)
+pub(super) fn draw(p: &super::Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let parts = section(&p.s.shortcuts, &p.panel.shortcuts, p.window, cx);
+    div()
+        .flex()
+        .flex_col()
+        .gap(theme::s_8())
+        .children(parts)
+        .into_any_element()
 }
 
 impl SettingsPanel {
@@ -347,13 +355,18 @@ fn command_row(
                 cx.listener(|this, _: &ClickEvent, _, cx| this.stop_recording(cx)),
             ))
     });
+    // The same "↺" as the other settings' rows: seen while the pointer or the keyboard is on the
+    // row, and the row's bar says its keys were changed.
+    let group = SharedString::from(format!("shortcut-row-{id}"));
     let reset = (changed && mine.is_none()).then(|| {
-        let selector = format!("shortcut-reset-{id}");
-        button(
-            ("shortcut-reset", ix),
-            selector,
-            t!("shortcuts.reset"),
-            move |_, _, cx| {
+        let label = t!("settings.reset_row", name = command.label()).into_owned();
+        crate::components::IconButton::new(("shortcut-reset", ix), Icon::Restore, label.clone())
+            .size(crate::components::IconButtonSize::Medium)
+            .quiet()
+            .key_stop()
+            .selector(format!("shortcut-reset-{id}"))
+            .tooltip(crate::workspace::tooltip(label))
+            .on_click(move |event: &ClickEvent, window, cx| {
                 SettingsStore::global(cx).update(cx, |store, cx| {
                     store.update(
                         |s| {
@@ -362,11 +375,20 @@ fn command_row(
                         cx,
                     );
                 });
-            },
-        )
+                // The "↺" goes with the change: the keyboard stays on the row, on its keys.
+                if event.is_keyboard() {
+                    crate::keynav::next(window, cx);
+                }
+            })
+            .into_div()
+            .opacity(0.)
+            .group_hover(group.clone(), |s| s.opacity(1.))
+            .focus(|s| s.opacity(1.))
     });
 
     div()
+        .relative()
+        .group(group)
         .min_h(theme::s_32() + theme::s_16())
         .px(theme::s_16())
         .py(theme::s_8())
@@ -374,6 +396,18 @@ fn command_row(
         .items_center()
         .gap(theme::s_12())
         .when(row > 0, |d| d.border_t_1().border_color(theme::line()))
+        .when(changed, |d| {
+            d.child(
+                div()
+                    .debug_selector(move || format!("modified shortcut {id}"))
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left_0()
+                    .w(theme::scaled_px(3.))
+                    .bg(theme::signal()),
+            )
+        })
         .child(
             div()
                 .flex_1()

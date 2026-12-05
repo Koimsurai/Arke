@@ -1236,54 +1236,6 @@ settings.group_colors:
   es: Tema y color
   pt-BR: Tema e cor
   ja: テーマと色
-settings.group_layout:
-  en: "Layout"
-  zh-TW: "版面"
-  zh-CN: "布局"
-  de: Layout
-  es: Diseño
-  pt-BR: Layout
-  ja: レイアウト
-settings.group_show:
-  en: "Show"
-  zh-TW: "顯示"
-  zh-CN: "显示"
-  de: Anzeige
-  es: Mostrar
-  pt-BR: Exibir
-  ja: 表示
-settings.group_behavior:
-  en: "Clicking and selecting"
-  zh-TW: "點按與選取"
-  zh-CN: "点击和选择"
-  de: Klicken und Auswählen
-  es: Clic y selección
-  pt-BR: Clique e seleção
-  ja: クリックと選択
-settings.group_confirm:
-  en: "Confirmations"
-  zh-TW: "確認"
-  zh-CN: "确认"
-  de: Bestätigungen
-  es: Confirmaciones
-  pt-BR: Confirmações
-  ja: 確認
-settings.group_new_tabs:
-  en: "New tabs"
-  zh-TW: "新分頁"
-  zh-CN: "新标签页"
-  de: Neue Registerkarten
-  es: Pestañas nuevas
-  pt-BR: Novas guias
-  ja: 新しいタブ
-settings.group_folder_views:
-  en: "Folder views"
-  zh-TW: "資料夾檢視"
-  zh-CN: "文件夹视图"
-  de: Ordneransichten
-  es: Vistas de carpeta
-  pt-BR: Exibição das pastas
-  ja: フォルダーの表示
 settings.group_details:
   en: "Details view"
   zh-TW: "詳細資料檢視"
@@ -2300,6 +2252,38 @@ update.restart_after_ops:
   es: Se reinicia al terminar las tareas de archivos
   pt-BR: Reinicia quando as tarefas de arquivos terminarem
   ja: ファイル操作の完了後に再起動します
+update.found_downloading:
+  en: "Found %{version}, downloading in the background %{percent}%"
+  zh-TW: 找到 %{version}，背景下載中 %{percent}%
+  zh-CN: 找到 %{version}，正在后台下载 %{percent}%
+  de: "%{version} gefunden, wird im Hintergrund heruntergeladen: %{percent} %"
+  es: "Se encontró %{version}; descargando en segundo plano: %{percent} %"
+  pt-BR: "%{version} encontrada; baixando em segundo plano: %{percent}%"
+  ja: "%{version} が見つかりました。バックグラウンドでダウンロード中: %{percent}%"
+update.found_downloading_start:
+  en: "Found %{version}, downloading in the background"
+  zh-TW: 找到 %{version}，背景下載中
+  zh-CN: 找到 %{version}，正在后台下载
+  de: "%{version} gefunden, wird im Hintergrund heruntergeladen"
+  es: "Se encontró %{version}; descargando en segundo plano"
+  pt-BR: "%{version} encontrada; baixando em segundo plano"
+  ja: "%{version} が見つかりました。バックグラウンドでダウンロード中"
+update.last_checked:
+  en: "Last checked: %{when}"
+  zh-TW: 上次檢查：%{when}
+  zh-CN: 上次检查：%{when}
+  de: "Zuletzt geprüft: %{when}"
+  es: "Última comprobación: %{when}"
+  pt-BR: "Última verificação: %{when}"
+  ja: "前回の確認: %{when}"
+update.ahead_of_stable:
+  en: "This test version is newer than the stable release; Arke switches to the stable channel when %{version} is released"
+  zh-TW: 這個測試版比正式版新；%{version} 正式版推出時，Arke 會自動換到正式版通道
+  zh-CN: 此测试版比正式版新；%{version} 正式版发布时，Arke 会自动切换到正式版通道
+  de: "Diese Testversion ist neuer als die stabile Version; Arke wechselt zum stabilen Kanal, sobald %{version} erscheint"
+  es: "Esta versión de prueba es más reciente que la estable; Arke cambia al canal estable cuando se publique %{version}"
+  pt-BR: "Esta versão de teste é mais nova que a estável; o Arke muda para o canal estável quando a %{version} for lançada"
+  ja: "このテスト版は安定版より新しいです。%{version} が公開されると、Arke は安定版チャンネルに切り替わります"
 update.failed:
   en: "Couldn't update: %{error}"
   zh-TW: 無法更新：%{error}
@@ -2565,13 +2549,13 @@ whats_new.no_notes:
   pt-BR: Sem notas para esta versão
   ja: このバージョンのノートはありません
 whats_new.reopen:
-  en: "You can open this page again from Settings › About"
-  zh-TW: "之後可以從「設定 › 關於」再打開這頁"
-  zh-CN: "之后可以从“设置 › 关于”再打开这页"
-  de: Sie können diese Seite erneut unter Einstellungen › Info öffnen
-  es: Puede abrir esta página de nuevo desde Configuración › Acerca de
-  pt-BR: Você pode abrir esta página novamente em Configurações › Sobre
-  ja: このページは [設定] › [バージョン情報] からもう一度開けます
+  en: "You can open this page again from Settings › About and updates"
+  zh-TW: "之後可以從「設定 › 關於與更新」再打開這頁"
+  zh-CN: "之后可以从“设置 › 关于与更新”再打开这页"
+  de: "Sie können diese Seite erneut unter Einstellungen › Info und Updates öffnen"
+  es: "Puede abrir esta página de nuevo desde Configuración › Acerca de y actualizaciones"
+  pt-BR: "Você pode abrir esta página novamente em Configurações › Sobre e atualizações"
+  ja: "このページは [設定] › [バージョン情報と更新] からもう一度開けます"
 whats_new.changelog:
   en: "Full changelog"
   zh-TW: "完整更新紀錄"
@@ -2588,6 +2572,62 @@ whats_new.star:
   es: "Si Arke le resulta útil, una ⭐ en GitHub ayuda a que otras personas lo encuentren."
   pt-BR: "Se o Arke for útil para você, uma ⭐ no GitHub ajuda outras pessoas a encontrá-lo."
   ja: "Arke が役に立ったら、GitHub で ⭐ を付けると、ほかの人が見つけやすくなります。"
+whats_new.others:
+  en: "Other new features and fixes"
+  zh-TW: "其他新功能與修正"
+  zh-CN: "其他新功能与修复"
+  de: Weitere Neuerungen und Korrekturen
+  es: Otras novedades y correcciones
+  pt-BR: Outras novidades e correções
+  ja: その他の新機能と修正
+whats_new.group_count:
+  en: "%{heading} %{count}"
+  zh-TW: "%{heading} %{count} 項"
+  zh-CN: "%{heading} %{count} 项"
+  de: "%{heading}: %{count}"
+  es: "%{heading}: %{count}"
+  pt-BR: "%{heading}: %{count}"
+  ja: "%{heading} %{count} 件"
+whats_new.play:
+  en: "Play"
+  zh-TW: "播放"
+  zh-CN: "播放"
+  de: Abspielen
+  es: Reproducir
+  pt-BR: Reproduzir
+  ja: 再生
+whats_new.pause:
+  en: "Pause"
+  zh-TW: "暫停"
+  zh-CN: "暂停"
+  de: Anhalten
+  es: Pausar
+  pt-BR: Pausar
+  ja: 一時停止
+whats_new.replay:
+  en: "Play again"
+  zh-TW: "重播"
+  zh-CN: "重播"
+  de: Erneut abspielen
+  es: Volver a reproducir
+  pt-BR: Reproduzir de novo
+  ja: もう一度再生
+whats_new.notice_title:
+  en: "Updated to %{version}"
+  zh-TW: "已更新到 %{version}"
+  zh-CN: "已更新到 %{version}"
+  de: Auf %{version} aktualisiert
+  es: Actualizado a %{version}
+  pt-BR: Atualizado para %{version}
+  ja: "%{version} に更新しました"
+whats_new.notice_open:
+  en: "See what changed"
+  zh-TW: "看改了什麼"
+  zh-CN: "看改了什么"
+  de: Änderungen ansehen
+  es: Ver qué cambió
+  pt-BR: Ver o que mudou
+  ja: 変更点を見る
 channel.stable:
   en: Stable
   zh-TW: 正式版
@@ -2837,13 +2877,13 @@ settings.list_density:
   pt-BR: Densidade da lista
   ja: 一覧の密度
 settings.tabs:
-  en: Tabs and sidebar
-  zh-TW: 分頁與側邊欄
-  zh-CN: 标签页与侧边栏
-  de: Registerkarten und Seitenleiste
-  es: Pestañas y barra lateral
-  pt-BR: Guias e barra lateral
-  ja: タブとサイドバー
+  en: "Tab position"
+  zh-TW: "分頁位置"
+  zh-CN: "标签页位置"
+  de: "Position der Registerkarten"
+  es: "Posición de las pestañas"
+  pt-BR: "Posição das guias"
+  ja: "タブの位置"
 settings.tabs_side:
   en: Sidebar
   zh-TW: 側邊欄
@@ -2869,13 +2909,13 @@ settings.one_tab_per_folder:
   pt-BR: Uma guia por pasta
   ja: フォルダーごとに 1 タブ
 settings.new_tab:
-  en: Ctrl+T
-  zh-TW: Ctrl+T
-  zh-CN: Ctrl+T
-  de: Strg+T
-  es: Ctrl+T
-  pt-BR: Ctrl+T
-  ja: Ctrl+T
+  en: "When you press Ctrl+T"
+  zh-TW: "按 Ctrl+T 時"
+  zh-CN: "按 Ctrl+T 时"
+  de: "Bei Strg+T"
+  es: "Al pulsar Ctrl+T"
+  pt-BR: "Ao pressionar Ctrl+T"
+  ja: "Ctrl+T を押したとき"
 settings.new_tab_box:
   en: Go to folder
   zh-TW: 前往資料夾
@@ -3068,14 +3108,6 @@ settings.external_preview_desc:
   es: 'O una canalización: pipe:\\.\pipe\name mensaje {file} || comando de inicio'
   pt-BR: 'Ou um pipe: pipe:\\.\pipe\name mensagem {file} || comando para iniciar'
   ja: 'またはパイプ：pipe:\\.\pipe\name メッセージ {file} || 起動コマンド'
-settings.startup:
-  en: Startup
-  zh-TW: 啟動
-  zh-CN: 启动
-  de: Programmstart
-  es: Al iniciar
-  pt-BR: Inicialização
-  ja: 起動
 settings.start:
   en: "New windows open to"
   zh-TW: "新視窗開啟位置"
@@ -3124,14 +3156,6 @@ settings.global_search_desc:
   es: Indexa los nombres de archivo de las unidades locales
   pt-BR: Indexa nomes de arquivos em unidades locais
   ja: ローカル ドライブのファイル名をインデックス化します
-settings.files:
-  en: "Files and folders"
-  zh-TW: "檔案與資料夾"
-  zh-CN: "文件和文件夹"
-  de: Dateien und Ordner
-  es: Archivos y carpetas
-  pt-BR: Arquivos e pastas
-  ja: ファイルとフォルダー
 settings.show_extensions:
   en: "Show file name extensions"
   zh-TW: "顯示副檔名"
@@ -3180,22 +3204,14 @@ settings.network_thumbnails_desc:
   es: Más lento, porque se leen desde el servidor
   pt-BR: Mais lento, pois são lidas do servidor
   ja: サーバーから読み取るため遅くなります
-settings.sorting:
-  en: "Sorting and view"
-  zh-TW: "排序與檢視"
-  zh-CN: "排序和视图"
-  de: Sortierung/Ansicht
-  es: Ordenación y vista
-  pt-BR: Ordenação e exibição
-  ja: 並べ替えと表示
 settings.default_view:
-  en: "View"
-  zh-TW: "檢視"
-  zh-CN: "视图"
-  de: Ansicht
-  es: Vista
-  pt-BR: Exibição
-  ja: 表示
+  en: "Default view"
+  zh-TW: "預設檢視"
+  zh-CN: "默认视图"
+  de: "Standardansicht"
+  es: "Vista predeterminada"
+  pt-BR: "Exibição padrão"
+  ja: "既定の表示"
 settings.view_details:
   en: "Details"
   zh-TW: "詳細資料"
@@ -3301,13 +3317,13 @@ settings.search_history:
   pt-BR: Colocar o que você abre primeiro
   ja: 開いたものを上位に表示
 settings.search_history_desc:
-  en: "Files you open and folders you visit rank above similar matches in This PC results. Kept on this PC only."
-  zh-TW: "在整台電腦的結果中，常開的檔案和資料夾會排在相近的結果前面。只存在這台電腦。"
-  zh-CN: "在整台电脑的结果中，常打开的文件和文件夹会排在相近的结果前面。只保存在这台电脑。"
-  de: Geöffnete Dateien und besuchte Ordner stehen in den Ergebnissen für Dieser PC vor ähnlichen Treffern. Wird nur auf diesem PC gespeichert.
-  es: Los archivos que abre y las carpetas que visita se sitúan por encima de coincidencias similares en los resultados de Este equipo. Se guarda solo en este equipo.
-  pt-BR: Arquivos que você abre e pastas que visita ficam acima de resultados semelhantes em Este Computador. Mantido apenas neste computador.
-  ja: PC の検索結果で、開いたファイルや訪れたフォルダーを類似の一致より上に表示します。この PC にのみ保存されます。
+  en: "Files you open often come first; the history stays on this PC"
+  zh-TW: "常開的檔案排前面；記錄只存在這台電腦"
+  zh-CN: "常打开的文件排在前面；记录只保存在这台电脑"
+  de: "Häufig geöffnete Dateien zuerst; der Verlauf bleibt auf diesem PC"
+  es: "Los archivos que abre a menudo aparecen primero; el historial queda en este equipo"
+  pt-BR: "Arquivos que você abre com frequência vêm primeiro; o histórico fica neste computador"
+  ja: "よく開くファイルを先に表示。履歴はこの PC にのみ保存されます"
 settings.search_history_clear:
   en: "Clear history"
   zh-TW: "清除記錄"
@@ -3509,13 +3525,13 @@ settings.takeover:
   pt-BR: Abrir pastas no Arke
   ja: フォルダーを Arke で開く
 settings.takeover_desc:
-  en: "Registers Arke as the folder handler for this Windows account, so \"Show in folder\" in other apps opens Arke too. Turn it off to undo it"
-  zh-TW: "將 Arke 登錄為這個 Windows 帳戶的資料夾開啟程式，其他程式的「在資料夾中顯示」也會開 Arke，關閉即還原"
-  zh-CN: "将 Arke 注册为这个 Windows 账户的文件夹打开程序，其他程序的“在文件夹中显示”也会打开 Arke，关闭即还原"
-  de: Registriert Arke als Ordner-Handler für dieses Windows-Konto, sodass „Im Ordner anzeigen“ in anderen Apps ebenfalls Arke öffnet. Zum Rückgängigmachen ausschalten
-  es: Registra Arke como controlador de carpetas de esta cuenta de Windows, de modo que «Mostrar en carpeta» en otras aplicaciones también abra Arke. Desactívelo para deshacerlo
-  pt-BR: "Registra o Arke como manipulador de pastas desta conta do Windows, para que \"Mostrar na pasta\" em outros aplicativos também abra o Arke. Desative para desfazer"
-  ja: この Windows アカウントのフォルダー ハンドラーとして Arke を登録し、他のアプリの「フォルダーを開く」でも Arke を開きます。オフにすると元に戻ります
+  en: "Folders other apps open, \"Show in folder\" included, open in Arke; turn it off to undo it"
+  zh-TW: "其他程式開的資料夾（含「在資料夾中顯示」）也用 Arke；關閉即還原"
+  zh-CN: "其他程序打开的文件夹（含“在文件夹中显示”）也用 Arke；关闭即还原"
+  de: "Ordner aus anderen Apps, auch „Im Ordner anzeigen“, öffnen in Arke; zum Rückgängigmachen ausschalten"
+  es: "Las carpetas que abren otras aplicaciones, también «Mostrar en carpeta», se abren en Arke; desactívelo para deshacerlo"
+  pt-BR: "Pastas abertas por outros aplicativos, incluindo \"Mostrar na pasta\", abrem no Arke; desative para desfazer"
+  ja: "他のアプリが開くフォルダー（「フォルダーを開く」を含む）も Arke で開きます。オフで元に戻ります"
 settings.takeover_admin:
   en: "Programs run as administrator, like Task Manager, still open File Explorer"
   zh-TW: "工作管理員等以系統管理員執行的程式還會用檔案總管開"
@@ -3541,13 +3557,13 @@ settings.single_window:
   pt-BR: Janela única
   ja: シングル ウィンドウ
 settings.single_window_desc:
-  en: "Folders from other apps, Win+E and starting Arke again add a tab to the window you used last. Off: each gets a new window"
-  zh-TW: "從其他程式開啟的資料夾、Win+E 和再次啟動 Arke 都加成最近使用視窗的分頁。關閉則每次都開新視窗"
-  zh-CN: "从其他程序打开的文件夹、Win+E 和再次启动 Arke 都加为最近使用窗口的标签页。关闭则每次都开新窗口"
-  de: "Ordner aus anderen Apps, Win+E und ein erneuter Start von Arke fügen dem zuletzt verwendeten Fenster eine Registerkarte hinzu. Aus: Jeweils ein neues Fenster"
-  es: "Las carpetas de otras aplicaciones, Win+E y volver a iniciar Arke añaden una pestaña a la última ventana usada. Desactivado: cada una abre una ventana nueva"
-  pt-BR: "Pastas de outros aplicativos, Win+E e iniciar o Arke novamente adicionam uma guia à última janela usada. Desativado: cada um abre uma nova janela"
-  ja: "他のアプリからのフォルダー、Win+E、Arke の再起動は、最後に使ったウィンドウにタブとして追加されます。オフ: それぞれ新しいウィンドウで開きます"
+  en: "Folders opened from elsewhere open as tabs, not new windows"
+  zh-TW: "從別處開的資料夾加成分頁，不另開視窗"
+  zh-CN: "从别处打开的文件夹加为标签页，不另开窗口"
+  de: "Von anderswo geöffnete Ordner öffnen als Registerkarte statt in neuen Fenstern"
+  es: "Las carpetas abiertas desde otro lugar se abren como pestañas, no en ventanas nuevas"
+  pt-BR: "Pastas abertas de outros lugares abrem como guias, não em novas janelas"
+  ja: "他から開いたフォルダーは新しいウィンドウではなくタブで開きます"
 settings.win_e:
   en: "Win+E and the File Explorer icon open Arke too"
   zh-TW: "Win+E 和檔案總管圖示也開 Arke"
@@ -3573,13 +3589,13 @@ settings.nav_scope:
   pt-BR: Voltar e avançar
   ja: 戻る / 進む
 settings.nav_scope_desc:
-  en: "Across tabs: once a tab is back at its first folder, back returns to the tab you came from"
-  zh-TW: "跨分頁：分頁退到最早的資料夾後，再按上一頁會回到你來之前的分頁"
-  zh-CN: "跨标签页：标签页退到最早的文件夹后，再按上一页会回到你来之前的标签页"
-  de: "Über Registerkarten hinweg: Ist eine Registerkarte wieder beim ersten Ordner, führt „Zurück“ zur vorherigen Registerkarte"
-  es: "Entre pestañas: cuando una pestaña vuelve a su primera carpeta, Atrás regresa a la pestaña de la que venía"
-  pt-BR: "Entre guias: quando uma guia volta à primeira pasta, voltar retorna à guia de onde você veio"
-  ja: "タブをまたぐ: タブが最初のフォルダーまで戻ると、元のタブに戻ります"
+  en: "Once a tab has gone back as far as it can, Back returns to the tab you came from"
+  zh-TW: "分頁退到底時，回到你來之前的分頁"
+  zh-CN: "标签页退到底时，回到你来之前的标签页"
+  de: "Ist eine Registerkarte ganz zurück, führt „Zurück“ zur vorherigen Registerkarte"
+  es: "Cuando una pestaña ya no puede retroceder, Atrás vuelve a la pestaña de la que venía"
+  pt-BR: "Quando uma guia não pode mais voltar, Voltar retorna à guia de onde você veio"
+  ja: "タブで戻れなくなったら、元のタブに戻ります"
 settings.nav_scope_across:
   en: "Across tabs, in the order you went"
   zh-TW: "跨分頁，依你走過的順序"
@@ -3621,13 +3637,13 @@ settings.fast_recycle:
   pt-BR: Lixeira rápida
   ja: 高速ごみ箱
 settings.fast_recycle_desc:
-  en: "On local drives, big folders go to the Recycle Bin at once instead of Windows checking every file first. Restore works as usual; anything else is left to Windows"
-  zh-TW: "在本機磁碟上，大資料夾直接進回收筒，不用等 Windows 先逐一檢查每個檔案。還原方式不變，其他情況照樣交給 Windows"
-  zh-CN: "在本机磁盘上，大文件夹直接进回收站，不用等 Windows 先逐一检查每个文件。还原方式不变，其他情况照样交给 Windows"
-  de: Auf lokalen Laufwerken wandern große Ordner sofort in den Papierkorb, ohne dass Windows zuerst jede Datei prüft. Wiederherstellen funktioniert wie gewohnt; alles andere übernimmt Windows
-  es: En unidades locales, las carpetas grandes van a la Papelera de reciclaje de una vez, sin que Windows compruebe antes cada archivo. Restaurar funciona como siempre; el resto lo gestiona Windows
-  pt-BR: Em unidades locais, pastas grandes vão para a Lixeira de uma vez, em vez de o Windows verificar cada arquivo antes. Restaurar funciona normalmente; o resto fica com o Windows
-  ja: ローカル ドライブでは、Windows が全ファイルを確認する代わりに、大きなフォルダーをすぐごみ箱に移動します。復元は通常どおり。それ以外は Windows に任せます
+  en: "Deleting big folders doesn't wait; restoring works the same"
+  zh-TW: "大資料夾刪除不用等，還原方式不變"
+  zh-CN: "大文件夹删除不用等，还原方式不变"
+  de: "Große Ordner löschen ohne Warten; Wiederherstellen wie gewohnt"
+  es: "Eliminar carpetas grandes sin esperar; restaurar funciona igual"
+  pt-BR: "Excluir pastas grandes sem esperar; restaurar funciona igual"
+  ja: "大きなフォルダーもすぐ削除。復元方法は変わりません"
 settings.fast_copy:
   en: "Fast copy"
   zh-TW: "快速複製"
@@ -3853,13 +3869,13 @@ settings.folder_sizes_desc:
   pt-BR: Somente unidades locais
   ja: ローカル ドライブのみ
 settings.about:
-  en: About
-  zh-TW: 關於
-  zh-CN: 关于
-  de: Info
-  es: Acerca de
-  pt-BR: Sobre
-  ja: バージョン情報
+  en: "About and updates"
+  zh-TW: "關於與更新"
+  zh-CN: "关于与更新"
+  de: "Info und Updates"
+  es: "Acerca de y actualizaciones"
+  pt-BR: "Sobre e atualizações"
+  ja: "バージョン情報と更新"
 settings.about_tagline:
   en: A fast file explorer for Windows
   zh-TW: 快速的 Windows 檔案總管
@@ -4290,6 +4306,22 @@ menu.new_folder:
   es: Nueva carpeta
   pt-BR: Nova pasta
   ja: 新しいフォルダー
+menu.new_sub_folder:
+  en: Folder
+  zh-TW: 資料夾
+  zh-CN: 文件夹
+  de: Ordner
+  es: Carpeta
+  pt-BR: Pasta
+  ja: フォルダー
+menu.new_shortcut:
+  en: Shortcut
+  zh-TW: 捷徑
+  zh-CN: 快捷方式
+  de: Verknüpfung
+  es: Acceso directo
+  pt-BR: Atalho
+  ja: ショートカット
 menu.new_file_in:
   en: "New file…"
   zh-TW: "新增檔案…"
@@ -4811,13 +4843,13 @@ settings.service:
   pt-BR: Atualizações em tempo real (serviço em segundo plano)
   ja: ライブ更新 (バックグラウンド サービス)
 settings.service_desc:
-  en: Catches up on changes made while Arke is closed and builds the index faster. Needs administrator approval.
-  zh-TW: Arke 關閉期間的變更也能補上，建索引也更快。需要系統管理員同意。
-  zh-CN: Arke 关闭期间的更改也能补上，建立索引也更快。需要管理员批准。
-  de: Holt Änderungen nach, die bei geschlossenem Arke erfolgten, und erstellt den Index schneller. Erfordert Administratorgenehmigung.
-  es: Se pone al día con los cambios hechos mientras Arke está cerrado y crea el índice más rápido. Requiere aprobación de administrador.
-  pt-BR: Recupera as alterações feitas enquanto o Arke está fechado e cria o índice mais rápido. Requer aprovação de administrador.
-  ja: Arke を閉じている間の変更を反映し、インデックスをより速く作成します。管理者の承認が必要です。
+  en: "Changes made while Arke is closed are caught up too; needs administrator approval"
+  zh-TW: "Arke 關閉時的變更也會補上；需系統管理員同意"
+  zh-CN: "Arke 关闭时的更改也会补上；需要管理员批准"
+  de: "Auch Änderungen bei geschlossenem Arke werden nachgeholt; erfordert Administratorgenehmigung"
+  es: "También se ponen al día los cambios hechos con Arke cerrado; requiere aprobación de administrador"
+  pt-BR: "Alterações feitas com o Arke fechado também são recuperadas; requer aprovação de administrador"
+  ja: "Arke を閉じている間の変更も反映します。管理者の承認が必要です"
 settings.service_outdated:
   en: "Installed with another version of Arke, so it misses this version's improvements. Update it to match; needs administrator approval."
   zh-TW: "是用另一個版本的 Arke 安裝的，沒有這個版本的改進。請更新成相同版本；需要系統管理員同意。"
@@ -6260,6 +6292,14 @@ extract.failed:
   es: "No se pudo extraer %{name}: %{error}"
   pt-BR: "Não foi possível extrair %{name}: %{error}"
   ja: "%{name} を展開できませんでした: %{error}"
+extract.windows10_format:
+  en: "Windows 10 doesn't support %{format} files"
+  zh-TW: "Windows 10 不支援 %{format} 格式"
+  zh-CN: "Windows 10 不支持 %{format} 格式"
+  de: "Windows 10 unterstützt keine %{format}-Dateien"
+  es: "Windows 10 no admite archivos %{format}"
+  pt-BR: "O Windows 10 não oferece suporte a arquivos %{format}"
+  ja: "Windows 10 は %{format} ファイルに対応していません"
 extract.cancelled_one:
   en: "Extraction cancelled (1 file extracted)"
   zh-TW: "已取消解壓縮（已解出 %{count} 個檔案）"
@@ -6390,6 +6430,22 @@ ops.new_text_file_name:
   es: Nuevo documento de texto
   pt-BR: Novo Documento de Texto
   ja: 新しいテキスト ドキュメント
+ops.new_shortcut_name:
+  en: New Shortcut
+  zh-TW: 新增捷徑
+  zh-CN: 新建快捷方式
+  de: Neue Verknüpfung
+  es: Nuevo acceso directo
+  pt-BR: Novo atalho
+  ja: 新しいショートカット
+ops.new_file_of_type:
+  en: New %{kind}
+  zh-TW: 新增 %{kind}
+  zh-CN: 新建 %{kind}
+  de: "%{kind} (neu)"
+  es: Nuevo %{kind}
+  pt-BR: Novo %{kind}
+  ja: 新規 %{kind}
 ops.failed:
   en: "%{op} failed: %{error}"
   zh-TW: "%{op}失敗：%{error}"
@@ -8795,6 +8851,22 @@ ops.state_queued:
   es: En cola
   pt-BR: Na fila
   ja: 待機中
+ops.state_queued_at:
+  en: "Queued (%{place} of %{total})"
+  zh-TW: "排隊中（第 %{place} / %{total}）"
+  zh-CN: "排队中（第 %{place} / %{total}）"
+  de: "In Warteschlange (%{place} von %{total})"
+  es: "En cola (%{place} de %{total})"
+  pt-BR: "Na fila (%{place} de %{total})"
+  ja: "待機中（%{place} / %{total}）"
+ops.state_queued_paused_at:
+  en: "Queued (%{place} of %{total}), queue paused"
+  zh-TW: "排隊中（第 %{place} / %{total}），佇列已暫停"
+  zh-CN: "排队中（第 %{place} / %{total}），队列已暂停"
+  de: "In Warteschlange (%{place} von %{total}), angehalten"
+  es: "En cola (%{place} de %{total}), cola en pausa"
+  pt-BR: "Na fila (%{place} de %{total}), fila pausada"
+  ja: "待機中（%{place} / %{total}、キューは一時停止中）"
 ops.state_queued_paused:
   en: "Queued, queue paused"
   zh-TW: "排隊中，佇列已暫停"
@@ -9429,6 +9501,14 @@ a11y.more_folders:
   es: Niveles ocultos
   pt-BR: Níveis ocultos
   ja: 省略された階層
+a11y.position:
+  en: "%{position} of %{count}"
+  zh-TW: "第 %{position} 個，共 %{count} 個"
+  zh-CN: "第 %{position} 个，共 %{count} 个"
+  de: "%{position} von %{count}"
+  es: "%{position} de %{count}"
+  pt-BR: "%{position} de %{count}"
+  ja: "%{count} 個中 %{position} 番目"
 a11y.clear_filter:
   en: Clear
   zh-TW: 清除
@@ -9655,22 +9735,14 @@ settings.start_menu:
   es: Mostrar Arke en el menú Inicio
   pt-BR: Mostrar o Arke no menu Iniciar
   ja: スタート メニューに Arke を表示
-settings.start_menu_desc:
-  en: "A shortcut in your Start menu folder; follows Arke if you move it"
-  zh-TW: "在開始功能表資料夾放一個捷徑；搬動 Arke 時會跟著更新"
-  zh-CN: "在开始菜单文件夹放一个快捷方式；移动 Arke 后会自动更新"
-  de: Eine Verknüpfung in Ihrem Startmenüordner; folgt Arke, wenn Sie es verschieben
-  es: Un acceso directo en la carpeta del menú Inicio; sigue a Arke si lo mueve
-  pt-BR: Um atalho na pasta do menu Iniciar; acompanha o Arke se você o mover
-  ja: スタート メニュー フォルダーにショートカットを作成します。Arke を移動しても追従します
 welcome.later_hint:
-  en: "You can change this later in Settings › Startup"
-  zh-TW: "之後可以在 設定 › 啟動 更改"
-  zh-CN: "之后可以在 设置 › 启动 中更改"
-  de: Sie können dies später unter Einstellungen › Programmstart ändern
-  es: Puede cambiarlo más tarde en Configuración › Al iniciar
-  pt-BR: Você pode mudar isso depois em Configurações › Inicialização
-  ja: 後から [設定] › [起動] で変更できます
+  en: "You can change these later in Settings › General and Settings › Integration"
+  zh-TW: "之後可以在 設定 › 一般 與 設定 › 整合 更改"
+  zh-CN: "之后可以在 设置 › 常规 和 设置 › 集成 中更改"
+  de: "Sie können dies später unter Einstellungen › Allgemein und Einstellungen › Integration ändern"
+  es: "Puede cambiarlo más tarde en Configuración › General y Configuración › Integración"
+  pt-BR: "Você pode mudar isso depois em Configurações › Geral e Configurações › Integração"
+  ja: "後から [設定] › [全般] と [設定] › [統合] で変更できます"
 
 # ─── Setup guide (first run, Settings > About, command palette)
 onboarding.welcome:
@@ -10431,14 +10503,6 @@ shortcuts.cancel:
   es: Cancelar
   pt-BR: Cancelar
   ja: キャンセル
-shortcuts.reset:
-  en: Reset
-  zh-TW: 還原
-  zh-CN: 还原
-  de: Zurücksetzen
-  es: Restablecer
-  pt-BR: Redefinir
-  ja: リセット
 shortcuts.reset_all:
   en: Reset all
   zh-TW: 全部還原
@@ -10823,6 +10887,14 @@ cmd.toggle_tree:
   es: Expandir carpetas en la lista
   pt-BR: Expandir pastas na lista
   ja: 一覧内でフォルダーを展開
+cmd.quick_look:
+  en: Quick Look
+  zh-TW: 快速預覽
+  zh-CN: 快速预览
+  de: Schnellansicht
+  es: Vista rápida
+  pt-BR: Visualização rápida
+  ja: クイックルック
 cmd.select_all:
   en: Select all
   zh-TW: 全選
@@ -10940,6 +11012,22 @@ access.new_folder:
   es: "T"
   pt-BR: "T"
   ja: "N"
+access.new_sub_folder:
+  en: "F"
+  zh-TW: "F"
+  zh-CN: "F"
+  de: "O"
+  es: "C"
+  pt-BR: "P"
+  ja: "F"
+access.new_shortcut:
+  en: "S"
+  zh-TW: "S"
+  zh-CN: "S"
+  de: "V"
+  es: "A"
+  pt-BR: "A"
+  ja: "S"
 access.new_text:
   en: "T"
   zh-TW: "T"
@@ -10973,21 +11061,21 @@ access.search_folder:
   pt-BR: "Q"
   ja: "S"
 access.fav_add:
-  en: "A"
-  zh-TW: "A"
-  zh-CN: "A"
+  en: "Q"
+  zh-TW: "Q"
+  zh-CN: "Q"
   de: "A"
   es: "F"
   pt-BR: "F"
-  ja: "A"
+  ja: "Q"
 access.fav_remove:
-  en: "A"
-  zh-TW: "A"
-  zh-CN: "A"
+  en: "Q"
+  zh-TW: "Q"
+  zh-CN: "Q"
   de: "A"
   es: "Q"
   pt-BR: "F"
-  ja: "A"
+  ja: "Q"
 access.terminal:
   en: "T"
   zh-TW: "T"
@@ -10997,21 +11085,21 @@ access.terminal:
   pt-BR: "A"
   ja: "T"
 access.extract_to:
-  en: "A"
-  zh-TW: "A"
-  zh-CN: "A"
+  en: "T"
+  zh-TW: "T"
+  zh-CN: "T"
   de: "A"
   es: "E"
   pt-BR: "T"
-  ja: "A"
+  ja: "T"
 access.extract_each:
-  en: "A"
-  zh-TW: "A"
-  zh-CN: "A"
+  en: "T"
+  zh-TW: "T"
+  zh-CN: "T"
   de: "A"
   es: "E"
   pt-BR: "T"
-  ja: "A"
+  ja: "T"
 access.extract_here:
   en: "E"
   zh-TW: "E"
@@ -11029,13 +11117,13 @@ access.set_bg:
   pt-BR: "F"
   ja: "S"
 access.import:
-  en: "A"
-  zh-TW: "A"
-  zh-CN: "A"
+  en: "S"
+  zh-TW: "S"
+  zh-CN: "S"
   de: "A"
   es: "T"
   pt-BR: "T"
-  ja: "A"
+  ja: "S"
 access.compress:
   en: "P"
   zh-TW: "P"
@@ -11069,37 +11157,37 @@ access.link:
   pt-BR: "K"
   ja: "G"
 access.file_location:
-  en: "L"
-  zh-TW: "L"
-  zh-CN: "L"
+  en: "E"
+  zh-TW: "E"
+  zh-CN: "E"
   de: "A"
   es: "U"
   pt-BR: "Q"
-  ja: "L"
+  ja: "E"
 access.choose_app:
-  en: "W"
-  zh-TW: "W"
-  zh-CN: "W"
-  de: "N"
-  es: "N"
-  pt-BR: "A"
-  ja: "W"
-access.shelf:
   en: "H"
   zh-TW: "H"
   zh-CN: "H"
+  de: "N"
+  es: "N"
+  pt-BR: "A"
+  ja: "H"
+access.shelf:
+  en: "L"
+  zh-TW: "L"
+  zh-CN: "L"
   de: "H"
   es: "G"
   pt-BR: "D"
-  ja: "H"
+  ja: "L"
 access.copy_path:
-  en: "Y"
-  zh-TW: "Y"
-  zh-CN: "Y"
+  en: "A"
+  zh-TW: "A"
+  zh-CN: "A"
   de: "P"
   es: "C"
   pt-BR: "C"
-  ja: "Y"
+  ja: "A"
 access.copy_rel:
   en: "V"
   zh-TW: "V"
@@ -11221,13 +11309,13 @@ access.refresh:
   pt-BR: "T"
   ja: "E"
 access.open_explorer:
-  en: "F"
-  zh-TW: "F"
-  zh-CN: "F"
+  en: "X"
+  zh-TW: "X"
+  zh-CN: "X"
   de: "I"
   es: "W"
   pt-BR: "N"
-  ja: "F"
+  ja: "X"
 access.view:
   en: "V"
   zh-TW: "V"
@@ -11564,6 +11652,31 @@ access.settings:
   es: "O"
   pt-BR: "C"
   ja: "S"
+# The Recycle Bin's menu (#844): Delete permanently takes the key a folder's Delete has.
+access.restore:
+  en: "E"
+  zh-TW: "E"
+  zh-CN: "E"
+  de: "W"
+  es: "E"
+  pt-BR: "E"
+  ja: "E"
+access.open_from:
+  en: "O"
+  zh-TW: "O"
+  zh-CN: "O"
+  de: "U"
+  es: "A"
+  pt-BR: "A"
+  ja: "O"
+access.purge:
+  en: "D"
+  zh-TW: "D"
+  zh-CN: "D"
+  de: "L"
+  es: "L"
+  pt-BR: "X"
+  ja: "D"
 conflict.title:
   en: "Some names are already taken"
   zh-TW: "有些名稱已被使用"
@@ -11820,3 +11933,373 @@ elevate.continue:
   es: "Continuar"
   pt-BR: "Continuar"
   ja: "続行"
+
+# ─── Settings: pages, groups and resets (registry.rs, reset.rs)
+settings.page_general:
+  en: "General"
+  zh-TW: "一般"
+  zh-CN: "常规"
+  de: "Allgemein"
+  es: "General"
+  pt-BR: "Geral"
+  ja: "全般"
+settings.page_browsing:
+  en: "Browsing"
+  zh-TW: "瀏覽"
+  zh-CN: "浏览"
+  de: "Durchsuchen"
+  es: "Exploración"
+  pt-BR: "Navegação"
+  ja: "閲覧"
+settings.page_tabs_windows:
+  en: "Tabs and windows"
+  zh-TW: "分頁與視窗"
+  zh-CN: "标签页与窗口"
+  de: "Registerkarten und Fenster"
+  es: "Pestañas y ventanas"
+  pt-BR: "Guias e janelas"
+  ja: "タブとウィンドウ"
+settings.page_sidebar_home:
+  en: "Sidebar and Home"
+  zh-TW: "側邊欄與首頁"
+  zh-CN: "侧边栏与主页"
+  de: "Seitenleiste und Start"
+  es: "Barra lateral e Inicio"
+  pt-BR: "Barra lateral e Página Inicial"
+  ja: "サイドバーとホーム"
+settings.page_file_ops:
+  en: "File operations"
+  zh-TW: "檔案操作"
+  zh-CN: "文件操作"
+  de: "Dateivorgänge"
+  es: "Operaciones con archivos"
+  pt-BR: "Operações de arquivo"
+  ja: "ファイル操作"
+settings.page_integration:
+  en: "Integration"
+  zh-TW: "整合"
+  zh-CN: "集成"
+  de: "Integration"
+  es: "Integración"
+  pt-BR: "Integração"
+  ja: "統合"
+settings.group_startup:
+  en: "Startup and background"
+  zh-TW: "啟動與背景"
+  zh-CN: "启动与后台"
+  de: "Start und Hintergrund"
+  es: "Inicio y segundo plano"
+  pt-BR: "Inicialização e segundo plano"
+  ja: "起動とバックグラウンド"
+settings.group_data:
+  en: "Settings data"
+  zh-TW: "設定資料"
+  zh-CN: "设置数据"
+  de: "Einstellungsdaten"
+  es: "Datos de configuración"
+  pt-BR: "Dados das configurações"
+  ja: "設定データ"
+settings.group_type:
+  en: "Font and size"
+  zh-TW: "字體與大小"
+  zh-CN: "字体与大小"
+  de: "Schrift und Größe"
+  es: "Fuente y tamaño"
+  pt-BR: "Fonte e tamanho"
+  ja: "フォントとサイズ"
+settings.group_shown:
+  en: "Shown items"
+  zh-TW: "顯示的項目"
+  zh-CN: "显示的项目"
+  de: "Angezeigte Elemente"
+  es: "Elementos mostrados"
+  pt-BR: "Itens exibidos"
+  ja: "表示する項目"
+settings.group_clicking:
+  en: "Clicking and navigating"
+  zh-TW: "點按與導覽"
+  zh-CN: "点击与导航"
+  de: "Klicken und Navigieren"
+  es: "Clic y navegación"
+  pt-BR: "Clique e navegação"
+  ja: "クリックと移動"
+settings.group_view_sort:
+  en: "View and sort"
+  zh-TW: "檢視與排序"
+  zh-CN: "视图与排序"
+  de: "Ansicht und Sortierung"
+  es: "Vista y orden"
+  pt-BR: "Exibição e ordenação"
+  ja: "表示と並べ替え"
+settings.group_view_sort_note:
+  en: "For folders without a remembered view"
+  zh-TW: "套用到沒有記住檢視的資料夾"
+  zh-CN: "应用到没有记住视图的文件夹"
+  de: "Für Ordner ohne gespeicherte Ansicht"
+  es: "Para carpetas sin una vista recordada"
+  pt-BR: "Para pastas sem uma exibição lembrada"
+  ja: "表示を記憶していないフォルダーに適用"
+settings.group_tabs:
+  en: "Tabs"
+  zh-TW: "分頁"
+  zh-CN: "标签页"
+  de: "Registerkarten"
+  es: "Pestañas"
+  pt-BR: "Guias"
+  ja: "タブ"
+settings.group_windows:
+  en: "Windows"
+  zh-TW: "視窗"
+  zh-CN: "窗口"
+  de: "Fenster"
+  es: "Ventanas"
+  pt-BR: "Janelas"
+  ja: "ウィンドウ"
+settings.group_sidebar:
+  en: "Sidebar"
+  zh-TW: "側邊欄"
+  zh-CN: "侧边栏"
+  de: "Seitenleiste"
+  es: "Barra lateral"
+  pt-BR: "Barra lateral"
+  ja: "サイドバー"
+settings.group_delete:
+  en: "Delete and rename"
+  zh-TW: "刪除與重新命名"
+  zh-CN: "删除与重命名"
+  de: "Löschen und Umbenennen"
+  es: "Eliminar y cambiar nombre"
+  pt-BR: "Excluir e renomear"
+  ja: "削除と名前の変更"
+settings.group_windows_shell:
+  en: "Windows"
+  zh-TW: "Windows"
+  zh-CN: "Windows"
+  de: "Windows"
+  es: "Windows"
+  pt-BR: "Windows"
+  ja: "Windows"
+settings.group_programs:
+  en: "Other programs"
+  zh-TW: "其他程式"
+  zh-CN: "其他程序"
+  de: "Andere Programme"
+  es: "Otros programas"
+  pt-BR: "Outros programas"
+  ja: "他のプログラム"
+settings.sidebar_sections:
+  en: "Sections shown"
+  zh-TW: "顯示的區段"
+  zh-CN: "显示的区域"
+  de: "Angezeigte Bereiche"
+  es: "Secciones mostradas"
+  pt-BR: "Seções exibidas"
+  ja: "表示するセクション"
+settings.sidebar_sections_all:
+  en: "All shown"
+  zh-TW: "全部顯示"
+  zh-CN: "全部显示"
+  de: "Alle angezeigt"
+  es: "Todas visibles"
+  pt-BR: "Todas exibidas"
+  ja: "すべて表示"
+settings.recycle_pinned:
+  en: "Recycle Bin in favorites"
+  zh-TW: "資源回收筒放在最愛"
+  zh-CN: "回收站放在收藏夹"
+  de: "Papierkorb in den Favoriten"
+  es: "Papelera de reciclaje en favoritos"
+  pt-BR: "Lixeira nos favoritos"
+  ja: "お気に入りにごみ箱を表示"
+settings.value_none:
+  en: "None"
+  zh-TW: "無"
+  zh-CN: "无"
+  de: "Keines"
+  es: "Ninguno"
+  pt-BR: "Nenhum"
+  ja: "なし"
+settings.reset_row:
+  en: "Reset %{name} to default"
+  zh-TW: "將「%{name}」重設為預設值"
+  zh-CN: "将“%{name}”重置为默认值"
+  de: "%{name} auf Standard zurücksetzen"
+  es: "Restablecer %{name} al valor predeterminado"
+  pt-BR: "Redefinir %{name} para o padrão"
+  ja: "%{name} を既定に戻す"
+settings.reset_to:
+  en: "Reset to default: %{value}"
+  zh-TW: "重設為預設值：%{value}"
+  zh-CN: "重置为默认值：%{value}"
+  de: "Auf Standard zurücksetzen: %{value}"
+  es: "Restablecer al valor predeterminado: %{value}"
+  pt-BR: "Redefinir para o padrão: %{value}"
+  ja: "既定に戻す: %{value}"
+settings.reset_all:
+  en: "Reset all to defaults"
+  zh-TW: "全部重設為預設值"
+  zh-CN: "全部重置为默认值"
+  de: "Alles auf Standard zurücksetzen"
+  es: "Restablecer todo a los valores predeterminados"
+  pt-BR: "Redefinir tudo para o padrão"
+  ja: "すべて既定に戻す"
+settings.reset_all_none:
+  en: "Every setting is at its default"
+  zh-TW: "所有設定都是預設值"
+  zh-CN: "所有设置都是默认值"
+  de: "Alle Einstellungen sind auf Standard"
+  es: "Todos los ajustes tienen su valor predeterminado"
+  pt-BR: "Todas as configurações estão no padrão"
+  ja: "すべての設定が既定値です"
+settings.reset_all_changed_one:
+  en: "1 setting differs from the default"
+  zh-TW: "目前有 %{count} 項跟預設不同"
+  zh-CN: "当前有 %{count} 项与默认不同"
+  de: "1 Einstellung weicht vom Standard ab"
+  es: "1 ajuste difiere del predeterminado"
+  pt-BR: "1 configuração difere do padrão"
+  ja: "%{count} 個の設定が既定と異なります"
+settings.reset_all_changed_other:
+  en: "%{count} settings differ from the default"
+  zh-TW: "目前有 %{count} 項跟預設不同"
+  zh-CN: "当前有 %{count} 项与默认不同"
+  de: "%{count} Einstellungen weichen vom Standard ab"
+  es: "%{count} ajustes difieren del predeterminado"
+  pt-BR: "%{count} configurações diferem do padrão"
+  ja: "%{count} 個の設定が既定と異なります"
+settings.reset_all_button:
+  en: "Reset…"
+  zh-TW: "重設…"
+  zh-CN: "重置…"
+  de: "Zurücksetzen…"
+  es: "Restablecer…"
+  pt-BR: "Redefinir…"
+  ja: "リセット…"
+settings.reset_all_title_one:
+  en: "Reset 1 setting to its default?"
+  zh-TW: "要把 %{count} 項設定重設為預設值嗎？"
+  zh-CN: "要把 %{count} 项设置重置为默认值吗？"
+  de: "1 Einstellung auf Standard zurücksetzen?"
+  es: "¿Restablecer 1 ajuste a su valor predeterminado?"
+  pt-BR: "Redefinir 1 configuração para o padrão?"
+  ja: "%{count} 個の設定を既定に戻しますか？"
+settings.reset_all_title_other:
+  en: "Reset %{count} settings to their defaults?"
+  zh-TW: "要把 %{count} 項設定都重設為預設值嗎？"
+  zh-CN: "要把 %{count} 项设置都重置为默认值吗？"
+  de: "%{count} Einstellungen auf Standard zurücksetzen?"
+  es: "¿Restablecer %{count} ajustes a sus valores predeterminados?"
+  pt-BR: "Redefinir %{count} configurações para o padrão?"
+  ja: "%{count} 個の設定を既定に戻しますか？"
+settings.reset_all_message:
+  en: "Appearance, browsing, tabs and the other settings go back to their defaults. Your favorites, context menu, keyboard shortcuts, the folders left out of search and how Arke works with Windows (opening folders, Win+E, the Start menu, starting at sign-in, running in the background) stay as they are."
+  zh-TW: "外觀、瀏覽、分頁等設定會回到預設。最愛、右鍵選單、快速鍵、搜尋排除的資料夾，以及與 Windows 的整合（開啟資料夾、Win+E、開始功能表、登入時啟動、背景執行）不會變。"
+  zh-CN: "外观、浏览、标签页等设置会恢复默认。收藏夹、右键菜单、快捷键、搜索排除的文件夹，以及与 Windows 的集成（打开文件夹、Win+E、开始菜单、登录时启动、后台运行）不会变。"
+  de: "Darstellung, Durchsuchen, Registerkarten und die übrigen Einstellungen werden zurückgesetzt. Favoriten, Kontextmenü, Tastenkombinationen, die von der Suche ausgeschlossenen Ordner und die Einbindung in Windows (Ordner öffnen, Win+E, Startmenü, Start bei der Anmeldung, Ausführung im Hintergrund) bleiben, wie sie sind."
+  es: "La apariencia, la exploración, las pestañas y los demás ajustes vuelven a sus valores predeterminados. Sus favoritos, el menú contextual, los métodos abreviados, las carpetas excluidas de la búsqueda y la integración con Windows (abrir carpetas, Win+E, el menú Inicio, iniciar al iniciar sesión, ejecutarse en segundo plano) no cambian."
+  pt-BR: "Aparência, navegação, guias e as demais configurações voltam ao padrão. Seus favoritos, o menu de contexto, os atalhos de teclado, as pastas excluídas da pesquisa e a integração com o Windows (abrir pastas, Win+E, menu Iniciar, iniciar ao entrar, executar em segundo plano) continuam como estão."
+  ja: "外観、閲覧、タブなどの設定が既定に戻ります。お気に入り、コンテキスト メニュー、キーボード ショートカット、検索から除外したフォルダー、Windows との統合（フォルダーを開く、Win+E、スタート メニュー、サインイン時に起動、バックグラウンドで実行）は変わりません。"
+settings.reset_page_one:
+  en: "Reset this page (1 changed)"
+  zh-TW: "重設這頁（%{count} 項已變更）"
+  zh-CN: "重置此页（%{count} 项已更改）"
+  de: "Diese Seite zurücksetzen (1 geändert)"
+  es: "Restablecer esta página (1 cambiado)"
+  pt-BR: "Redefinir esta página (1 alterada)"
+  ja: "このページをリセット（%{count} 個変更）"
+settings.reset_page_other:
+  en: "Reset this page (%{count} changed)"
+  zh-TW: "重設這頁（%{count} 項已變更）"
+  zh-CN: "重置此页（%{count} 项已更改）"
+  de: "Diese Seite zurücksetzen (%{count} geändert)"
+  es: "Restablecer esta página (%{count} cambiados)"
+  pt-BR: "Redefinir esta página (%{count} alteradas)"
+  ja: "このページをリセット（%{count} 個変更）"
+settings.reset_page_title_one:
+  en: "Reset 1 setting on %{page}?"
+  zh-TW: "要把「%{page}」的 %{count} 項設定重設為預設值嗎？"
+  zh-CN: "要把“%{page}”的 %{count} 项设置重置为默认值吗？"
+  de: "1 Einstellung auf der Seite „%{page}“ zurücksetzen?"
+  es: "¿Restablecer 1 ajuste de %{page}?"
+  pt-BR: "Redefinir 1 configuração de %{page}?"
+  ja: "「%{page}」の %{count} 個の設定を既定に戻しますか？"
+settings.reset_page_title_other:
+  en: "Reset %{count} settings on %{page}?"
+  zh-TW: "要把「%{page}」的 %{count} 項設定重設為預設值嗎？"
+  zh-CN: "要把“%{page}”的 %{count} 项设置重置为默认值吗？"
+  de: "%{count} Einstellungen auf der Seite „%{page}“ zurücksetzen?"
+  es: "¿Restablecer %{count} ajustes de %{page}?"
+  pt-BR: "Redefinir %{count} configurações de %{page}?"
+  ja: "「%{page}」の %{count} 個の設定を既定に戻しますか？"
+settings.reset_page_message:
+  en: "These go back to their defaults: %{names}."
+  zh-TW: "這些會回到預設值：%{names}。"
+  zh-CN: "这些会恢复默认值：%{names}。"
+  de: "Diese werden zurückgesetzt: %{names}."
+  es: "Estos vuelven a su valor predeterminado: %{names}."
+  pt-BR: "Estas voltam ao padrão: %{names}."
+  ja: "次の設定が既定に戻ります: %{names}。"
+settings.reset_names_separator:
+  en: ", "
+  zh-TW: "、"
+  zh-CN: "、"
+  de: ", "
+  es: ", "
+  pt-BR: ", "
+  ja: "、"
+settings.reset_more_one:
+  en: " and 1 more"
+  zh-TW: "，以及其他 %{count} 項"
+  zh-CN: "，以及其他 %{count} 项"
+  de: " und 1 weitere"
+  es: " y 1 más"
+  pt-BR: " e mais 1"
+  ja: " ほか %{count} 個"
+settings.reset_more_other:
+  en: " and %{count} more"
+  zh-TW: "，以及其他 %{count} 項"
+  zh-CN: "，以及其他 %{count} 项"
+  de: " und %{count} weitere"
+  es: " y %{count} más"
+  pt-BR: " e mais %{count}"
+  ja: " ほか %{count} 個"
+settings.reset_confirm:
+  en: "Reset"
+  zh-TW: "重設"
+  zh-CN: "重置"
+  de: "Zurücksetzen"
+  es: "Restablecer"
+  pt-BR: "Redefinir"
+  ja: "リセット"
+settings.reset_export_first:
+  en: "Export a backup first"
+  zh-TW: "先匯出備份"
+  zh-CN: "先导出备份"
+  de: "Zuerst Sicherung exportieren"
+  es: "Exportar una copia primero"
+  pt-BR: "Exportar um backup antes"
+  ja: "先にバックアップをエクスポート"
+settings.reset_done_one:
+  en: "Reset 1 setting"
+  zh-TW: "已重設 %{count} 項設定"
+  zh-CN: "已重置 %{count} 项设置"
+  de: "1 Einstellung zurückgesetzt"
+  es: "Se restableció 1 ajuste"
+  pt-BR: "1 configuração redefinida"
+  ja: "%{count} 個の設定を既定に戻しました"
+settings.reset_done_other:
+  en: "Reset %{count} settings"
+  zh-TW: "已重設 %{count} 項設定"
+  zh-CN: "已重置 %{count} 项设置"
+  de: "%{count} Einstellungen zurückgesetzt"
+  es: "Se restablecieron %{count} ajustes"
+  pt-BR: "%{count} configurações redefinidas"
+  ja: "%{count} 個の設定を既定に戻しました"
+settings.reset_undo:
+  en: "Undo"
+  zh-TW: "復原"
+  zh-CN: "撤销"
+  de: "Rückgängig"
+  es: "Deshacer"
+  pt-BR: "Desfazer"
+  ja: "元に戻す"

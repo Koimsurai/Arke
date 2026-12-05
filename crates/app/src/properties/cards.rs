@@ -413,7 +413,7 @@ impl Properties {
                 .child(button(
                     "props-change-app",
                     t!("props.change"),
-                    cx.listener(|this, _: &ClickEvent, window, _| this.change_app(window)),
+                    cx.listener(|this, _: &ClickEvent, window, _| this.change_default_app(window)),
                 ))
                 .into_any_element(),
             ROW_H + 4.,

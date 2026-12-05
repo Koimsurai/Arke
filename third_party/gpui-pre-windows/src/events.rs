@@ -171,6 +171,8 @@ impl WindowsWindowInner {
             WM_SYSKEYUP => self.handle_syskeyup_msg(wparam, lparam),
             WM_KEYUP => self.handle_keyup_msg(wparam, lparam),
             WM_CHAR => self.handle_char_msg(wparam),
+            // Arke: clipboard managers that paste by sending `WM_PASTE` (see `handle_paste_msg`).
+            WM_PASTE => self.handle_paste_msg(),
             WM_IME_STARTCOMPOSITION => self.handle_ime_position(handle),
             WM_IME_COMPOSITION => self.handle_ime_composition(handle, lparam),
             WM_SETCURSOR => self.handle_set_cursor(handle, lparam),
@@ -451,6 +453,16 @@ impl WindowsWindowInner {
                 .hovered_status_change
                 .set(Some(callback));
         }
+        // Tell the window too: Windows sends no move once the pointer is out, so what the pointer
+        // was resting on (a hover, a popup open for it) would stay as it was.
+        if let Some(mut func) = self.state.callbacks.input.take() {
+            let _ = func(PlatformInput::MouseExited(MouseExitEvent {
+                position: self.state.mouse_position.get(),
+                pressed_button: None,
+                modifiers: current_modifiers(),
+            }));
+            self.state.callbacks.input.set(Some(func));
+        }
 
         Some(0)
     }
@@ -520,6 +532,21 @@ impl WindowsWindowInner {
             input_handler.replace_text_in_range(None, &input);
         });
 
+        Some(0)
+    }
+
+    /// Arke: `WM_PASTE` (what a clipboard manager sends to paste an item it just put on the
+    /// clipboard, instead of typing Ctrl+V) is delivered as a Ctrl+V key press, so the focused
+    /// element pastes as it does for the keyboard: text in a text box, files in the file list.
+    /// Without this, `DefWindowProc` drops it, since the window has no edit control.
+    fn handle_paste_msg(&self) -> Option<isize> {
+        let mut func = self.state.callbacks.input.take()?;
+        func(PlatformInput::KeyDown(KeyDownEvent {
+            keystroke: paste_keystroke(),
+            is_held: false,
+            prefer_character_input: false,
+        }));
+        self.state.callbacks.input.set(Some(func));
         Some(0)
     }
 
@@ -1919,6 +1946,16 @@ where
     }
 }
 
+/// The key press `WM_PASTE` stands for. It carries its own modifiers: the key state of the
+/// thread isn't Ctrl-down when a program only sent the message.
+fn paste_keystroke() -> Keystroke {
+    Keystroke {
+        modifiers: Modifiers::control(),
+        key: "v".to_string(),
+        key_char: None,
+    }
+}
+
 fn parse_immutable(vkey: VIRTUAL_KEY) -> Option<String> {
     Some(
         match vkey {
@@ -2290,9 +2327,18 @@ fn notify_frame_changed(handle: HWND) {
 
 #[cfg(test)]
 mod tests {
-    use super::{in_client_area, is_resize_border, mouse_activate_answer};
+    use super::{in_client_area, is_resize_border, mouse_activate_answer, paste_keystroke};
     use windows::Win32::Foundation::{POINT, RECT};
     use windows::Win32::UI::WindowsAndMessaging::*;
+
+    /// `WM_PASTE` is the key press Ctrl+V: that is what Arke's paste bindings match.
+    #[test]
+    fn wm_paste_is_ctrl_v() {
+        let keystroke = paste_keystroke();
+        assert_eq!(keystroke.key, "v");
+        assert!(keystroke.modifiers.control);
+        assert!(!keystroke.modifiers.shift && !keystroke.modifiers.alt);
+    }
 
     /// #658: the frame left, right and below a window without the system title bar (outside the
     /// client area) is left to the system, which answers the resize borders there; the app's

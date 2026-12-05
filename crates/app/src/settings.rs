@@ -116,6 +116,8 @@ mod lenient {
 
     fields!(
         tab_layout,
+        nav_place,
+        tab_strip_place,
         new_tab,
         last_tab,
         density,
@@ -189,6 +191,30 @@ pub(crate) enum TabLayout {
     Vertical,
     /// Tabs on top (browsers, Windows 11 Explorer).
     Horizontal,
+}
+
+/// Where the navigation group (back, forward, refresh, edit layout) is drawn (#707, #840, #841).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum NavPlace {
+    /// The sidebar's top row, beside the logo.
+    #[default]
+    SidebarTop,
+    /// The start of each pane's bar, before "Up".
+    PaneBar,
+    /// The left end of the title bar.
+    TitleBar,
+}
+
+/// Where the tab strip is drawn while the tabs are on top ([`TabLayout::Horizontal`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum TabStripPlace {
+    /// A row of its own under the title bar.
+    #[default]
+    OwnRow,
+    /// In the title bar; the search moves into the active pane's path box.
+    TitleBar,
 }
 
 /// What Ctrl+T and the New tab buttons do (#90).
@@ -819,6 +845,12 @@ pub(crate) struct Settings {
     pub(crate) recent: Vec<PathBuf>,
     #[serde(deserialize_with = "lenient::tab_layout")]
     pub(crate) tab_layout: TabLayout,
+    /// Where the navigation group is drawn (layout edit mode).
+    #[serde(deserialize_with = "lenient::nav_place")]
+    pub(crate) nav_place: NavPlace,
+    /// Where the tab strip is drawn with the tabs on top (layout edit mode).
+    #[serde(deserialize_with = "lenient::tab_strip_place")]
+    pub(crate) tab_strip_place: TabStripPlace,
     /// Opening a folder in a new tab switches to a tab already showing it instead.
     pub(crate) one_tab_per_folder: bool,
     /// What Ctrl+T does (#90).
@@ -857,6 +889,8 @@ pub(crate) struct Settings {
     pub(crate) search_excluded: Vec<PathBuf>,
     /// Recently opened network shares (`\\server\share`), newest first (sidebar Network section).
     pub(crate) net_places: Vec<PathBuf>,
+    /// Shares the user took out of the Network list: opening one no longer puts it back.
+    pub(crate) net_places_removed: Vec<PathBuf>,
     /// Saved SFTP and WebDAV locations (sidebar Network section). Never holds a password: those
     /// stay in Windows Credential Manager.
     pub(crate) remote_places: Vec<RemotePlace>,
@@ -1084,6 +1118,9 @@ pub(crate) struct Settings {
     /// before Arke 0.4 recorded it).
     pub(crate) whats_new_auto: bool,
     pub(crate) whats_new_seen: Option<String>,
+    /// The update whose page was read before it was installed (`Some("0.12.0")`, from its
+    /// notice, the Updates card or the tray): after restarting into it, only a notice says so.
+    pub(crate) whats_new_previewed: Option<String>,
     /// "Open with": the apps (exe paths) the user added.
     pub(crate) open_with_extra: Vec<PathBuf>,
     /// Start in the background at Windows sign-in, via a shortcut in the Startup folder (no registry).
@@ -1126,6 +1163,8 @@ impl Default for Settings {
             recycle_pinned: true,
             recent: Vec::new(),
             tab_layout: TabLayout::default(),
+            nav_place: NavPlace::default(),
+            tab_strip_place: TabStripPlace::default(),
             one_tab_per_folder: true,
             new_tab: NewTabAction::default(),
             last_tab: LastTabAction::default(),
@@ -1142,6 +1181,7 @@ impl Default for Settings {
             search_skip_build_dirs: false,
             search_history: true,
             net_places: Vec::new(),
+            net_places_removed: Vec::new(),
             remote_places: Vec::new(),
             insecure_http: Vec::new(),
             place_names: crate::place_names::Names::new(),
@@ -1227,6 +1267,7 @@ impl Default for Settings {
             taskbar_pins_id: None,
             whats_new_auto: true,
             whats_new_seen: None,
+            whats_new_previewed: None,
             open_with_extra: Vec::new(),
             show_checkboxes: false,
             status_chip: true,
@@ -1248,6 +1289,8 @@ impl Default for Settings {
 
 /// Max entries in the sidebar Network section.
 const NET_PLACES_MAX: usize = 6;
+/// Most removed shares remembered; the oldest removal is forgotten first.
+const NET_PLACES_REMOVED_MAX: usize = 100;
 
 impl Settings {
     /// Default sort from settings.
@@ -1278,7 +1321,12 @@ impl Settings {
         let Some(share) = arke_core::net::share_root(path) else {
             return;
         };
-        if self.net_places.first() == Some(&share) {
+        if self.net_places.first() == Some(&share)
+            || self
+                .net_places_removed
+                .iter()
+                .any(|p| arke_core::path::same(p, &share))
+        {
             return;
         }
         self.net_places
@@ -1287,8 +1335,42 @@ impl Settings {
         self.net_places.truncate(NET_PLACES_MAX);
     }
 
+    /// Drops the copies of a share a file saved by 0.11.1 holds (the same share in another letter
+    /// case or with a trailing separator), keeping the newest, and the ones the user removed.
+    fn dedupe_net_places(&mut self) {
+        let removed = &self.net_places_removed;
+        let mut seen = std::collections::HashSet::new();
+        self.net_places.retain(|p| {
+            let key = arke_core::path::key(p);
+            !removed.iter().any(|r| arke_core::path::key(r) == key) && seen.insert(key)
+        });
+    }
+
+    /// A share typed in the path bar: no longer removed, so opening it lists it again. Only
+    /// visits by other ways (a link, history) leave a removed share out.
+    pub(crate) fn unforget_share(&mut self, path: &Path) {
+        if let Some(share) = arke_core::net::share_root(path) {
+            self.net_places_removed
+                .retain(|p| !arke_core::path::same(p, &share));
+        }
+    }
+
+    /// Takes a share out of the Network list for good: visiting it later does not add it again,
+    /// unless it is typed in the path bar (`unforget_share`).
     pub(crate) fn forget_share(&mut self, share: &Path) {
-        self.net_places.retain(|p| p != share);
+        self.net_places.retain(|p| !arke_core::path::same(p, share));
+        if !self
+            .net_places_removed
+            .iter()
+            .any(|p| arke_core::path::same(p, share))
+        {
+            self.net_places_removed.push(share.to_path_buf());
+            let extra = self
+                .net_places_removed
+                .len()
+                .saturating_sub(NET_PLACES_REMOVED_MAX);
+            self.net_places_removed.drain(..extra);
+        }
         self.place_names.remove(&crate::place_names::key(share));
     }
 
@@ -1822,6 +1904,7 @@ fn decode(bytes: &[u8]) -> serde_json::Result<Settings> {
     let mut settings: Settings = serde_json::from_slice(bytes)?;
     // Not a migration: every version writes Acrylic this way, for 0.10's sake.
     settings.read_backdrop(bytes);
+    settings.dedupe_net_places();
     let from = usize::try_from(settings.version).unwrap_or(usize::MAX);
     for migrate in MIGRATIONS.iter().skip(from) {
         migrate(&mut settings, bytes);
@@ -2948,6 +3031,36 @@ mod tests {
         assert_eq!(
             s.remote_places,
             [place("https://dav.example.com/files", None)]
+        );
+    }
+
+    #[test]
+    fn a_removed_share_is_not_remembered_again() {
+        let mut s = Settings::default();
+        s.remember_share(Path::new(r"\\nas\docs\a"));
+        s.forget_share(Path::new(r"\\nas\docs"));
+        assert!(s.net_places.is_empty());
+        s.remember_share(Path::new(r"\\NAS\Docs\b"));
+        assert!(
+            s.net_places.is_empty(),
+            "visiting it does not bring it back"
+        );
+        s.forget_share(Path::new(r"\\nas\docs\"));
+        assert_eq!(
+            s.net_places_removed.len(),
+            1,
+            "removed once, whatever the spelling"
+        );
+    }
+
+    #[test]
+    fn saved_copies_of_a_share_are_merged_on_load() {
+        let json = r#"{"net_places": ["\\\\nas\\docs", "\\\\NAS\\Docs\\", "\\\\nas\\gone", "\\\\nas\\media"],
+            "net_places_removed": ["\\\\NAS\\GONE"]}"#;
+        let s = decode(json.as_bytes()).expect("settings decode");
+        assert_eq!(
+            s.net_places,
+            [PathBuf::from(r"\\nas\docs"), PathBuf::from(r"\\nas\media")]
         );
     }
 

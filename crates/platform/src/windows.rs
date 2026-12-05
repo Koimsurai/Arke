@@ -43,6 +43,8 @@ pub mod recycle;
 pub mod redirection_guard;
 pub mod registry;
 pub mod shell_drop;
+pub mod shell_new;
+pub mod shell_notify;
 pub mod takeover;
 pub mod text;
 pub mod tray;
@@ -730,6 +732,98 @@ pub fn read_reg_string(
     }
     let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
     Some(String::from_utf16_lossy(&buf[..len])).filter(|s| !s.is_empty())
+}
+
+/// A value of any type as stored (strings unexpanded), with its type (`REG_SZ` is 1); `None`
+/// when it isn't there. Unlike [`read_reg_string`], an empty string is `Some`. Read only.
+pub fn read_reg_raw(
+    root: windows::Win32::System::Registry::HKEY,
+    key: &str,
+    value: &str,
+) -> Option<(u32, Vec<u8>)> {
+    use windows::Win32::System::Registry::{
+        REG_VALUE_TYPE, RRF_NOEXPAND, RRF_RT_ANY, RegGetValueW,
+    };
+    let (key, value) = (wide(key), wide(value));
+    let flags = RRF_RT_ANY | RRF_NOEXPAND;
+    let mut kind = REG_VALUE_TYPE(0);
+    let mut bytes = 0u32;
+    // SAFETY: both names are NUL-terminated; this call only reads the type and size.
+    let sized = unsafe {
+        RegGetValueW(
+            root,
+            PCWSTR(key.as_ptr()),
+            PCWSTR(value.as_ptr()),
+            flags,
+            Some(&raw mut kind),
+            None,
+            Some(&raw mut bytes),
+        )
+    };
+    if sized.is_err() {
+        return None;
+    }
+    if bytes == 0 {
+        return Some((kind.0, Vec::new()));
+    }
+    let mut data = vec![0u8; bytes as usize];
+    // SAFETY: `data` holds `bytes` writable bytes; the names are NUL-terminated.
+    let read = unsafe {
+        RegGetValueW(
+            root,
+            PCWSTR(key.as_ptr()),
+            PCWSTR(value.as_ptr()),
+            flags,
+            Some(&raw mut kind),
+            Some(data.as_mut_ptr().cast()),
+            Some(&raw mut bytes),
+        )
+    };
+    if read.is_err() {
+        return None;
+    }
+    data.truncate(bytes as usize);
+    Some((kind.0, data))
+}
+
+/// Names of a registry key's values (empty if it can't be opened). Read only.
+pub fn reg_value_names(root: windows::Win32::System::Registry::HKEY, key: &str) -> Vec<String> {
+    use windows::Win32::System::Registry::{HKEY, KEY_READ, RegEnumValueW, RegOpenKeyExW};
+    use windows::core::Owned;
+    let name = wide(key);
+    let mut handle = HKEY::default();
+    // SAFETY: name is NUL-terminated; the handle is closed by the Owned below.
+    let opened =
+        unsafe { RegOpenKeyExW(root, PCWSTR(name.as_ptr()), None, KEY_READ, &raw mut handle) };
+    if opened.is_err() {
+        return Vec::new();
+    }
+    // SAFETY: RegOpenKeyExW just opened this key for us; Owned closes it once, when it drops.
+    let handle = unsafe { Owned::new(handle) };
+    let mut out = Vec::new();
+    // Value names are at most 16383 characters.
+    let mut buf = vec![0u16; 16_384];
+    for index in 0.. {
+        let mut len = buf.len() as u32;
+        // SAFETY: buf holds len UTF-16 units; the type and data are not asked for.
+        let result = unsafe {
+            RegEnumValueW(
+                *handle,
+                index,
+                Some(windows::core::PWSTR(buf.as_mut_ptr())),
+                &raw mut len,
+                None,
+                None,
+                None,
+                None,
+            )
+        };
+        if result.is_err() {
+            break;
+        }
+        out.push(String::from_utf16_lossy(&buf[..len as usize]));
+    }
+    out
 }
 
 #[cfg(test)]

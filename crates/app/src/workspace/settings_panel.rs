@@ -13,8 +13,9 @@
 //! The page is a view of its own, [`SettingsPanel`]: it keeps what it shows (the category, the
 //! expanded cards, the dropdown, the text boxes, the search) and watches the settings itself.
 //! What only the window can do (closing the page, showing a file in a tab, the file picker, What's
-//! New) it asks for with a [`SettingsEvent`]. Each category is a module of its own
-//! (`appearance.rs`, `files.rs`, ...) that draws its rows with `rows.rs`.
+//! New) it asks for with a [`SettingsEvent`]. Which rows each page has, in which group and order,
+//! is one table (`registry.rs`); the modules (`appearance.rs`, `files.rs`, ...) draw the rows
+//! with `rows.rs`, and `reset.rs` marks and resets the ones that differ from their defaults.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -44,13 +45,19 @@ mod appearance;
 mod backup;
 mod context_menu;
 mod files;
+mod general;
+mod registry;
+mod reset;
 mod rows;
 mod search;
 mod search_page;
 mod shortcuts;
 mod sorting;
 mod startup;
+mod tabs_sidebar;
 mod tiles;
+
+use registry::{PAGES, PageDef};
 
 pub(crate) use rows::flyout_switch;
 // The About page's removal card is the only user outside; it is Windows-only.
@@ -96,6 +103,7 @@ pub(super) fn bind_keys(cx: &mut App) {
         KeyBinding::new("f6", OtherArea, Some("SettingsPage")),
         KeyBinding::new("shift-f6", OtherArea, Some("SettingsPage")),
     ]);
+    reset::bind_keys(cx);
 }
 
 /// The Settings page open in a tab: which tab owns it (it closes if that tab's folder changes)
@@ -160,6 +168,8 @@ pub(crate) struct SettingsPanel {
     import_input: Entity<TextInput>,
     /// Path input for adding an "Open with" app.
     app_input: Entity<TextInput>,
+    /// The keyboard on the rows of the pinned commands and the "Open with" programs (#836).
+    menu_rows: super::menuprefs::RowKeys,
     /// About › Updates: the download route (`update_route.rs`).
     route_input: Entity<TextInput>,
     /// The external copy and preview programs' command lines (`external.rs`).
@@ -194,6 +204,22 @@ pub(crate) struct SettingsPanel {
         Option<crate::motion::Leaving<super::uninstall_page::UninstallAsk>>,
     /// The search box in the title bar and what it found (#400).
     search: search::Search,
+    /// Each modified row's "↺" focus, made the first time the row is modified (`reset.rs`).
+    reset_keys: RefCell<HashMap<&'static str, FocusHandle>>,
+    /// Where each modified row is in the window, for its menu to open under it.
+    row_bounds: Rc<RefCell<HashMap<&'static str, Bounds<Pixels>>>>,
+    /// The row whose menu is open (the dropdown `reset::ROW_MENU`).
+    row_menu: Option<&'static registry::Row>,
+    /// "Reset all" (General › Settings data), "Reset this page" and the "Undo" after either:
+    /// the keyboard goes back to them.
+    reset_all_focus: FocusHandle,
+    page_reset_focus: FocusHandle,
+    undo_focus: FocusHandle,
+    /// The reset's confirmation, when open, and one cancelled, fading out.
+    reset_ask: Option<reset::ResetAsk>,
+    reset_closing: Option<crate::motion::Leaving<reset::ResetAsk>>,
+    /// The reset just done, for its "Undo".
+    reset_note: Option<reset::ResetNote>,
     /// The text boxes' events, and the settings, which the page redraws for.
     _subscriptions: Vec<Subscription>,
 }
@@ -252,6 +278,17 @@ fn nav_w_compact() -> gpui::Pixels {
     crate::theme::scaled_px(56.)
 }
 
+/// The line that sets the last category, about Arke itself, apart from the settings.
+fn nav_line() -> AnyElement {
+    div()
+        .flex_none()
+        .h(px(1.))
+        .mx(theme::s_12())
+        .my(theme::s_4())
+        .bg(theme::line())
+        .into_any_element()
+}
+
 /// A focus handle Tab stops at (#322): a tracked handle is a tab stop by its own setting, not
 /// the element's.
 fn stop_handle(cx: &mut App) -> FocusHandle {
@@ -267,60 +304,9 @@ pub(super) struct Page<'a> {
     pub(super) window: &'a Window,
 }
 
-/// A category: its name (a locale key), its icon, and what draws its rows.
-struct PageDef {
-    title: &'static str,
-    icon: Icon,
-    draw: fn(&Page<'_>, &mut Context<SettingsPanel>) -> Vec<AnyElement>,
-}
-
-/// The categories, in the order the list shows them. The search notes each page's rows under its
-/// index here (#400).
-const PAGES: [PageDef; 8] = [
-    PageDef {
-        title: "settings.appearance",
-        icon: Icon::Theme,
-        draw: appearance::draw,
-    },
-    PageDef {
-        title: "settings.files",
-        icon: Icon::FileExt,
-        draw: files::draw,
-    },
-    PageDef {
-        title: "settings.sorting",
-        icon: Icon::Sort,
-        draw: sorting::draw,
-    },
-    PageDef {
-        title: "settings.startup",
-        icon: Icon::Power,
-        draw: startup::draw,
-    },
-    PageDef {
-        title: "settings.search",
-        icon: Icon::Search,
-        draw: search_page::draw,
-    },
-    PageDef {
-        title: "settings.context_menu",
-        icon: Icon::Menu,
-        draw: context_menu::draw,
-    },
-    PageDef {
-        title: "settings.shortcuts",
-        icon: Icon::Bolt,
-        draw: shortcuts::draw,
-    },
-    PageDef {
-        title: "settings.about",
-        icon: Icon::Info,
-        draw: about::draw,
-    },
-];
-
-/// Index of the About category; the "Import Arke settings" context menu opens it directly.
-pub(super) const ABOUT: usize = 7;
+/// The General page, where the settings' backup is: the "Import Arke settings" context menu
+/// opens it.
+pub(super) const GENERAL: usize = 0;
 
 /// A category's name in the UI language.
 fn page_title(def: &PageDef) -> SharedString {
@@ -673,6 +659,7 @@ impl SettingsPanel {
         let store = SettingsStore::global(cx);
         subscriptions.push(cx.observe_in(&store, window, |this, _, window, cx| {
             this.sync_accent_input(window, cx);
+            this.sync_text_boxes(window, cx);
             cx.notify();
         }));
         // What the pages show of the rest of the app: the update and the problem report (About),
@@ -727,6 +714,7 @@ impl SettingsPanel {
             category: 0,
             import_input,
             app_input,
+            menu_rows: super::menuprefs::RowKeys::default(),
             route_input,
             copy_input,
             preview_input,
@@ -745,6 +733,15 @@ impl SettingsPanel {
             #[cfg(windows)]
             uninstall_closing: None,
             search,
+            reset_keys: RefCell::default(),
+            row_bounds: Rc::default(),
+            row_menu: None,
+            reset_all_focus: stop_handle(cx),
+            page_reset_focus: stop_handle(cx),
+            undo_focus: stop_handle(cx),
+            reset_ask: None,
+            reset_closing: None,
+            reset_note: None,
             _subscriptions: subscriptions,
         };
         this.sync_backdrop_thumb(cx);
@@ -784,10 +781,20 @@ impl SettingsPanel {
         let Some(dropdown) = self.dropdown.as_mut() else {
             return;
         };
-        let Some(button) = self.dropdown_buttons.borrow().get(dropdown.id).copied() else {
-            return;
+        // A row's menu opened by a right-click opens at the pointer; the rest under their button
+        // (a row's menu from the keyboard, under the row).
+        let anchor = if let Some(at) = dropdown.at {
+            let (x, y) = crate::popup::to_screen(window, at);
+            crate::popup::Anchor::At(x, y)
+        } else {
+            let Some(button) = self.dropdown_buttons.borrow().get(dropdown.id).copied() else {
+                return;
+            };
+            crate::popup::Anchor::Below {
+                control: crate::popup::rect_to_screen(window, button),
+                align_right: true,
+            }
         };
-        let control = crate::popup::rect_to_screen(window, button);
         let content: crate::popup::Content = {
             let panel = Rc::downgrade(&self.dropdown_panel);
             let shown = Rc::downgrade(&self.dropdown_shown);
@@ -801,10 +808,7 @@ impl SettingsPanel {
             })
         };
         dropdown.popup.ensure_handed(
-            || crate::popup::Anchor::Below {
-                control,
-                align_right: true,
-            },
+            move || anchor,
             |this: &mut Self| this.dropdown.as_mut().map(|d| &mut d.popup),
             content,
             |this, _, cx| {
@@ -890,6 +894,8 @@ impl SettingsPanel {
         if self.category != ix {
             self.category = ix;
             self.dropdown = None;
+            // "Undo" belongs to the page the reset was done on.
+            self.reset_note = None;
             crate::components::Switch::settle();
             // Start at the top when switching category.
             self.scroll.set_offset(point(px(0.), px(0.)));
@@ -995,10 +1001,11 @@ impl SettingsPanel {
                 PAGES
                     .iter()
                     .enumerate()
-                    .map(|(ix, def)| {
+                    .flat_map(|(ix, def)| {
                         let title = page_title(def);
                         let on = ix == selected;
-                        div()
+                        let line = (ix + 1 == PAGES.len()).then(nav_line);
+                        let category = div()
                             .id(("settings-category", ix))
                             .a11y_lazy(gpui::Role::Tab, {
                                 let title = title.clone();
@@ -1048,6 +1055,8 @@ impl SettingsPanel {
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.show_category(ix, cx);
                             }))
+                            .into_any_element();
+                        line.into_iter().chain(std::iter::once(category))
                     })
                     .collect::<Vec<_>>(),
             )
@@ -1082,26 +1091,40 @@ impl SettingsPanel {
         let selected = self.category.min(PAGES.len() - 1);
         let query = self.search.query(cx);
         self.search.begin(&query, selected);
+        let row_menu = self.row_menu_list(&ui);
         if query.is_empty() {
             let def = &PAGES[selected];
             search::page(selected);
-            let cards = (def.draw)(&page, cx);
+            let cards = registry::draw_page(def.id, &page, cx);
             search::finish();
             let title = page_title(def);
+            let reset = self.page_reset(def.id, s, cx);
+            let note = self.reset_note_line(cx);
             return vec![
                 div()
-                    .id("settings-page-title")
-                    .a11y(gpui::Role::Heading, title.clone())
-                    .aria_level(1)
                     .pb(theme::s_4())
-                    .map(theme::type_page_title)
-                    .child(title)
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(theme::s_16())
+                    .child(
+                        div()
+                            .id("settings-page-title")
+                            .a11y(gpui::Role::Heading, title.clone())
+                            .aria_level(1)
+                            .min_w_0()
+                            .map(theme::type_page_title)
+                            .child(title),
+                    )
+                    .children(reset)
                     .into_any_element(),
                 div()
                     .flex()
                     .flex_col()
                     .gap(theme::s_8())
+                    .children(note)
                     .children(cards)
+                    .children(row_menu)
                     .with_animation(
                         ("settings-category-body", selected),
                         rows::anim(),
@@ -1112,7 +1135,7 @@ impl SettingsPanel {
         }
         for (ix, def) in PAGES.iter().enumerate() {
             search::page(ix);
-            (def.draw)(&page, cx);
+            registry::draw_page(def.id, &page, cx);
         }
         let found = search::finish();
         let pages: Vec<(SharedString, Icon)> = PAGES
@@ -1136,6 +1159,7 @@ impl Render for SettingsPanel {
         let uninstall_dialog = self.render_uninstall_dialog(cx);
         #[cfg(not(windows))]
         let uninstall_dialog: Option<AnyElement> = None;
+        let reset_dialog = self.reset_dialog(cx);
         let compact = window.viewport_size().width < nav_compact_below();
         // The control with the focus went (a row's button that closed with what it did): the page
         // takes the focus, so the keys keep working (#322).
@@ -1221,7 +1245,8 @@ impl Render for SettingsPanel {
                         self.scroll.clone(),
                         Rc::clone(&self.scrollbar_drag),
                     ))
-                    .children(uninstall_dialog),
+                    .children(uninstall_dialog)
+                    .children(reset_dialog),
             )
     }
 }
@@ -1259,9 +1284,14 @@ impl SettingsPanel {
 mod tests {
     use super::*;
 
-    /// The About page's index is the one the "Import Arke settings" menu opens.
+    /// The "Import Arke settings" menu opens General, where the backup is.
     #[test]
-    fn about_is_the_page_the_import_opens() {
-        assert_eq!(PAGES[ABOUT].title, "settings.about");
+    fn the_import_opens_the_page_with_the_backup() {
+        assert_eq!(PAGES[GENERAL].id, registry::PageId::General);
+        assert!(
+            registry::ROWS
+                .iter()
+                .any(|r| r.key == "backup" && r.page == registry::PageId::General)
+        );
     }
 }

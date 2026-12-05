@@ -566,7 +566,13 @@ fn the_program_can_be_changed(cx: &mut TestAppContext) {
     wait_screen(cx, "the new program", |cx| {
         info(cx, "Opens with").as_deref() == Some("Paint")
     });
-    assert_eq!(*shell.chose_app.lock(), vec![PathBuf::from(r"C:\p\a.txt")]);
+    // "Change..." sets the default app; it must not open the file or use "Open with...".
+    assert_eq!(
+        *shell.set_default_app_calls.lock(),
+        vec![PathBuf::from(r"C:\p\a.txt")]
+    );
+    assert!(shell.chose_app.lock().is_empty());
+    assert!(shell.opened.lock().is_empty());
     assert!(shell.native_properties.lock().is_empty());
 }
 

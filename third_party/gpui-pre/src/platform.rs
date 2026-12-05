@@ -2847,6 +2847,12 @@ pub struct WindowParams {
     #[cfg_attr(any(target_os = "linux", target_os = "freebsd"), allow(dead_code))]
     pub show: bool,
 
+    /// Arke: the window opens maximized (`WindowBounds::Maximized`; `bounds` are then its
+    /// restore bounds). The Windows backend shows it maximized at once instead of showing it
+    /// at `bounds` and maximizing a moment later (#244).
+    #[cfg_attr(any(target_os = "linux", target_os = "freebsd"), allow(dead_code))]
+    pub maximized: bool,
+
     /// An image to set as the window icon (x11 only)
     #[cfg_attr(feature = "wayland", allow(dead_code))]
     pub icon: Option<Arc<image::RgbaImage>>,

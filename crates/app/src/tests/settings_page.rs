@@ -27,6 +27,7 @@ fn accent_hex_field_applies_complete_codes(cx: &mut TestAppContext) {
     set(cx, Accent::Color(0x8e_4ec6));
     cx.dispatch_action(crate::workspace::OpenSettings);
     cx.run_until_parked();
+    settings_category(cx, &t!("settings.appearance"));
     let input = read_settings(&ws, cx, |p, _| p.accent_input_for_test())
         .expect("settings page should have a hex field");
     assert_eq!(input.update(cx, |i, _| i.text().to_string()), "#8E4EC6");
@@ -132,7 +133,7 @@ fn settings_export_import_and_undo(cx: &mut TestAppContext) {
     set_density(cx, Density::Compact);
     cx.dispatch_action(crate::workspace::OpenSettings);
     cx.run_until_parked();
-    settings_category(cx, &t!("settings.about"));
+    settings_category(cx, &t!("settings.page_general"));
     expand_card(cx, &t!("backup.title"));
     press_as(cx, "Button", &t!("backup.export"));
     wait_note(cx, "export", &|n| n.starts_with(exported_prefix.as_str()));
@@ -291,10 +292,10 @@ fn an_outdated_search_service_offers_an_update(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("search-service").is_some(), "Remove stays");
 }
 
-/// Settings › Startup: while "Open folders in Arke" is on and programs running as administrator
-/// still open File Explorer, the setting's row says so with "Fix", which asks for approval again
-/// (#451, #629). Not while the setting is off, not once they reach Arke, and "Fix" can't be
-/// pressed while a prompt is up.
+/// Settings › Integration: while "Open folders in Arke" is on and programs running as
+/// administrator still open File Explorer, the setting's row says so with "Fix", which asks for
+/// approval again (#451, #629). Not while the setting is off, not once they reach Arke, and "Fix"
+/// can't be pressed while a prompt is up.
 #[gpui::test]
 fn admin_programs_line_offers_a_fix_while_the_setting_is_on(cx: &mut TestAppContext) {
     use crate::platform::takeover::{
@@ -312,7 +313,7 @@ fn admin_programs_line_offers_a_fix_while_the_setting_is_on(cx: &mut TestAppCont
     let jobs = cx.update(|_, cx| set_admin_programs_for_test(missing, cx));
     cx.dispatch_action(crate::workspace::OpenSettings);
     cx.run_until_parked();
-    settings_category(cx, &t!("settings.startup"));
+    settings_category(cx, &t!("settings.page_integration"));
     cx.run_until_parked();
     assert!(!settings(cx).open_folders_in_arke, "off by default");
     assert!(
@@ -652,8 +653,9 @@ fn first_run_card_can_be_dismissed(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("welcome").is_none());
 }
 
-/// Settings › Files › Copy and move: the dropdown for a drag with no key held opens on the current
-/// choice, and picking the other one changes the setting (the store writes it to disk).
+/// Settings › File operations › Copy and move: the dropdown for a drag with no key held opens on
+/// the current choice, and picking the other one changes the setting (the store writes it to
+/// disk).
 #[gpui::test]
 fn the_drag_default_dropdown_shows_and_changes_the_setting(cx: &mut TestAppContext) {
     use crate::explorer::drop_policy::DragDefault;
@@ -661,7 +663,7 @@ fn the_drag_default_dropdown_shows_and_changes_the_setting(cx: &mut TestAppConte
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\o");
-    // Tall enough that the whole Files page is in view.
+    // Tall enough that the whole File operations page is in view.
     cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(4000.)));
     cx.update(|_, cx| {
         SettingsStore::global(cx).update(cx, |s, cx| {
@@ -670,7 +672,7 @@ fn the_drag_default_dropdown_shows_and_changes_the_setting(cx: &mut TestAppConte
     });
     cx.dispatch_action(crate::workspace::OpenSettings);
     cx.run_until_parked();
-    settings_category(cx, &t!("settings.files"));
+    settings_category(cx, &t!("settings.page_file_ops"));
     cx.run_until_parked();
     let cursor = |cx: &mut VisualTestContext| {
         read_settings(&ws, cx, |p, _| p.dropdown_cursor_for_test())
@@ -680,7 +682,7 @@ fn the_drag_default_dropdown_shows_and_changes_the_setting(cx: &mut TestAppConte
 
     let button = cx
         .debug_bounds("drag-default")
-        .expect("the drag dropdown is drawn on the Files page");
+        .expect("the drag dropdown is drawn on the File operations page");
     cx.simulate_click(button.center(), gpui::Modifiers::none());
     cx.run_until_parked();
     assert_eq!(cursor(cx), (1, false), "the list opens on \"Always copy\"");

@@ -714,17 +714,19 @@ fn grouped_details_have_clickable_headers(cx: &mut TestAppContext) {
     assert_eq!(view.update(cx, |v, _| selected_names(v)), ["banana.txt"]);
 }
 
-/// #313: in a narrow window the column chips of Settings › Sorting and view wrap onto more
-/// lines; the card's title keeps a third of the row instead of being squeezed to a letter a line.
+/// #313: in a narrow window the column chips of Settings › Browsing › Details view wrap onto
+/// more lines; the card's title keeps a third of the row instead of being squeezed to a letter a
+/// line.
 #[gpui::test]
 fn column_chips_wrap_in_a_narrow_window(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
-    cx.simulate_resize(gpui::size(gpui::px(820.), gpui::px(900.)));
+    // Narrow, and tall enough for the Browsing page's last group.
+    cx.simulate_resize(gpui::size(gpui::px(820.), gpui::px(2400.)));
     cx.dispatch_action(crate::workspace::OpenSettings);
     cx.run_until_parked();
-    settings_category(cx, &t!("settings.sorting"));
+    settings_category(cx, &t!("settings.page_browsing"));
     for _ in 0..3 {
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();

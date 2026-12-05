@@ -57,6 +57,7 @@ mod list_inset;
 mod live_preview_save;
 #[cfg(windows)]
 mod live_recycle;
+mod menu_content;
 mod menu_customize;
 mod menu_parts;
 mod motion;
@@ -82,6 +83,7 @@ mod scale;
 mod screen;
 mod search_columns;
 mod search_select;
+mod settings_reset;
 mod settings_search;
 mod side_menus;
 mod sidebar_keys;
@@ -317,6 +319,13 @@ struct FakeShell {
     packaged_types: Mutex<Vec<(String, Vec<String>)>>,
     /// Items added at the end of the whole Windows menu.
     extra_menu: Mutex<Vec<crate::shell::ShellMenuEntry>>,
+    /// Class ids blocked for File Explorer (`Shell Extensions\Blocked`, #731).
+    blocked_extensions: Mutex<Vec<String>>,
+    /// The file types under "New" (#735), and how many times they were read.
+    new_types: Mutex<crate::shell::NewTypes>,
+    new_types_read: std::sync::atomic::AtomicUsize,
+    /// New files given what their type starts with (path, fill).
+    filled: Mutex<Vec<(PathBuf, crate::shell::NewFill)>>,
     /// While set, reading one source's menu waits for a message on it (a slow source).
     part_gate: Mutex<Option<flume::Receiver<()>>>,
     /// Submenus the whole menu says are still filling ([`crate::shell::ShellMenu::filling`]).
@@ -433,6 +442,8 @@ struct FakeShell {
     pipe_missing: std::sync::atomic::AtomicBool,
     /// Files Windows' "Choose another app" dialog was opened for.
     chose_app: Mutex<Vec<PathBuf>>,
+    /// Files the "choose the default app" dialog (Properties "Change...") was opened for.
+    set_default_app_calls: Mutex<Vec<PathBuf>>,
     /// Attribute changes asked for (paths, bits set, bits cleared); they fail while
     /// `fail_attributes` is set.
     attribute_calls: Mutex<Vec<(Vec<PathBuf>, u32, u32)>>,
@@ -1231,6 +1242,40 @@ impl Shell for FakeShell {
             .collect()
     }
 
+    fn packaged_commands_of_type(&self, kind: &str) -> Vec<String> {
+        assert!(!arke_core::fs::is_ui_thread());
+        self.packaged_types
+            .lock()
+            .iter()
+            .filter(|(_, types)| types.iter().any(|t| t.eq_ignore_ascii_case(kind)))
+            .map(|(clsid, _)| clsid.clone())
+            .collect()
+    }
+
+    fn blocked_shell_extensions(&self) -> Arc<[String]> {
+        assert!(!arke_core::fs::is_ui_thread());
+        self.blocked_extensions.lock().clone().into()
+    }
+
+    fn new_file_types(&self) -> crate::shell::NewTypes {
+        assert!(
+            !arke_core::fs::is_ui_thread(),
+            "New's file types read on the UI thread"
+        );
+        self.new_types_read
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.new_types.lock().clone()
+    }
+
+    fn fill_new_file(&self, path: &Path, fill: &crate::shell::NewFill) -> Result<(), ShellError> {
+        assert!(
+            !arke_core::fs::is_ui_thread(),
+            "a new file filled on the UI thread"
+        );
+        self.filled.lock().push((path.to_path_buf(), fill.clone()));
+        Ok(())
+    }
+
     fn shell_menu_handlers(
         &self,
         _paths: &[PathBuf],
@@ -1465,6 +1510,16 @@ impl Shell for FakeShell {
         if self.pipe_missing.load(Ordering::Relaxed) {
             return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
         }
+        Ok(())
+    }
+
+    fn set_default_app(&self, path: &Path, _owner: Option<WindowRef>) -> Result<(), ShellError> {
+        assert!(
+            !arke_core::fs::is_ui_thread(),
+            "set_default_app called on the UI thread"
+        );
+        self.set_default_app_calls.lock().push(path.to_path_buf());
+        *self.app_name.lock() = Some("Paint".into());
         Ok(())
     }
 

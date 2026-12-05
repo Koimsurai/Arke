@@ -862,6 +862,10 @@ impl Watch {
         };
         if !takeover::watcher_takes(&target) {
             log::info!("takeover: File Explorer opened at {parsing}, leaving it");
+            // Where Windows sends Win+E straight to File Explorer, this is what a Win+E looks like
+            // when Windows removed the Win+E hook: the hook (if one runs) installs itself again,
+            // so the next Win+E opens Arke (#34).
+            super::e_hook::refresh();
             return None;
         }
         if !takeover::allowed_by_test_root(&target, self.test_root.as_deref()) {

@@ -1329,6 +1329,21 @@ impl Shell for RemoteShell {
     fn packaged_commands(&self, kind: &str) -> Vec<String> {
         self.inner.packaged_commands(kind)
     }
+    fn packaged_commands_of_type(&self, kind: &str) -> Vec<String> {
+        self.inner.packaged_commands_of_type(kind)
+    }
+    fn blocked_shell_extensions(&self) -> Arc<[String]> {
+        self.inner.blocked_shell_extensions()
+    }
+    fn new_file_types(&self) -> crate::shell::NewTypes {
+        self.inner.new_file_types()
+    }
+    fn fill_new_file(&self, path: &Path, fill: &crate::shell::NewFill) -> Result<(), ShellError> {
+        if remote(path).is_some() {
+            return Err(ShellError::NotOnRemote);
+        }
+        self.inner.fill_new_file(path, fill)
+    }
     fn shell_menu_handlers(
         &self,
         paths: &[PathBuf],
@@ -1483,6 +1498,12 @@ impl Shell for RemoteShell {
             return Err(ShellError::NotOnRemote);
         }
         self.inner.choose_app(path, owner)
+    }
+    fn set_default_app(&self, path: &Path, owner: Option<WindowRef>) -> Result<(), ShellError> {
+        if remote(path).is_some() {
+            return Err(ShellError::NotOnRemote);
+        }
+        self.inner.set_default_app(path, owner)
     }
     fn open_terminal(&self, dir: &Path) -> Result<(), ShellError> {
         if remote(dir).is_some() {

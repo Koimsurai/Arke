@@ -272,6 +272,14 @@ impl Sidebar {
             .on_action(self.on_window(Workspace::sidebar_open))
             .on_action(self.on_window(Workspace::sidebar_leave))
             .on_action(self.on_window(Workspace::sidebar_menu))
+            .on_action(self.on_window(Workspace::sidebar_rename))
+            // Shift+Alt with the arrows moves a favorite (#836), and screen readers are told
+            // where it went.
+            .on_action(self.on_window(Workspace::sidebar_move_earlier))
+            .on_action(self.on_window(Workspace::sidebar_move_later))
+            .on_action(self.on_window(Workspace::sidebar_move_first))
+            .on_action(self.on_window(Workspace::sidebar_move_last))
+            .a11y_announce(|| self.keys.said())
             .relative()
             .children(self.pin_out_watch(cx))
             .flex()

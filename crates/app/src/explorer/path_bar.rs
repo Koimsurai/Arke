@@ -524,11 +524,14 @@ impl Explorer {
             });
         }
         // Network: the shares opened before, by name, as the sidebar's Network lists them.
-        let mut shares = crate::settings::SettingsStore::global(cx)
+        let mut shares: Vec<std::path::PathBuf> = crate::settings::SettingsStore::global(cx)
             .read(cx)
             .settings
             .net_places
-            .clone();
+            .iter()
+            .filter(|s| !crate::place_names::listed_among(&self.places, s))
+            .cloned()
+            .collect();
         shares.sort_by_cached_key(|s| s.to_string_lossy().to_lowercase());
         let mut group = true;
         for share in shares {

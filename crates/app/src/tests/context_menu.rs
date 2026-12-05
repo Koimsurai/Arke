@@ -29,8 +29,10 @@ fn background_menu_new_text_file_and_more_options(cx: &mut TestAppContext) {
             .open
             .as_ref()
             .map(|m| m.labels_at(1))),
+        // No file types registered for "New" in the fake: Folder and Arke's own text document.
         Some(vec![
-            t!("menu.new_folder").into_owned(),
+            t!("menu.new_sub_folder").into_owned(),
+            "—".to_owned(),
             t!("menu.new_text_file").into_owned()
         ])
     );

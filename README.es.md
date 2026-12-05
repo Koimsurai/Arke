@@ -144,8 +144,8 @@ Arke apareció en el [boletín tecnológico n.º 420 de Ruan Yifeng](https://www
 - Los teléfonos y otros dispositivos conectados por USB aparecen en Este equipo: explórelos, abra archivos y cópielos al
   equipo (por ahora solo lectura, así que nada cambia en el dispositivo).
 - Archivos comprimidos: vista previa y extracción de zip y 7z (también con contraseña), tar (.gz, .xz, .bz2, .zst) y RAR, compresión a zip.
-  RAR y los tar xz / bzip2 / zstd usan la libarchive integrada en Windows (mejor en Windows 11
-  23H2 y posteriores).
+  RAR y los tar xz / bzip2 / zstd requieren Windows 11 (usan la libarchive integrada en él;
+  23H2 y posteriores los leen todos).
 
 **Windows**
 - Las carpetas grandes van a la Papelera de reciclaje de una vez en las unidades locales: 20 000 archivos en aproximadamente un cuarto de

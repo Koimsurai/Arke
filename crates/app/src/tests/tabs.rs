@@ -2349,6 +2349,52 @@ fn the_collapsed_sidebar_opens_while_the_pointer_rests_on_it(cx: &mut TestAppCon
     assert!(!peek(cx));
 }
 
+/// #841: the pointer leaving the window (to the left, with no move over the content) closes the
+/// sidebar opened over the collapsed one, after the same moment as moving past its edge; coming
+/// back in before then keeps it.
+#[gpui::test]
+fn the_open_collapsed_sidebar_closes_when_the_pointer_leaves_the_window(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\a", 1);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\a"));
+    change(cx, |st| {
+        st.sidebar_collapsed = true;
+        st.sidebar_peek = true;
+    });
+    let peek =
+        |cx: &mut VisualTestContext| ws.update(cx, |ws, cx| ws.sidebar().read(cx).peek_open());
+    let rail = cx.debug_bounds("sidebar-rail").unwrap().center();
+    let none = gpui::Modifiers::none();
+    let leave = |cx: &mut VisualTestContext| {
+        cx.simulate_event(gpui::MouseExitEvent {
+            position: gpui::point(gpui::px(0.), rail.y),
+            ..Default::default()
+        });
+    };
+
+    cx.simulate_mouse_move(rail, None, none);
+    cx.executor().advance_clock(Duration::from_millis(600));
+    cx.run_until_parked();
+    assert!(peek(cx));
+
+    // Out to the left, and back in before it closed: stays.
+    leave(cx);
+    cx.executor().advance_clock(Duration::from_millis(100));
+    cx.simulate_mouse_move(rail, None, none);
+    cx.executor().advance_clock(Duration::from_millis(400));
+    cx.run_until_parked();
+    assert!(peek(cx), "came back before it closed");
+
+    // Out and gone: it closes.
+    leave(cx);
+    cx.executor().advance_clock(Duration::from_millis(400));
+    cx.run_until_parked();
+    assert!(!peek(cx), "the pointer left the window");
+    assert!(cx.debug_bounds("sidebar-peek").is_none());
+}
+
 /// A tab in the background keeps following its folder (its watcher sleeps until a change instead
 /// of polling): switching back shows what changed meanwhile, without a relist.
 #[gpui::test]

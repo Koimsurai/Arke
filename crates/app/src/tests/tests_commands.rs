@@ -401,6 +401,47 @@ fn backspace_clears_a_key_and_reset_brings_it_back(cx: &mut TestAppContext) {
     assert_eq!(go_up_keys(cx), default);
 }
 
+/// #508: Space opening Quick Look is the key of a command in the list, so clearing it turns the
+/// key off, and Reset brings it back.
+#[gpui::test]
+fn clearing_the_quick_look_key_stops_space_opening_it(cx: &mut TestAppContext) {
+    let (ws, cx) = start(cx);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    let open = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.quick_look.open);
+    cx.simulate_keystrokes("down space");
+    assert!(open(cx), "Space opens Quick Look by default");
+    cx.simulate_keystrokes("space");
+    assert!(!open(cx), "and closes it");
+    cx.simulate_keystrokes("shift-space");
+    assert!(
+        open(cx),
+        "Shift+Space opens it too, as before it was a command"
+    );
+    cx.simulate_keystrokes("space");
+    assert!(!open(cx));
+
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| crate::commands::clear(&mut st.shortcuts, "quick_look"),
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("space");
+    assert!(!open(cx), "no key: Space does nothing");
+
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.shortcuts.clear(), cx);
+        });
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("space");
+    assert!(open(cx), "the default key is back");
+}
+
 /// #604: only a lone Backspace clears; with a modifier it is an ordinary key to record or ignore.
 #[gpui::test]
 fn backspace_with_a_modifier_does_not_clear(cx: &mut TestAppContext) {

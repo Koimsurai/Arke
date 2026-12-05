@@ -5,7 +5,7 @@
 //! 2. The look: theme, background material and list density, which change as they are picked.
 //! 3. Open folders in Arke: nothing, folders from other apps, or Win+E as well. This is where the
 //!    registry is written (`HKEY_CURRENT_USER\Software\Classes`, through the same setting as
-//!    Settings › Startup), with the Start menu shortcut and starting with Windows that the
+//!    Settings › Integration), with the Start menu shortcut and starting with Windows that the
 //!    first-run card used to offer.
 //! 4. Folders pinned to File Explorer's Quick access that aren't favorites yet.
 //!

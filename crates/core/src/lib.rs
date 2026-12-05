@@ -92,7 +92,7 @@ pub(crate) mod alloc_peak {
     }
 }
 // File formats live in arke-formats; they keep their paths here (`arke_core::office`, ...).
-pub use arke_formats::{design, exif, highlight, markdown, office, text, text_lines};
+pub use arke_formats::{design, epub, exif, highlight, markdown, office, text, text_lines};
 
 pub mod archive;
 pub mod collate;

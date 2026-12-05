@@ -150,6 +150,16 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-f6", sidebar_keys::FocusPrevRegion, ctx),
     ]);
     sidebar_keys::bind_keys(cx);
+    // Shift+Alt with the arrows moves a favorite or a pinned command, as a drag does (#836).
+    crate::key_reorder::bind_keys(cx, "Sidebar", crate::key_reorder::Layout::Tiles);
+    crate::key_reorder::bind_keys(cx, "HomePage", crate::key_reorder::Layout::Grid);
+    // Settings › Context menu's rows: a pinned command moves, Delete removes a row.
+    crate::key_reorder::bind_keys(
+        cx,
+        menuprefs::ROW_CONTEXT,
+        crate::key_reorder::Layout::Column,
+    );
+    menuprefs::bind_keys(cx);
     // The folder keys also work on the pages that cover a tab (Home, Settings, the Recycle Bin,
     // What's new), which step aside for the folder under them (#77).
     for page in ["HomePage", "SettingsPage", "RecycleBin", "WhatsNewPage"] {

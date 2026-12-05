@@ -116,7 +116,7 @@ Arke 登上了[阮一峰《科技爱好者周刊》第 420 期](https://www.ruan
 - OneDrive 和其他云文件夹显示同步状态，预览不会下载只在云端的文件。
 - 用 USB 连接的手机等设备会出现在“此电脑”下：可以浏览、打开文件、复制到电脑（目前只读取，不会改动设备上的内容）。
 - 压缩包：预览和解压 zip 和 7z（包括有密码的）、tar（.gz、.xz、.bz2、.zst）和 RAR，压缩成 zip。RAR 和
-  xz／bzip2／zstd 的 tar 使用 Windows 内置的 libarchive（Windows 11 23H2 及以上最完整）。
+  xz／bzip2／zstd 的 tar 需要 Windows 11（使用其内置的 libarchive，23H2 及以上全部支持）。
 
 **Windows 集成**
 - 在本机磁盘上，大文件夹直接进回收站：两万个文件约 0.25 秒，不必等 Windows 先逐一检查每个文件（原来约

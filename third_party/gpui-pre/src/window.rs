@@ -1711,6 +1711,7 @@ impl Window {
                 is_minimizable,
                 focus,
                 show,
+                maximized: matches!(window_bounds, WindowBounds::Maximized(_)),
                 display_id,
                 window_min_size,
                 app_id: app_id.clone(),

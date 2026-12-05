@@ -12,7 +12,8 @@ use super::{
     AppEvent, Escape, Explorer, ExplorerEvent, ExtendFirst, ExtendLast, ExtendNext, ExtendPageDown,
     ExtendPageUp, ExtendPrev, GoUp, MoveLeft, MoveRight, OpenInNewTab, OpenLocation, OpenSelected,
     SelectAll, SelectFirst, SelectLast, SelectNext, SelectPageDown, SelectPageUp, SelectPrev,
-    ShowProperties, Step, ToggleCursor, ViewColumns, ViewDetails, ViewMode, preview, spawn_thread,
+    ShowProperties, SpacePreview, Step, ToggleCursor, ViewColumns, ViewDetails, ViewMode, preview,
+    spawn_thread,
 };
 use crate::press_guard::is_double_click;
 use crate::settings::Density;
@@ -396,6 +397,28 @@ impl Explorer {
             self.selection.toggle(&view, ix);
             cx.notify();
         }
+    }
+
+    /// The Quick Look command (Space by default). Where Space is something else, the key goes on
+    /// to `on_list_key_down`: "Similar results" toggles on it when focused, it is a letter of a
+    /// name being typed, a dialog over the list owns it, and a box inside the list takes it.
+    pub(super) fn space_preview_action(
+        &mut self,
+        _: &SpacePreview,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let elsewhere = !self.list_focus.is_focused(window)
+            || self.confirm_dialog.is_open()
+            || (self.search.mode && self.similar_focused())
+            || self.typeahead.is_typing(Instant::now());
+        if elsewhere {
+            cx.propagate();
+            return;
+        }
+        // A key between the clicks and the rename: no rename (#89).
+        self.press.rename_wait = None;
+        self.space_preview(cx);
     }
 
     /// Esc: clears the filter first, then the selection.
@@ -924,9 +947,9 @@ impl Explorer {
             cx.stop_propagation();
             return;
         }
+        // Space starts no type-ahead: it is the Quick Look command's key (`space_preview_action`),
+        // and with that key cleared it does nothing. Inside a name being typed it is a letter.
         if text == " " && !self.typeahead.is_typing(Instant::now()) {
-            self.space_preview(cx);
-            cx.stop_propagation();
             return;
         }
         if self.search.mode || self.is_filtering() {

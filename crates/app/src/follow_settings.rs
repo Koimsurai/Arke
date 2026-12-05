@@ -247,6 +247,9 @@ pub(crate) fn follow_win_e_hook(
     let services = services.clone();
     cx.spawn(async move |cx| {
         while rx.recv_async().await.is_ok() {
+            // Logged here rather than in the hook, which must answer Windows at once. Only this
+            // key is ever logged.
+            log::info!("Win+E hook: took Win+E");
             // Like starting Arke: where Settings › "New windows open to" says, last tabs
             // included (#73); in single window mode, a tab there.
             cx.update(|cx| open_fresh(cx, &services, Instant::now()));

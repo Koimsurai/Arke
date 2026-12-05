@@ -497,3 +497,47 @@ fn a_name_past_the_limit_is_cut_to_fit_and_long_paths_stay_whole(cx: &mut TestAp
         shell.opened.lock().contains(&doc)
     });
 }
+
+/// #874: clicking another item while renaming commits the rename and leaves the selection on the
+/// item clicked, as in File Explorer; it used to jump back to the renamed one.
+#[gpui::test]
+fn clicking_another_item_while_renaming_selects_it(cx: &mut TestAppContext) {
+    use gpui::Modifiers;
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = click_rename_setup(cx, Arc::clone(&shell));
+    let a = name_at(cx, "name:a.txt");
+    let report = name_at(cx, "name:report.docx");
+    cx.simulate_click(report, Modifiers::none());
+    cx.simulate_keystrokes("f2");
+    cx.run_until_parked();
+    assert_eq!(renaming(&view, cx).as_deref(), Some("report.docx"));
+    cx.simulate_input("notes");
+    cx.simulate_click(a, Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(view.update(cx, |v, _| selected_names(v)), ["a.txt"]);
+    // The click takes the keyboard from the box, which commits the rename in the app; the test
+    // window sends no blur, so the box is given the keys back to commit with Enter instead, with
+    // the selection left as the click made it.
+    cx.update(|window, cx| {
+        let input = view.update(cx, |v, cx| {
+            v.renaming
+                .as_ref()
+                .map(|r| gpui::Focusable::focus_handle(r.input.read(cx), cx))
+        });
+        if let Some(input) = input {
+            window.focus(&input, cx);
+        }
+    });
+    cx.simulate_keystrokes("enter");
+    wait_shell_in(cx, "the rename ran", || !shell.ops().is_empty());
+    assert_eq!(
+        shell.ops(),
+        [FileOp::Rename {
+            path: PathBuf::from(r"C:\r\report.docx"),
+            new_name: "notes.docx".into(),
+        }]
+    );
+    cx.run_until_parked();
+    assert_eq!(renaming(&view, cx), None, "committed");
+    assert_eq!(view.update(cx, |v, _| selected_names(v)), ["a.txt"]);
+}

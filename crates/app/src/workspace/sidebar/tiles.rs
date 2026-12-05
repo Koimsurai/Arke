@@ -325,6 +325,8 @@ impl Sidebar {
                     let path = row_menu.clone();
                     move |this, cx| this.favorite_menu(&path, cx)
                 })),
+                // Shift+Alt with the arrows moves it among the tiles (#836).
+                pin: Some((row_menu, crate::settings::PinSlot::Tile(ix))),
             },
             self.workspace.clone(),
         )

@@ -270,8 +270,7 @@ impl Sidebar {
         // A drive: what the number on the right is, as File Explorer's navigation pane tells.
         let space_tip = space.as_ref().map(|s| s.bytes);
         let indent = tree_indent() * depth as f32;
-        let side = if favorite { "f" } else { "" };
-        let key = SharedString::from(format!("{side}tree-{depth}-{}", path.display()));
+        let key = tree_key(favorite, depth, path);
         if !here
             && let Some(current) = current
             && current.starts_with(path)
@@ -424,6 +423,9 @@ impl Sidebar {
                             }
                         }
                     })),
+                    // A favorite's row is given its place in the list where the list is drawn
+                    // (`SidebarKeys::set_pin`).
+                    pin: None,
                 }
             },
             self.workspace.clone(),
@@ -586,7 +588,12 @@ impl Sidebar {
             let names = &settings.place_names;
             // Stored newest first (for eviction) but listed by name, so rows don't jump around as
             // shares are visited.
-            let mut shares = settings.net_places.clone();
+            let mut shares: Vec<PathBuf> = settings
+                .net_places
+                .iter()
+                .filter(|s| !crate::place_names::listed_among(places, s))
+                .cloned()
+                .collect();
             shares.sort_by_cached_key(|s| s.to_string_lossy().to_lowercase());
             let shares: Vec<(PathBuf, String)> = shares
                 .into_iter()
@@ -684,6 +691,13 @@ impl Sidebar {
 }
 
 /// Whether `dir` has at least one non-hidden subfolder. Stops at the first one.
+/// The key of a tree row for the keyboard (`sidebar_keys`): a folder at `depth`, under a favorite
+/// in the list (`favorite`) or under This PC.
+pub(super) fn tree_key(favorite: bool, depth: usize, path: &Path) -> SharedString {
+    let side = if favorite { "f" } else { "" };
+    SharedString::from(format!("{side}tree-{depth}-{}", path.display()))
+}
+
 fn has_subfolder(fs: &dyn arke_core::Fs, dir: &Path) -> bool {
     fs.read_dir(dir).is_ok_and(|iter| {
         iter.filter_map(Result::ok)

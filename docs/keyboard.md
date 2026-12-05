@@ -82,8 +82,8 @@ Changing files:
 | Ctrl+Shift+A | Add to shelf |
 | Ctrl+H | Show or hide hidden items |
 
-In confirmation dialogs (before deleting, on an extension change), the keyboard starts on the
-confirm button:
+In confirmation dialogs (before deleting, on an extension change, and the Recycle Bin's), the
+keyboard starts on the confirm button:
 
 | Keys | Action |
 | --- | --- |
@@ -129,6 +129,8 @@ screen reader announces the row under it.
 | Left | Collapse a folder, or go up to its parent |
 | Enter or Space | Open the row; the keyboard then goes to the file list |
 | Shift+F10 or the Menu key | The row's menu, the one its right click opens |
+| Shift+Alt+Up, Down, Left, Right | Move the favorite under the cursor one place, among the tiles or in the list, as dragging it does |
+| Shift+Alt+Home, End | Move the favorite under the cursor to the first or last place |
 | Esc | Go back to the file list without opening anything |
 
 ## Toolbar
@@ -241,7 +243,7 @@ Both open the same box.
 
 | Keys | Action |
 | --- | --- |
-| Up, Down | Move through the items. Down from the last item goes to the row of buttons (Cut, Copy, Rename, Delete), and Down again back to the first item |
+| Up, Down | Move through the items. The row of buttons (Cut, Copy, Rename, Delete) is at the top of a menu that opens downward: Up from the first item goes to it, and Up again to the last item. When the menu opens upward it is at the bottom: Down from the last item goes to it, and Down again back to the first item |
 | Right | Open a submenu; on the row of buttons, the next button |
 | Left | Close the submenu; on the row of buttons, the button before |
 | A letter or digit | Run the item with that underlined letter (access key); a letter two items share goes to the next of them first. The underlines show once a key is pressed, or from the start when the menu was opened with the keyboard |
@@ -271,6 +273,8 @@ Open a folder in a split from Go to folder with Shift+Enter.
 | Ctrl+, | Open Settings |
 | Ctrl+F | Find a setting (the search box at the top) |
 | Up, Down, Enter | In an open dropdown or the settings found: move and choose |
+| Delete | Context menu: remove the pinned command or "Open with" program the keyboard is on |
+| Shift+Alt+Up, Down · Shift+Alt+Home, End | Context menu: move the pinned command the keyboard is on one place · to the first or last place |
 | Esc | Clear the search box, or close Settings |
 
 Sections that expand and dropdowns open with Enter, or with the screen reader's default action.
@@ -281,13 +285,14 @@ Sections that expand and dropdowns open with Enter, or with the screen reader's 
 | --- | --- |
 | Ctrl+F | Filter the Recycle Bin by name or original location; on Home, search this PC |
 | Down, Enter | From the page's search box, into the list (Recycle Bin) |
-| Up, Down | Move through the items (Recycle Bin) |
+| Up, Down, Page Up, Page Down, Home, End | Move through the items (Recycle Bin) |
+| Shift+Alt+Left, Right · Shift+Alt+Up, Down · Shift+Alt+Home, End | Move the favorite card the keyboard is on one place · a row up or down, where Up or Down goes · to the first or last place (Home) |
 | Ctrl+A | Select all the items shown (Recycle Bin) |
 | Enter | Confirm the highlighted choice |
 | Tab · Shift+Tab | Move between the controls of the Properties window: the name, the actions, the links, the check boxes and the buttons |
 | Space | Press the button or toggle the check box the keyboard is on (Properties) |
-| Delete | Delete the selected items permanently (Recycle Bin) |
-| Enter, Shift+F10 or the Menu key | The menu of the item the keyboard is on (Recycle Bin): Restore, Open original location, Delete permanently |
+| Delete, Shift+Delete | Delete the selected items permanently, after the confirmation (Recycle Bin) |
+| Enter, Shift+F10 or the Menu key | The menu of the item the keyboard is on (Recycle Bin): Restore, Open original location, Delete permanently, with access keys as in a folder's menu |
 | F5 | Reload (Recycle Bin) |
 | Esc | Close the dialog, clear the selection, then the Recycle Bin's filter, then close the page (also the Properties window and the network connection dialog) |
 

@@ -255,6 +255,8 @@ pub enum DesignFile {
     Photoshop,
     /// Illustrator (`.ai`): the thumbnail in its XMP metadata.
     Illustrator,
+    /// EPUB book (`.epub`): its cover image, named in the package file (#748).
+    Epub,
 }
 
 /// Which design file a lowercase extension is, if it is one that carries a thumbnail.
@@ -262,6 +264,7 @@ pub fn design_file(ext: &str) -> Option<DesignFile> {
     match ext {
         "psd" | "psb" => Some(DesignFile::Photoshop),
         "ai" => Some(DesignFile::Illustrator),
+        "epub" => Some(DesignFile::Epub),
         _ => None,
     }
 }
@@ -289,6 +292,28 @@ pub fn can_pdf_thumbnail(entry: &Entry) -> bool {
         && entry.extension() == "pdf"
 }
 
+/// Largest image file Windows is asked to make a thumbnail of when it is over
+/// [`MAX_THUMBNAIL_SOURCE`] (#824); beyond this the file keeps its icon.
+pub const MAX_OVERSIZED_IMAGE_SOURCE: u64 = 1024 * 1024 * 1024;
+
+/// An image file too big for Arke's own decoder ([`MAX_THUMBNAIL_SOURCE`]) gets Windows' thumbnail,
+/// as File Explorer shows it, made in the thumbnail host like a video's. Not cloud placeholders:
+/// making one reads the file.
+pub fn can_oversized_image_thumbnail(entry: &Entry) -> bool {
+    entry.kind == EntryKind::File
+        && !entry.is_cloud_placeholder()
+        && entry.size > MAX_THUMBNAIL_SOURCE
+        && entry.size <= MAX_OVERSIZED_IMAGE_SOURCE
+        && is_decodable_image_extension(entry.extension())
+}
+
+fn is_decodable_image_extension(ext: &str) -> bool {
+    matches!(
+        ext,
+        "png" | "jpg" | "jpeg" | "jfif" | "gif" | "bmp" | "webp" | "tif" | "tiff"
+    )
+}
+
 /// Formats we can decode in Rust for thumbnails (`.ico` uses the system icon).
 pub fn can_thumbnail(entry: &Entry) -> bool {
     entry.kind == EntryKind::File
@@ -296,10 +321,7 @@ pub fn can_thumbnail(entry: &Entry) -> bool {
         && !entry.is_cloud_placeholder()
         && entry.size > 0
         && entry.size <= MAX_THUMBNAIL_SOURCE
-        && matches!(
-            entry.extension(),
-            "png" | "jpg" | "jpeg" | "jfif" | "gif" | "bmp" | "webp" | "tif" | "tiff"
-        )
+        && is_decodable_image_extension(entry.extension())
 }
 
 #[cfg(test)]
@@ -435,6 +457,7 @@ mod tests {
         assert!(!can_design_thumbnail(&file("logo.eps", 1000)));
         assert_eq!(design_file("psb"), Some(DesignFile::Photoshop));
         assert_eq!(design_file("ai"), Some(DesignFile::Illustrator));
+        assert_eq!(design_file("epub"), Some(DesignFile::Epub));
         assert_eq!(design_file("png"), None);
         for name in ["song.mp3", "logo.ai"] {
             let online_only = Entry::new(name, EntryKind::File, 1000, None, 0x40_0000);
@@ -481,6 +504,31 @@ mod tests {
         assert!(!wants_system_icon(&file("a.png", 1)));
         let dir = Entry::new("x.exe", EntryKind::Dir, 0, None, 0);
         assert!(!wants_system_icon(&dir));
+    }
+
+    /// Images over Arke's own size limit go to Windows instead, up to a ceiling.
+    #[test]
+    fn oversized_images_ask_windows() {
+        assert!(can_oversized_image_thumbnail(&file(
+            "big.png",
+            MAX_THUMBNAIL_SOURCE + 1
+        )));
+        assert!(!can_oversized_image_thumbnail(&file("small.png", 10)));
+        assert!(!can_oversized_image_thumbnail(&file(
+            "huge.png",
+            MAX_OVERSIZED_IMAGE_SOURCE + 1
+        )));
+        assert!(!can_oversized_image_thumbnail(&file(
+            "big.svg",
+            MAX_THUMBNAIL_SOURCE + 1
+        )));
+        assert!(!can_oversized_image_thumbnail(&Entry::new(
+            "big.png",
+            EntryKind::File,
+            MAX_THUMBNAIL_SOURCE + 1,
+            None,
+            0x40_0000
+        )));
     }
 
     #[test]

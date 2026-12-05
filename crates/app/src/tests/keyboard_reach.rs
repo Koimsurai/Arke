@@ -343,10 +343,31 @@ const SURFACES: &[Surface] = &[
         kind: Kind::Dialog,
         open: |_, cx| {
             cx.dispatch_action(crate::workspace::OpenSettings);
-            screen::click(cx, "About");
+            screen::click(cx, &t!("settings.about"));
             screen::click(cx, "Remove…");
         },
         sources: &["dialog:uninstall-dialog"],
+    },
+    Surface {
+        name: "reset settings",
+        kind: Kind::Dialog,
+        // Settings › General › Reset all, with a setting changed so that there is something to
+        // reset.
+        open: |_, cx| {
+            cx.update(|_, cx| {
+                crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(|st| st.show_hidden = true, cx);
+                });
+            });
+            cx.dispatch_action(crate::workspace::OpenSettings);
+            cx.run_until_parked();
+            let at = cx
+                .debug_bounds("settings-reset-all")
+                .expect("General shows Reset all")
+                .center();
+            cx.simulate_click(at, gpui::Modifiers::none());
+        },
+        sources: &["dialog:settings-reset-dialog"],
     },
     Surface {
         name: "command palette",
@@ -1048,6 +1069,7 @@ keyboard_reach_tests! {
     empty_bin_by_keyboard => "empty the Recycle Bin",
     workspaces_by_keyboard => "workspaces",
     remove_arke_by_keyboard => "remove Arke",
+    reset_settings_by_keyboard => "reset settings",
     command_palette_by_keyboard => "command palette",
     quick_look_by_keyboard => "Quick look",
     sort_flyout_by_keyboard => "sort flyout",

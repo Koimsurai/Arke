@@ -22,6 +22,9 @@ sav = "sav"
 HSA = "HSA"
 # "report" typed one key at a time in a search test
 repor = "repor"
+# EPUB's Open Packaging Format file (content.opf) and the variable holding it
+opf = "opf"
+OPF = "OPF"
 
 [default.extend-identifiers]
 # "PNGs" is split as PN + Gs

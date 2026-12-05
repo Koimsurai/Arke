@@ -29,8 +29,9 @@ use std::time::{Duration, Instant, SystemTime};
 use arke_core::Entry;
 use arke_core::filetype::{
     FileKind, MAX_THUMBNAIL_SOURCE, can_audio_thumbnail, can_design_thumbnail,
-    can_office_thumbnail, can_pdf_thumbnail, can_thumbnail, can_video_thumbnail, design_file,
-    maybe_transport_stream, sniffed_kind, wants_system_icon, wants_type_icon,
+    can_office_thumbnail, can_oversized_image_thumbnail, can_pdf_thumbnail, can_thumbnail,
+    can_video_thumbnail, design_file, maybe_transport_stream, sniffed_kind, wants_system_icon,
+    wants_type_icon,
 };
 use arke_core::loader::Loader;
 use arke_core::thumb_cache::{ThumbCache, ThumbKey};
@@ -240,6 +241,7 @@ impl MediaKey {
             || can_audio_thumbnail(entry)
             || maybe_transport_stream(entry)
             || can_office_thumbnail(entry)
+            || can_oversized_image_thumbnail(entry)
         {
             // Made by Windows in the thumbnail host. A `.ts` file is a video only if its first
             // bytes say so, which the loader reads (D703): TypeScript keeps its icon. An Office
@@ -621,6 +623,7 @@ impl MediaStore {
         let (tx, rx) = flume::unbounded::<MediaEvent>();
         let thumbs = {
             let fs = Arc::clone(&services.fs);
+            let shell = Arc::clone(&services.shell);
             let tx = tx.clone();
             Loader::new("thumbnail", 3, move |key: &MediaKey| {
                 #[cfg(test)]
@@ -638,10 +641,19 @@ impl MediaStore {
                         design,
                         key.px.max(1),
                     ),
-                    None => fs
+                    None => match fs
                         .read(&key.path, MAX_THUMBNAIL_SOURCE)
-                        .ok()
-                        .and_then(|bytes| decode_thumbnail(&bytes, key.px.max(1)).ok()),
+                        .map(|bytes| decode_thumbnail(&bytes, key.px.max(1)))
+                    {
+                        Ok(Ok(thumb)) => Some(thumb),
+                        // Valid but too big to decode here (#824): Windows' thumbnail, as File
+                        // Explorer shows it, made in the thumbnail host.
+                        Ok(Err(err)) if err.is_too_large() => shell
+                            .video_thumbnail(&key.path, key.px.max(1))
+                            .ok()
+                            .flatten(),
+                        _ => None,
+                    },
                 });
                 if design.is_some() && thumb.is_none() {
                     remember_no_preview(key);

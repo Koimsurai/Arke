@@ -105,6 +105,9 @@ pub(crate) struct PreviewPane {
     pub(crate) previewer: Previewer,
     /// Dates as the details show them (see `details.rs`), kept for the minute they were made in.
     dates: std::cell::RefCell<DateTexts>,
+    /// The item Quick Look opened on, while it is open: once the arrows move it to another one,
+    /// screen readers are told that one's details too, not only its name (#795).
+    pub(super) look_first: std::cell::RefCell<Option<PathBuf>>,
     /// Redraws when the display preferences it draws from change: the boundary's place, dates
     /// and size units.
     _redraw: Vec<gpui::Subscription>,
@@ -125,12 +128,17 @@ impl PreviewPane {
             preview: None,
             previewer: Previewer::new(),
             dates: std::cell::RefCell::default(),
+            look_first: std::cell::RefCell::default(),
             _redraw: crate::redraw::follow(crate::redraw::Stores::PREFS, cx),
         }
     }
 
     /// The pane's state the preview draws from changed, or may have: redraws only if it did.
     pub(in crate::explorer) fn set_props(&mut self, props: PreviewProps, cx: &mut Context<Self>) {
+        // Quick Look closed: the next time it opens, it opens on another first item.
+        if !props.look_open {
+            self.look_first.get_mut().take();
+        }
         if self.props != props {
             self.props = props;
             cx.notify();

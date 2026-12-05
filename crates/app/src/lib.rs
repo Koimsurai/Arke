@@ -79,6 +79,7 @@ mod global_hotkey;
 mod global_search;
 mod home;
 mod instance;
+mod key_reorder;
 #[cfg(windows)]
 mod legacy_tools;
 mod localized;

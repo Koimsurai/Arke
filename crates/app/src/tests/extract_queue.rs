@@ -223,10 +223,11 @@ fn a_second_extraction_waits_in_the_line_and_can_be_cancelled(cx: &mut TestAppCo
     );
     let details: Vec<String> =
         cx.update(|_, cx| OpCenter::jobs(cx).iter().map(Job::detail).collect());
-    assert!(
-        details.iter().all(|d| *d == t!("ops.state_queued")),
-        "{details:?}"
-    );
+    // Each with its place in line (#741).
+    let mut details = details;
+    details.sort();
+    let place = |n: usize| t!("ops.state_queued_at", place = n, total = 2).to_string();
+    assert_eq!(details, [place(1), place(2)], "{details:?}");
     let cancel = cx
         .debug_bounds("op-center-action-0")
         .expect("the newest row has Cancel");

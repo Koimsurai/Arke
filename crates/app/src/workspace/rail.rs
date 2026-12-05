@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, ElementId, MouseButton, MouseDownEvent, MouseMoveEvent,
-    Window, deferred, div, prelude::*, px, svg,
+    AnyElement, App, ClickEvent, Context, DispatchPhase, ElementId, MouseButton, MouseDownEvent,
+    MouseExitEvent, MouseMoveEvent, Window, canvas, deferred, div, prelude::*, px, svg,
 };
 use rust_i18n::t;
 
@@ -283,6 +283,22 @@ impl Workspace {
             self.sidebar.update(cx, |s, _| s.peek.bump());
             return;
         }
+        self.close_peek_soon(cx);
+    }
+
+    /// The pointer left the window (past the open sidebar's edge or not: a pointer that went out
+    /// to the left never moves over the content): the open sidebar closes after the same moment
+    /// (#841). The one held open for a rename stays until the rename ends.
+    pub(super) fn peek_pointer_left(&mut self, cx: &mut Context<Self>) {
+        let sidebar = self.sidebar.read(cx);
+        if !sidebar.peek.open || sidebar.peek.held || sidebar.favorite_drag.pin_dragging {
+            return;
+        }
+        self.close_peek_soon(cx);
+    }
+
+    /// Close the open sidebar after [`PEEK_CLOSE`], unless a hover change comes first.
+    fn close_peek_soon(&mut self, cx: &mut Context<Self>) {
         if self.sidebar.read(cx).peek.closing {
             return;
         }
@@ -300,6 +316,25 @@ impl Workspace {
             });
         })
         .detach();
+    }
+
+    /// Window-wide listener for the pointer leaving the window (Windows sends no more moves
+    /// then), for [`Self::peek_pointer_left`].
+    pub(super) fn watch_pointer_exit(cx: &mut Context<Self>) -> AnyElement {
+        let this = cx.weak_entity();
+        canvas(
+            |_, _, _| (),
+            move |_, (), window, _| {
+                window.on_mouse_event(move |_: &MouseExitEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Bubble {
+                        let _ = this.update(cx, Self::peek_pointer_left);
+                    }
+                });
+            },
+        )
+        .absolute()
+        .size_full()
+        .into_any_element()
     }
 
     /// The full sidebar went away (the pointer left the one open over the content, or Ctrl+B

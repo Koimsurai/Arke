@@ -1,6 +1,6 @@
-//! Settings › Appearance: theme, material, accent, tint, the background image, then the font,
-//! size, tabs and language. The page's own state is the accent and image boxes, the image's
-//! thumbnail and the installed fonts.
+//! Settings › Appearance: theme, material, accent, tint and the background image, then the font,
+//! the interface's size and the list's density. The page's own state is the accent and image
+//! boxes, the image's thumbnail and the installed fonts.
 
 use std::borrow::Cow;
 use std::path::PathBuf;
@@ -14,8 +14,7 @@ use gpui::{
 use rust_i18n::t;
 
 use super::rows::{
-    OptionFont, Ui, card, choice, choice_with, expander, group, row, set, sub_row, switch,
-    text_button,
+    OptionFont, Ui, card, choice, choice_with, expander, row, set, sub_row, text_button,
 };
 use super::tiles::{Held, THEME_TILE, look_tile, pick, radio_group, theme_tiles};
 use super::{Browse, Page, SettingsEvent, SettingsPanel};
@@ -23,153 +22,143 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::keynav::KeyStop as _;
 use crate::settings::{
-    Accent, DarkShade, Density, Language, LastTabAction, Material, NewTabAction, Settings,
-    SettingsStore, TabLayout, ThemeMode, Tint,
+    Accent, DarkShade, Density, Material, Settings, SettingsStore, ThemeMode, Tint,
 };
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 use crate::workspace::chosen_accent;
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "the page's cards, in the order shown"
-)]
-pub(super) fn draw(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Vec<AnyElement> {
-    let Page {
-        s,
-        panel: page,
-        ui,
-        window,
-    } = *p;
-    // Whether a tile group has the focus, and by keyboard (the picked tile shows the ring).
-    let keys = |focus: &FocusHandle| {
-        let focused = focus.is_focused(window);
-        (focused, focused && window.last_input_was_keyboard())
-    };
-    let material = theme::mica_available().then(|| {
-        card(
-            Icon::Window,
-            t!("settings.material"),
-            Some(t!("settings.material_desc")),
-            choice(
-                "material",
-                &[
-                    (Material::Mica, t!("material.mica")),
-                    (Material::MicaAlt, t!("material.mica_alt")),
-                    (Material::Acrylic, t!("material.acrylic")),
-                    (Material::Solid, t!("material.solid")),
-                ],
-                s.material,
-                |st, v| st.material = v,
-                ui,
-            ),
-        )
-    });
-    let mut appearance = vec![expander(
+/// Whether a tile group has the focus, and by keyboard (the picked tile shows the ring).
+fn held(focus: &FocusHandle, window: &Window) -> Held {
+    let focused = focus.is_focused(window);
+    (focused, focused && window.last_input_was_keyboard())
+}
+
+/// Theme: light, dark, dark gray or follow Windows, as tiles.
+pub(super) fn theme(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let (s, page) = (p.s, p.panel);
+    let focus = &page.radios[0];
+    expander(
         "theme",
         Icon::Theme,
         t!("settings.theme"),
         t!("settings.theme_desc"),
         text_summary(theme_label(s.theme, s.dark_shade)),
         page.expanded.contains("theme"),
-        theme_body(s, &page.radios[0], keys(&page.radios[0])),
+        theme_body(s, focus, held(focus, p.window)),
         cx,
-    )];
-    appearance.extend(material);
-    appearance.extend([
-        expander(
-            "accent",
-            Icon::Accent,
-            t!("settings.accent"),
-            t!("settings.accent_desc"),
-            look_summary(theme::signal(), accent_label(s.accent)),
-            page.expanded.contains("accent"),
-            accent_body(s, &page.accent_input, &page.radios[1], window, cx),
-            cx,
-        ),
-        expander(
-            "tint",
-            Icon::Theme,
-            t!("settings.tint"),
-            t!("settings.tint_desc"),
-            look_summary(tint_swatch(s), tint_label(s.tint)),
-            page.expanded.contains("tint"),
-            tint_body(s, &page.radios[2], keys(&page.radios[2])),
-            cx,
-        ),
-        expander(
-            "background",
-            Icon::Image,
-            t!("settings.background"),
-            t!("settings.background_desc"),
-            background_summary(s, page),
-            page.expanded.contains("background"),
-            background_body(s, page, window, cx),
-            cx,
-        ),
-        font_card(s, &page.fonts, ui),
-        // One card, each choice on a row of its own with its name (#230).
-        div()
-            .flex()
-            .flex_col()
-            .child(card(
-                Icon::Density,
-                t!("settings.ui_scale"),
-                None,
-                choice(
-                    "ui-scale",
-                    &theme::SCALES.map(|pct| (pct, Cow::Owned(format!("{pct}%")))),
-                    s.ui_scale,
-                    |st, v: u32| st.ui_scale = v,
-                    ui,
-                ),
-            ))
-            .child(sub_row(
-                t!("settings.list_density"),
-                choice(
-                    "density",
-                    &[
-                        (Density::Compact, t!("density.compact")),
-                        (Density::Standard, t!("density.standard")),
-                        (Density::Comfortable, t!("density.comfortable")),
-                    ],
-                    s.density,
-                    |st, v| st.density = v,
-                    ui,
-                ),
-            ))
-            .into_any_element(),
-        tabs_card(s, ui),
-        card(
-            Icon::Globe,
-            t!("settings.language"),
-            None,
-            choice(
-                "language",
-                &[
-                    (Language::System, t!("settings.language_system")),
-                    // Language names are written in their own language, so every locale uses the same strings.
-                    (Language::ZhTw, t!("settings.language_zh")),
-                    (Language::ZhCn, t!("settings.language_zh_cn")),
-                    (Language::En, t!("settings.language_en")),
-                    (Language::Ja, t!("settings.language_ja")),
-                    (Language::De, t!("settings.language_de")),
-                    (Language::Es, t!("settings.language_es")),
-                    (Language::PtBr, t!("settings.language_pt_br")),
-                ],
-                s.language,
-                |st, v| st.language = v,
-                ui,
-            ),
-        ),
-    ]);
-    // Theme and colors first (material is Windows 11 only); the last five are layout.
-    // The groups' headings are noted too.
-    let layout = appearance.split_off(appearance.len() - 5);
-    vec![
-        group(Some(t!("settings.group_colors")), appearance),
-        group(Some(t!("settings.group_layout")), layout),
+    )
+}
+
+/// The materials of the sidebar and the top bar (Windows 11 only).
+pub(super) fn material_options() -> [(Material, Cow<'static, str>); 4] {
+    [
+        (Material::Mica, t!("material.mica")),
+        (Material::MicaAlt, t!("material.mica_alt")),
+        (Material::Acrylic, t!("material.acrylic")),
+        (Material::Solid, t!("material.solid")),
     ]
+}
+
+/// The material, on Windows 11 only (`registry.rs`).
+pub(super) fn material(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Window,
+        t!("settings.material"),
+        Some(t!("settings.material_desc")),
+        choice(
+            "material",
+            &material_options(),
+            p.s.material,
+            |st, v| st.material = v,
+            p.ui,
+        ),
+    )
+}
+
+pub(super) fn accent(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let (s, page) = (p.s, p.panel);
+    expander(
+        "accent",
+        Icon::Accent,
+        t!("settings.accent"),
+        t!("settings.accent_desc"),
+        look_summary(theme::signal(), accent_label(s.accent)),
+        page.expanded.contains("accent"),
+        accent_body(s, &page.accent_input, &page.radios[1], p.window, cx),
+        cx,
+    )
+}
+
+pub(super) fn tint(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let (s, page) = (p.s, p.panel);
+    let focus = &page.radios[2];
+    expander(
+        "tint",
+        Icon::Theme,
+        t!("settings.tint"),
+        t!("settings.tint_desc"),
+        look_summary(tint_swatch(s), tint_label(s.tint)),
+        page.expanded.contains("tint"),
+        tint_body(s, focus, held(focus, p.window)),
+        cx,
+    )
+}
+
+pub(super) fn background(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let (s, page) = (p.s, p.panel);
+    expander(
+        "background",
+        Icon::Image,
+        t!("settings.background"),
+        t!("settings.background_desc"),
+        background_summary(s, page),
+        page.expanded.contains("background"),
+        background_body(s, page, p.window, cx),
+        cx,
+    )
+}
+
+pub(super) fn font(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    font_card(p.s, &p.panel.fonts, p.ui)
+}
+
+/// The interface's size; the list's density is a line under it (#230).
+pub(super) fn ui_scale(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Density,
+        t!("settings.ui_scale"),
+        None,
+        choice(
+            "ui-scale",
+            &theme::SCALES.map(|pct| (pct, Cow::Owned(format!("{pct}%")))),
+            p.s.ui_scale,
+            |st, v: u32| st.ui_scale = v,
+            p.ui,
+        ),
+    )
+}
+
+/// How tightly the list's rows are packed.
+pub(super) fn density_options() -> [(Density, Cow<'static, str>); 3] {
+    [
+        (Density::Compact, t!("density.compact")),
+        (Density::Standard, t!("density.standard")),
+        (Density::Comfortable, t!("density.comfortable")),
+    ]
+}
+
+pub(super) fn density(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    sub_row(
+        t!("settings.list_density"),
+        choice(
+            "density",
+            &density_options(),
+            p.s.density,
+            |st, v| st.density = v,
+            p.ui,
+        ),
+    )
 }
 
 /// The background image card's thumbnail.
@@ -196,76 +185,6 @@ const HUE_STEPS: usize = 36;
 /// Accent color for the hex input; defaults to Arke orange.
 pub(super) fn accent_color(accent: Accent) -> u32 {
     chosen_accent(accent).unwrap_or(theme::ARKE_ACCENT)
-}
-
-/// Tabs: where they go, then lines under it for one tab per folder, what Ctrl+T and closing the
-/// last tab do (#90), and whether the collapsed sidebar opens on a rest, all in one card.
-fn tabs_card(s: &Settings, ui: &Ui) -> AnyElement {
-    div()
-        .flex()
-        .flex_col()
-        .child(card(
-            Icon::TabsSide,
-            t!("settings.tabs"),
-            None,
-            choice(
-                "tabs",
-                &[
-                    (TabLayout::Vertical, t!("settings.tabs_side")),
-                    (TabLayout::Horizontal, t!("settings.tabs_top")),
-                ],
-                s.tab_layout,
-                |st, v| st.tab_layout = v,
-                ui,
-            ),
-        ))
-        .child(sub_row(
-            t!("settings.one_tab_per_folder"),
-            switch("one-tab-per-folder", s.one_tab_per_folder, |st| {
-                st.one_tab_per_folder = !st.one_tab_per_folder;
-            }),
-        ))
-        .child(sub_row(
-            t!("settings.new_tab"),
-            choice(
-                "new-tab",
-                &[
-                    (NewTabAction::GoToFolder, t!("settings.new_tab_box")),
-                    (NewTabAction::Home, t!("settings.new_tab_home")),
-                    (NewTabAction::CurrentFolder, t!("settings.new_tab_here")),
-                ],
-                s.new_tab,
-                |st, v| st.new_tab = v,
-                ui,
-            ),
-        ))
-        .child(sub_row(
-            t!("settings.last_tab"),
-            choice(
-                "last-tab",
-                &[
-                    (LastTabAction::CloseWindow, t!("settings.last_tab_close")),
-                    (LastTabAction::Home, t!("settings.last_tab_home")),
-                ],
-                s.last_tab,
-                |st, v| st.last_tab = v,
-                ui,
-            ),
-        ))
-        // Also on the right-click menu of the collapsed sidebar; off by default.
-        .child(sub_row(
-            t!("settings.sidebar_peek"),
-            switch("sidebar-peek", s.sidebar_peek, |st| {
-                st.sidebar_peek = !st.sidebar_peek;
-            }),
-        ))
-        .child(sub_row(
-            t!("settings.sidebar_follow"),
-            switch("sidebar-follow", s.sidebar_follow, |st| {
-                st.sidebar_follow = !st.sidebar_follow;
-            }),
-        ))
-        .into_any_element()
 }
 
 /// Right side of an expander header: the current value as text.
@@ -303,7 +222,7 @@ fn theme_body(s: &Settings, focus: &FocusHandle, held: Held) -> AnyElement {
 }
 
 /// Right side of the Theme header: the current choice.
-fn theme_label(mode: ThemeMode, shade: DarkShade) -> String {
+pub(super) fn theme_label(mode: ThemeMode, shade: DarkShade) -> String {
     match (mode, shade) {
         (ThemeMode::System, _) => t!("settings.theme_system"),
         (ThemeMode::Light, _) => t!("settings.theme_light"),
@@ -314,7 +233,7 @@ fn theme_label(mode: ThemeMode, shade: DarkShade) -> String {
 }
 
 /// Name of the current accent: the swatch name, or the hex value for a custom color.
-fn accent_label(accent: Accent) -> String {
+pub(super) fn accent_label(accent: Accent) -> String {
     match accent {
         Accent::Arke => t!("accent.arke").into_owned(),
         Accent::Windows => t!("settings.accent_windows").into_owned(),
@@ -332,7 +251,7 @@ fn color_label(color: u32) -> String {
         )
 }
 
-fn tint_label(tint: Tint) -> String {
+pub(super) fn tint_label(tint: Tint) -> String {
     match tint {
         Tint::None => t!("tint.none").into_owned(),
         Tint::Accent => t!("tint.accent").into_owned(),

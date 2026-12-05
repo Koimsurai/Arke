@@ -140,6 +140,12 @@ impl Explorer {
             .display_path()
             .map_or_else(|| PathBuf::from("C:\\"), Path::to_path_buf);
         if let Some(target) = arke_core::path::resolve_input(&base, &expanded) {
+            // A network location removed from the sidebar comes back when typed (#250).
+            if arke_core::net::server_of(&target).is_some() {
+                crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(|st| st.unforget_share(&target), cx);
+                });
+            }
             // Typed in a pinned tab: it may be a file, which shouldn't get a tab of its own.
             if self.locked_elsewhere(&target) {
                 self.locked_nav(target, Vec::new(), cx);

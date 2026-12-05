@@ -1,5 +1,6 @@
-//! Settings › Search: the whole-PC search, its index, ranking, which drives and folders it
-//! covers, and network locations.
+//! Settings › Search: the whole-PC search and where Ctrl+F searches, the index, which drives,
+//! folders and network locations it covers, and the ranking. Everything after the first group
+//! only matters while the whole-PC search is on (`registry.rs` dims it otherwise).
 
 use std::borrow::Cow;
 use std::path::PathBuf;
@@ -9,16 +10,109 @@ use gpui::{AnyElement, App, ClickEvent, Context, SharedString, div, prelude::*};
 use rust_i18n::t;
 
 use super::rows::{
-    Ui, card, card_min_h, choice, group, group_with, needs, row, row_desc, row_icon, row_text, set,
-    sub_row, switch, text_button,
+    card, card_min_h, choice, needs, row, row_desc, row_icon, row_text, set, sub_row, switch,
+    text_button,
 };
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
 use crate::settings::Settings;
 use crate::theme;
 
-pub(super) fn draw(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Vec<AnyElement> {
-    search_page(p.s, p.ui, cx)
+pub(super) fn global_search(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Search,
+        t!("settings.global_search"),
+        Some(t!("settings.global_search_desc")),
+        switch("global-search", p.s.global_search, |st| {
+            st.global_search = !st.global_search;
+        }),
+    )
+}
+
+/// Where Ctrl+F searches (#513).
+pub(super) fn search_default(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    use crate::explorer::scope::Scope;
+    sub_row(
+        t!("settings.search_default"),
+        choice(
+            "search-default",
+            &[
+                (Scope::Here, Scope::Here.label()),
+                (Scope::Subfolders, Scope::Subfolders.label()),
+                (Scope::Computer, Scope::Computer.label()),
+            ],
+            p.s.search_default,
+            |st, v| st.search_default = v,
+            p.ui,
+        ),
+    )
+}
+
+pub(super) fn skip_build(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Subfolders,
+        t!("settings.skip_build_dirs"),
+        Some(t!("settings.skip_build_dirs_desc")),
+        switch("search-skip-build", p.s.search_skip_build_dirs, |st| {
+            st.search_skip_build_dirs = !st.search_skip_build_dirs;
+        }),
+    )
+}
+
+/// The background service, which a portable copy can't install (#345).
+pub(super) fn service(_: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    needs(
+        !crate::paths::is_portable(),
+        card(
+            Icon::Bolt,
+            t!("settings.service"),
+            Some(service_desc(cx)),
+            service_control(cx),
+        ),
+    )
+}
+
+/// A switch per local disk, and the folders taken out of the search (from a folder's context
+/// menu), which can be put back.
+pub(super) fn drives(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    lines(search_scope_rows(
+        p.s,
+        crate::platform::sys::fixed_drive_roots(),
+    ))
+}
+
+pub(super) fn network_auto(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::NetDrive,
+        t!("settings.search_network_auto"),
+        None,
+        switch("search-net-auto", p.s.search_network_auto, |st| {
+            st.search_network_auto = !st.search_network_auto;
+        }),
+    )
+}
+
+/// Each network location searched or taken out, with its state. Locations are added from the
+/// sidebar's network menu.
+pub(super) fn network_places(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    lines(network_search_rows(p.s, cx))
+}
+
+pub(super) fn history(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    search_history_card(p.s, cx)
+}
+
+/// Rows of one group drawn as one, with the group's hairlines between them.
+fn lines(rows: Vec<AnyElement>) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .children(rows.into_iter().enumerate().map(|(ix, row)| {
+            div()
+                .when(ix > 0, |d| d.border_t_1().border_color(theme::line()))
+                .child(row)
+        }))
+        .into_any_element()
 }
 
 /// "Rank by what you open": the switch, and a way to forget the history (only while there is
@@ -130,89 +224,7 @@ fn service_desc(cx: &App) -> Cow<'static, str> {
 /// Above this many indexed items, suggest adding only frequently used subfolders.
 const LARGE_NETWORK_INDEX: usize = 1_000_000;
 
-/// Settings › Search. The whole-PC switch comes first; everything else only matters while it is
-/// on, so it is dimmed and can't be clicked otherwise.
-fn search_page(s: &Settings, ui: &Ui, cx: &mut Context<SettingsPanel>) -> Vec<AnyElement> {
-    use crate::explorer::scope::Scope;
-    let on = s.global_search;
-    let main = group(
-        None,
-        vec![
-            div()
-                .flex()
-                .flex_col()
-                .child(card(
-                    Icon::Search,
-                    t!("settings.global_search"),
-                    Some(t!("settings.global_search_desc")),
-                    switch("global-search", on, |st| {
-                        st.global_search = !st.global_search;
-                    }),
-                ))
-                // Where Ctrl+F searches (#513).
-                .child(sub_row(
-                    t!("settings.search_default"),
-                    choice(
-                        "search-default",
-                        &[
-                            (Scope::Here, Scope::Here.label()),
-                            (Scope::Subfolders, Scope::Subfolders.label()),
-                            (Scope::Computer, Scope::Computer.label()),
-                        ],
-                        s.search_default,
-                        |st, v| st.search_default = v,
-                        ui,
-                    ),
-                ))
-                .into_any_element(),
-        ],
-    );
-    let index = group(
-        Some(t!("settings.search_index")),
-        vec![
-            card(
-                Icon::Subfolders,
-                t!("settings.skip_build_dirs"),
-                Some(t!("settings.skip_build_dirs_desc")),
-                switch("search-skip-build", s.search_skip_build_dirs, |st| {
-                    st.search_skip_build_dirs = !st.search_skip_build_dirs;
-                }),
-            ),
-            needs(
-                !crate::paths::is_portable(),
-                card(
-                    Icon::Bolt,
-                    t!("settings.service"),
-                    Some(service_desc(cx)),
-                    service_control(cx),
-                ),
-            ),
-        ],
-    );
-    let ranking = group(
-        Some(t!("settings.search_ranking")),
-        vec![search_history_card(s, cx)],
-    );
-    let scope = group_with(
-        Some(t!("settings.search_scope")),
-        Some(t!("settings.search_scope_desc")),
-        search_scope_rows(s, crate::platform::sys::fixed_drive_roots()),
-    );
-    let network = group_with(
-        Some(t!("settings.search_network")),
-        Some(t!("settings.search_network_desc")),
-        network_search_rows(s, cx),
-    );
-    let mut out = vec![main];
-    out.extend(
-        [index, ranking, scope, network]
-            .into_iter()
-            .map(|section| needs(on, section)),
-    );
-    out
-}
-
-/// Network locations: auto-add, then each searched or excluded location with its status.
+/// Each searched or excluded network location with its status, or a line saying there are none.
 /// Locations are added from the sidebar network context menu.
 fn network_search_rows(s: &crate::settings::Settings, cx: &App) -> Vec<AnyElement> {
     let global = crate::global_search::GlobalSearch::global(cx);
@@ -253,14 +265,7 @@ fn network_search_rows(s: &crate::settings::Settings, cx: &App) -> Vec<AnyElemen
             }
         })
     };
-    let mut rows: Vec<AnyElement> = vec![card(
-        Icon::NetDrive,
-        t!("settings.search_network_auto"),
-        None,
-        switch("search-net-auto", s.search_network_auto, |st| {
-            st.search_network_auto = !st.search_network_auto;
-        }),
-    )];
+    let mut rows: Vec<AnyElement> = Vec::new();
     for (ix, root) in searched.iter().enumerate() {
         let target = root.clone();
         rows.push(network_row(
@@ -296,7 +301,7 @@ fn network_search_rows(s: &crate::settings::Settings, cx: &App) -> Vec<AnyElemen
             },
         ));
     }
-    if rows.len() == 1 {
+    if rows.is_empty() {
         rows.push(row(
             Icon::NetDrive,
             SharedString::from(t!("settings.search_network_empty").into_owned()),

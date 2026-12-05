@@ -17,6 +17,7 @@
 )]
 
 pub mod design;
+pub mod epub;
 pub mod exif;
 pub mod highlight;
 pub mod markdown;

@@ -383,6 +383,12 @@ pub(crate) static COMMANDS: &[Command] = &[
     command!("toggle_tree", EXPLORER, [], crate::explorer::ToggleTree),
     command!("select_all", LIST, ["ctrl-a"], crate::explorer::SelectAll),
     command!(
+        "quick_look",
+        LIST,
+        ["space", "shift-space"],
+        crate::explorer::SpacePreview
+    ),
+    command!(
         "open_in_new_tab",
         LIST,
         ["ctrl-enter"],

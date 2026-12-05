@@ -116,7 +116,7 @@ Arke 登上了[阮一峰《科技愛好者週刊》第 420 期](https://www.ruan
 - OneDrive 與其他雲端資料夾顯示同步狀態，預覽不會下載只在雲端的檔案。
 - 用 USB 連接的手機等裝置會出現在「此電腦」底下：可以瀏覽、開啟檔案、複製到電腦（目前只讀取，不會更動裝置上的內容）。
 - 壓縮檔：預覽與解開 zip 和 7z（有密碼的也可以）、tar（.gz、.xz、.bz2、.zst）與 RAR，壓縮成 zip。RAR 與
-  xz／bzip2／zstd 的 tar 使用 Windows 內建的 libarchive（Windows 11 23H2 以上最完整）。
+  xz／bzip2／zstd 的 tar 需要 Windows 11（使用其內建的 libarchive，23H2 以上全部支援）。
 
 **Windows 整合**
 - 在本機磁碟上，大資料夾直接進回收筒：兩萬個檔案約 0.25 秒，不必等 Windows 先逐一檢查每個檔案（原本約

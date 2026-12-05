@@ -10,7 +10,7 @@
 //!   the paper's rounded bottom corners stay as they are.
 //! - The size is what the selection's totals already know (`selection_totals.rs`): files, and
 //!   folders once their size has been computed; nothing is computed for it.
-//! - Settings › Files and folders hides it and the list takes the room. Screen readers still find
+//! - Settings › Browsing hides it and the list takes the room. Screen readers still find
 //!   the counts then, in a status line of no size.
 
 use arke_core::format::{format_count, format_size};

@@ -42,6 +42,8 @@ pub(super) struct Pages {
     pub(super) homes: Vec<super::home_page::HomeView>,
     /// Open What's new page.
     pub(super) whats_new: Option<super::whats_new_page::WhatsNewView>,
+    /// The notice in the corner after an update that didn't open What's new by itself.
+    pub(super) updated_notice: Option<super::whats_new_page::UpdatedNotice>,
     /// The tab a page tab is being opened from, until the page takes it as its opener.
     opener: Option<EntityId>,
 }

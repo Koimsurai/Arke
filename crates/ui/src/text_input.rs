@@ -1122,6 +1122,17 @@ impl EntityInputHandler for TextInput {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
+        // An empty box shows its placeholder, so the laid out text isn't the content: the caret
+        // is at the start. An input method asks before the first character (composition starts),
+        // and without an answer Windows puts its candidate window in a corner of the screen
+        // (#876: the search box, the new tab box).
+        if self.content.is_empty() {
+            let left = bounds.left() - self.scroll_x;
+            return Some(Bounds::from_corners(
+                point(left, bounds.top()),
+                point(left, bounds.bottom()),
+            ));
+        }
         let last_layout = self.last_layout.as_ref()?;
         if last_layout.text != self.content {
             return None;
@@ -2169,4 +2180,41 @@ pub fn next_word(text: &str, offset: usize) -> usize {
         }
     }
     text.len()
+}
+
+#[cfg(test)]
+mod ime_tests {
+    use super::*;
+
+    /// An empty box shows its placeholder; an input method asking where the caret is before the
+    /// first character still gets the start of the box, or Windows puts the candidate window in a
+    /// corner of the screen (#876).
+    #[gpui::test]
+    fn an_empty_box_tells_an_input_method_where_the_caret_is(cx: &mut gpui::TestAppContext) {
+        let (input, cx) = cx.add_window_view(|_, cx| TextInput::new("Search this PC", cx));
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            input.update(cx, |input, cx| {
+                let bounds = input.last_bounds.expect("drawn");
+                let caret = input
+                    .bounds_for_range(0..0, bounds, window, cx)
+                    .expect("the caret's place");
+                assert_eq!(caret.left(), bounds.left());
+                assert_eq!(caret.top(), bounds.top());
+                assert_eq!(caret.bottom(), bounds.bottom());
+                // Typed text is answered from the laid out line, as before.
+                input.set_text("中", cx);
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            input.update(cx, |input, cx| {
+                let bounds = input.last_bounds.expect("drawn");
+                let caret = input
+                    .bounds_for_range(1..1, bounds, window, cx)
+                    .expect("the caret's place");
+                assert!(caret.left() > bounds.left(), "after the character");
+            });
+        });
+    }
 }

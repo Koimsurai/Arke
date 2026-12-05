@@ -28,7 +28,7 @@ use super::{
 use crate::error::PlatformError;
 use crate::types::WindowRef;
 use crate::types::{FileOp, ItemFailure, Landing, OpOutcome, PutBack, SettledOp, Undo};
-use crate::windows::long_path;
+use crate::windows::{long_path, shell_notify};
 
 /// Turns completed items into undo steps.
 fn undo_from(done: Vec<Done>) -> Option<Undo> {
@@ -272,8 +272,9 @@ fn long_names_back(shorts: &[((String, String), PathBuf)], done: &mut [Done]) {
 /// path is past `MAX_PATH` (#645). The shell can't take such a path on a share at all, and on a
 /// drive the engine works by 8.3 names and reports the item by them, so its undo would bring back
 /// the 8.3 name. Done here by the file system with `\\?\` paths ([`long_path`]), each as the
-/// engine would do it: nothing is replaced, and what fails is reported with the rest. Returns what
-/// is left for the engine, `None` when nothing is; for an operation with no such path, all of it.
+/// engine would do it: nothing is replaced, and what fails is reported with the rest, and the shell
+/// is told what was done ([`shell_notify`]). Returns what is left for the engine, `None` when
+/// nothing is; for an operation with no such path, all of it.
 fn direct_part<'a>(
     op: &'a FileOp,
     progress: Option<&crate::types::OpProgress>,
@@ -285,16 +286,17 @@ fn direct_part<'a>(
     let long = |path: &Path, name: &str| {
         over_max_path(path) || path.parent().is_some_and(|p| over_max_path(&p.join(name)))
     };
-    match op {
+    let mut changes = Vec::new();
+    let rest = match op {
         FileOp::Rename { path, new_name } if long(path, new_name) => {
-            direct_rename(path, new_name, progress, done, failed);
+            direct_rename(path, new_name, progress, done, failed, &mut changes);
             None
         }
         FileOp::RenameMany { items } if items.iter().any(|(p, n)| long(p, n)) => {
             let mut rest = Vec::new();
             for (path, new_name) in items {
                 if long(path, new_name) {
-                    direct_rename(path, new_name, progress, done, failed);
+                    direct_rename(path, new_name, progress, done, failed, &mut changes);
                 } else {
                     rest.push((path.clone(), new_name.clone()));
                 }
@@ -307,7 +309,8 @@ fn direct_part<'a>(
             let path = parent.join(name);
             let folder = matches!(op, FileOp::NewFolder { .. });
             match long_path::create(&path, folder) {
-                Ok(()) => {
+                Ok(change) => {
+                    changes.push(change);
                     done.push(Done::Created(path));
                     if let Some(p) = progress {
                         p.done.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -322,23 +325,28 @@ fn direct_part<'a>(
             None
         }
         _ => Some(Cow::Borrowed(op)),
-    }
+    };
+    shell_notify::tell(&changes);
+    rest
 }
 
-/// Renames `path` to `new_name` in its folder with `\\?\` paths ([`direct_part`]).
+/// Renames `path` to `new_name` in its folder with `\\?\` paths ([`direct_part`]); what it did
+/// goes to `changes`, for the shell.
 fn direct_rename(
     path: &Path,
     new_name: &str,
     progress: Option<&crate::types::OpProgress>,
     done: &mut Vec<Done>,
     failed: &mut Vec<ItemFailure>,
+    changes: &mut Vec<shell_notify::Change>,
 ) {
     let Some(folder) = path.parent() else {
         return;
     };
     let target = folder.join(new_name);
     match long_path::rename(path, &target) {
-        Ok(()) => {
+        Ok(change) => {
+            changes.push(change);
             done.push(Done::Relocated {
                 from: path.to_path_buf(),
                 now: target.to_string_lossy().into_owned(),

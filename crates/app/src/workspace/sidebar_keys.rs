@@ -28,6 +28,8 @@ use gpui::{
 
 use super::Workspace;
 use crate::a11y::A11yExt as _;
+use crate::key_reorder::KeyMove;
+use crate::settings::{PinSlot, SettingsStore};
 use crate::theme;
 
 actions!(
@@ -55,7 +57,10 @@ actions!(
         /// Escape: back to the list.
         SidebarLeave,
         /// Shift+F10 or the Menu key (with or without Shift): the row's menu, beside it.
-        SidebarMenu
+        SidebarMenu,
+        /// F2: renames the row, where its menu has Rename (a favorite, a drive, a network
+        /// place), as that item does (#795).
+        SidebarRename
     ]
 );
 
@@ -74,6 +79,7 @@ pub(crate) fn bind_keys(cx: &mut gpui::App) {
         gpui::KeyBinding::new("shift-f10", SidebarMenu, sidebar),
         gpui::KeyBinding::new("menu", SidebarMenu, sidebar),
         gpui::KeyBinding::new("shift-menu", SidebarMenu, sidebar),
+        gpui::KeyBinding::new("f2", SidebarRename, sidebar),
         // A space typed in a rename box in the sidebar is text, not "open the row" (#807).
         gpui::KeyBinding::new("space", gpui::NoAction, Some("Sidebar > TextInput")),
     ]);
@@ -129,6 +135,9 @@ pub(super) struct NavRow {
     pub(super) expand: Option<Expand>,
     /// The rows of its right-click menu, which Shift+F10 and the Menu key open too (#795).
     pub(super) menu: Option<RowMenu>,
+    /// A favorite that Shift+Alt with the arrows moves, as a drag does (#836): its folder, and
+    /// its place among the tiles or in the list.
+    pub(super) pin: Option<(std::path::PathBuf, PinSlot)>,
 }
 
 /// The sidebar's keyboard state (in `sidebar::Sidebar`).
@@ -147,6 +156,9 @@ pub(super) struct SidebarKeys {
     nearest: RefCell<Option<(usize, SharedString)>>,
     /// Scroll the cursor's row into view once it has been drawn.
     reveal: Cell<bool>,
+    /// Where the favorite under the cursor was just moved with the keyboard, as screen readers
+    /// are told it ("2 of 6", #836), until the cursor moves.
+    said: RefCell<Option<String>>,
 }
 
 impl SidebarKeys {
@@ -207,6 +219,20 @@ impl SidebarKeys {
 
     pub(super) fn row(&self, key: &SharedString) -> Option<NavRow> {
         self.rows.borrow().get(key).map(|(row, _)| row.clone())
+    }
+
+    /// Notes that the row `key`, drawn this frame, is the favorite `path` at `slot`: Shift+Alt
+    /// with the arrows moves it (#836). For a row drawn by code that doesn't know its place
+    /// among the favorites (the folder tree's).
+    pub(super) fn set_pin(&self, key: &SharedString, path: &std::path::Path, slot: PinSlot) {
+        if let Some((row, _)) = self.rows.borrow_mut().get_mut(key) {
+            row.pin = Some((path.to_path_buf(), slot));
+        }
+    }
+
+    /// What screen readers are told after a favorite moved (#836), while the cursor stays on it.
+    pub(super) fn said(&self) -> Option<String> {
+        self.said.borrow().clone()
     }
 
     /// Where the row with `key` was last drawn.
@@ -525,9 +551,41 @@ impl Workspace {
             .and_then(|c| rows.iter().position(|(k, _)| k == c));
         if let Some(to) = pick(&rows, at).and_then(|ix| rows.get(ix)) {
             *keys.cursor.borrow_mut() = Some(to.0.clone());
+            keys.said.borrow_mut().take();
             keys.reveal.set(true);
             cx.notify();
         }
+    }
+
+    /// Shift+Alt with the arrows, Home or End: the favorite under the cursor moves among the
+    /// tiles or in the list, saved as a drag saves it (`move_pin`), with the cursor on it, and
+    /// screen readers are told its new place (#836). Other rows don't move.
+    pub(super) fn sidebar_move_pin(&mut self, to: KeyMove, cx: &mut Context<Self>) {
+        let Some((path, slot)) = self.sidebar.read(cx).cursor_row().and_then(|row| row.pin) else {
+            return;
+        };
+        let places = std::sync::Arc::clone(&self.active_view().read(cx).places);
+        let count = {
+            let settings = &SettingsStore::global(cx).read(cx).settings;
+            match slot {
+                PinSlot::Tile(_) => settings.tiles(&places).len(),
+                PinSlot::List(_) => settings.pinned.len(),
+            }
+        };
+        let (PinSlot::Tile(at) | PinSlot::List(at)) = slot;
+        let Some(place) = crate::key_reorder::target(at, count, to) else {
+            return;
+        };
+        let moved = match slot {
+            PinSlot::Tile(_) => PinSlot::Tile(place),
+            PinSlot::List(_) => PinSlot::List(place),
+        };
+        self.move_pin(&path, moved, cx);
+        let keys = &self.sidebar.read(cx).keys;
+        *keys.said.borrow_mut() = Some(crate::key_reorder::position_text(place, count));
+        keys.reveal.set(true);
+        self.sidebar.update(cx, |_, cx| cx.notify());
+        cx.notify();
     }
 
     pub(super) fn sidebar_up(&mut self, _: &SidebarUp, _: &mut Window, cx: &mut Context<Self>) {
@@ -623,6 +681,75 @@ impl Workspace {
             // From the keyboard: the access keys are underlined from the start.
             self.show_menu_cues();
         }
+    }
+
+    pub(super) fn sidebar_rename(
+        &mut self,
+        _: &SidebarRename,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let row = {
+            let sidebar = self.sidebar.read(cx);
+            let Some(key) = sidebar.keys.cursor.borrow().clone() else {
+                return;
+            };
+            sidebar.keys.row(&key)
+        };
+        let Some(menu) = row.and_then(|r| r.menu) else {
+            return;
+        };
+        let rename = menu(self, cx).into_iter().find_map(|(_, action)| {
+            matches!(
+                action,
+                super::sidebar::SidebarAction::RenameFavorite(_)
+                    | super::sidebar::SidebarAction::RenamePlace(_)
+            )
+            .then_some(action)
+        });
+        if let Some(action) = rename {
+            let back = window.focused(cx);
+            self.run_sidebar_action(action, window, cx);
+            if let Some(back) = back {
+                self.rename_returns_to(back, cx);
+            }
+        }
+    }
+
+    pub(super) fn sidebar_move_earlier(
+        &mut self,
+        action: &crate::key_reorder::MoveEarlier,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.sidebar_move_pin(action.into(), cx);
+    }
+
+    pub(super) fn sidebar_move_later(
+        &mut self,
+        action: &crate::key_reorder::MoveLater,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.sidebar_move_pin(action.into(), cx);
+    }
+
+    pub(super) fn sidebar_move_first(
+        &mut self,
+        action: &crate::key_reorder::MoveFirst,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.sidebar_move_pin(action.into(), cx);
+    }
+
+    pub(super) fn sidebar_move_last(
+        &mut self,
+        action: &crate::key_reorder::MoveLast,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.sidebar_move_pin(action.into(), cx);
     }
 
     pub(super) fn sidebar_leave(

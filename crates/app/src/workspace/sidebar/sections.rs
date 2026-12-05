@@ -256,6 +256,7 @@ fn heading_row(section: SidebarSection, collapsed: bool) -> NavRow {
             }
         })),
         menu: heading_menu(section),
+        pin: None,
     }
 }
 

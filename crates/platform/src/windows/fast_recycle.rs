@@ -100,10 +100,6 @@ impl Outcome {
     const MEASURED: Self = Self::Engine { measured: true };
 }
 
-/// Most items reported to Explorer one by one; past this a batch reports each folder they left
-/// once instead.
-const NOTIFY_EACH_MAX: usize = 64;
-
 /// One delete of any number of items. What doesn't change from item to item is checked once:
 /// Group Policy and the user for the batch; per drive the file system, the bin folder, its `$I`
 /// layout and its settings. What the bin holds comes from memory ([`crate::windows::bin_usage`]):
@@ -981,51 +977,29 @@ fn now_filetime() -> i64 {
 }
 
 /// Lets Explorer windows and the desktop icon catch up: the items left their folders and the bins
-/// changed. Up to [`NOTIFY_EACH_MAX`] items are reported one by one; past that each folder they
-/// left is reported once, as changed.
+/// changed ([`shell_notify`](crate::windows::shell_notify): each item up to its limit, else each
+/// folder they left once).
 fn notify(moved: &[(PathBuf, bool)], bins: &[&Path]) {
-    use windows::Win32::UI::Shell::{SHCNE_DELETE, SHCNE_RMDIR, SHCNE_UPDATEDIR};
-    if moved.len() <= NOTIFY_EACH_MAX {
-        for (from, was_dir) in moved {
-            send(if *was_dir { SHCNE_RMDIR } else { SHCNE_DELETE }, from);
-        }
-    } else {
-        let mut folders: Vec<&Path> = moved.iter().filter_map(|(p, _)| p.parent()).collect();
-        folders.sort_unstable();
-        folders.dedup();
-        for folder in folders {
-            send(SHCNE_UPDATEDIR, folder);
-        }
-    }
+    use crate::windows::shell_notify::{Change, tell};
+    let changes: Vec<Change> = moved
+        .iter()
+        .map(|(path, is_dir)| Change::Removed {
+            path: path.clone(),
+            is_dir: *is_dir,
+        })
+        .collect();
+    tell(&changes);
     notify_bins(bins);
 }
 
 /// Tells Explorer windows that these bin folders (`X:\$Recycle.Bin\<SID>`) changed and has the
 /// desktop's Recycle Bin icon redrawn (full or empty).
 pub(crate) fn notify_bins(bins: &[&Path]) {
-    use windows::Win32::UI::Shell::SHCNE_UPDATEDIR;
     // shellapi.h; not in the windows crate.
     windows_core::link!("shell32.dll" "system" fn SHUpdateRecycleBinIcon());
-    for bin in bins {
-        send(SHCNE_UPDATEDIR, bin);
-    }
+    crate::windows::shell_notify::tell_folders(bins.iter().copied());
     // SAFETY: no arguments.
     unsafe { SHUpdateRecycleBinIcon() };
-}
-
-/// Tells the shell `event` happened at `path` (fast copy reports its new items with it too).
-pub(crate) fn send(event: windows::Win32::UI::Shell::SHCNE_ID, path: &Path) {
-    use windows::Win32::UI::Shell::{SHCNF_FLUSHNOWAIT, SHCNF_PATHW, SHChangeNotify};
-    let wide = arke_core::wide(path);
-    // SAFETY: a NUL-terminated path that outlives the call.
-    unsafe {
-        SHChangeNotify(
-            event,
-            SHCNF_PATHW | SHCNF_FLUSHNOWAIT,
-            Some(wide.as_ptr().cast()),
-            None,
-        );
-    }
 }
 
 /// A `$I` record.

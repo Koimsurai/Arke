@@ -305,10 +305,21 @@ impl Explorer {
                 Self::render_menu_row(menu, level, ix, entry, highlighted, marks, pinned, cx)
             })
             .collect();
-        let footer = rows.split_off(footer_start(entries));
+        let mut footer = rows.split_off(footer_start(entries));
+        // The icon row on top (#671): above the rows, the separator below it.
+        let on_top = menu.icon_row_on_top(level);
+        if on_top {
+            footer.reverse();
+        }
+        let footer = (!footer.is_empty()).then(|| div().flex_none().children(footer));
+        let (header, footer) = if on_top {
+            (footer, None)
+        } else {
+            (None, footer)
+        };
         let geometry = Rc::clone(&menu.geometry);
-        // A level taller than the screen is capped at `max_h`: its rows scroll, and the buttons
-        // at its bottom stay in view under them. One that fits lays out as a plain stack.
+        // A level taller than the screen is capped at `max_h`: its rows scroll, and the icon
+        // buttons above or below them stay in view. One that fits lays out as a plain stack.
         div()
             .id(("context-menu", level))
             .role(gpui::Role::Menu)
@@ -339,6 +350,7 @@ impl Explorer {
                 .left_0()
                 .size_full(),
             )
+            .children(header)
             // Only rows in here, one child per entry, so `scroll_to_item` takes an entry's index.
             // The measuring canvas stays outside: inside, set off by the padding, it made a level
             // that fits scroll by that much.
@@ -350,11 +362,12 @@ impl Explorer {
                     .track_scroll(&menu.scroll(level))
                     .children(rows),
             )
-            .when(!footer.is_empty(), |d| d.child(div().flex_none().children(footer)))
+            .children(footer)
     }
 
-    /// Bottom row of icon buttons: icon above label, equal widths. Resting on one closes a
-    /// submenu left open by the row above, as resting on any row without a submenu does (#549).
+    /// The row of icon buttons, at the top or the bottom of the level (#671): icon above label,
+    /// equal widths. Resting on one closes a submenu left open by the row beside it, as resting
+    /// on any row without a submenu does (#549).
     fn render_action_row(
         menu: &ContextMenu,
         level: usize,
@@ -640,7 +653,8 @@ impl Explorer {
 }
 
 /// Where the part of a level that stays in view while its rows scroll begins: the row of icon
-/// buttons at its end and the separator above it. `entries.len()` when it has none.
+/// buttons at the end of its entries and the separator before it, drawn below the rows or, turned
+/// round, above them (`ContextMenu::icon_row_on_top`). `entries.len()` when it has none.
 pub(super) const fn footer_start(entries: &[MenuEntry]) -> usize {
     match entries {
         [.., MenuEntry::Separator, MenuEntry::Actions(_)] => entries.len() - 2,
@@ -691,13 +705,16 @@ fn menu_a11y_label(menu: &ContextMenu) -> SharedString {
 ///
 /// Each row tells its key (Alt+Enter) and its access key (R) the way a Windows menu item does,
 /// as UI Automation's `AcceleratorKey` and `AccessKey`, and the screen reader decides whether to
-/// read them (#795).
+/// read them (#795). They come in the order they are drawn in: the icon buttons first when their
+/// row is at the top (#671).
 fn menu_a11y_items(menu: &ContextMenu) -> Vec<AnyElement> {
+    let level = menu.open.len();
     let mut items = Vec::new();
-    for (ix, entry) in menu.level(menu.open.len()).iter().enumerate() {
+    let mut buttons = Vec::new();
+    for (ix, entry) in menu.level(level).iter().enumerate() {
         if let MenuEntry::Actions(actions) = entry {
             for (ax, item) in actions.iter().enumerate() {
-                items.push(
+                buttons.push(
                     div()
                         .id(("menu-a11y-action", ax))
                         .a11y_menu_item(
@@ -735,7 +752,13 @@ fn menu_a11y_items(menu: &ContextMenu) -> Vec<AnyElement> {
             );
         }
     }
-    items
+    if menu.icon_row_on_top(level) {
+        buttons.append(&mut items);
+        buttons
+    } else {
+        items.append(&mut buttons);
+        items
+    }
 }
 
 /// An access key as UI Automation's `AccessKey` gives it for a menu item: the letter, as the menu

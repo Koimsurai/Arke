@@ -289,6 +289,9 @@ const STAYS_LOCAL: &[&str] = &[
     "explorer/compare.rs render_dual_toggles",
     "explorer/view/context_bar.rs render_folder_buttons",
     "explorer/view/context_bar.rs add_selection_buttons",
+    // Named like a control, but only lays out a version's highlight cards in What's new (one
+    // large, two side by side); `highlight_view` draws each card.
+    "workspace/whats_new_page.rs cards",
     // Shorthands for `view::buttons::ghost_button_inked`, which draws an IconButton.
     "explorer/view/buttons.rs ghost_button",
     "explorer/view/buttons.rs ghost_button_turned",
@@ -357,13 +360,9 @@ const STAYS_LOCAL: &[&str] = &[
     // Settings sections and rows built from the components (Card, Switch, Button and the
     // dropdown); `card` and `wrapping_card` are a settings row, not the Card component.
     "workspace/report_page.rs report_card",
-    "workspace/settings_panel/files.rs single_click_card",
-    "workspace/settings_panel/appearance.rs tabs_card",
-    "workspace/settings_panel/files.rs preview_card",
     "workspace/settings_panel/rows.rs card",
     "workspace/settings_panel/rows.rs wrapping_card",
     "workspace/settings_panel/appearance.rs font_card",
-    "workspace/settings_panel/sorting.rs folder_views_card",
     "workspace/settings_panel/search_page.rs search_history_card",
     "workspace/update_page.rs update_card",
     // Columns as toggled chips filled with the accent: no component has that look.
@@ -696,6 +695,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ("explorer/dnd.rs DRAG_ID", "id counter; never drawn"),
     ("explorer/dnd/hold.rs NEXT", "id counter; never drawn"),
     ("explorer/menu/archive.rs NEXT", "id counter; never drawn"),
+    (
+        "explorer/menu/windows_menu.rs WINDOWS_NEW",
+        "what Windows calls its \"New\", learned once to filter the Windows menu; never drawn",
+    ),
     ("explorer/menu.rs NEXT_MENU", "id counter; never drawn"),
     ("explorer/menu.rs NEXT_REQUEST", "id counter; never drawn"),
     ("explorer/path_bar.rs NEXT", "id counter; never drawn"),
@@ -1011,6 +1014,14 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "a menu row drag in Settings; GPUI refreshes the window on every move of a drag",
     ),
     (
+        "workspace/settings_panel/registry.rs DEFAULTS",
+        "Settings::default(), made once; never changes",
+    ),
+    (
+        "workspace/settings_panel/reset.rs MARK",
+        "the Settings row being drawn, set and read within one draw",
+    ),
+    (
         "workspace/settings_panel/search.rs BUILD",
         "the Settings search's rows, filled and read within one draw",
     ),
@@ -1098,6 +1109,11 @@ const NOT_DRAWN: &[(&str, &str)] = &[
     (
         "explorer/dnd.rs RightDrag",
         "a drag; GPUI refreshes the window on every move of a drag",
+    ),
+    (
+        "explorer/menu/new_types.rs Known",
+        "the file types under \"New\": copied into a menu as it opens; an open one is updated \
+         by its pane's event, which notifies",
     ),
     (
         "explorer/sizes.rs SizeCache",
@@ -1484,6 +1500,10 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ("app/update.rs set_for_test", SETS_UP),
     ("app/update_quiet.rs set_host_for_test", SETS_UP),
     ("app/whats_new.rs set_localized_changelog_for_test", SETS_UP),
+    // A release's changelog with highlights, and their pictures, which the build only has for
+    // a real release.
+    ("app/whats_new.rs set_changelog_for_test", SETS_UP),
+    ("app/whats_new.rs set_media_for_test", SETS_UP),
     ("app/workspace.rs shared_preview_for_test", INSIDE),
     (
         "app/workspace/dialogs.rs archive_password_for_test",

@@ -102,6 +102,8 @@ pub(crate) use preview::{PreviewBody, PreviewData};
 pub(crate) use preview::{Saved, saved_since, take_built_rows_for_test};
 pub(crate) use top_bar::TitleLayout;
 
+// The confirmation's keys, which the Recycle Bin's confirmation uses too (#844).
+pub(crate) use confirm::{ConfirmButton, ConfirmKeys, confirm_keys};
 pub(crate) use conflicts::Answers;
 #[cfg(test)]
 pub(crate) use conflicts::Choice;
@@ -143,6 +145,9 @@ actions!(
         ExtendLast,
         SelectAll,
         ToggleCursor,
+        /// Space: Quick Look (or the external preview program), a command like the others so its
+        /// key can be changed or cleared.
+        SpacePreview,
         Escape,
         OpenSelected,
         OpenInNewTab,
@@ -216,6 +221,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-end", ExtendLast, list),
         KeyBinding::new("ctrl-a", SelectAll, list),
         KeyBinding::new("ctrl-space", ToggleCursor, list),
+        KeyBinding::new("space", SpacePreview, list),
+        KeyBinding::new("shift-space", SpacePreview, list),
         KeyBinding::new("escape", Escape, list),
         KeyBinding::new("enter", OpenSelected, list),
         KeyBinding::new("ctrl-enter", OpenInNewTab, list),

@@ -1,6 +1,7 @@
 //! The Windows menu under "Show more options": asked for from the menu host as the menu opens,
 //! put in place when it comes, its commands pinned to the top, and its items run.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -14,7 +15,20 @@ use super::{
 use crate::explorer::{AppEvent, Explorer, spawn_thread};
 use crate::media::MenuIcon;
 use crate::settings::SettingsStore;
-use crate::shell::{ShellMenu, ShellMenuEntry};
+use crate::shell::{HandlerKind, MenuHandler, Shell, ShellMenu, ShellMenuEntry};
+
+/// Windows Terminal's "Open in Terminal" (its packaged command's class id): the same as Arke's
+/// own row (#735).
+const WINDOWS_TERMINAL: &str = "{9F156763-7844-4DC4-B2B1-901F640F5155}";
+
+/// Windows' own "New" in a folder's empty space (the shell's New extension), whose rows Arke's
+/// "New" lists itself (#735).
+const NEW_EXTENSION: &str = "{D969A300-E7FF-11d0-A93B-00A0C90F2719}";
+
+/// What Windows calls its "New" submenu, in its own language: learned once from its extension,
+/// read on its own beside the first folder menu (the whole Windows menu says nothing of where a
+/// submenu comes from).
+static WINDOWS_NEW: parking_lot::Mutex<Option<String>> = parking_lot::Mutex::new(None);
 
 impl ContextMenu {
     /// Places pinned Windows commands directly above "Show more options", in pin order, skipping
@@ -151,7 +165,8 @@ impl Explorer {
         self.context_menu.open = Some(menu);
     }
 
-    /// Requests the menu for the selected items, or the folder background menu for empty space.
+    /// Requests the menu for the selected items, or the folder background menu for empty space,
+    /// and beside it the packaged apps' commands for them (#809).
     pub(super) fn request_shell_menu(&self, menu: &mut ContextMenu) {
         let Some((paths, background)) = self.menu_paths(menu) else {
             return;
@@ -159,11 +174,31 @@ impl Explorer {
         let extended = menu.extended;
         let request = next_request();
         menu.shell_request = Some(request);
+        self.request_packaged(&paths, background, extended, request);
+        // Windows' "New" goes for Arke's (#735). What Windows calls it is learned once, beside
+        // the first folder menu, from its extension read alone: a few ms against the whole
+        // menu's quarter second and more, so the whole menu doesn't wait for it.
+        let learn_new = background && WINDOWS_NEW.lock().is_none();
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
         spawn_thread("more-options", move || {
             let started = Instant::now();
-            let result = shell.shell_menu(&paths, background, extended);
+            let result = std::thread::scope(|scope| {
+                let learning = learn_new.then(|| {
+                    scope.spawn(|| learn_windows_new(shell.as_ref(), &paths, extended, request))
+                });
+                let result = shell.shell_menu(&paths, background, extended);
+                if let Some(learning) = learning {
+                    let _ = learning.join();
+                }
+                result
+            });
+            // What is blocked for File Explorer stays out here too (#731).
+            let result = result.map(|mut whole| {
+                let blocked = shell.blocked_shell_extensions();
+                whole.entries = without_blocked(whole.entries, &blocked);
+                whole
+            });
             // What a slow menu was waiting on can be named from the log (#278).
             if let Ok(menu) = &result {
                 let names: Vec<&str> = menu.filling.iter().map(|(_, l)| l.as_str()).collect();
@@ -215,10 +250,16 @@ impl Explorer {
                 menu.left_filling.clone_from(&filling);
                 menu.shell_session = Some(shell_menu.session);
                 menu.whole_partial = shell_menu.partial;
-                let entries: Vec<MenuEntry> = without_duplicates(shell_menu.entries, &menu.entries)
-                    .into_iter()
-                    .map(|e| MenuEntry::from_shell_in(e, &[], None))
-                    .collect();
+                let new_labels = if menu.targets.is_empty() {
+                    windows_new_labels()
+                } else {
+                    Vec::new()
+                };
+                let entries: Vec<MenuEntry> =
+                    without_duplicates(shell_menu.entries, &menu.entries, &new_labels)
+                        .into_iter()
+                        .map(|e| MenuEntry::from_shell_in(e, &[], None))
+                        .collect();
                 if entries.is_empty() {
                     vec![placeholder(t!("menu.no_more_options"))]
                 } else if hint {
@@ -238,6 +279,7 @@ impl Explorer {
         {
             *c = children;
         }
+        menu.add_packaged();
         menu.apply_send_to();
         let pinned = SettingsStore::global(cx)
             .read(cx)
@@ -377,8 +419,14 @@ const EXPLORER_ONLY_VERBS: &[&str] = &["pintostartscreen", "unpinfromstartscreen
 
 /// Drops items from "Show more options" that Arke's menu already has (open, cut, copy, delete,
 /// ...), matched by standard Windows verbs like Files does, and the ones only File Explorer may
-/// run. Only the top level is filtered.
-fn without_duplicates(shell: Vec<ShellMenuEntry>, ours: &[MenuEntry]) -> Vec<ShellMenuEntry> {
+/// run. Only the top level is filtered. Windows' "Open with" submenu goes with Arke's "Open
+/// with…" (one of its rows is Windows' `openas`), and Windows' "New" (called one of
+/// `new_labels`) with Arke's "New", which lists the same file types (#702, #735).
+fn without_duplicates(
+    shell: Vec<ShellMenuEntry>,
+    ours: &[MenuEntry],
+    new_labels: &[String],
+) -> Vec<ShellMenuEntry> {
     use MenuCommand as C;
     let verbs: Vec<&str> = ours
         .iter()
@@ -400,21 +448,249 @@ fn without_duplicates(shell: Vec<ShellMenuEntry>, ours: &[MenuEntry]) -> Vec<She
             C::CopyPath => &["copyaspath"][..],
             C::Properties => &["properties"][..],
             C::OpenInNewWindow => &["opennewwindow"][..],
+            C::OpenTerminal => &[WINDOWS_TERMINAL][..],
+            C::ChooseApp => &["openas"][..],
             _ => &[][..],
         })
         .copied()
         .chain(EXPLORER_ONLY_VERBS.iter().copied())
         .collect();
+    let has_verb = |verb: &str| verbs.iter().any(|v| v.eq_ignore_ascii_case(verb));
+    let open_with = has_verb("openas");
+    let new = ours.iter().any(|e| {
+        matches!(
+            e,
+            MenuEntry::Submenu {
+                key: Some("new"),
+                shell: false,
+                ..
+            }
+        )
+    });
     let kept = shell
         .into_iter()
         .filter(|e| match e {
             ShellMenuEntry::Item {
                 verb: Some(verb), ..
-            } => !verbs.iter().any(|v| v.eq_ignore_ascii_case(verb)),
+            } => !has_verb(verb),
+            ShellMenuEntry::Submenu {
+                label, children, ..
+            } => {
+                let windows_open_with = open_with && children.iter().any(is_open_as);
+                let windows_new = new && new_labels.iter().any(|n| same_label(n, label));
+                !windows_open_with && !windows_new
+            }
             _ => true,
         })
         .collect();
     crate::shell::tidy_separators(kept)
+}
+
+/// Windows' "Choose another app" row (`openas`), last in its "Open with" submenu.
+fn is_open_as(entry: &ShellMenuEntry) -> bool {
+    match entry {
+        ShellMenuEntry::Item {
+            verb: Some(verb), ..
+        } => verb.eq_ignore_ascii_case("openas"),
+        _ => false,
+    }
+}
+
+/// Whether two menu texts are the same, case and the spaces around them aside.
+fn same_label(a: &str, b: &str) -> bool {
+    a.trim().to_lowercase() == b.trim().to_lowercase()
+}
+
+/// The Windows menu without what is blocked for File Explorer (`Shell Extensions\Blocked`,
+/// #731): the rows whose canonical verb is a blocked class id (a packaged app's command), at any
+/// level. A submenu left with nothing goes too.
+fn without_blocked(entries: Vec<ShellMenuEntry>, blocked: &[String]) -> Vec<ShellMenuEntry> {
+    if blocked.is_empty() {
+        return entries;
+    }
+    let kept = entries
+        .into_iter()
+        .filter_map(|entry| match entry {
+            ShellMenuEntry::Item {
+                verb: Some(ref verb),
+                ..
+            } if is_blocked(verb, blocked) => None,
+            ShellMenuEntry::Submenu {
+                label,
+                access,
+                enabled,
+                icon,
+                children,
+                lazy,
+            } => {
+                let had = !children.is_empty();
+                let children = without_blocked(children, blocked);
+                (!had || !children.is_empty() || lazy.is_some()).then_some(
+                    ShellMenuEntry::Submenu {
+                        label,
+                        access,
+                        enabled,
+                        icon,
+                        children,
+                        lazy,
+                    },
+                )
+            }
+            other => Some(other),
+        })
+        .collect();
+    crate::shell::tidy_separators(kept)
+}
+
+/// Whether class id `clsid` (`{...}`, any case, with braces or without) is among `blocked`.
+fn is_blocked(clsid: &str, blocked: &[String]) -> bool {
+    let bare = |s: &str| {
+        s.trim()
+            .trim_start_matches('{')
+            .trim_end_matches('}')
+            .to_ascii_lowercase()
+    };
+    let clsid = bare(clsid);
+    clsid.len() == 36 && blocked.iter().any(|b| bare(b) == clsid)
+}
+
+/// What Windows' "New" may be called: what was learned from its extension, and Arke's own word,
+/// which is Windows' too when both speak the same language.
+fn windows_new_labels() -> Vec<String> {
+    WINDOWS_NEW
+        .lock()
+        .iter()
+        .cloned()
+        .chain(std::iter::once(t!("menu.new").into_owned()))
+        .collect()
+}
+
+/// Reads Windows' New extension on its own, for a folder's empty space, and remembers what its
+/// submenu is called. Background thread.
+fn learn_windows_new(shell: &dyn Shell, paths: &[PathBuf], extended: bool, group: u64) {
+    let handler = MenuHandler {
+        key: r"Directory\Background".into(),
+        clsid: NEW_EXTENSION.into(),
+        name: "New".into(),
+        kind: HandlerKind::Extension,
+        parent: None,
+    };
+    let Ok((menu, _)) = shell.shell_menu_handler(paths, true, extended, &handler, group) else {
+        return;
+    };
+    let label = menu.entries.iter().find_map(|e| match e {
+        ShellMenuEntry::Submenu { label, .. } if !label.trim().is_empty() => Some(label.clone()),
+        _ => None,
+    });
+    shell.release_shell_menu(menu.session);
+    if let Some(label) = label {
+        *WINDOWS_NEW.lock() = Some(label);
+    }
+}
+
+/// Whether a Windows menu has a row with canonical verb `verb`, at any level.
+fn has_verb_in(entries: &[MenuEntry], verb: &str) -> bool {
+    entries.iter().any(|e| match e {
+        MenuEntry::Item(item) => item
+            .verb
+            .as_deref()
+            .is_some_and(|v| v.eq_ignore_ascii_case(verb)),
+        MenuEntry::Submenu { children, .. } => has_verb_in(children, verb),
+        MenuEntry::Actions(_) | MenuEntry::Separator => false,
+    })
+}
+
+impl ContextMenu {
+    /// Puts the packaged apps' commands read on their own (#809) under "More options", once the
+    /// whole Windows menu is there: the ones it didn't bring (by class id, or a submenu by its
+    /// name), after its rows and before the line about pins.
+    pub(super) fn add_packaged(&mut self) {
+        if self.packaged.is_empty() || self.whole_request.is_none() {
+            return;
+        }
+        let hint = self.pin_hint;
+        let Some(MenuEntry::Submenu { children, .. }) =
+            self.shell_slot.and_then(|ix| self.entries.get_mut(ix))
+        else {
+            return;
+        };
+        let mut added: Vec<MenuEntry> = Vec::new();
+        for (_, rows) in self.packaged.drain(..) {
+            for row in rows {
+                let there = match &row {
+                    MenuEntry::Item(item) => item
+                        .verb
+                        .as_deref()
+                        .is_some_and(|verb| has_verb_in(children, verb)),
+                    MenuEntry::Submenu { label, .. } => children.iter().any(|c| match c {
+                        MenuEntry::Submenu { label: l, .. } => same_label(l, label),
+                        _ => false,
+                    }),
+                    MenuEntry::Actions(_) | MenuEntry::Separator => true,
+                };
+                if !there {
+                    added.push(row);
+                }
+            }
+        }
+        if added.is_empty() {
+            return;
+        }
+        // Only "No other options" there: the commands take its place.
+        let nothing_else = match children.as_slice() {
+            [MenuEntry::Item(only)] => {
+                !only.enabled && !only.danger && only.command == MenuCommand::MoreOptions
+            }
+            _ => false,
+        };
+        if nothing_else {
+            *children = added;
+            return;
+        }
+        let end = if hint {
+            children.len().saturating_sub(2)
+        } else {
+            children.len()
+        };
+        children.splice(end..end, std::iter::once(MenuEntry::Separator).chain(added));
+    }
+}
+
+impl Explorer {
+    /// The packaged apps' commands registered for this kind of item itself (`desktop5:ItemType`
+    /// in their manifests, the list kept by the platform), each read on its own beside the whole
+    /// Windows menu, which leaves them out (#809); what it has anyway is dropped once it is in
+    /// (`add_packaged`). Ones blocked for File Explorer are left out (#731). Background threads:
+    /// the menu never waits for them.
+    fn request_packaged(&self, paths: &[PathBuf], background: bool, extended: bool, request: u64) {
+        let shell = Arc::clone(&self.services.shell);
+        let tx = self.events_tx.clone();
+        let paths = paths.to_vec();
+        spawn_thread("menu-packaged", move || {
+            let Some(kind) = shell.shell_menu_kind(&paths, background) else {
+                return;
+            };
+            let blocked = shell.blocked_shell_extensions();
+            // Only those registered for this kind of item itself: the ones for every file (`*`)
+            // come with the classic menu, and reading them again would only cost time.
+            for clsid in shell.packaged_commands_of_type(&kind) {
+                if is_blocked(&clsid, &blocked) {
+                    continue;
+                }
+                let (shell, tx, paths) = (Arc::clone(&shell), tx.clone(), paths.clone());
+                spawn_thread("menu-packaged-one", move || {
+                    let handler = MenuHandler::command(&clsid);
+                    let result =
+                        shell.shell_menu_handler(&paths, background, extended, &handler, request);
+                    let _ = tx.send(AppEvent::ShellMenu(ShellMenuEvent::Packaged {
+                        request,
+                        clsid,
+                        result,
+                    }));
+                });
+            }
+        });
+    }
 }
 
 /// Pin key of a Windows menu item: enclosing submenu names and its own, joined with " › ".
@@ -531,6 +807,146 @@ pub(super) fn find_pinned<'a>(entries: &'a [MenuEntry], key: &str) -> Option<&'a
             _ => None,
         }
     })
+}
+
+/// What "More options" leaves out (#702, #735, #731).
+#[cfg(test)]
+mod duplicate_tests {
+    use super::super::item;
+    use super::*;
+
+    fn shell_item(label: &str, verb: Option<&str>) -> ShellMenuEntry {
+        ShellMenuEntry::Item {
+            id: 1,
+            verb: verb.map(Into::into),
+            label: label.into(),
+            access: None,
+            enabled: true,
+            checked: false,
+            default: false,
+            icon: None,
+        }
+    }
+
+    fn shell_submenu(label: &str, children: Vec<ShellMenuEntry>) -> ShellMenuEntry {
+        ShellMenuEntry::Submenu {
+            label: label.into(),
+            access: None,
+            enabled: true,
+            icon: None,
+            children,
+            lazy: None,
+        }
+    }
+
+    fn arke_new() -> MenuEntry {
+        MenuEntry::Submenu {
+            label: "New".into(),
+            access: None,
+            enabled: true,
+            icon: None,
+            glyph: None,
+            children: Vec::new(),
+            shell: false,
+            lazy: None,
+            key: Some("new"),
+            pin: None,
+        }
+    }
+
+    fn labels(entries: &[ShellMenuEntry]) -> Vec<&str> {
+        entries
+            .iter()
+            .map(|e| match e {
+                ShellMenuEntry::Item { label, .. } | ShellMenuEntry::Submenu { label, .. } => {
+                    label.as_str()
+                }
+                ShellMenuEntry::Separator => "—",
+            })
+            .collect()
+    }
+
+    /// Windows' menu as it comes for a file and a folder's empty space, every kind of row Arke
+    /// has its own of, and some it hasn't.
+    fn windows_menu() -> Vec<ShellMenuEntry> {
+        vec![
+            shell_item("Open in Terminal", Some(WINDOWS_TERMINAL)),
+            shell_item("Open with...", Some("OpenAs")),
+            shell_submenu(
+                "Open with",
+                vec![
+                    shell_item("Photos", None),
+                    ShellMenuEntry::Separator,
+                    shell_item("Choose another app", Some("openas")),
+                ],
+            ),
+            ShellMenuEntry::Separator,
+            shell_submenu("Give access to", vec![shell_item("Specific people…", None)]),
+            shell_submenu("Nouveau", Vec::new()),
+            shell_item("Scan with Defender", None),
+        ]
+    }
+
+    #[test]
+    fn rows_arke_has_go() {
+        use MenuCommand as C;
+        let ours = vec![
+            item("Open in Terminal".to_owned(), None, C::OpenTerminal),
+            item("Open with…".to_owned(), None, C::ChooseApp),
+            arke_new(),
+        ];
+        let kept = without_duplicates(windows_menu(), &ours, &["nouveau".to_owned()]);
+        assert_eq!(labels(&kept), ["Give access to", "Scan with Defender"]);
+    }
+
+    #[test]
+    fn rows_arke_hasnt_stay() {
+        // A file's menu: no "New" of Arke's, so Windows' stays whatever it is called; Open in
+        // Terminal and Open with hidden in Settings, so Windows' stay too.
+        let kept = without_duplicates(windows_menu(), &[], &["Nouveau".to_owned()]);
+        assert_eq!(
+            labels(&kept),
+            [
+                "Open in Terminal",
+                "Open with...",
+                "Open with",
+                "—",
+                "Give access to",
+                "Nouveau",
+                "Scan with Defender"
+            ]
+        );
+        // Another name: not Windows' "New".
+        let kept = without_duplicates(windows_menu(), &[arke_new()], &["New".to_owned()]);
+        assert!(labels(&kept).contains(&"Nouveau"));
+    }
+
+    #[test]
+    fn blocked_commands_go_at_any_level() {
+        let menu = vec![
+            shell_item("Open in Terminal", Some(WINDOWS_TERMINAL)),
+            ShellMenuEntry::Separator,
+            shell_submenu(
+                "Tools",
+                vec![shell_item(
+                    "Ask Copilot",
+                    Some("{CB3B0003-8088-4EDE-8769-8B354AB2FF8C}"),
+                )],
+            ),
+            shell_item("Properties", Some("properties")),
+        ];
+        let blocked = [
+            "9f156763-7844-4dc4-b2b1-901f640f5155".to_owned(),
+            "{cb3b0003-8088-4ede-8769-8b354ab2ff8c}".to_owned(),
+        ];
+        assert_eq!(
+            labels(&without_blocked(menu.clone(), &blocked)),
+            ["Properties"]
+        );
+        assert_eq!(labels(&without_blocked(menu, &[])).len(), 4);
+        assert!(!is_blocked("properties", &blocked));
+        assert!(is_blocked(WINDOWS_TERMINAL, &blocked));
+    }
 }
 
 #[cfg(test)]

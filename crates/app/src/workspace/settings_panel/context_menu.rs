@@ -2,14 +2,28 @@
 //! extra "Open with" programs (`menuprefs.rs` draws them). The page's own state is the box a
 //! program's path is typed into.
 
-use gpui::{AnyElement, Context, Entity, Window};
+use gpui::{AnyElement, Context, Entity, Window, div, prelude::*};
 
 use super::{Page, SettingsPanel};
 use crate::settings::SettingsStore;
 use crate::text_input::{InputEvent, TextInput};
+use crate::theme;
 
-pub(super) fn draw(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Vec<AnyElement> {
-    super::super::menuprefs::menu_section(p.s, &p.panel.app_input, p.window, cx)
+/// The whole page: its groups, one under the other as a page's are.
+pub(super) fn draw(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let sections = super::super::menuprefs::menu_section(
+        p.s,
+        &p.panel.app_input,
+        (&p.panel.menu_rows, &p.panel.focus),
+        p.window,
+        cx,
+    );
+    div()
+        .flex()
+        .flex_col()
+        .gap(theme::s_8())
+        .children(sections)
+        .into_any_element()
 }
 
 impl SettingsPanel {

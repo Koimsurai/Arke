@@ -331,7 +331,7 @@ fn sort_name(by: SortBy) -> Cow<'static, str> {
 }
 
 /// How Arke takes over from File Explorer (the guide's third step). The same three switches as
-/// Settings › Startup, with the same rules: taking over needs Arke to keep running in the
+/// Settings › Integration, with the same rules: taking over needs Arke to keep running in the
 /// background, and Win+E only means something while Arke opens folders.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Takeover {
@@ -394,7 +394,7 @@ impl Connect {
         self.keep_running || self.takeover.needs_background()
     }
 
-    /// Writes it to the settings, as the switches in Settings › Startup would.
+    /// Writes it to the settings, as the switches in Settings › Integration would.
     pub(crate) const fn apply(&self, s: &mut Settings) {
         s.keep_running = self.background();
         s.open_folders_in_arke = self.takeover.needs_background();

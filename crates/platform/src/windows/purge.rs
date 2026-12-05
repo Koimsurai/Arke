@@ -34,14 +34,27 @@ const FILE_ATTRIBUTE_READONLY: u32 = 0x1;
 const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 
 /// Deletes the trees at `paths`. Failures are reported as an error listing the items and why
-/// (with the programs holding in-use files); everything else is still deleted.
+/// (with the programs holding in-use files); everything else is still deleted. Explorer windows
+/// and the desktop are told which of `paths` are gone, also after a cancel
+/// ([`shell_notify`](crate::windows::shell_notify)).
 pub(crate) fn purge(paths: &[PathBuf], progress: &OpProgress) -> Result<OpOutcome, PlatformError> {
+    use crate::windows::shell_notify::{Change, Pending};
     let mut failed: Vec<(PathBuf, io::Error)> = Vec::new();
+    // Told once the walk is over, or cancelled.
+    let mut gone = Pending::default();
     for path in paths {
-        if remove_tree(&arke_core::path::verbatim(path), progress, &mut failed) {
-            return Ok(OpOutcome::Cancelled);
+        let failed_before = failed.len();
+        match remove_tree(&arke_core::path::verbatim(path), progress, &mut failed) {
+            Walked::Cancelled => return Ok(OpOutcome::Cancelled),
+            // Something inside it stayed, so it is still there.
+            Walked::Done { .. } if failed.len() > failed_before => {}
+            Walked::Done { is_dir } => gone.push(Change::Removed {
+                path: path.clone(),
+                is_dir,
+            }),
         }
     }
+    drop(gone);
     if failed.is_empty() {
         return Ok(OpOutcome::Done);
     }
@@ -94,7 +107,7 @@ pub(crate) fn purge_bin(
         let data = arke_core::path::verbatim(&item.data);
         let done_before = progress.done.load(Ordering::Relaxed);
         let mut here: Vec<(PathBuf, io::Error)> = Vec::new();
-        cancelled = remove_tree(&data, progress, &mut here);
+        cancelled = remove_tree(&data, progress, &mut here) == Walked::Cancelled;
         let mut here: Vec<ItemFailure> = here
             .into_iter()
             .map(|(path, e)| ItemFailure::io(arke_core::path::unverbatim(&path), &e))
@@ -377,31 +390,50 @@ fn remove_batch(
     stopped.load(Ordering::Relaxed)
 }
 
-/// Deletes `path` and everything below it. Returns true if cancelled.
+/// How [`remove_tree`] ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Walked {
+    /// Cancel was pressed.
+    Cancelled,
+    /// Walked to the end (what failed is in its `failed`).
+    Done {
+        /// The item was a folder, or a link to one; false too for an item already gone.
+        is_dir: bool,
+    },
+}
+
+/// Deletes `path` and everything below it.
 ///
 /// The walk keeps its own stack rather than recursing, so a folder nested thousands of levels deep
 /// (which `\\?\` paths allow) can't overflow the thread's stack, and only one folder is open at a
 /// time. Folders are removed after their contents (post-order); the files and links inside one
 /// folder are removed in parallel ([`remove_batch`]).
-fn remove_tree(path: &Path, progress: &OpProgress, failed: &mut Vec<(PathBuf, io::Error)>) -> bool {
+fn remove_tree(
+    path: &Path,
+    progress: &OpProgress,
+    failed: &mut Vec<(PathBuf, io::Error)>,
+) -> Walked {
+    const FILE: Walked = Walked::Done { is_dir: false };
+    const FOLDER: Walked = Walked::Done { is_dir: true };
     if progress.cancel.load(Ordering::Relaxed) {
-        return true;
+        return Walked::Cancelled;
     }
     // The only stat of the walk: what was selected. Everything below comes with its listing.
     let meta = match fs::symlink_metadata(path) {
         Ok(meta) => meta,
         // Already gone (e.g. a link target deleted earlier): treat as deleted.
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return false,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return FILE,
         Err(e) => {
             failed.push((path.to_path_buf(), e));
-            return false;
+            return FILE;
         }
     };
     let readonly = meta.file_attributes() & FILE_ATTRIBUTE_READONLY != 0;
     if meta.file_type().is_symlink() {
         // Symlink, junction or mount point: remove the link only, never what it points to
         // (directory links need remove_dir).
-        let result = if meta.file_attributes() & FILE_ATTRIBUTE_DIRECTORY != 0 {
+        let to_folder = meta.file_attributes() & FILE_ATTRIBUTE_DIRECTORY != 0;
+        let result = if to_folder {
             fs::remove_dir(path)
         } else {
             fs::remove_file(path)
@@ -409,14 +441,14 @@ fn remove_tree(path: &Path, progress: &OpProgress, failed: &mut Vec<(PathBuf, io
         if let Some(e) = account(result, progress) {
             failed.push((path.to_path_buf(), e));
         }
-        return false;
+        return Walked::Done { is_dir: to_folder };
     }
     if !meta.is_dir() {
         let result = remove_writable(path, readonly, |p| fs::remove_file(p));
         if let Some(e) = account(result, progress) {
             failed.push((path.to_path_buf(), e));
         }
-        return false;
+        return FILE;
     }
     let mut steps = vec![Step::List {
         path: path.to_path_buf(),
@@ -426,7 +458,7 @@ fn remove_tree(path: &Path, progress: &OpProgress, failed: &mut Vec<(PathBuf, io
         match step {
             Step::List { path, readonly } => {
                 if progress.cancel.load(Ordering::Relaxed) {
-                    return true;
+                    return Walked::Cancelled;
                 }
                 // Listed in full and closed before going deeper.
                 let children = match list_dir(&path) {
@@ -445,7 +477,7 @@ fn remove_tree(path: &Path, progress: &OpProgress, failed: &mut Vec<(PathBuf, io
                 let (dirs, leaves): (Vec<Child>, Vec<Child>) =
                     children.into_iter().partition(|c| c.kind == Kind::Dir);
                 if remove_batch(&leaves, progress, failed) {
-                    return true;
+                    return Walked::Cancelled;
                 }
                 steps.extend(dirs.into_iter().rev().map(|c| Step::List {
                     path: c.path,
@@ -468,7 +500,7 @@ fn remove_tree(path: &Path, progress: &OpProgress, failed: &mut Vec<(PathBuf, io
             }
         }
     }
-    false
+    FOLDER
 }
 
 /// Removes `path`, clearing the read-only attribute and retrying if it was set (`readonly`).
@@ -668,6 +700,41 @@ mod tests {
             Ok(OpOutcome::Cancelled)
         );
         assert!(a.exists(), "nothing is deleted after cancel");
+    }
+
+    /// Explorer windows and the desktop are told which items went, as files or folders; an item
+    /// that is still there (something in it held open) is not reported (#831).
+    #[test]
+    fn purge_tells_the_shell_what_is_gone() {
+        use crate::windows::shell_notify::{Event, Notice, recorded};
+        use std::os::windows::fs::OpenOptionsExt;
+        let sb = Sandbox::new("told");
+        let file = sb.file("a.txt", "a");
+        sb.file(r"folder\b.txt", "b");
+        let held = sb.file(r"held\c.txt", "c");
+        let _handle = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&held)
+            .unwrap();
+        let _ = recorded();
+        let result = purge(
+            &[file.clone(), sb.0.join("folder"), sb.0.join("held")],
+            &OpProgress::default(),
+        );
+        assert!(result.is_err(), "the held file is reported");
+        let notice = |event, path: PathBuf| Notice {
+            event,
+            path,
+            new: None,
+        };
+        assert_eq!(
+            recorded(),
+            [
+                notice(Event::Delete, file),
+                notice(Event::RemoveDir, sb.0.join("folder")),
+            ]
+        );
     }
 
     /// A locked file is reported while everything else is deleted.

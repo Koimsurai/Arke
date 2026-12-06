@@ -131,6 +131,9 @@ impl Explorer {
             AppEvent::FolderSize { dir, name, bytes } => {
                 self.handle_folder_size(&dir, name, bytes, cx);
             }
+            AppEvent::StatusFolderTotal { request, bytes } => {
+                self.handle_status_total(request, bytes, cx);
+            }
             AppEvent::CompressDone {
                 job,
                 result,
@@ -152,6 +155,8 @@ impl Explorer {
             | AppEvent::PreviewText { .. }
             | AppEvent::PreviewCreated { .. }
             | AppEvent::PreviewMedia { .. }
+            | AppEvent::PreviewImages { .. }
+            | AppEvent::PreviewFolderTotal { .. }
             | AppEvent::ZoomImage { .. }) => self.preview_result(event, cx),
             AppEvent::PathFolders {
                 request,
@@ -164,6 +169,8 @@ impl Explorer {
             }
             AppEvent::ShellMenu(event) => self.handle_shell_menu_event(event, cx),
             AppEvent::Tree { node, rel, event } => self.handle_tree_io(node, &rel, event, cx),
+            AppEvent::PhotoHeaders { job, batch } => self.photo_headers_arrived(job, batch, cx),
+            AppEvent::Dimensions { token, found } => self.dimensions_arrived(token, found, cx),
         }
     }
 
@@ -245,6 +252,7 @@ impl Explorer {
             }
             IoEvent::NeedsRescan { generation } if generation == current => {
                 self.folder_contents_changed(cx);
+                self.announce_rescan(cx);
                 self.reload(cx);
             }
             // Stale results are dropped.
@@ -270,6 +278,7 @@ impl Explorer {
             merge.backlog.push(delta);
             return;
         }
+        self.announce_folders(&delta, cx);
         // With folders expanded, rows above the screen may come and go: keep the view.
         let anchor = self.scroll_anchor(None);
         let Some(model) = self.model.as_mut().filter(|m| m.generation == generation) else {
@@ -281,6 +290,7 @@ impl Explorer {
         }
         let removed = delta.removed.clone();
         if model.apply_delta(delta) == DeltaOutcome::NeedsRescan {
+            self.announce_rescan(cx);
             self.reload(cx);
             return;
         }
@@ -289,6 +299,37 @@ impl Explorer {
         self.after_content_change(cx);
         self.reselect_returned(back);
         self.restore_scroll_anchor(anchor);
+    }
+
+    /// Tells the window which entries `delta` took out of the folder shown and which folders it
+    /// brought, so the sidebar's tree follows (#914). Only names are collected: the window looks
+    /// at them only if its tree lists this folder.
+    fn announce_folders(&self, delta: &arke_core::Delta, cx: &mut Context<Self>) {
+        let Some(dir) = self.current_path() else {
+            return;
+        };
+        let new: Vec<Arc<str>> = delta
+            .upserts
+            .iter()
+            .filter(|e| e.is_dir_like() && !e.is_hidden())
+            .map(|e| Arc::clone(&e.name))
+            .collect();
+        if delta.removed.is_empty() && new.is_empty() {
+            return;
+        }
+        cx.emit(ExplorerEvent::FoldersChanged {
+            dir: dir.to_path_buf(),
+            gone: delta.removed.clone(),
+            new,
+        });
+    }
+
+    /// The watcher lost changes and the folder shown is listed again: so is its node in the
+    /// sidebar's tree (#914).
+    fn announce_rescan(&self, cx: &mut Context<Self>) {
+        if let Some(dir) = self.current_path() {
+            cx.emit(ExplorerEvent::FolderRescanned(dir.to_path_buf()));
+        }
     }
 
     /// The selected item named in `delta`'s upserts after it was deleted a moment ago (Word saves
@@ -511,6 +552,7 @@ impl Explorer {
 
     pub(super) fn after_content_change(&mut self, cx: &mut Context<Self>) {
         self.tree_prune();
+        self.tree_apply_restore(cx);
         self.ensure_sorted(cx);
         self.ensure_filtered(cx);
         self.try_reselect_after_delete();

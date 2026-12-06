@@ -344,6 +344,17 @@ fn rar_part(stem: &str) -> Option<RarPart> {
     })
 }
 
+/// Byte range of the last run of ASCII digits in `stem` (at most 9 digits, so it fits a `u64`).
+fn last_digit_run(stem: &str) -> Option<(usize, usize)> {
+    let bytes = stem.as_bytes();
+    let end = bytes.iter().rposition(u8::is_ascii_digit)? + 1;
+    let start = bytes[..end]
+        .iter()
+        .rposition(|b| !b.is_ascii_digit())
+        .map_or(0, |i| i + 1);
+    (end - start <= 9).then_some((start, end))
+}
+
 /// Every volume of the RAR set starting at `first` (`x.part1.rar`, `x.part2.rar`... or the older
 /// `x.rar`, `x.r00`, `x.r01`...), in order and stopping at the first missing one. Just `first` for a
 /// single-volume archive.
@@ -356,17 +367,29 @@ fn rar_volumes(first: &Path) -> Vec<PathBuf> {
         return out;
     };
     let ext = &name[stem.len()..];
-    let next_names: Box<dyn Iterator<Item = String>> = match rar_part(stem) {
-        Some(part) => {
-            let base = &stem[..stem.len() - part.suffix_len];
-            // Keep the original spelling of ".part" (5 ASCII bytes).
-            let word = &stem[base.len()..base.len() + 5];
-            Box::new(
-                (part.number + 1..=MAX_VOLUMES)
-                    .map(move |n| format!("{base}{word}{n:0width$}{ext}", width = part.width)),
-            )
+    let next_names: Box<dyn Iterator<Item = String>> = if let Some(part) = rar_part(stem) {
+        let base = &stem[..stem.len() - part.suffix_len];
+        // Keep the original spelling of ".part" (5 ASCII bytes).
+        let word = &stem[base.len()..base.len() + 5];
+        Box::new(
+            (part.number + 1..=MAX_VOLUMES)
+                .map(move |n| format!("{base}{word}{n:0width$}{ext}", width = part.width)),
+        )
+    } else {
+        let old_style = first.with_file_name(format!("{stem}.r00"));
+        match last_digit_run(stem) {
+            // WinRAR's "last number + 1" naming, only when the old `.r00` set isn't there.
+            Some((start, end)) if !old_style.is_file() => {
+                let (head, tail) = (&stem[..start], &stem[end..]);
+                let width = end - start;
+                let number: u64 = stem[start..end].parse().unwrap_or(0);
+                Box::new(
+                    (number + 1..number + u64::from(MAX_VOLUMES))
+                        .map(move |n| format!("{head}{n:0width$}{tail}{ext}")),
+                )
+            }
+            _ => Box::new((0..100).map(move |n| format!("{stem}.r{n:02}"))),
         }
-        None => Box::new((0..100).map(move |n| format!("{stem}.r{n:02}"))),
     };
     for next in next_names {
         let path = first.with_file_name(next);
@@ -473,6 +496,47 @@ pub fn extract(
             system::extract(kind, archive, dest, opts)
         }
     }
+}
+
+/// After extracting into a new folder: when the folder holds exactly one item and it is a folder
+/// (an archive with a single top-level folder, #450), moves that folder's contents up into `dest`
+/// and removes it, so the result isn't `name\name\`. Archives with several top-level items, or
+/// with a single file, are left as they are. Returns whether anything moved. Only call it on a
+/// folder that was empty before the extraction, so nothing the user already had is touched.
+///
+/// Renames only, on one volume, so it costs next to nothing. If it fails part way, everything is
+/// still under `dest` (some of it one level down).
+pub fn flatten_single_folder(dest: &Path) -> io::Result<bool> {
+    let mut items = fs::read_dir(dest)?;
+    let Some(only) = items.next().transpose()? else {
+        return Ok(false);
+    };
+    if items.next().is_some() || !only.file_type()?.is_dir() {
+        return Ok(false);
+    }
+    drop(items);
+    let mut inner = only.path();
+    let inner_name = only.file_name();
+    let mut children = Vec::new();
+    for child in fs::read_dir(&inner)? {
+        children.push(child?.file_name());
+    }
+    // A child named like its folder (`a\a`) would be in the way of moving it up; the folder
+    // steps aside first. Otherwise the folder itself is never renamed, which a scanner holding
+    // a file inside could refuse.
+    let clash = children
+        .iter()
+        .any(|c| c.to_string_lossy().to_lowercase() == inner_name.to_string_lossy().to_lowercase());
+    if clash {
+        let aside = dest.join(format!("{}.arke-flatten", inner_name.to_string_lossy()));
+        fs::rename(&inner, &aside)?;
+        inner = aside;
+    }
+    for name in &children {
+        fs::rename(inner.join(name), dest.join(name))?;
+    }
+    fs::remove_dir(&inner)?;
+    Ok(true)
 }
 
 // ───────────────────────── Compress ─────────────────────────
@@ -1476,6 +1540,7 @@ mod tests {
     use parking_lot::Mutex;
     use zip::write::SimpleFileOptions;
 
+    mod flatten;
     mod formats;
     mod parallel;
 
@@ -2036,6 +2101,51 @@ mod tests {
             rar_volumes(&sb.0.join("single.rar")),
             [sb.0.join("single.rar")]
         );
+    }
+
+    #[test]
+    fn rar_volumes_follow_winrars_last_number_rule() {
+        let sb = Sandbox::new("rar-last-number");
+        for name in [
+            "迅雷Thunder 25.1.60.1785.1.rar",
+            "迅雷Thunder 25.1.60.1785.2.rar",
+            "pad.01.rar",
+            "pad.02.rar",
+            "pad.03.rar",
+            "report2024.rar",
+            "wrap.9.rar",
+            "wrap.10.rar",
+        ] {
+            fs::write(sb.0.join(name), b"").unwrap();
+        }
+        assert_eq!(
+            rar_volumes(&sb.0.join("迅雷Thunder 25.1.60.1785.1.rar")),
+            [
+                "迅雷Thunder 25.1.60.1785.1.rar",
+                "迅雷Thunder 25.1.60.1785.2.rar"
+            ]
+            .map(|n| sb.0.join(n))
+        );
+        // Zero padding is kept.
+        assert_eq!(
+            rar_volumes(&sb.0.join("pad.01.rar")),
+            ["pad.01.rar", "pad.02.rar", "pad.03.rar"].map(|n| sb.0.join(n))
+        );
+        // The number grows past its width.
+        assert_eq!(
+            rar_volumes(&sb.0.join("wrap.9.rar")),
+            ["wrap.9.rar", "wrap.10.rar"].map(|n| sb.0.join(n))
+        );
+        // No next file: a lone "report2024.rar" is a single archive.
+        assert_eq!(
+            rar_volumes(&sb.0.join("report2024.rar")),
+            [sb.0.join("report2024.rar")]
+        );
+        // Names without digits or with a huge digit run stay single.
+        assert_eq!(archive_kind("report2024.rar"), Some(ArchiveKind::Rar));
+        assert_eq!(last_digit_run("a.12.b"), Some((2, 4)));
+        assert_eq!(last_digit_run("abc"), None);
+        assert_eq!(last_digit_run("1234567890"), None);
     }
 
     /// Writes a 7z: `solid` entries go into one solid block, after the separate ones.

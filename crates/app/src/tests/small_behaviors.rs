@@ -196,3 +196,76 @@ fn ctrl_f_opens_the_search_box_in_the_default_scope(cx: &mut TestAppContext) {
         assert_eq!(scope(cx), Scope::Here);
     }
 }
+
+fn set_search_default(wanted: crate::explorer::scope::Scope, cx: &mut VisualTestContext) {
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.search_default = wanted, cx);
+        });
+    });
+}
+
+/// A click into the empty search box starts on the default scope, as Ctrl+F does (#896, #833);
+/// a box that already holds a query keeps its scope.
+#[gpui::test]
+fn clicking_the_search_box_starts_on_the_default_scope(cx: &mut TestAppContext) {
+    use crate::explorer::scope::Scope;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\t", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\t");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\t"));
+    cx.simulate_resize(gpui::size(px(1400.), px(800.)));
+    cx.run_until_parked();
+    let scope = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.scope());
+    let click_box = |cx: &mut VisualTestContext| {
+        let at = cx
+            .debug_bounds("filter-box")
+            .expect("search box drawn")
+            .center();
+        cx.simulate_click(at, Modifiers::none());
+        cx.run_until_parked();
+    };
+    let click_list = |cx: &mut VisualTestContext| {
+        let list = view.update(cx, |v, _| v.list_bounds_for_test());
+        cx.simulate_click(list.center(), Modifiers::none());
+        cx.run_until_parked();
+    };
+
+    set_search_default(Scope::Subfolders, cx);
+    click_box(cx);
+    assert_eq!(
+        scope(cx),
+        Scope::Subfolders,
+        "a click starts on the default"
+    );
+    assert!(
+        view.update(cx, |v, _| v.query.is_empty()),
+        "nothing typed yet, so the folder's items stay listed (#833)"
+    );
+    assert!(
+        view.update(cx, |v, _| !v.search.mode
+            && v.search.waiting == Some(Scope::Subfolders)),
+        "the scope waits for the first character and the folder stays listed"
+    );
+    assert_eq!(view.update(cx, |v, _| names(v)), ["a.txt"]);
+
+    // Ctrl+F from the list works the same.
+    view.update(cx, |v, cx| v.set_scope(Scope::Here, cx));
+    click_list(cx);
+    cx.dispatch_action(FocusFilter);
+    cx.run_until_parked();
+    assert_eq!(scope(cx), Scope::Subfolders);
+
+    // A box holding a query keeps its scope when clicked.
+    view.update(cx, |v, cx| v.set_scope(Scope::Here, cx));
+    set_search_default(Scope::Here, cx);
+    cx.dispatch_action(FocusFilter);
+    cx.simulate_input("abc");
+    cx.run_until_parked();
+    click_list(cx);
+    set_search_default(Scope::Subfolders, cx);
+    click_box(cx);
+    assert_eq!(scope(cx), Scope::Here, "the query's scope stays");
+    assert_eq!(view.update(cx, |v, _| v.query.clone()), "abc");
+}

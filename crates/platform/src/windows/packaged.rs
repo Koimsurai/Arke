@@ -69,6 +69,26 @@ pub fn commands() -> Vec<(String, Vec<String>)> {
     out
 }
 
+/// How long [`commands_kept`] keeps the list before it reads the manifests again (an app
+/// installed meanwhile shows from then on).
+const KEPT_FOR: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// [`commands`], kept for a while: every menu asks for it (#809), and reading every package's
+/// manifest each time would be wasted. Background thread.
+pub fn commands_kept() -> std::sync::Arc<[(String, Vec<String>)]> {
+    type Kept = Option<(std::time::Instant, std::sync::Arc<[(String, Vec<String>)]>)>;
+    static KEPT: parking_lot::Mutex<Kept> = parking_lot::Mutex::new(None);
+    let kept = KEPT.lock().clone();
+    if let Some((read, list)) = kept
+        && read.elapsed() < KEPT_FOR
+    {
+        return list;
+    }
+    let list: std::sync::Arc<[(String, Vec<String>)]> = commands().into();
+    *KEPT.lock() = Some((std::time::Instant::now(), std::sync::Arc::clone(&list)));
+    list
+}
+
 /// The context menu commands in a manifest (`{...}`, as written there plus braces), each with
 /// the `Type` of every `ItemType` it is under.
 pub(crate) fn manifest_commands(xml: &str) -> Vec<(String, Vec<String>)> {

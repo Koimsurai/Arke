@@ -12,7 +12,18 @@ GPU 繪製，用 Rust 寫成，只有一個小小的執行檔。</p>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="AGPL-3.0"></a>
 </p>
 
-<p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <b>繁體中文</b> · <a href="README.ja.md">日本語</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a></p>
+<p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <b>繁體中文</b> · <a href="README.ja.md">日本語</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.ru.md">Русский</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a></p>
+
+<p><b>下載</b>（Windows 10 與 11）· <a href="https://github.com/Koimsurai/Arke/releases">所有版本</a></p>
+
+| | x64 | ARM64 |
+| --- | --- | --- |
+| **安裝版** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
+| **可攜版** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
+
+- **不會卡住。** 列出、排序、縮圖、搜尋和檔案操作都不會擋住視窗。
+- **秒找任何檔案。** 為你的磁碟機建立檔名索引，一開啟就是最新的。
+- **大量檔案操作很快。** 2 萬個檔案 0.2 秒進回收筒，有進度、可暫停、可復原。
 
 <p align="center"><img src=".github/assets/preview.png" alt="Arke 開著預覽窗格的資料夾"></p>
 
@@ -116,7 +127,7 @@ Arke 登上了[阮一峰《科技愛好者週刊》第 420 期](https://www.ruan
 - OneDrive 與其他雲端資料夾顯示同步狀態，預覽不會下載只在雲端的檔案。
 - 用 USB 連接的手機等裝置會出現在「此電腦」底下：可以瀏覽、開啟檔案、複製到電腦（目前只讀取，不會更動裝置上的內容）。
 - 壓縮檔：預覽與解開 zip 和 7z（有密碼的也可以）、tar（.gz、.xz、.bz2、.zst）與 RAR，壓縮成 zip。RAR 與
-  xz／bzip2／zstd 的 tar 使用 Windows 內建的 libarchive（Windows 11 23H2 以上最完整）。
+  xz／bzip2／zstd 的 tar 需要 Windows 11（使用其內建的 libarchive，23H2 以上全部支援）。
 
 **Windows 整合**
 - 在本機磁碟上，大資料夾直接進回收筒：兩萬個檔案約 0.25 秒，不必等 Windows 先逐一檢查每個檔案（原本約
@@ -135,7 +146,7 @@ Arke 登上了[阮一峰《科技愛好者週刊》第 420 期](https://www.ruan
   程式，關掉設定就還原。自己開的檔案總管（Win+E、工作列、開始功能表）仍是檔案總管，除非另外打開
   「Win+E 和檔案總管圖示也開 Arke」。
 - 支援螢幕閱讀器，提供 x64 與 ARM64 版本（都在實機上測過）；工作列的捷徑清單、
-  安全退出 USB 磁碟、通知區域圖示、設定備份。介面有英文、簡體中文、繁體中文、日文、德文、西班牙文與巴西葡萄牙文（翻譯用詞
+  安全退出 USB 磁碟、通知區域圖示、設定備份。介面有英文、簡體中文、繁體中文、日文、德文、西班牙文、巴西葡萄牙文、俄文、法文與韓文（翻譯用詞
   歡迎在 issue 指正）。
 
 標示「實驗性」的功能已有自動化測試和本機測試伺服器驗證，但還沒有很多人實際使用，詳見

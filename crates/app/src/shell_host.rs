@@ -42,6 +42,9 @@
 //!   host that read its menu, answered the same way.
 //! - The drag-and-drop handlers of a folder (an archiver's "Extract here") are found and read the
 //!   same way, one at a time, for Arke's drop menu, and their items run here too.
+//! - A file's "Open with" submenu (#821): the apps Windows offers for its type are listed here
+//!   (answered beside a whole menu, like a single extension), and a file is opened with one of
+//!   them here; the host then retires, as after a command.
 //!
 //! Transport is one JSON message per line over stdin/stdout. Arke reads and writes on
 //! dedicated threads; the UI thread never waits on the host.
@@ -62,7 +65,7 @@ use serde::{Deserialize, Serialize};
 use crate::platform::context_menu::ReadTiming;
 use crate::shell::MenuHandler;
 use crate::shell::WindowRef;
-use crate::shell::{ShellError, ShellMenu, ShellMenuEntry};
+use crate::shell::{AssocApp, ShellError, ShellMenu, ShellMenuEntry};
 
 /// Starts arke.exe as a menu host only: no window, no tray, no settings.
 pub(crate) const HOST_ARG: &str = "--shell-host";
@@ -174,6 +177,20 @@ enum HostRequest {
         id: u64,
         root: PathBuf,
     },
+    /// The apps Windows offers for `path`'s type, for a file's "Open with" submenu (#821;
+    /// answered when ready, beside a whole menu being read).
+    OpenWithApps {
+        id: u64,
+        path: PathBuf,
+    },
+    /// Opens `path` with the app Windows names `app` (an [`AssocApp::id`]), as the "Open with"
+    /// submenu does (#821). The host retires after it, as after a command: the app may have been
+    /// started through objects of its own in the host.
+    OpenWithInvoke {
+        id: u64,
+        path: PathBuf,
+        app: String,
+    },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -196,6 +213,11 @@ enum Reply {
     Dropped,
     /// The drive was ejected.
     Ejected,
+    /// The apps for a file's type ([`HostRequest::OpenWithApps`]).
+    OpenWithApps(Vec<AssocApp>),
+    /// Whether the file was handed to the app ([`HostRequest::OpenWithInvoke`]): `false` when
+    /// Windows no longer offers it for the type.
+    OpenedWith(bool),
     /// The host has warmed up (sent as [`WARM_REPLY`], unasked).
     Warm,
     /// A whole menu has been read for [`STUCK_AFTER`] (sent as [`STUCK_REPLY`], unasked): where it
@@ -241,6 +263,10 @@ fn host_reply(id: u64, result: Result<Reply, crate::shell::PlatformError>) -> Ho
 
 /// Serves requests until input ends, then returns: right away if no command ran here,
 /// else once this process has had no visible window for `linger`.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one short arm for each request the host serves"
+)]
 fn serve<R, W>(input: R, output: W, warm: bool, linger: Duration)
 where
     R: BufRead + Send + 'static,
@@ -318,13 +344,19 @@ where
                     let ejected = crate::platform::sys::eject_with_shell_verb(root);
                     host_reply(id, ejected.map(|()| Reply::Ejected))
                 }
+                HostRequest::OpenWithInvoke { id, path, app } => {
+                    invoked = true;
+                    let opened = crate::platform::context_menu::open_with_app(&path, &app);
+                    host_reply(id, opened.map(Reply::OpenedWith))
+                }
                 // Told what to warm up with after warming up already: too late to matter.
                 HostRequest::Warm { .. }
                 | HostRequest::Handlers { .. }
                 | HostRequest::QueryHandler { .. }
                 | HostRequest::DropHandlers { .. }
                 | HostRequest::QueryDropHandler { .. }
-                | HostRequest::FillSubmenu { .. } => continue,
+                | HostRequest::FillSubmenu { .. }
+                | HostRequest::OpenWithApps { .. } => continue,
             };
             send_reply(&reply);
         }
@@ -445,7 +477,8 @@ fn start_reader<R: BufRead + Send + 'static>(
                     | HostRequest::QueryHandler { .. }
                     | HostRequest::DropHandlers { .. }
                     | HostRequest::QueryDropHandler { .. }
-                    | HostRequest::FillSubmenu { .. } => {
+                    | HostRequest::FillSubmenu { .. }
+                    | HostRequest::OpenWithApps { .. } => {
                         serve_extension(request, send_reply.clone());
                     }
                     other => {
@@ -525,6 +558,10 @@ fn serve_extension(request: HostRequest, send_reply: impl Fn(&HostReply) + Send 
                         .map(Reply::Submenu)
                         .map_err(|e| e.to_string()),
                 },
+                HostRequest::OpenWithApps { id, path } => host_reply(
+                    id,
+                    crate::platform::context_menu::recommended_apps(&path).map(Reply::OpenWithApps),
+                ),
                 _ => return,
             };
             send_reply(&reply);
@@ -1908,6 +1945,62 @@ pub(crate) fn eject_with_verb(root: &std::path::Path) -> Option<Result<(), Strin
     Some(result)
 }
 
+/// The apps Windows offers for `path`'s type, for a file's "Open with" submenu (#821), read in
+/// the host beside whatever it is reading: Arke creates none of the shell's handler objects for
+/// them. A host that doesn't answer within [`QUERY_TIMEOUT`] is given up on for this. Call from a
+/// background thread.
+pub(crate) fn open_with_apps(path: &Path) -> Result<Vec<AssocApp>, ShellError> {
+    if !isolated() {
+        return crate::platform::context_menu::recommended_apps(path).map_err(ShellError::from);
+    }
+    let wait = with_host(|h| {
+        submit(h, |id| HostRequest::OpenWithApps {
+            id,
+            path: path.to_path_buf(),
+        })
+    })?;
+    match wait.recv_timeout(QUERY_TIMEOUT) {
+        Ok(Ok(Reply::OpenWithApps(apps))) => Ok(apps),
+        Ok(Err(e)) => Err(e),
+        Err(flume::RecvTimeoutError::Timeout) => Err(ShellError::HostTimeout),
+        Ok(Ok(_)) | Err(flume::RecvTimeoutError::Disconnected) => Err(ShellError::HostGone),
+    }
+}
+
+/// Opens `path` with the app Windows names `app` (from [`open_with_apps`]) in the host, as File
+/// Explorer's "Open with" submenu does. `Ok(false)` when Windows no longer offers it for the
+/// type. That host then retires, as after a command (the app may have been started through
+/// objects of its own in it), and the spare takes its place. Background thread.
+pub(crate) fn open_with_invoke(path: &Path, app: &str) -> Result<bool, ShellError> {
+    if !isolated() {
+        return crate::platform::context_menu::open_with_app(path, app).map_err(ShellError::from);
+    }
+    let (generation, wait) = with_host(|h| {
+        // The app starts from the host; let it come to the front.
+        crate::platform::sys::allow_foreground(h.child.id());
+        let wait = submit(h, |id| HostRequest::OpenWithInvoke {
+            id,
+            path: path.to_path_buf(),
+            app: app.to_owned(),
+        })?;
+        Ok((h.generation, wait))
+    })?;
+    let result = match wait.recv() {
+        Ok(Ok(Reply::OpenedWith(opened))) => Ok(opened),
+        Ok(Err(e)) => Err(e),
+        Ok(Ok(_)) | Err(_) => Err(ShellError::HostGone),
+    };
+    // Closing its stdin retires the host; it exits once its windows are gone.
+    drop(HOST.lock().take_if(|h| h.generation == generation));
+    let _ = std::thread::Builder::new()
+        .name("shell-host-next".into())
+        .spawn(|| {
+            prewarm();
+            ensure_spare();
+        });
+    result
+}
+
 /// Releases a menu that was closed without a choice. Non-blocking; safe on the UI thread.
 pub(crate) fn release(session: u64) {
     let generation = session >> 32;
@@ -2121,6 +2214,66 @@ mod tests {
             2,
         );
         assert!(filled.result.is_err(), "{:?}", filled.result);
+        drop(send_and_wait);
+        drop(writer);
+        host.join().unwrap();
+    }
+
+    /// #821: the host answers a file's "Open with" apps (none for a file without a type), and an
+    /// app Windows doesn't offer for the type opens nothing: the answer says so.
+    #[test]
+    fn host_lists_open_with_apps_and_opens_only_offered_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let notes = dir.path().join("notes.txt");
+        let bare = dir.path().join("README");
+        std::fs::write(&notes, b"").unwrap();
+        std::fs::write(&bare, b"").unwrap();
+        let (reader, mut writer) = std::io::pipe().unwrap();
+        let output = Shared::default();
+        let out = output.clone();
+        let host = std::thread::spawn(move || {
+            serve(BufReader::new(reader), out, false, Duration::ZERO);
+        });
+        let mut replies: Vec<HostReply> = Vec::new();
+        let mut send_and_wait = |request: &HostRequest, id: u64| -> HostReply {
+            writeln!(writer, "{}", serde_json::to_string(request).unwrap()).unwrap();
+            let deadline = std::time::Instant::now() + Duration::from_secs(20);
+            loop {
+                let text = String::from_utf8(output.take()).unwrap();
+                replies.extend(text.lines().map(|l| serde_json::from_str(l).unwrap()));
+                if let Some(at) = replies.iter().position(|r| r.id == id) {
+                    return replies.remove(at);
+                }
+                assert!(std::time::Instant::now() < deadline, "no reply to {id}");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        let listed = send_and_wait(&HostRequest::OpenWithApps { id: 1, path: notes }, 1);
+        assert!(
+            matches!(listed.result, Ok(Reply::OpenWithApps(_))),
+            "{:?}",
+            listed.result
+        );
+        let none = send_and_wait(&HostRequest::OpenWithApps { id: 2, path: bare }, 2);
+        assert!(
+            matches!(&none.result, Ok(Reply::OpenWithApps(apps)) if apps.is_empty()),
+            "{:?}",
+            none.result
+        );
+        let path = dir.path().join("notes.txt");
+        let opened = send_and_wait(
+            &HostRequest::OpenWithInvoke {
+                id: 3,
+                path,
+                app: "no such app".into(),
+            },
+            3,
+        );
+        assert!(
+            matches!(opened.result, Ok(Reply::OpenedWith(false))),
+            "{:?}",
+            opened.result
+        );
         drop(send_and_wait);
         drop(writer);
         host.join().unwrap();

@@ -12,7 +12,18 @@ Renderizado pela GPU, escrito em Rust, um único exe pequeno.</p>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="AGPL-3.0"></a>
 </p>
 
-<p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <b>Português (Brasil)</b></p>
+<p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <b>Português (Brasil)</b> · <a href="README.ru.md">Русский</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a></p>
+
+<p><b>Download</b> para Windows 10 e 11 · <a href="https://github.com/Koimsurai/Arke/releases">Todas as versões</a></p>
+
+| | x64 | ARM64 |
+| --- | --- | --- |
+| **Instalador** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
+| **Portátil** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
+
+- **Sempre responde.** Listar, ordenar, miniaturas, pesquisa e operações com arquivos nunca travam a janela.
+- **Encontra tudo na hora.** Um índice de nomes de arquivo das suas unidades, atualizado assim que você abre.
+- **Operações grandes são rápidas.** 20.000 arquivos para a Lixeira em 0,2 s, com progresso, pausa e desfazer.
 
 <p align="center"><img src=".github/assets/preview.png" alt="Arke exibindo uma pasta com o painel de visualização aberto"></p>
 
@@ -156,8 +167,8 @@ O Arke foi destaque no [boletim semanal de tecnologia de Ruan Yifeng, edição 4
 - Celulares e outros dispositivos conectados por USB aparecem em Este Computador: navegue por eles,
   abra arquivos e copie-os para o PC (por enquanto só leitura, então nada muda no dispositivo).
 - Arquivos compactados: visualize e extraia zip e 7z (também com senha), tar (.gz, .xz, .bz2, .zst) e RAR, compacte em
-  zip. RAR e os tars xz / bzip2 / zstd usam a libarchive incluída no Windows (melhor no Windows 11
-  23H2 e posterior).
+  zip. RAR e os tars xz / bzip2 / zstd exigem o Windows 11 (usam a libarchive incluída nele;
+  o 23H2 e posteriores leem todos).
 
 **Windows**
 - Pastas grandes vão para a Lixeira de uma só vez em unidades locais: 20.000 arquivos em cerca de
@@ -187,7 +198,7 @@ O Arke foi destaque no [boletim semanal de tecnologia de Ruan Yifeng, edição 4
   você também ative "Win+E e o ícone do Explorador de Arquivos também abrem o Arke".
 - Suporte a leitores de tela, versões x64 e ARM64 (ambas testadas em hardware real), lista de
   atalhos da barra de tarefas, ejeção segura de USB, bandeja do sistema, backup das configurações.
-  Inglês, chinês simplificado e tradicional, japonês, alemão, espanhol e português do Brasil
+  Inglês, chinês simplificado e tradicional, japonês, alemão, espanhol, português do Brasil, russo, francês e coreano
   (correções no texto são bem-vindas nas issues).
 
 Os recursos *experimentais* são cobertos por testes automatizados e servidores de teste locais, mas

@@ -124,16 +124,33 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   `GetWindowPlacement` is logged only while the window still exists (it fails for every window
   being closed), and a failed `GetCursorPos` (the screen is locked) is a debug line, not an
   error.
+- Quieter log on older Windows 10 (`src/util.rs` `configure_dwm_dark_mode`, `dark_mode_attribute`,
+  `windows_build_number`; `src/window.rs` `mouse_position`): the dark frame attribute is 20 only
+  from build 18985; 1809 to 1909 know it as 19 (`DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1`, not
+  in the windows crate) and earlier builds have none, so asking for 20 there failed with an
+  invalid parameter error for every window opened. It is now asked with the attribute the build
+  has, and not at all before 1809. A failed `ScreenToClient` in `mouse_position` is logged only
+  while the window still exists. Test: `dark_mode_attribute_follows_the_build`. (#909)
 - Touchpad gestures over an idle window (`src/events.rs` `handle_dm_pointer_hit_test` and
   `draw_window`, `src/direct_manipulation.rs` `interacting`): Direct Manipulation's updates are
   only read in `draw_window`, and an idle window doesn't draw (see Idle vsync above). A touchpad
   contact now wakes the window, and the window keeps drawing while the gesture runs or glides
   on (`RUNNING`, `INERTIA`). Before, a two-finger scroll over a window that hadn't been clicked
   read one update and stopped until a click woke the window. (#258)
+- `src/events.rs` `handle_mouse_wheel_msg`: the wheel event's Ctrl is also set when the message's
+  key state has `MK_CONTROL`. Upstream reads only the thread's key state, and a touchpad pinch
+  that arrives as a wheel message (Ctrl in the message, no Ctrl key down) scrolled instead of
+  zooming. Pinches Direct Manipulation takes come as `PinchEvent`s, which Arke's icon zoom
+  handles. (#825)
 - `src/window.rs` `PlatformWindow::start_window_move` (upstream's Windows window leaves the
-  default, which does nothing): posts `WM_NCLBUTTONDOWN` with `HTCAPTION` at the cursor after
-  `ReleaseCapture`, so the system's move loop takes over as if the title bar had been pressed.
-  Arke uses it when the search box is dragged.
+  default, which does nothing): posts `WM_SYSCOMMAND` with `SC_MOVE | HTCAPTION` at the cursor
+  after `ReleaseCapture`, so the system's move loop takes over as if the title bar had been
+  pressed. Arke uses it when the search box is dragged. (A posted `WM_NCLBUTTONDOWN` reached the
+  app as a press first, which the search box took, so the window didn't move.)
+- `src/window.rs` `WindowsWindow::new` with gpui-pre's `WindowParams::maximized`: a focused window
+  that opens as `WindowBounds::Maximized` gets `SW_SHOWMAXIMIZED` in its first placement (the
+  bounds stay its restore bounds). Upstream showed it at those bounds and maximized it with
+  `ShowWindowAsync` a moment later, a visible flash at the restored size. (#244)
 - `src/window.rs` `impl Drop for WindowsWindow`: a window closed from its title bar has already
   been destroyed by Windows when GPUI drops it, so hiding it, revoking its drop target and
   destroying it again each failed and logged an "invalid window handle" error (four per closed
@@ -259,6 +276,25 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   not dispatched to GPUI, as in zed-industries/zed#67410. Upstream dispatched it first: a
   listener that stopped it kept the window from resizing, and since the system's resize loop
   takes the release, the others were left with a press that never ended. (#658)
+- `src/events.rs` `WM_PASTE`, `handle_paste_msg`, `paste_keystroke`: the message is delivered
+  to the app as a Ctrl+V key press (carrying its own Ctrl, not the thread's key state), so the
+  focused element pastes through its Ctrl+V binding: text in a text box, files in the file list.
+  Upstream left it to `DefWindowProc`, which drops it for a window without an edit control, so a
+  clipboard manager that pastes with `WM_PASTE` did nothing. Worth offering upstream.
+- `src/events.rs` `WM_APPCOMMAND`, `handle_appcommand_msg`: `APPCOMMAND_BROWSER_BACKWARD` /
+  `FORWARD` that came from a mouse or other software (gesture tools send these instead of a key)
+  reach the app as the `back` / `forward` key, what `VK_BROWSER_BACK` / `FORWARD` already are;
+  one that came from the keyboard is left alone, since its key press was delivered already.
+  Upstream left the message to `DefWindowProc`, so those tools' Back did nothing. (#472)
+- `src/util.rs` `configure_dwm_dark_mode`, `dark_mode_attribute`, and `src/window.rs` pointer
+  conversion: the dark frame is asked for with the attribute the Windows build has (19 from
+  1809, 20 from 20H1) and not at all before 1809, and converting the pointer of a window that is
+  already destroyed is not logged. Upstream logged an error for every window opened on those
+  builds and for every window closed. (#909)
+- `src/events.rs` `handle_mouse_leave_msg`: `WM_MOUSELEAVE` also reaches the app as
+  `PlatformInput::MouseExited` at the last pointer position. Upstream only updated the window's
+  hovered status, and since Windows sends no move once the pointer is out, whatever was resting
+  under the pointer (a hover, a popup opened for it) stayed as it was. (#841)
 - `src/window.rs` `a11y_init`: the accessibility adapter starts out knowing the window is focused
   when it is the active window (`GetActiveWindow`, what `WM_ACTIVATE` reports), not only when it
   is the foreground window. The first `WM_ACTIVATE` comes before the adapter exists, and the
@@ -408,6 +444,9 @@ for (its `CHANGELOG.md` is left out):
 
 Zed's GPUI (Apache-2.0), unchanged except for:
 
+- `src/platform.rs` `WindowParams::maximized`, set in `src/window.rs` `Window::new` when the options say
+  `WindowBounds::Maximized`: tells the platform to show the window maximized from the start (see
+  `WindowsWindow::new` under gpui-pre-windows). Other platforms ignore it. (#244)
 - `src/text_system/line_layout.rs` `LineLayout::split_at` (and a test in `line.rs`): from
   zed-industries/zed#67281, with the right-to-left glyph runs in gpui-pre-windows. It assumed
   glyph byte indices ascend, but a right-to-left run is in visual order, so splitting such a

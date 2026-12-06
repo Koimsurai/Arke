@@ -1045,6 +1045,10 @@ impl Shell for RemoteShell {
             None => self.inner.open(path, sort),
         }
     }
+    fn opens_with_arke(&self, path: &Path) -> bool {
+        // By its type: a downloaded copy of it would open the same way.
+        self.inner.opens_with_arke(path)
+    }
     fn expand_env(&self, input: &str) -> String {
         self.inner.expand_env(input)
     }
@@ -1172,6 +1176,28 @@ impl Shell for RemoteShell {
     ) -> Result<OpOutcome, ShellError> {
         self.inner.recycle_restore(items, owner)
     }
+    fn recycle_restore_to(
+        &self,
+        items: &[RecycledItem],
+        dest: &Path,
+        owner: Option<WindowRef>,
+    ) -> Result<OpOutcome, ShellError> {
+        self.inner.recycle_restore_to(items, dest, owner)
+    }
+    fn recycle_drag_ids(
+        &self,
+        items: &[RecycledItem],
+    ) -> Result<crate::shell::RecycleIds, ShellError> {
+        self.inner.recycle_drag_ids(items)
+    }
+    fn drag_out_recycled(
+        &self,
+        ids: &crate::shell::RecycleIds,
+        image: Option<&DragImage>,
+        after_lost_press: bool,
+    ) -> Result<DragOutEnd, ShellError> {
+        self.inner.drag_out_recycled(ids, image, after_lost_press)
+    }
     fn recycle_purge(
         &self,
         items: &[RecycledItem],
@@ -1228,6 +1254,12 @@ impl Shell for RemoteShell {
     }
     fn clipboard_has_files(&self) -> bool {
         self.inner.clipboard_has_files()
+    }
+    fn clipboard_has_data(&self) -> bool {
+        self.inner.clipboard_has_data()
+    }
+    fn clipboard_data(&self) -> Result<Option<crate::shell::ClipboardData>, ShellError> {
+        self.inner.clipboard_data()
     }
     fn is_local_disk(&self, path: &Path) -> bool {
         remote(path).is_none() && self.inner.is_local_disk(path)
@@ -1329,6 +1361,21 @@ impl Shell for RemoteShell {
     fn packaged_commands(&self, kind: &str) -> Vec<String> {
         self.inner.packaged_commands(kind)
     }
+    fn packaged_commands_of_type(&self, kind: &str) -> Vec<String> {
+        self.inner.packaged_commands_of_type(kind)
+    }
+    fn blocked_shell_extensions(&self) -> Arc<[String]> {
+        self.inner.blocked_shell_extensions()
+    }
+    fn new_file_types(&self) -> crate::shell::NewTypes {
+        self.inner.new_file_types()
+    }
+    fn fill_new_file(&self, path: &Path, fill: &crate::shell::NewFill) -> Result<(), ShellError> {
+        if remote(path).is_some() {
+            return Err(ShellError::NotOnRemote);
+        }
+        self.inner.fill_new_file(path, fill)
+    }
     fn shell_menu_handlers(
         &self,
         paths: &[PathBuf],
@@ -1382,6 +1429,12 @@ impl Shell for RemoteShell {
             return Err(ShellError::NotOnRemote);
         }
         self.inner.reveal_in_explorer(path, select)
+    }
+    fn is_namespace_path(&self, text: &str) -> bool {
+        self.inner.is_namespace_path(text)
+    }
+    fn open_namespace_in_explorer(&self, target: &str) -> Result<(), ShellError> {
+        self.inner.open_namespace_in_explorer(target)
     }
     fn file_details(&self, path: &Path) -> crate::shell::FileDetails {
         if remote(path).is_some() {
@@ -1451,6 +1504,9 @@ impl Shell for RemoteShell {
     fn recent_files(&self, limit: usize) -> Vec<crate::home::RecentFile> {
         self.inner.recent_files(limit)
     }
+    fn remove_recent_file(&self, path: &Path) -> Result<(), ShellError> {
+        self.inner.remove_recent_file(path)
+    }
     fn is_ejectable(&self, root: &Path) -> bool {
         remote(root).is_none() && self.inner.is_ejectable(root)
     }
@@ -1483,6 +1539,24 @@ impl Shell for RemoteShell {
             return Err(ShellError::NotOnRemote);
         }
         self.inner.choose_app(path, owner)
+    }
+    fn type_apps(&self, path: &Path, icon_px: u32) -> Vec<crate::shell::TypeApp> {
+        if remote(path).is_some() {
+            return Vec::new();
+        }
+        self.inner.type_apps(path, icon_px)
+    }
+    fn open_with_type_app(&self, path: &Path, id: &str) -> Result<bool, ShellError> {
+        if remote(path).is_some() {
+            return Err(ShellError::NotOnRemote);
+        }
+        self.inner.open_with_type_app(path, id)
+    }
+    fn set_default_app(&self, path: &Path, owner: Option<WindowRef>) -> Result<(), ShellError> {
+        if remote(path).is_some() {
+            return Err(ShellError::NotOnRemote);
+        }
+        self.inner.set_default_app(path, owner)
     }
     fn open_terminal(&self, dir: &Path) -> Result<(), ShellError> {
         if remote(dir).is_some() {

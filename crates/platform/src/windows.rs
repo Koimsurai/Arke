@@ -29,6 +29,7 @@ pub mod menu;
 pub mod menu_parts;
 pub mod net;
 pub mod open_together;
+pub mod open_with;
 pub mod openinfolder;
 pub mod optical;
 pub mod packaged;
@@ -43,6 +44,8 @@ pub mod recycle;
 pub mod redirection_guard;
 pub mod registry;
 pub mod shell_drop;
+pub mod shell_new;
+pub mod shell_notify;
 pub mod takeover;
 pub mod text;
 pub mod tray;
@@ -432,8 +435,8 @@ pub fn supports_mica() -> bool {
 
 /// UI language: `ARKE_LANG` wins, otherwise the user locale. Traditional Chinese locales
 /// (TW, HK, MO, Hant) map to zh-TW, other Chinese ones (CN, SG, Hans, plain zh) to zh-CN,
-/// Japanese, German, Spanish and Portuguese ones to ja, de, es and pt-BR, everything else to
-/// English.
+/// Japanese, German, Spanish and Portuguese ones to ja, de, es and pt-BR, Russian, French and
+/// Korean ones to ru, fr and ko, everything else to English.
 pub fn ui_locale() -> String {
     if let Ok(lang) = std::env::var("ARKE_LANG") {
         return lang;
@@ -441,8 +444,8 @@ pub fn ui_locale() -> String {
     system_locale().to_owned()
 }
 
-/// UI language Windows itself is set to (`zh-TW`, `zh-CN`, `ja`, `de`, `es`, `pt-BR` or `en`), ignoring `ARKE_LANG` and the
-/// Language setting.
+/// UI language Windows itself is set to (`zh-TW`, `zh-CN`, `ja`, `de`, `es`, `pt-BR`, `ru`, `fr`, `ko` or `en`), ignoring
+/// `ARKE_LANG` and the Language setting.
 pub(crate) fn system_locale() -> &'static str {
     locale_for(&user_locale_name())
 }
@@ -551,6 +554,13 @@ fn locale_for(system: &str) -> &'static str {
     } else if is_language(&lower, "pt") {
         // Portugal's Portuguese reads Brazilian text far better than English.
         "pt-BR"
+    } else if is_language(&lower, "ru") {
+        "ru"
+    } else if is_language(&lower, "fr") {
+        // fr-CA, fr-BE, fr-CH and the other regions read the same French.
+        "fr"
+    } else if is_language(&lower, "ko") {
+        "ko"
     } else {
         "en"
     }
@@ -732,6 +742,98 @@ pub fn read_reg_string(
     Some(String::from_utf16_lossy(&buf[..len])).filter(|s| !s.is_empty())
 }
 
+/// A value of any type as stored (strings unexpanded), with its type (`REG_SZ` is 1); `None`
+/// when it isn't there. Unlike [`read_reg_string`], an empty string is `Some`. Read only.
+pub fn read_reg_raw(
+    root: windows::Win32::System::Registry::HKEY,
+    key: &str,
+    value: &str,
+) -> Option<(u32, Vec<u8>)> {
+    use windows::Win32::System::Registry::{
+        REG_VALUE_TYPE, RRF_NOEXPAND, RRF_RT_ANY, RegGetValueW,
+    };
+    let (key, value) = (wide(key), wide(value));
+    let flags = RRF_RT_ANY | RRF_NOEXPAND;
+    let mut kind = REG_VALUE_TYPE(0);
+    let mut bytes = 0u32;
+    // SAFETY: both names are NUL-terminated; this call only reads the type and size.
+    let sized = unsafe {
+        RegGetValueW(
+            root,
+            PCWSTR(key.as_ptr()),
+            PCWSTR(value.as_ptr()),
+            flags,
+            Some(&raw mut kind),
+            None,
+            Some(&raw mut bytes),
+        )
+    };
+    if sized.is_err() {
+        return None;
+    }
+    if bytes == 0 {
+        return Some((kind.0, Vec::new()));
+    }
+    let mut data = vec![0u8; bytes as usize];
+    // SAFETY: `data` holds `bytes` writable bytes; the names are NUL-terminated.
+    let read = unsafe {
+        RegGetValueW(
+            root,
+            PCWSTR(key.as_ptr()),
+            PCWSTR(value.as_ptr()),
+            flags,
+            Some(&raw mut kind),
+            Some(data.as_mut_ptr().cast()),
+            Some(&raw mut bytes),
+        )
+    };
+    if read.is_err() {
+        return None;
+    }
+    data.truncate(bytes as usize);
+    Some((kind.0, data))
+}
+
+/// Names of a registry key's values (empty if it can't be opened). Read only.
+pub fn reg_value_names(root: windows::Win32::System::Registry::HKEY, key: &str) -> Vec<String> {
+    use windows::Win32::System::Registry::{HKEY, KEY_READ, RegEnumValueW, RegOpenKeyExW};
+    use windows::core::Owned;
+    let name = wide(key);
+    let mut handle = HKEY::default();
+    // SAFETY: name is NUL-terminated; the handle is closed by the Owned below.
+    let opened =
+        unsafe { RegOpenKeyExW(root, PCWSTR(name.as_ptr()), None, KEY_READ, &raw mut handle) };
+    if opened.is_err() {
+        return Vec::new();
+    }
+    // SAFETY: RegOpenKeyExW just opened this key for us; Owned closes it once, when it drops.
+    let handle = unsafe { Owned::new(handle) };
+    let mut out = Vec::new();
+    // Value names are at most 16383 characters.
+    let mut buf = vec![0u16; 16_384];
+    for index in 0.. {
+        let mut len = buf.len() as u32;
+        // SAFETY: buf holds len UTF-16 units; the type and data are not asked for.
+        let result = unsafe {
+            RegEnumValueW(
+                *handle,
+                index,
+                Some(windows::core::PWSTR(buf.as_mut_ptr())),
+                &raw mut len,
+                None,
+                None,
+                None,
+                None,
+            )
+        };
+        if result.is_err() {
+            break;
+        }
+        out.push(String::from_utf16_lossy(&buf[..len as usize]));
+    }
+    out
+}
+
 #[cfg(test)]
 mod locale_tests {
     use super::{display_locale_for, locale_for, text_locale};
@@ -740,7 +842,8 @@ mod locale_tests {
     fn display_language_without_a_translation_is_none() {
         assert_eq!(display_locale_for("en-US"), Some("en"));
         assert_eq!(display_locale_for("zh-TW"), Some("zh-TW"));
-        assert_eq!(display_locale_for("fr-FR"), None);
+        assert_eq!(display_locale_for("fr-FR"), Some("fr"));
+        assert_eq!(display_locale_for("it-IT"), None);
     }
 
     /// A CJK UI language lays text out in its own locale, unless the system's is already of that
@@ -774,7 +877,7 @@ mod locale_tests {
         ] {
             assert_eq!(text_locale(ui, system), None, "{ui} on {system}");
         }
-        for ui in ["en", "de", "es", "pt-BR", ""] {
+        for ui in ["en", "de", "es", "pt-BR", "ru", "fr", ""] {
             for system in ["en-US", "zh-TW", "zh-CN", "ja-JP", "ko-KR"] {
                 assert_eq!(text_locale(ui, system), None, "{ui} on {system}");
             }
@@ -813,10 +916,20 @@ mod locale_tests {
             ("pt-BR", "pt-BR"),
             ("pt-PT", "pt-BR"),
             ("DE", "de"),
+            ("ru-RU", "ru"),
+            ("ru", "ru"),
+            ("ru-UA", "ru"),
+            ("fr-FR", "fr"),
+            ("fr-CA", "fr"),
+            ("fr-BE", "fr"),
+            ("fr-CH", "fr"),
+            ("FR", "fr"),
+            ("ko-KR", "ko"),
+            ("ko", "ko"),
         ] {
             assert_eq!(locale_for(system), ui, "{system}");
         }
-        for en in ["en-US", "fr-FR", "", "zhx", "dex", "jav", "ko-KR"] {
+        for en in ["en-US", "", "zhx", "dex", "jav", "frx", "rus", "kok-IN"] {
             assert_eq!(locale_for(en), "en", "{en}");
         }
     }

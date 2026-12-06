@@ -608,6 +608,7 @@ impl Explorer {
                     Some(LinkState::Known(target)) => text_w(target, theme::fs_12()),
                     _ => px(0.),
                 },
+                Col::Dimensions => text_w(&self.dimensions_text(entry), theme::fs_12()),
                 // Only search results have it.
                 Col::Location => px(0.),
             });
@@ -652,7 +653,10 @@ impl Explorer {
 
     /// Indexes of the list rows (group headers included) that are on screen in the list
     /// scrolled by `handle`.
-    fn rows_on_screen(&self, handle: &gpui::UniformListScrollHandle) -> std::ops::Range<usize> {
+    pub(super) fn rows_on_screen(
+        &self,
+        handle: &gpui::UniformListScrollHandle,
+    ) -> std::ops::Range<usize> {
         let row = self.row_height();
         let top = -handle.0.borrow().base_handle.offset().y;
         let height = self.list_bounds.get().size.height;
@@ -684,6 +688,7 @@ impl Explorer {
                 Col::Extension => text_cell(col, shown_extension(entry)),
                 Col::Attributes => text_cell(col, entry.attribute_letters()),
                 Col::LinkTarget => self.link_target_cell(entry),
+                Col::Dimensions => text_cell(col, self.dimensions_text(entry)),
                 // Never listed after Name (Location only exists in search results).
                 Col::Name | Col::Location => div().into_any_element(),
             })

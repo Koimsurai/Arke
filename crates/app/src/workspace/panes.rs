@@ -153,17 +153,34 @@ impl Workspace {
 
     /// The title row (search box, window buttons) over the tab's panes. The active pane draws it,
     /// with its own search box; it spans both panes of a split, so splitting doesn't move it.
+    /// With the tabs in the title bar the window draws the title row (`title_bar.rs`), and the
+    /// search is in each pane's path box.
     pub(super) fn render_panes(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let view = self.active_view().clone();
-        let title = self.title_layout.clone();
-        let title_row = view.update(cx, |e, cx| e.render_title_row(&title, window, cx));
+        let title_row = (!Self::tabs_in_title(cx)).then(|| {
+            let view = self.active_view().clone();
+            let title = self.title_layout.clone();
+            let row = view.update(cx, |e, cx| e.render_title_row(&title, window, cx));
+            // Without the sidebar's column (`theme::sidebar_gone`), the row starts with what its
+            // top row had: the mark and Settings.
+            if theme::sidebar_gone() {
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .child(Self::window_lead(cx))
+                    .child(div().flex_1().min_w_0().child(row))
+                    .into_any_element()
+            } else {
+                row
+            }
+        });
         div()
             .flex()
             .flex_col()
             .flex_1()
             .min_w_0()
             .h_full()
-            .child(title_row)
+            .children(title_row)
             .children(self.tab_strip_under_bar(window, cx))
             .child(self.render_pane_area(window, cx))
             .into_any_element()
@@ -171,12 +188,14 @@ impl Workspace {
 
     fn render_pane_area(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let tab = &self.tabs[self.active];
+        // While the layout editor is open a split tab shows both panes, the other one faded
+        // (`edit_layout.rs`): one pane bar is arranged for both, and both draw it.
         if !tab.is_split() {
             return div()
                 .flex_1()
                 .min_h_0()
                 .w_full()
-                .child(tab.panes[0].view.clone())
+                .child(tab.view().clone())
                 .into_any_element();
         }
         // Zero-width divider; the hit area extends left into the gap between the two papers,
@@ -285,11 +304,7 @@ impl Workspace {
             div()
                 .id("split-drop-zone")
                 .absolute()
-                .top(if Self::horizontal_tabs(cx) {
-                    theme::h_bar() + theme::h_bar()
-                } else {
-                    theme::h_bar()
-                })
+                .top(Self::top_rows_height(cx))
                 .bottom(theme::paper_gap())
                 .right(theme::paper_gap())
                 .w((self.panes_width_hint() - theme::paper_gap()) / 2.)

@@ -664,6 +664,11 @@ pub(crate) fn registered_default_icon(_ext: &str) -> Option<String> {
     None
 }
 
+/// Whether the system has a thumbnail provider for files of type `ext`: none known here.
+pub(crate) fn has_thumbnail_handler(_ext: &str) -> bool {
+    false
+}
+
 /// What the system calls files of type `ext`: none known here, Arke's own names stay.
 pub(crate) fn registered_type_name(_ext: &str) -> Option<String> {
     None

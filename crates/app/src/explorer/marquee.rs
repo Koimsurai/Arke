@@ -50,14 +50,30 @@ impl Explorer {
         self.marquee_list().0.borrow().base_handle.offset()
     }
 
-    /// Marquee works in the plain list or grid and in search results, not in the column view.
+    /// Marquee works in the plain list or grid, in search results and in the column view's
+    /// current column.
     fn marquee_allowed(&self) -> bool {
-        self.model.is_some() && !self.columns_active() && self.renaming.is_none()
+        self.model.is_some() && self.renaming.is_none()
+    }
+
+    /// Where the rows start: the list's corner, and in the column view the current column's (right
+    /// of the parent column, under its top padding).
+    fn marquee_origin(&self) -> Point<Pixels> {
+        let origin = self.list_bounds.get().origin;
+        if self.columns_active() {
+            origin + point(self.parent_column_drawn(), theme::s_4())
+        } else {
+            origin
+        }
     }
 
     /// Left press on the list. Items handle their own presses; empty space starts a marquee.
     pub(super) fn on_list_left_down(&mut self, event: &MouseDownEvent, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.press.row) || !self.marquee_allowed() {
+            return;
+        }
+        // Presses in the parent column are not the current column's: no marquee, nothing cleared.
+        if self.columns_active() && event.position.x < self.marquee_origin().x {
             return;
         }
         let additive = event.modifiers.control;
@@ -125,9 +141,9 @@ impl Explorer {
             return;
         };
         let offset = self.scroll_offset();
-        let bounds = self.list_bounds.get();
+        let origin = self.marquee_origin();
         // Convert to list content coordinates (origin at the list's top-left when scrolled to top).
-        let to_content = |p: Point<Pixels>| p - bounds.origin;
+        let to_content = |p: Point<Pixels>| p - origin;
         let a = to_content(marquee.start + offset) - offset;
         let b = to_content(marquee.current) - offset;
         let area = Bounds::from_corners(
@@ -143,7 +159,9 @@ impl Explorer {
             return;
         };
         let len = view.len();
-        let hits = if self.view_mode == ViewMode::Icons {
+        let hits = if self.photos_active() {
+            self.photo_marquee(area)
+        } else if self.view_mode == ViewMode::Icons {
             self.marquee_tiles(area, len)
         } else {
             // Grouped rows include headers: map to items and skip the headers.
@@ -168,7 +186,7 @@ impl Explorer {
         let (x0, x1, y0, y1) = (area.left(), area.right(), area.top(), area.bottom());
         let cols = self.measured.grid_cols.max(1);
         let top = theme::s_4();
-        let left = theme::s_8();
+        let left = self.measured.grid_left;
         let tile = self.tile();
         let row = |y: Pixels| ((y - top) / tile.h).floor();
         let col = |x: Pixels| ((x - left) / tile.w).floor();
@@ -276,7 +294,12 @@ impl Explorer {
         let active = self.marquee.is_some();
         let this = cx.entity();
         let capture = canvas(
-            move |b, _, _| bounds.set(b),
+            // A new width draws again: the icon grid's columns come from it (#854).
+            move |b, window, _| {
+                if bounds.replace(b).size.width != b.size.width {
+                    window.refresh();
+                }
+            },
             move |_, (), window, _| {
                 if !active {
                     return;
@@ -307,8 +330,14 @@ impl Explorer {
         let mut out = vec![capture];
         if let Some(marquee) = self.marquee.as_ref().filter(|m| m.dragging) {
             let origin = self.list_bounds.get().origin;
+            // In the column view the box stays in the current column.
+            let left = self.marquee_origin().x - origin.x;
             let start = marquee.start + self.scroll_offset() - origin;
             let end = marquee.current - origin;
+            let (start, end) = (
+                point(start.x.max(left), start.y),
+                point(end.x.max(left), end.y),
+            );
             let (x0, y0) = (start.x.min(end.x), start.y.min(end.y));
             let (w, h) = ((start.x - end.x).abs(), (start.y - end.y).abs());
             out.push(

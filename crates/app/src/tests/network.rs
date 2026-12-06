@@ -234,6 +234,31 @@ fn server_lists_its_shares_and_up_returns_to_it(cx: &mut TestAppContext) {
     });
 }
 
+/// #676: a bare server typed in the address bar, a name or an IP address with no share, lists its
+/// shares here; File Explorer is not asked.
+#[gpui::test]
+fn a_server_typed_in_the_address_bar_lists_its_shares(cx: &mut TestAppContext) {
+    use arke_core::net::{STYPE_DISKTREE, Share};
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\t", 1);
+    let shell = Arc::new(FakeShell::default());
+    *shell.net_probe.lock() = Some(Arc::new(SharesProbe(vec![Share {
+        name: "docs".into(),
+        kind: STYPE_DISKTREE,
+    }])));
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\t");
+    wait_until(cx, &view, "load", loaded(r"C:\t"));
+    for server in [r"\\192.168.1.5", r"\\192.168.1.5\", r"\\nas"] {
+        cx.dispatch_action(FocusPathBar);
+        cx.simulate_input(server);
+        cx.simulate_keystrokes("enter");
+        let shown = server.trim_end_matches('\\');
+        wait_until(cx, &view, "the server's shares", loaded(shown));
+        view.update(cx, |v, _| assert_eq!(names(v), ["docs"], "{server}"));
+    }
+    assert!(shell.namespace_opened.lock().is_empty());
+}
+
 /// A server's shares are only listed: nothing deletes, renames or moves a share root, or creates
 /// items straight in a server. Copying a share elsewhere and working inside a share still run.
 #[test]

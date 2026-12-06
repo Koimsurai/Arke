@@ -53,7 +53,9 @@ for lang in en zh-TW zh-CN; do
   file=CHANGELOG.md
   [ "$lang" = en ] || file="CHANGELOG.$lang.md"
   { raw "$file" 2>/dev/null || true; } | tr -d '\r' |
-    awk -v v="$version" '/^## /{f = ($2 == v)} f && /^- /' >"$notes/$lang"
+    awk -v v="$version" '/^## /{f = ($2 == v); h = 0}
+      /^### /{h = ($2 == "Highlights" || $2 == "重點" || $2 == "重点")}
+      f && !h && /^- /' >"$notes/$lang"
 done
 if [ ! -s "$notes/en" ]; then
   # An RC: the changelog doesn't have this version yet; its notes are still the changesets, each an
@@ -70,7 +72,10 @@ if [ ! -s "$notes/en" ]; then
       my %by = (en => shift @parts);
       while (@parts) { my $lang = shift @parts; $by{$lang} = shift @parts; }
       for my $lang (qw(en zh-TW zh-CN)) {
-        my $text = join " ", grep { /\S/ } split /\n/, ($by{$lang} // "");
+        my @lines = grep { /\S/ } split /\n/, ($by{$lang} // "");
+        # A highlight starts with its card title ("# Title"): the notes are the text alone.
+        shift @lines if @lines && $lines[0] =~ /^#\s/;
+        my $text = join " ", @lines;
         next unless $text =~ /\S/;
         open my $f, ">>", "$dir/$lang" or die;
         print $f "- $text\n";

@@ -24,6 +24,9 @@ pub(crate) fn watch(cx: &mut App) {
     cx.on_window_closed(|cx, _| {
         if cx.windows().is_empty() {
             enter(cx);
+            // An update downloaded in the background goes in a minute later unless a window
+            // opens again: the next window is the new version (never while a file operation runs).
+            crate::update_quiet::last_window_closed(cx);
         }
     })
     .detach();

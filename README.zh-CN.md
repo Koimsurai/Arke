@@ -12,7 +12,18 @@ GPU 渲染，用 Rust 写成，只有一个小小的 exe。</p>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="AGPL-3.0"></a>
 </p>
 
-<p align="center"><a href="README.md">English</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a></p>
+<p align="center"><a href="README.md">English</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.ru.md">Русский</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a></p>
+
+<p><b>下载</b>（Windows 10 和 11）· <a href="https://github.com/Koimsurai/Arke/releases">所有版本</a></p>
+
+| | x64 | ARM64 |
+| --- | --- | --- |
+| **安装版** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
+| **便携版** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
+
+- **不会卡住。** 列出、排序、缩略图、搜索和文件操作都不会阻塞窗口。
+- **秒找任何文件。** 为你的驱动器建立文件名索引，一打开就是最新的。
+- **大批量文件操作很快。** 2 万个文件 0.2 秒进回收站，有进度、可暂停、可撤销。
 
 <p align="center"><img src=".github/assets/preview.png" alt="Arke 打开预览窗格的文件夹"></p>
 
@@ -116,7 +127,7 @@ Arke 登上了[阮一峰《科技爱好者周刊》第 420 期](https://www.ruan
 - OneDrive 和其他云文件夹显示同步状态，预览不会下载只在云端的文件。
 - 用 USB 连接的手机等设备会出现在“此电脑”下：可以浏览、打开文件、复制到电脑（目前只读取，不会改动设备上的内容）。
 - 压缩包：预览和解压 zip 和 7z（包括有密码的）、tar（.gz、.xz、.bz2、.zst）和 RAR，压缩成 zip。RAR 和
-  xz／bzip2／zstd 的 tar 使用 Windows 内置的 libarchive（Windows 11 23H2 及以上最完整）。
+  xz／bzip2／zstd 的 tar 需要 Windows 11（使用其内置的 libarchive，23H2 及以上全部支持）。
 
 **Windows 集成**
 - 在本机磁盘上，大文件夹直接进回收站：两万个文件约 0.25 秒，不必等 Windows 先逐一检查每个文件（原来约
@@ -135,7 +146,7 @@ Arke 登上了[阮一峰《科技爱好者周刊》第 420 期](https://www.ruan
   程序，关掉设置就还原。自己打开的文件资源管理器（Win+E、任务栏、开始菜单）仍是文件资源管理器，除非另外
   打开“Win+E 和文件资源管理器图标也打开 Arke”。
 - 支持屏幕阅读器，提供 x64 和 ARM64 版本（都在真机上测试过）；任务栏的跳转列表、
-  安全弹出 U 盘、通知区域图标、设置备份。界面有英文、简体中文、繁体中文、日语、德语、西班牙语和巴西葡萄牙语（翻译用词
+  安全弹出 U 盘、通知区域图标、设置备份。界面有英文、简体中文、繁体中文、日语、德语、西班牙语、巴西葡萄牙语、俄语、法语和韩语（翻译用词
   欢迎在 issue 里指正）。
 
 标为“实验性”的功能已有自动化测试和本地测试服务器验证，但还没有很多人实际使用，详见

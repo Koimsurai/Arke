@@ -12,7 +12,18 @@ GPU レンダリング、Rust 製、小さな exe 1 つ。</p>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="AGPL-3.0"></a>
 </p>
 
-<p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <b>日本語</b> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a></p>
+<p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <b>日本語</b> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.ru.md">Русский</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a></p>
+
+<p><b>ダウンロード</b> (Windows 10 / 11) · <a href="https://github.com/Koimsurai/Arke/releases">すべてのリリース</a></p>
+
+| | x64 | ARM64 |
+| --- | --- | --- |
+| **インストーラー** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
+| **ポータブル版** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
+
+- **固まりません。** 一覧表示、並べ替え、サムネイル、検索、ファイル操作がウィンドウを止めません。
+- **何でもすぐ見つかります。** ドライブのファイル名インデックスを持ち、開いた時点で最新です。
+- **大量のファイル操作も速い。** 2 万個のファイルを 0.2 秒でごみ箱へ。進行状況の表示、一時停止、元に戻す操作に対応。
 
 <p align="center"><img src=".github/assets/preview.png" alt="プレビュー ウィンドウを開いた状態でフォルダーを表示する Arke"></p>
 
@@ -146,7 +157,7 @@ Arke は [阮一峰のテック週刊 #420](https://www.ruanyifeng.com/blog/2026
 - USB で接続したスマートフォンなどのデバイスは PC の下に表示され、参照、ファイルを開く、PC へのコピーができます
   (今のところ読み取りのみで、デバイス上の内容は変更しません)。
 - アーカイブ：zip と 7z（パスワード付きも）、tar (.gz、.xz、.bz2、.zst)、RAR のプレビューと展開、zip への圧縮。RAR と xz / bzip2 /
-  zstd の tar には Windows 組み込みの libarchive を使います（Windows 11 23H2 以降が最適）。
+  zstd の tar には Windows 11 が必要です（組み込みの libarchive を使用、23H2 以降ですべて対応）。
 
 **Windows**
 - ローカル ドライブでは、大きなフォルダーもすぐにごみ箱へ移動します。20,000 個のファイルが 40 秒では
@@ -173,7 +184,7 @@ Arke は [阮一峰のテック週刊 #420](https://www.ruanyifeng.com/blog/2026
   Arke を開く」もオンにしない限りエクスプローラーのままです。
 - スクリーン リーダー対応、x64 と ARM64 のビルド（どちらも実機でテスト済み）、タスク バーのジャンプ
   リスト、USB の安全な取り外し、システム トレイ、設定のバックアップ。英語、簡体字中国語、繁体字中国語、
-  日本語、ドイツ語、スペイン語、ブラジル ポルトガル語に対応（表現の修正は
+  日本語、ドイツ語、スペイン語、ブラジル ポルトガル語、ロシア語、フランス語、韓国語に対応（表現の修正は
   issue で歓迎します）。
 
 *試験的* な機能は自動テストとローカルのテスト サーバーで検証していますが、まだ広くは使われていません。

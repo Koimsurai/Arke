@@ -708,7 +708,11 @@ impl WindowsWindow {
             retrieve_window_placement(hwnd, display, params.bounds, &this.state.border_offset)?;
         if params.show {
             let mut placement = placement;
-            if !params.focus {
+            if params.maximized && params.focus {
+                // Arke: shown maximized from the first frame (placement's normal rect is the
+                // restore bounds), not shown at those bounds and maximized by `zoom` after (#244).
+                placement.showCmd = SW_SHOWMAXIMIZED.0 as u32;
+            } else if !params.focus {
                 placement.showCmd = SW_SHOWNOACTIVATE.0 as u32;
             }
             unsafe { SetWindowPlacement(hwnd, &placement)? };
@@ -839,7 +843,13 @@ impl PlatformWindow for WindowsWindow {
             if let Err(err) = GetCursorPos(&mut point) {
                 log::debug!("no cursor position: {err}");
             }
-            ScreenToClient(self.0.hwnd, &mut point).ok().log_err();
+            // Arke: a window that is already destroyed (GPUI asks for the pointer while it
+            // closes) fails with "invalid window handle"; only a live window is worth an error.
+            if let Err(err) = ScreenToClient(self.0.hwnd, &mut point).ok()
+                && IsWindow(Some(self.0.hwnd)).as_bool()
+            {
+                log::error!("failed to convert the pointer to client coordinates: {err}");
+            }
             point
         };
         logical_point(point.x as f32, point.y as f32, scale_factor)
@@ -1110,7 +1120,10 @@ impl PlatformWindow for WindowsWindow {
 
     // Arke: the window follows the pointer, as if the title bar (`HTCAPTION`) had been pressed.
     // Posted rather than sent, since this runs inside the handler of a mouse move and the move
-    // loop must not start in the middle of it.
+    // loop must not start in the middle of it. `WM_SYSCOMMAND` with `SC_MOVE | HTCAPTION` (the
+    // title bar's drag) goes straight to `DefWindowProc`; a posted `WM_NCLBUTTONDOWN` would be
+    // handed to the app as a press first, and the element under the pointer (a text box) takes
+    // it, so the move never starts.
     fn start_window_move(&self) {
         let mut at = POINT::default();
         // SAFETY: `at` is a valid `POINT` that `GetCursorPos` fills in.
@@ -1120,14 +1133,14 @@ impl PlatformWindow for WindowsWindow {
         }
         // SAFETY: releases the mouse capture of this thread; it takes no arguments.
         unsafe { ReleaseCapture().log_err() };
-        // The screen position goes in the low and high words of `lparam`, as in `WM_NCLBUTTONDOWN`.
+        // The screen position goes in the low and high words of `lparam`, as for `WM_SYSCOMMAND`.
         let lparam = LPARAM(((at.y as u16 as isize) << 16) | (at.x as u16 as isize));
         // SAFETY: posts a message to this window, which is valid for as long as `self`.
         unsafe {
             PostMessageW(
                 Some(self.0.hwnd),
-                WM_NCLBUTTONDOWN,
-                WPARAM(HTCAPTION as usize),
+                WM_SYSCOMMAND,
+                WPARAM((SC_MOVE | HTCAPTION) as usize),
                 lparam,
             )
             .log_err();

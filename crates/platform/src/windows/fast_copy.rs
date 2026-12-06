@@ -108,8 +108,6 @@ const UNBUFFERED_FILE: u64 = 256 << 20;
 const ITEM_WORK: u64 = 64 << 10;
 /// Space a file or folder takes at least (a cluster), for the free space check.
 const ITEM_SPACE: u64 = 4 << 10;
-/// Most new items reported to Explorer one by one; past this the destination is reported once.
-const NOTIFY_EACH_MAX: usize = 64;
 
 const ATTR_DIRECTORY: u32 = 0x10;
 const ATTR_REPARSE_POINT: u32 = 0x400;
@@ -283,7 +281,7 @@ fn copy_with(
         .iter()
         .filter(|item| item.made.load(Ordering::Relaxed))
         .collect();
-    notify(&made, dest);
+    notify(&made);
     out.made = made
         .iter()
         .map(|item| (item.index, item.shown.clone()))
@@ -1411,22 +1409,19 @@ fn stamp(path: &Path, written: u64) -> windows::core::Result<()> {
     unsafe { SetFileTime(*handle, None, None, Some(&raw const time)) }
 }
 
-/// Tells Explorer windows and the desktop about the new top-level items: one by one up to
-/// [`NOTIFY_EACH_MAX`], else the destination folder once.
-fn notify(made: &[&Item], dest: &Path) {
-    use windows::Win32::UI::Shell::{SHCNE_CREATE, SHCNE_MKDIR, SHCNE_UPDATEDIR};
-    if made.len() > NOTIFY_EACH_MAX {
-        crate::windows::fast_recycle::send(SHCNE_UPDATEDIR, dest);
-        return;
-    }
-    for item in made {
-        let event = if item.is_dir {
-            SHCNE_MKDIR
-        } else {
-            SHCNE_CREATE
-        };
-        crate::windows::fast_recycle::send(event, &item.shown);
-    }
+/// Tells Explorer windows and the desktop about the new top-level items
+/// ([`shell_notify`](crate::windows::shell_notify): each one up to its limit, else the destination
+/// folder once).
+fn notify(made: &[&Item]) {
+    use crate::windows::shell_notify::{Change, tell};
+    let changes: Vec<Change> = made
+        .iter()
+        .map(|item| Change::Created {
+            path: item.shown.clone(),
+            is_dir: item.is_dir,
+        })
+        .collect();
+    tell(&changes);
 }
 
 #[cfg(test)]

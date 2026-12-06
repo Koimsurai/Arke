@@ -30,6 +30,7 @@ use arke_core::text_lines::{LineIndex, read_lines};
 use gpui::{AnyElement, Pixels, ScrollHandle, SharedString, canvas, div, point, prelude::*, px};
 
 use super::super::{AppEvent, spawn_thread};
+use super::select::{Spot, TextSelect, select_highlights};
 use super::{CodeLine, lines_with_marks};
 use crate::shell::Shell;
 use crate::theme;
@@ -307,11 +308,210 @@ impl TextDoc {
     pub(crate) fn line_for_test(&self, ix: usize) -> Option<String> {
         self.line(ix).map(|(text, _)| text.to_string())
     }
+
+    /// What copying the selection from `from` to `to` (lines and offsets in them) puts on the
+    /// clipboard: the lines in memory now, and where the rest of a long file is read from. Goes
+    /// through the file a block at a time, not a line at a time.
+    pub(crate) fn copy_job(&self, from: Spot, to: Spot) -> CopyJob {
+        let count = self.count();
+        let (parts, file) = self.copy_parts(from, to, count);
+        CopyJob {
+            from,
+            to,
+            parts,
+            file,
+        }
+    }
+
+    /// [`Self::copy_job`]'s lines from `from` to `to` of the `count` there are, and the file to
+    /// read those not in memory from.
+    fn copy_parts(&self, from: Spot, to: Spot, count: usize) -> (Vec<CopyPart>, Option<CopyFile>) {
+        let state = self.file.borrow();
+        let indexed = match &*state {
+            FileState::Indexed(indexed) => Some(indexed),
+            _ => None,
+        };
+        // Lines below this come from the head.
+        let head_end = if indexed.is_some() {
+            self.head_whole
+        } else {
+            self.head.len()
+        };
+        let last = to.piece.min(count.saturating_sub(1));
+        let mut parts = Vec::new();
+        let mut ix = from.piece;
+        while count > 0 && ix <= last {
+            if ix < head_end {
+                let end = head_end.min(last + 1);
+                push_lines(
+                    &mut parts,
+                    self.head[ix..end].iter().map(|l| l.text.clone()),
+                );
+                ix = end;
+                continue;
+            }
+            let Some(indexed) = indexed else {
+                break;
+            };
+            let block = ix / BLOCK;
+            let end = ((block + 1) * BLOCK).min(last + 1);
+            match indexed.blocks.get(&block) {
+                Some(Slot::Ready { lines, .. }) => push_lines(
+                    &mut parts,
+                    (ix..end).map(|i| {
+                        lines
+                            .get(i % BLOCK)
+                            .map_or_else(SharedString::default, |l| l.text.clone())
+                    }),
+                ),
+                _ => push_read(&mut parts, ix..end),
+            }
+            ix = end;
+        }
+        (
+            parts,
+            indexed
+                .zip(self.source.as_ref())
+                .zip(self.reader.as_ref())
+                .map(|((indexed, source), reader)| CopyFile {
+                    fs: Arc::clone(&reader.fs),
+                    shell: Arc::clone(&reader.shell),
+                    path: source.path.clone(),
+                    index: Arc::clone(&indexed.index),
+                }),
+        )
+    }
 }
 
 impl Drop for TextDoc {
     fn drop(&mut self) {
         self.cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Lines read from the file at a time while copying.
+const COPY_CHUNK: usize = 4096;
+
+/// What a copy of selected text puts on the clipboard: the lines in memory, and those of a long
+/// file still to be read, which the copying thread reads.
+pub(crate) struct CopyJob {
+    /// Where the selection starts and ends.
+    from: Spot,
+    to: Spot,
+    /// The selected lines in order, from `from`'s on.
+    parts: Vec<CopyPart>,
+    /// Where the lines to read are.
+    file: Option<CopyFile>,
+}
+
+enum CopyPart {
+    /// Text as it goes on the clipboard (a document's selection)
+    Text(String),
+    /// Lines in memory
+    Lines(Vec<SharedString>),
+    /// Lines to read from the file
+    Read(Range<usize>),
+}
+
+/// The file a copy reads lines from.
+struct CopyFile {
+    fs: Arc<dyn Fs>,
+    shell: Arc<dyn Shell>,
+    path: PathBuf,
+    index: Arc<LineIndex>,
+}
+
+/// Adds `lines` after the parts so far.
+fn push_lines(parts: &mut Vec<CopyPart>, lines: impl Iterator<Item = SharedString>) {
+    if let Some(CopyPart::Lines(last)) = parts.last_mut() {
+        last.extend(lines);
+    } else {
+        parts.push(CopyPart::Lines(lines.collect()));
+    }
+}
+
+/// Adds lines `range`, to be read, after the parts so far.
+fn push_read(parts: &mut Vec<CopyPart>, range: Range<usize>) {
+    if let Some(CopyPart::Read(last)) = parts.last_mut()
+        && last.end == range.start
+    {
+        last.end = range.end;
+    } else {
+        parts.push(CopyPart::Read(range));
+    }
+}
+
+impl CopyJob {
+    /// Text that goes on the clipboard as it is.
+    pub(crate) fn ready(text: String) -> Self {
+        Self {
+            from: Spot::default(),
+            to: Spot::default(),
+            parts: vec![CopyPart::Text(text)],
+            file: None,
+        }
+    }
+
+    /// The text, lines ending in CRLF as Windows programs paste them. Background thread: it may
+    /// read the file.
+    pub(crate) fn run(self) -> String {
+        let mut out = String::new();
+        let mut ix = self.from.piece;
+        for part in &self.parts {
+            match part {
+                CopyPart::Text(text) => out.push_str(text),
+                CopyPart::Lines(lines) => {
+                    for line in lines {
+                        self.push(&mut out, ix, line);
+                        ix += 1;
+                    }
+                }
+                CopyPart::Read(range) => {
+                    for start in range.clone().step_by(COPY_CHUNK) {
+                        let chunk = start..(start + COPY_CHUNK).min(range.end);
+                        let lines = self.read(chunk.clone());
+                        for (k, line) in chunk.enumerate() {
+                            self.push(&mut out, line, lines.get(k).map_or("", String::as_str));
+                        }
+                    }
+                    ix = range.end;
+                }
+            }
+        }
+        out
+    }
+
+    /// Line `ix`, `line`, cut where the selection starts or ends in it.
+    fn push(&self, out: &mut String, ix: usize, line: &str) {
+        let start = if ix == self.from.piece {
+            line.floor_char_boundary(self.from.offset.min(line.len()))
+        } else {
+            0
+        };
+        let end = if ix == self.to.piece {
+            line.floor_char_boundary(self.to.offset.min(line.len()))
+        } else {
+            line.len()
+        };
+        if ix > self.from.piece {
+            out.push_str("\r\n");
+        }
+        out.push_str(line.get(start..end.max(start)).unwrap_or_default());
+    }
+
+    /// Lines `lines` of the file; none when it can't be read.
+    fn read(&self, lines: Range<usize>) -> Vec<String> {
+        let Some(file) = &self.file else {
+            return Vec::new();
+        };
+        let legacy = |bytes: &[u8]| file.shell.decode_ansi(bytes);
+        file.fs
+            .open(&file.path)
+            .and_then(|mut reader| read_lines(&mut *reader, &file.index, lines, LINE_MAX, &legacy))
+            .unwrap_or_else(|err| {
+                log::warn!("preview: couldn't read the lines to copy: {err}");
+                Vec::new()
+            })
     }
 }
 
@@ -783,14 +983,15 @@ impl RowLook {
     }
 }
 
-/// One line's row: its number, and its text (empty while its block is read). `model_rows` is
-/// what the model has for it, `est` its estimate.
+/// One line's row: its number, and its text (empty while its block is read), which can be
+/// selected on `select`'s surface. `model_rows` is what the model has for it, `est` its estimate.
 fn line_row(
     ix: usize,
     line: Option<Line>,
     look: RowLook,
     layout: &Rc<RefCell<TextLayout>>,
     (model_rows, est): (u32, u32),
+    select: &TextSelect,
 ) -> AnyElement {
     #[cfg(test)]
     BUILT.with(|built| built.set(built.get() + 1));
@@ -806,16 +1007,23 @@ fn line_row(
         .when(look.wrap, |d| d.flex_1().min_w_0())
         .when(!look.wrap, |d| d.flex_none().whitespace_nowrap());
     if let Some((line, marks)) = line {
-        let marks = marks.into_iter().map(|(range, token)| {
-            (
-                range,
-                gpui::HighlightStyle {
-                    color: Some(theme::code_color(token).into()),
-                    ..gpui::HighlightStyle::default()
-                },
-            )
-        });
-        text = text.child(gpui::StyledText::new(line).with_highlights(marks));
+        let marks = marks
+            .into_iter()
+            .map(|(range, token)| {
+                (
+                    range,
+                    gpui::HighlightStyle {
+                        color: Some(theme::code_color(token).into()),
+                        ..gpui::HighlightStyle::default()
+                    },
+                )
+            })
+            .collect();
+        let selected = select.range_in(ix, &line);
+        let styled =
+            gpui::StyledText::new(line.clone()).with_highlights(select_highlights(marks, selected));
+        let probe = select.probe(ix, line, styled.layout().clone());
+        text = text.child(styled).child(probe);
         if !look.wrap {
             text = text.child(widest_probe(Rc::clone(layout)));
         }
@@ -891,12 +1099,14 @@ fn widest_probe(layout: Rc<RefCell<TextLayout>>) -> impl IntoElement {
 
 /// Text and code: line numbers on the left; long lines wrap and the number stays aligned to the
 /// first row. `zoom` is Quick Look's text scale (`None` in the pane, which is smaller and drawn on
-/// a sheet). Without `wrap` (tables) lines stay whole and the view scrolls sideways.
+/// a sheet). Without `wrap` (tables) lines stay whole and the view scrolls sideways. Its lines are
+/// the pieces of `select`'s surface, by line number.
 pub(super) fn code_view(
     doc: &Rc<TextDoc>,
     zoom: Option<f32>,
     wrap: bool,
     scroll: &ScrollHandle,
+    select: &TextSelect,
 ) -> AnyElement {
     let large = zoom.is_some();
     let zoom = zoom.unwrap_or(1.);
@@ -928,7 +1138,7 @@ pub(super) fn code_view(
         lines
             .map(|ix| {
                 let size = sizes[ix - plan.start];
-                line_row(ix, doc.line(ix), look, &layout, size)
+                line_row(ix, doc.line(ix), look, &layout, size, select)
             })
             .collect()
     };

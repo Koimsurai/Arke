@@ -39,6 +39,9 @@ on:
       - ".github/comment-guard.mjs"
       - ".github/comment-guard.test.mjs"
       - ".github/workflows/comment-guard.yml"
+      - ".github/close-stale.mjs"
+      - ".github/close-stale.test.mjs"
+      - ".github/workflows/close-stale.yml"
   workflow_dispatch:
     inputs:
       base:

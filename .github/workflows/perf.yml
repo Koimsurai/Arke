@@ -36,6 +36,9 @@ on:
       - ".github/assets/**"
       - ".github/ISSUE_TEMPLATE/**"
       - ".changeset/**"
+      - ".github/comment-guard.mjs"
+      - ".github/comment-guard.test.mjs"
+      - ".github/workflows/comment-guard.yml"
   workflow_dispatch:
     inputs:
       base:

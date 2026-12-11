@@ -458,7 +458,7 @@ dependencies = [
  "md5",
  "parking_lot",
  "quick-xml 0.42.0",
- "resvg 0.46.0",
+ "resvg 0.49.0",
  "serde",
  "serde_json",
  "tempfile",

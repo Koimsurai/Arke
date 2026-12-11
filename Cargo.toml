@@ -102,7 +102,7 @@ sevenz-rust2 = { version = "0.25", default-features = false, features = ["ppmd",
 # files are images to `filetype`, and the preview pane decodes them.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp", "tiff", "ico"] }
 # SVG icons of Linux icon themes: the version gpui draws its own SVGs with, so one copy is built
-resvg = { version = "0.46", default-features = false }
+resvg = { version = "0.49", default-features = false }
 # Thumbnails: JPEGs decoded at 1/2 to 1/8 size in the DCT, so a big photo is never held at full size
 jpeg-decoder = { version = "0.3", default-features = false }
 log = "0.4"

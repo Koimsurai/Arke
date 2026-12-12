@@ -38,12 +38,21 @@ body:
       placeholder: "0.12.3"
     validations:
       required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: System / 系统
+      options:
+        - Windows
+        - Linux
+    validations:
+      required: true
   - type: input
     id: windows
     attributes:
-      label: Windows version / Windows 版本
-      description: Run `winver` to see it. / 运行 `winver` 查看。
-      placeholder: "Windows 11 24H2 (26100.2033)"
+      label: System version / 系统版本
+      description: "Windows: run `winver`. Linux: distribution, version and desktop (X11 or Wayland). / Windows：运行 `winver`。Linux：发行版、版本和桌面（X11 或 Wayland）。"
+      placeholder: "Windows 11 24H2 (26100.2033) / Ubuntu 24.04, GNOME, Wayland"
     validations:
       required: true
   - type: dropdown

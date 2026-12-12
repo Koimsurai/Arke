@@ -27,6 +27,14 @@ body:
     attributes:
       label: Seen it elsewhere? / 在别的软件看过吗？
       description: Another file manager or app that does this well, and what you like about it. / 哪个文件管理器或软件做得好，你喜欢它哪一点。
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform / 系统
+      description: Leave it empty if it's for both. / 两边都要就留空。
+      options:
+        - Windows
+        - Linux
   - type: checkboxes
     id: searched
     attributes:

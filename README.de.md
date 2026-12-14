@@ -228,6 +228,13 @@ etwas gesendet wird. Wenn Arke nicht startet, liegt das Protokoll unter
 `%LOCALAPPDATA%\Arke\arke.log`. Ideen und Korrekturen am Wortlaut sind ebenfalls als
 [Issues](https://github.com/Koimsurai/Arke/issues) willkommen.
 
+## Arke unterstützen
+
+Arke ist kostenlos und Open Source, es gibt keine Bezahlversion, und alle Funktionen sind für alle da. Wer
+sich bedanken möchte, kann das über [爱发电 (Afdian)](https://afdian.com/a/koimsurai) tun (WeChat Pay und Alipay).
+Das Geld fließt nur in die KI-Werkzeuge, mit denen Arke entwickelt wird, und in Testgeräte. Es schaltet
+nichts frei, und nichts zu geben ist völlig in Ordnung.
+
 ## Aus dem Quellcode bauen
 
 Sie brauchen Windows 10 oder 11, die MSVC-Buildtools und rustup.

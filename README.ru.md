@@ -227,6 +227,13 @@ curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh
 `%LOCALAPPDATA%\Arke\arke.log`. Идеи и правки формулировок тоже приветствуются в виде
 [задач](https://github.com/Koimsurai/Arke/issues).
 
+## Поддержать Arke
+
+Arke бесплатен, его код открыт, платной версии нет, и все функции доступны всем. Если хотите сказать
+спасибо, это можно сделать на [爱发电 (Afdian)](https://afdian.com/a/koimsurai): там принимают WeChat Pay и Alipay.
+Деньги идут только на ИИ-инструменты для разработки Arke и на компьютеры для тестирования. Они ничего не
+открывают, и не поддерживать деньгами совершенно нормально.
+
 ## Сборка из исходного кода
 
 Нужны Windows 10 или 11, инструменты сборки MSVC и rustup.

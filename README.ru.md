@@ -262,8 +262,10 @@ Arke построен на [GPUI](https://github.com/zed-industries/zed/tree/mai
 
 Arke стал приложением недели в [Windows Weekly 1013](https://twit.tv/shows/windows-weekly/episodes/1013).
 О нем писали [Thurrott](https://www.thurrott.com/windows/windows-11/344630/tip-get-this-free-rust-based-file-explorer-replacement),
+[Neowin](https://www.neowin.net/news/all-new-windows-11-file-explorer-shows-insane-speed-feats-vs-official-microsoft-app/),
 [Wccftech](https://wccftech.com/this-free-rust-based-windows-11-file-explorer-alternative-sends-20000-files-to-the-recycle-bin-in-just-0-2-seconds-over-200x-faster-than-microsofts-own/),
 [Mado no Mori](https://forest.watch.impress.co.jp/docs/review/2163895.html) (на японском),
+[WinFuture](https://winfuture.de/news,163197.html) (на немецком),
 [IT-Connect](https://www.it-connect.fr/arke-alternative-explorateur-fichiers-windows/) (на французском) и
 [техническая рассылка Жуаня Ифэна №420](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html) (на
 китайском). Arke включен в [awesome-rust](https://github.com/rust-unofficial/awesome-rust),

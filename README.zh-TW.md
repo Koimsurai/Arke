@@ -217,7 +217,11 @@ Arke 不會收集或傳送任何關於你或你的檔案的資料。它只會在
 Arke 建立在 Zed 編輯器的介面框架 [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) 上。搜尋語法參考
 [Everything](https://www.voidtools.com/)，外觀深受 [Files](https://files.community/) 影響，側邊欄分頁則向 Arc 瀏覽器致敬。感謝 [LINUX DO](https://linux.do) 社群。
 
-Arke 是播客 [Windows Weekly 第 1013 集](https://twit.tv/shows/windows-weekly/episodes/1013)的推薦程式，登上了[阮一峰《科技愛好者週刊》第 420 期](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)，也收錄在
+Arke 是播客 [Windows Weekly 第 1013 集](https://twit.tv/shows/windows-weekly/episodes/1013)的推薦程式，登上了[阮一峰《科技愛好者週刊》第 420 期](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)，
+[Thurrott](https://www.thurrott.com/windows/windows-11/344630/tip-get-this-free-rust-based-file-explorer-replacement)、
+[Wccftech](https://wccftech.com/this-free-rust-based-windows-11-file-explorer-alternative-sends-20000-files-to-the-recycle-bin-in-just-0-2-seconds-over-200x-faster-than-microsofts-own/)、
+日本的[窗之杜](https://forest.watch.impress.co.jp/docs/review/2163895.html)和法國的
+[IT-Connect](https://www.it-connect.fr/arke-alternative-explorateur-fichiers-windows/) 也介紹過它。Arke 還收錄在
 [awesome-rust](https://github.com/rust-unofficial/awesome-rust)、
 [awesome-gpui](https://github.com/zed-industries/awesome-gpui) 和 [AlternativeTo](https://alternativeto.net/software/arke/about/)。
 

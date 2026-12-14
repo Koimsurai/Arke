@@ -206,7 +206,7 @@ Arke は、あなたやあなたのファイルに関するデータを一切収
 
 Arke は、Zed エディターの UI フレームワークである [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) の上に作られています。検索構文は [Everything](https://www.voidtools.com/) に倣い、見た目は [Files](https://files.community/) アプリから多くを学び、タブのサイドバーは Arc ブラウザーへのオマージュです。[LINUX DO](https://linux.do) コミュニティに感謝します。
 
-Arke はポッドキャスト [Windows Weekly 1013](https://twit.tv/shows/windows-weekly/episodes/1013) のおすすめアプリに選ばれ、[阮一峰のテック週刊 #420](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html) で紹介され、[awesome-rust](https://github.com/rust-unofficial/awesome-rust)、[awesome-gpui](https://github.com/zed-industries/awesome-gpui)、[AlternativeTo](https://alternativeto.net/software/arke/about/) に掲載されています。
+Arke はポッドキャスト [Windows Weekly 1013](https://twit.tv/shows/windows-weekly/episodes/1013) のおすすめアプリに選ばれ、[窓の杜](https://forest.watch.impress.co.jp/docs/review/2163895.html)、[Thurrott](https://www.thurrott.com/windows/windows-11/344630/tip-get-this-free-rust-based-file-explorer-replacement)（英語）、[Wccftech](https://wccftech.com/this-free-rust-based-windows-11-file-explorer-alternative-sends-20000-files-to-the-recycle-bin-in-just-0-2-seconds-over-200x-faster-than-microsofts-own/)（英語）、[IT-Connect](https://www.it-connect.fr/arke-alternative-explorateur-fichiers-windows/)（フランス語）、[阮一峰のテック週刊 #420](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)（中国語）で紹介されました。[awesome-rust](https://github.com/rust-unofficial/awesome-rust)、[awesome-gpui](https://github.com/zed-industries/awesome-gpui)、[AlternativeTo](https://alternativeto.net/software/arke/about/) に掲載されています。
 
 ## 名前の由来
 

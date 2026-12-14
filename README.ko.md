@@ -249,8 +249,12 @@ Arke는 Zed 편집기의 UI 프레임워크인 [GPUI](https://github.com/zed-ind
 오마주입니다. [LINUX DO](https://linux.do) 커뮤니티에 감사드립니다.
 
 Arke는 [Windows Weekly 1013](https://twit.tv/shows/windows-weekly/episodes/1013)의 추천 앱으로 선정되었고,
-[阮一峰의 기술 주간지 #420](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)에
-소개되었고, [awesome-rust](https://github.com/rust-unofficial/awesome-rust),
+[Thurrott](https://www.thurrott.com/windows/windows-11/344630/tip-get-this-free-rust-based-file-explorer-replacement)(영어),
+[Wccftech](https://wccftech.com/this-free-rust-based-windows-11-file-explorer-alternative-sends-20000-files-to-the-recycle-bin-in-just-0-2-seconds-over-200x-faster-than-microsofts-own/)(영어),
+[窓の杜](https://forest.watch.impress.co.jp/docs/review/2163895.html)(일본어),
+[IT-Connect](https://www.it-connect.fr/arke-alternative-explorateur-fichiers-windows/)(프랑스어),
+[阮一峰의 기술 주간지 #420](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)(중국어)에
+소개되었습니다. [awesome-rust](https://github.com/rust-unofficial/awesome-rust),
 [awesome-gpui](https://github.com/zed-industries/awesome-gpui), 그리고
 [AlternativeTo](https://alternativeto.net/software/arke/about/)에 등록되어 있습니다.
 

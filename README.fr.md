@@ -267,9 +267,13 @@ framework d'interface de l'éditeur Zed. La syntaxe de recherche suit
 [Files](https://files.community/), et la barre latérale d'onglets est un clin d'œil au navigateur Arc.
 Merci à la communauté [LINUX DO](https://linux.do).
 
-Arke a été l'application recommandée de [Windows Weekly 1013](https://twit.tv/shows/windows-weekly/episodes/1013),
-a été présenté dans la [lettre technique hebdomadaire n° 420 de Ruan Yifeng](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)
-et figure dans [awesome-rust](https://github.com/rust-unofficial/awesome-rust),
+Arke a été l'application recommandée de [Windows Weekly 1013](https://twit.tv/shows/windows-weekly/episodes/1013)
+et a été présenté par [IT-Connect](https://www.it-connect.fr/arke-alternative-explorateur-fichiers-windows/),
+[Thurrott](https://www.thurrott.com/windows/windows-11/344630/tip-get-this-free-rust-based-file-explorer-replacement)
+(en anglais), [Wccftech](https://wccftech.com/this-free-rust-based-windows-11-file-explorer-alternative-sends-20000-files-to-the-recycle-bin-in-just-0-2-seconds-over-200x-faster-than-microsofts-own/)
+(en anglais), [Mado no Mori](https://forest.watch.impress.co.jp/docs/review/2163895.html) (en japonais) et la
+[lettre technique hebdomadaire n° 420 de Ruan Yifeng](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)
+(en chinois). Il figure dans [awesome-rust](https://github.com/rust-unofficial/awesome-rust),
 [awesome-gpui](https://github.com/zed-industries/awesome-gpui) et sur
 [AlternativeTo](https://alternativeto.net/software/arke/about/).
 

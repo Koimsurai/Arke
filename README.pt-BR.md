@@ -227,8 +227,8 @@ correções de texto também são bem-vindas como [issues](https://github.com/Ko
 ## Apoiar o Arke
 
 O Arke é gratuito e de código aberto, não tem versão paga, e todos os recursos são para todos. Se quiser
-agradecer, você pode fazer isso pelo [爱发电 (Afdian)](https://afdian.com/a/koimsurai), que aceita WeChat Pay e
-Alipay. O dinheiro vai apenas para as ferramentas de IA usadas no desenvolvimento do Arke e para máquinas
+agradecer, você pode fazer isso pelo [Ko-fi](https://ko-fi.com/koimsurai) ou pelo
+[爱发电 (Afdian)](https://afdian.com/a/koimsurai), que aceita WeChat Pay e Alipay. O dinheiro vai apenas para as ferramentas de IA usadas no desenvolvimento do Arke e para máquinas
 de teste. Ele não desbloqueia nada, e não contribuir não é problema nenhum.
 
 ## Compilar a partir do código-fonte

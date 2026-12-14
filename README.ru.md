@@ -230,7 +230,8 @@ curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh
 ## Поддержать Arke
 
 Arke бесплатен, его код открыт, платной версии нет, и все функции доступны всем. Если хотите сказать
-спасибо, это можно сделать на [爱发电 (Afdian)](https://afdian.com/a/koimsurai): там принимают WeChat Pay и Alipay.
+спасибо, это можно сделать на [Ko-fi](https://ko-fi.com/koimsurai) или на
+[爱发电 (Afdian)](https://afdian.com/a/koimsurai), где принимают WeChat Pay и Alipay.
 Деньги идут только на ИИ-инструменты для разработки Arke и на компьютеры для тестирования. Они ничего не
 открывают, и не поддерживать деньгами совершенно нормально.
 

@@ -222,7 +222,8 @@ Linux는 [미리 보기](#linux-미리-보기) 버전이 있습니다. macOS는 
 ## Arke 후원하기
 
 Arke는 무료 오픈 소스이고 유료 버전이 없으며, 모든 기능을 누구나 쓸 수 있습니다. 감사의 마음을 전하고 싶다면
-[爱发电(Afdian)](https://afdian.com/a/koimsurai)에서 후원할 수 있습니다(WeChat Pay, Alipay). 받은 돈은 개발에 쓰는
+[Ko-fi](https://ko-fi.com/koimsurai)나 [爱发电(Afdian)](https://afdian.com/a/koimsurai)(WeChat Pay, Alipay)에서
+후원할 수 있습니다. 받은 돈은 개발에 쓰는
 AI 도구와 테스트용 컴퓨터에만 씁니다. 후원해도 추가되는 기능은 없고, 후원하지 않아도 전혀 괜찮습니다.
 
 ## 소스에서 빌드

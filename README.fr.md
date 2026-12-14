@@ -235,8 +235,8 @@ sous forme de [tickets](https://github.com/Koimsurai/Arke/issues).
 ## Soutenir Arke
 
 Arke est gratuit et open source, sans version payante, et toutes les fonctionnalités sont pour tout le
-monde. Pour dire merci, vous pouvez passer par [爱发电 (Afdian)](https://afdian.com/a/koimsurai), qui accepte
-WeChat Pay et Alipay. L'argent sert uniquement aux outils d'IA utilisés pour développer Arke et aux
+monde. Pour dire merci, vous pouvez passer par [Ko-fi](https://ko-fi.com/koimsurai) ou par
+[爱发电 (Afdian)](https://afdian.com/a/koimsurai), qui accepte WeChat Pay et Alipay. L'argent sert uniquement aux outils d'IA utilisés pour développer Arke et aux
 machines de test. Il ne débloque rien, et ne rien donner ne pose aucun problème.
 
 ## Compiler depuis les sources

@@ -220,7 +220,8 @@ Linux, `~/.local/state/arke/arke.log`). Ideas and wording corrections are welcom
 ## Supporting Arke
 
 Arke is free and open source, with no paid version, and every feature is for everyone. If you'd like to
-say thanks, you can on [爱发电 (Afdian)](https://afdian.com/a/koimsurai), which takes WeChat Pay and Alipay.
+say thanks, you can on [Ko-fi](https://ko-fi.com/koimsurai) or, with WeChat Pay or Alipay, on
+[爱发电 (Afdian)](https://afdian.com/a/koimsurai).
 The money goes only to the AI tools Arke is built with and to machines to test it on. It unlocks nothing,
 and not supporting is completely fine.
 

@@ -28,7 +28,9 @@ Renderizado pela GPU, escrito em Rust, um único exe pequeno.</p>
 | **Instalador** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
 | **Portátil** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
 
-[Todas as versões](https://github.com/Koimsurai/Arke/releases) · [Scoop](#instalação)
+Não sabe qual escolher? A maioria dos PCs é x64.
+
+[Todas as versões](https://github.com/Koimsurai/Arke/releases) · [Scoop](#instalação) · [Prévia para Linux](#prévia-para-linux)
 
 </div>
 
@@ -78,10 +80,12 @@ Se o Arke é útil para você, uma ⭐ no GitHub ajuda outras pessoas a encontr�
 
 - **Pesquisa**: enquanto você digita, em uma pasta ou em todo o computador, com filtros de tipo,
   tamanho e data, e dentro de arquivos ([sintaxe de pesquisa](docs/search.md), em inglês).
-- **Arquivos**: uma fila que você pode pausar, desfazer e refazer, renomeação em lote e uma
+- **Exibições**: Detalhes, Lista, ícones, colunas e Fotos. Cada pasta lembra a própria exibição,
+  classificação, agrupamento e colunas.
+- **Arquivos**: tarefas que você pode pausar uma a uma, desfazer e refazer, renomeação em lote e uma
   prateleira para reunir arquivos.
-- **Locais**: compartilhamentos de rede que falham rápido quando estão offline, status do OneDrive,
-  celulares, SFTP e WebDAV (experimental), e arquivos zip, 7z, tar e RAR.
+- **Locais**: compartilhamentos de rede que falham rápido quando estão offline e recebem muitos
+  arquivos pequenos ao mesmo tempo, status do OneDrive, celulares, SFTP e WebDAV (experimental), e arquivos zip, 7z, tar e RAR.
 - **Windows**: opcionalmente abre as pastas no lugar do Explorador de Arquivos, e scripts e
   lançadores podem se comunicar com ele ([integração](docs/integration.md), em inglês).
 - **Teclado e leitores de tela**: tudo pode ser alcançado pelo teclado, todos os atalhos podem ser
@@ -132,6 +136,17 @@ O Arke consulta o GitHub por uma nova versão cerca de uma vez por hora e só in
 assinados com a própria chave. Os exes não têm assinatura de código para o Windows, então o
 SmartScreen pode pedir confirmação na primeira vez.
 
+### Prévia para Linux
+
+O Arke também roda no Linux, por enquanto como uma prévia que sai com as versões candidatas (RC): X11 e
+Wayland, x86_64 e ARM64. Este comando o instala na sua pasta pessoal, sem root:
+
+```bash
+curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh
+```
+
+[Pacotes, distribuições e o que já funciona](https://github.com/Koimsurai/Arke/issues/65) (em inglês)
+
 ## Perguntas frequentes
 
 <details>
@@ -170,9 +185,9 @@ atualize de novo.
 <details>
 <summary><b>Haverá uma versão para Linux ou macOS?</b></summary>
 
-Ainda não. O `crates/core` é em grande parte independente de plataforma, mas as partes que tornam o
-Arke rápido no Windows (o índice MFT, a integração com o shell) são específicas do Windows. Conte em
-uma issue o que você precisaria.
+Para Linux há uma [prévia](#prévia-para-linux). A de macOS vem depois: uma primeira pesquisa mostra que o
+Arke pode rodar lá, mas ainda não há data
+([situação atual](https://github.com/Koimsurai/Arke/discussions/1314)).
 
 </details>
 
@@ -183,8 +198,8 @@ lugar](docs/what-arke-wont-do.md) (em inglês).
 
 - **Plugins que rodam dentro do Arke.** Outros programas trabalham com ele pela
   [API de integração](docs/integration.md) (em inglês).
-- **Colocar código em outros programas**, por exemplo para substituir as caixas de diálogo Abrir e
-  Salvar deles.
+- **Colocar código em outros programas por padrão.** Substituir as caixas de diálogo Abrir e Salvar
+  deles exigiria isso; [situação atual](https://github.com/Koimsurai/Arke/discussions/1288).
 - **Rodar como administrador por conta própria.** Só a operação que precisa disso pede.
 - **Suporte especial para um único programa.**
 - **Acesso à rede que você não pediu**, nem telemetria.
@@ -238,7 +253,8 @@ framework de interface do editor Zed. A sintaxe de pesquisa segue o
 [Files](https://files.community/), e a barra lateral de guias é uma homenagem ao navegador Arc.
 Obrigado à comunidade [LINUX DO](https://linux.do).
 
-O Arke foi destaque no [boletim semanal de tecnologia de Ruan Yifeng, edição 420](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)
+O Arke foi o aplicativo indicado no [Windows Weekly 1013](https://twit.tv/shows/windows-weekly/episodes/1013),
+foi destaque no [boletim semanal de tecnologia de Ruan Yifeng, edição 420](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)
 e está listado no [awesome-rust](https://github.com/rust-unofficial/awesome-rust), no
 [awesome-gpui](https://github.com/zed-industries/awesome-gpui) e no
 [AlternativeTo](https://alternativeto.net/software/arke/about/).

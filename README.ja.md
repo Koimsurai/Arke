@@ -28,7 +28,9 @@ GPU レンダリング、Rust 製、小さな exe 1 つ。</p>
 | **インストーラー** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
 | **ポータブル版** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
 
-[すべてのリリース](https://github.com/Koimsurai/Arke/releases) · [Scoop](#インストール)
+どちらか迷ったら、ほとんどの PC は x64 です。
+
+[すべてのリリース](https://github.com/Koimsurai/Arke/releases) · [Scoop](#インストール) · [Linux プレビュー版](#linux-プレビュー版)
 
 </div>
 
@@ -71,8 +73,9 @@ Arke が役に立ったら、GitHub で ⭐ を付けていただけると、ほ
 </table>
 
 - **検索**：入力に合わせて、フォルダーまたは PC 全体を検索します。種類、サイズ、日付でのフィルターや、ファイルの中身の検索にも対応します（[検索構文](docs/search.md)、英語）。
-- **ファイル**：一時停止、元に戻す、やり直しができるジョブ キュー、一括名前変更、ファイルを集めておくシェルフ。
-- **場所**：オフライン時にすぐ失敗するネットワーク共有、OneDrive の状態、スマートフォン、SFTP と WebDAV（試験的）、zip、7z、tar、RAR のアーカイブ。
+- **表示**：詳細、一覧、アイコン、カラム、写真。フォルダーごとに表示、並べ替え、グループ化、列を覚えます。
+- **ファイル**：1 つずつ一時停止できるジョブ、元に戻すとやり直し、一括名前変更、ファイルを集めておくシェルフ。
+- **場所**：オフライン時にすぐ失敗し、多数の小さなファイルを同時に転送するネットワーク共有、OneDrive の状態、スマートフォン、SFTP と WebDAV（試験的）、zip、7z、tar、RAR のアーカイブ。
 - **Windows**：エクスプローラーの代わりにフォルダーを開く設定（オプション）。ランチャーやスクリプトとも連携できます（[連携](docs/integration.md)、英語）。
 - **キーボードとスクリーン リーダー**：すべての操作をキーボードで行え、ショートカットはすべて変更できます（[キーボード ガイド](docs/keyboard.md)、英語）。スクリーン リーダーにも対応しています（NVDA で確認済み）。
 
@@ -115,6 +118,16 @@ scoop install arke/arke
 
 Arke は新しいバージョンを GitHub で約 1 時間ごとに確認し、自身の鍵で署名されたファイルだけをインストールします。exe は Windows 向けにコード署名されていないため、初回は SmartScreen が確認を求めることがあります。
 
+### Linux プレビュー版
+
+Arke は Linux でも動きます。今のところリリース候補版（RC）と一緒に公開するプレビュー版で、X11 と Wayland、x86_64 と ARM64 に対応しています。次のコマンドは root なしでホーム フォルダーにインストールします。
+
+```bash
+curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh
+```
+
+[パッケージ、対応ディストリビューション、現在使える機能](https://github.com/Koimsurai/Arke/issues/65)（英語）
+
 ## FAQ
 
 <details>
@@ -143,7 +156,7 @@ exe はコード署名されておらず、署名のない新しい exe は Smar
 <details>
 <summary><b>Linux 版や macOS 版は出ますか?</b></summary>
 
-今のところ予定はありません。`crates/core` はほぼプラットフォームに依存しませんが、Arke を Windows で高速にしている部分（MFT インデックス、シェル統合）は Windows 固有です。必要なことを issue で教えてください。
+Linux は[プレビュー版](#linux-プレビュー版)があります。macOS はそのあとです。最初の調査で Mac でも動くことは確認できましたが、時期は未定です（[現在の状況](https://github.com/Koimsurai/Arke/discussions/1314)）。
 
 </details>
 
@@ -152,7 +165,7 @@ exe はコード署名されておらず、署名のない新しい exe は Smar
 これらは何度も寄せられる要望で、答えはすでに決まっています。[理由と代わりに使えるもの](docs/what-arke-wont-do.md)（英語）。
 
 - **Arke の中で動くプラグイン。** ほかのプログラムは[連携 API](docs/integration.md)（英語）を通じて Arke と連携します。
-- **ほかのプログラムにコードを入れること**。たとえば「開く」「保存」ダイアログの置き換え。
+- **既定でほかのプログラムにコードを入れること。**「開く」「保存」ダイアログの置き換えにはそれが必要です（[現在の状況](https://github.com/Koimsurai/Arke/discussions/1288)）。
 - **自分から管理者として実行すること。** 必要な操作のときだけ、その操作について確認します。
 - **特定のプログラムだけの特別対応。**
 - **頼んでいないネットワーク接続**、またはテレメトリ。
@@ -188,7 +201,7 @@ Arke は、あなたやあなたのファイルに関するデータを一切収
 
 Arke は、Zed エディターの UI フレームワークである [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) の上に作られています。検索構文は [Everything](https://www.voidtools.com/) に倣い、見た目は [Files](https://files.community/) アプリから多くを学び、タブのサイドバーは Arc ブラウザーへのオマージュです。[LINUX DO](https://linux.do) コミュニティに感謝します。
 
-Arke は [阮一峰のテック週刊 #420](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html) で紹介され、[awesome-rust](https://github.com/rust-unofficial/awesome-rust)、[awesome-gpui](https://github.com/zed-industries/awesome-gpui)、[AlternativeTo](https://alternativeto.net/software/arke/about/) に掲載されています。
+Arke はポッドキャスト [Windows Weekly 1013](https://twit.tv/shows/windows-weekly/episodes/1013) のおすすめアプリに選ばれ、[阮一峰のテック週刊 #420](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html) で紹介され、[awesome-rust](https://github.com/rust-unofficial/awesome-rust)、[awesome-gpui](https://github.com/zed-industries/awesome-gpui)、[AlternativeTo](https://alternativeto.net/software/arke/about/) に掲載されています。
 
 名前はギリシャ神話に由来します。アルケーはイリスの双子の姉妹で、どちらも翼を持つ使者です。
 

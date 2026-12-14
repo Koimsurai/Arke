@@ -28,7 +28,9 @@ GPU 렌더링, Rust로 작성, 작은 exe 하나.</p>
 | **설치 프로그램** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
 | **휴대용** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
 
-[모든 릴리스](https://github.com/Koimsurai/Arke/releases) · [Scoop](#설치)
+어느 것인지 모르겠다면, 대부분의 PC는 x64입니다.
+
+[모든 릴리스](https://github.com/Koimsurai/Arke/releases) · [Scoop](#설치) · [Linux 미리 보기](#linux-미리-보기)
 
 </div>
 
@@ -78,10 +80,11 @@ Arke가 도움이 되었다면 GitHub에서 ⭐를 눌러 다른 사람들이 �
 
 - **검색**: 입력하는 대로 폴더 또는 컴퓨터 전체를 검색하며, 종류, 크기, 날짜 필터와 파일 내용
   검색을 지원합니다([검색 구문](docs/search.md), 영어).
-- **파일**: 일시 중지할 수 있는 작업 대기열, 실행 취소와 다시 실행, 일괄 이름 바꾸기, 파일을
+- **보기**: 자세히, 목록, 아이콘, 열, 사진. 폴더마다 보기, 정렬, 그룹, 열을 기억합니다.
+- **파일**: 하나씩 일시 중지할 수 있는 작업, 실행 취소와 다시 실행, 일괄 이름 바꾸기, 파일을
   모아 두는 임시 보관함.
-- **위치**: 오프라인일 때 즉시 실패하는 네트워크 공유, OneDrive 상태, 휴대폰, SFTP 및 WebDAV
-  (실험적), zip, 7z, tar, RAR 압축 파일.
+- **위치**: 오프라인일 때 즉시 실패하고 작은 파일 여러 개를 동시에 전송하는 네트워크 공유, OneDrive
+  상태, 휴대폰, SFTP 및 WebDAV(실험적), zip, 7z, tar, RAR 압축 파일.
 - **Windows**: 원하면 파일 탐색기 대신 폴더를 열고, 스크립트와 런처가 Arke와 연동할 수 있습니다
   ([연동](docs/integration.md), 영어).
 - **키보드와 화면 읽기 프로그램**: 모든 기능을 키보드로 사용할 수 있고, 모든 바로 가기 키를
@@ -131,6 +134,17 @@ scoop install arke/arke
 Arke는 약 1시간마다 GitHub에서 새 버전을 확인하며, 자체 키로 서명된 파일만 설치합니다. exe에는
 Windows용 코드 서명이 없으므로 처음 실행할 때 SmartScreen이 확인을 요청할 수 있습니다.
 
+### Linux 미리 보기
+
+Arke는 Linux에서도 실행됩니다. 지금은 릴리스 후보(RC)와 함께 나오는 미리 보기 버전이며 X11과 Wayland,
+x86_64와 ARM64를 지원합니다. 다음 명령은 root 없이 홈 폴더에 설치합니다.
+
+```bash
+curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh
+```
+
+[패키지, 지원 배포판, 현재 사용할 수 있는 기능](https://github.com/Koimsurai/Arke/issues/65)(영어)
+
 ## FAQ
 
 <details>
@@ -168,8 +182,8 @@ SHA-256 체크섬과 VirusTotal 검사 결과가 함께 제공되고,
 <details>
 <summary><b>Linux 버전이나 macOS 버전도 나오나요?</b></summary>
 
-아직은 계획이 없습니다. `crates/core`는 대부분 플랫폼에 의존하지 않지만, Arke를 Windows에서 빠르게
-만드는 부분(MFT 인덱스, 셸 통합)은 Windows 전용입니다. 필요한 것을 issue로 알려 주세요.
+Linux는 [미리 보기](#linux-미리-보기) 버전이 있습니다. macOS는 그다음입니다. 첫 조사에서 Mac에서도 실행할 수
+있음을 확인했지만 아직 일정은 없습니다([현재 상황](https://github.com/Koimsurai/Arke/discussions/1314)).
 
 </details>
 
@@ -180,7 +194,8 @@ SHA-256 체크섬과 VirusTotal 검사 결과가 함께 제공되고,
 
 - **Arke 안에서 실행되는 플러그인.** 다른 프로그램은 [연동 API](docs/integration.md)를 통해
   Arke와 함께 작동합니다.
-- **다른 프로그램에 코드를 넣는 것**, 예를 들어 열기 및 저장 대화 상자를 대체하는 것.
+- **기본적으로 다른 프로그램에 코드를 넣는 것.** 열기 및 저장 대화 상자를 대체하려면 그래야 합니다
+  ([현재 상황](https://github.com/Koimsurai/Arke/discussions/1288)).
 - **스스로 관리자 권한으로 실행하는 것.** 필요한 작업에서만 권한을 요청합니다.
 - **특정 프로그램만을 위한 특별 대응.**
 - **요청하지 않은 네트워크 연결**, 그리고 원격 분석.
@@ -228,7 +243,8 @@ Arke는 Zed 편집기의 UI 프레임워크인 [GPUI](https://github.com/zed-ind
 [Files](https://files.community/) 앱에서 많이 배웠으며, 탭 사이드바는 Arc 브라우저에 대한
 오마주입니다. [LINUX DO](https://linux.do) 커뮤니티에 감사드립니다.
 
-Arke는 [阮一峰의 기술 주간지 #420](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)에
+Arke는 [Windows Weekly 1013](https://twit.tv/shows/windows-weekly/episodes/1013)의 추천 앱으로 선정되었고,
+[阮一峰의 기술 주간지 #420](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)에
 소개되었고, [awesome-rust](https://github.com/rust-unofficial/awesome-rust),
 [awesome-gpui](https://github.com/zed-industries/awesome-gpui), 그리고
 [AlternativeTo](https://alternativeto.net/software/arke/about/)에 등록되어 있습니다.

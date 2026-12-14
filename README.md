@@ -28,7 +28,9 @@ GPU-rendered, written in Rust, one small exe.</p>
 | **Installer** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
 | **Portable** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
 
-[All releases](https://github.com/Koimsurai/Arke/releases) · [Scoop](#install)
+Not sure which one? Most PCs are x64.
+
+[All releases](https://github.com/Koimsurai/Arke/releases) · [Scoop](#install) · [Linux preview](#linux-preview)
 
 </div>
 
@@ -78,9 +80,12 @@ If Arke is useful to you, a ⭐ on GitHub helps other people find it.
 
 - **Search**: as you type, in a folder or the whole computer, with filters for type, size and date, and
   inside files ([search syntax](docs/search.md)).
-- **Files**: a queue you can pause, undo and redo, batch rename, and a shelf for collecting files.
-- **Places**: network shares that fail fast when offline, OneDrive status, phones, SFTP and WebDAV
-  (experimental), and zip, 7z, tar and RAR archives.
+- **Views**: Details, List, icons, columns and Photos. Each folder remembers its view, sorting, grouping
+  and columns.
+- **Files**: jobs you can pause one by one, undo and redo, batch rename, and a shelf for collecting
+  files.
+- **Places**: network shares that fail fast when offline and take many small files at once, OneDrive
+  status, phones, SFTP and WebDAV (experimental), and zip, 7z, tar and RAR archives.
 - **Windows**: optionally opens folders instead of File Explorer, and scripts and launchers can talk to
   it ([integration](docs/integration.md)).
 - **Keyboard and screen readers**: everything can be reached from the keyboard, every shortcut can be
@@ -128,6 +133,17 @@ scoop install arke/arke
 Arke checks GitHub for a new version about once an hour and installs only files signed with its own
 key. The exes aren't code-signed for Windows, so SmartScreen may ask for confirmation the first time.
 
+### Linux preview
+
+Arke runs on Linux too, as a preview that comes with the release candidates for now: X11 and Wayland,
+x86_64 and ARM64. This installs it in your home folder, without root:
+
+```bash
+curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh
+```
+
+[Packages, distributions and what works so far](https://github.com/Koimsurai/Arke/issues/65)
+
 ## FAQ
 
 <details>
@@ -164,8 +180,8 @@ an update, Arke puts the version you had back and says so; allow `arke.exe` and 
 <details>
 <summary><b>Will there be a Linux or macOS version?</b></summary>
 
-Not yet. `crates/core` is mostly platform-independent, but the parts that make Arke fast on Windows
-(the MFT index, shell integration) are Windows-specific. Tell me in an issue what you'd need.
+Linux is in [preview](#linux-preview). macOS comes later: a first round of research shows Arke can run
+there, but there is no date yet ([where it stands](https://github.com/Koimsurai/Arke/discussions/1314)).
 
 </details>
 
@@ -175,7 +191,8 @@ These come up often and are settled; [the reasons and what to use instead](docs/
 
 - **Plugins that run inside Arke.** Other programs work with it through the
   [integration API](docs/integration.md).
-- **Put code into other programs**, such as replacing their Open and Save dialogs.
+- **Put code into other programs by default.** Replacing their Open and Save dialogs would need it;
+  [where that stands](https://github.com/Koimsurai/Arke/discussions/1288).
 - **Run as administrator on its own.** Only the operation that needs it asks.
 - **Special support for a single program.**
 - **Network access you didn't ask for**, or telemetry.
@@ -227,7 +244,8 @@ of the Zed editor. The search syntax follows [Everything](https://www.voidtools.
 lot to the [Files](https://files.community/) app, and the tab sidebar is a nod to the Arc browser.
 Thanks to the [LINUX DO](https://linux.do) community.
 
-Arke was featured in [Ruan Yifeng's tech weekly #420](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)
+Arke was the app pick of [Windows Weekly 1013](https://twit.tv/shows/windows-weekly/episodes/1013),
+was featured in [Ruan Yifeng's tech weekly #420](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)
 and is listed in [awesome-rust](https://github.com/rust-unofficial/awesome-rust),
 [awesome-gpui](https://github.com/zed-industries/awesome-gpui) and on
 [AlternativeTo](https://alternativeto.net/software/arke/about/).

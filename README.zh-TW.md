@@ -28,7 +28,9 @@ GPU 繪製，用 Rust 寫成，只有一個小小的執行檔。</p>
 | **安裝版** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
 | **免安裝版** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
 
-[所有版本](https://github.com/Koimsurai/Arke/releases) · [Scoop](#安裝)
+不確定選哪個？大多數電腦是 x64。
+
+[所有版本](https://github.com/Koimsurai/Arke/releases) · [Scoop](#安裝) · [Linux 預覽版](#linux-預覽版)
 
 </div>
 
@@ -72,9 +74,10 @@ GPU 繪製，用 Rust 寫成，只有一個小小的執行檔。</p>
 </table>
 
 - **搜尋**：邊打邊找，範圍可以是資料夾或整台電腦，能依類型、大小、日期篩選，也能找檔案內容（[搜尋語法](docs/search.md)，英文）。
-- **檔案操作**：工作會排隊、可以暫停，能復原與重做；一次重新命名多個檔案；用暫存架收集檔案。
-- **位置**：網路位置離線時馬上告訴你，也有 OneDrive 狀態、手機、SFTP 和 WebDAV（實驗性），以及 zip、7z、tar、RAR
-  壓縮檔。
+- **檢視**：詳細資料、清單、圖示、分欄和照片；每個資料夾會記住自己的檢視、排序、分組和欄位。
+- **檔案操作**：每件工作都能單獨暫停，能復原與重做；一次重新命名多個檔案；用暫存架收集檔案。
+- **位置**：網路位置離線時馬上告訴你，大量小檔案會同時傳送；也有 OneDrive 狀態、手機、SFTP 和 WebDAV（實驗性），以及
+  zip、7z、tar、RAR 壓縮檔。
 - **Windows 整合**：可以選擇讓資料夾改用 Arke 開啟；啟動器和腳本也能跟它溝通（[整合說明](docs/integration.md)，英文）。
 - **鍵盤與螢幕閱讀器**：全部都能用鍵盤操作，快速鍵都能改（[鍵盤指南](docs/keyboard.md)，英文）；支援螢幕閱讀器，已用 NVDA 檢查過。
 
@@ -118,6 +121,17 @@ scoop install arke/arke
 Arke 大約每小時向 GitHub 檢查一次新版本，而且只安裝用自己金鑰簽過的檔案。執行檔沒有 Windows 的程式碼簽章，第一次執行時
 SmartScreen 可能會要你確認。
 
+### Linux 預覽版
+
+Arke 也能在 Linux 上執行，目前是隨候選版（RC）推出的預覽版，支援 X11 和 Wayland、x86_64 和 ARM64。下面的指令會裝到你的家目錄，
+不需要 root：
+
+```bash
+curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh
+```
+
+[安裝套件、支援的發行版和目前可用的功能](https://github.com/Koimsurai/Arke/issues/65)（英文）
+
 ## 常見問題
 
 <details>
@@ -150,8 +164,8 @@ SmartScreen 可能會要你確認。
 <details>
 <summary><b>會有 Linux 或 macOS 版嗎？</b></summary>
 
-目前還沒有。`crates/core` 大部分和平台無關，但讓 Arke 在 Windows 上這麼快的部分（主檔案表索引、Shell 整合）都是 Windows
-專用的。需要的話歡迎開 issue 說說你想要什麼。
+Linux 已經有[預覽版](#linux-預覽版)。macOS 版會晚一點：第一輪研究確認 Arke 能在 Mac 上執行，但還沒有時程
+（[目前進度](https://github.com/Koimsurai/Arke/discussions/1314)）。
 
 </details>
 
@@ -160,7 +174,7 @@ SmartScreen 可能會要你確認。
 這些常有人提，答案已經確定；[原因和替代做法](docs/what-arke-wont-do.md)（英文）。
 
 - **在 Arke 裡執行的外掛。** 其他程式透過[整合 API](docs/integration.md) 跟它搭配。
-- **把程式碼放進其他程式**，例如取代它們的「開啟」和「儲存」對話方塊。
+- **預設就把程式碼放進其他程式。** 取代它們的「開啟」和「儲存」對話方塊就得這麼做，[目前的情況看這裡](https://github.com/Koimsurai/Arke/discussions/1288)。
 - **自己以系統管理員身分執行。** 只有需要權限的那項操作會詢問。
 - **為單一程式特別支援。**
 - **你沒要求的網路連線**，或遙測。
@@ -198,7 +212,7 @@ Arke 不會收集或傳送任何關於你或你的檔案的資料。它只會在
 Arke 建立在 Zed 編輯器的介面框架 [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) 上。搜尋語法參考
 [Everything](https://www.voidtools.com/)，外觀深受 [Files](https://files.community/) 影響，側邊欄分頁則向 Arc 瀏覽器致敬。感謝 [LINUX DO](https://linux.do) 社群。
 
-Arke 登上了[阮一峰《科技愛好者週刊》第 420 期](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)，也收錄在
+Arke 是播客 [Windows Weekly 第 1013 集](https://twit.tv/shows/windows-weekly/episodes/1013)的推薦程式，登上了[阮一峰《科技愛好者週刊》第 420 期](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)，也收錄在
 [awesome-rust](https://github.com/rust-unofficial/awesome-rust)、
 [awesome-gpui](https://github.com/zed-industries/awesome-gpui) 和 [AlternativeTo](https://alternativeto.net/software/arke/about/)。
 

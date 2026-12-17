@@ -1,8 +1,11 @@
 # Contributing
 
 Bug reports, ideas and feedback are very welcome as
-[issues](https://github.com/Koimsurai/Arke/issues). The notes below are for building Arke yourself
-or working on a fork.
+[issues](https://github.com/Koimsurai/Arke/issues), and questions in
+[Discussions](https://github.com/Koimsurai/Arke/discussions). If someone asked for the same thing
+already, add a 👍 to that issue instead of opening a new one: the pinned
+[most requested features](https://github.com/Koimsurai/Arke/issues/1716) are counted from those.
+The notes below are for building Arke yourself or working on a fork.
 
 ## Pull requests
 
@@ -12,9 +15,23 @@ machine, and keep the same standard everywhere. Reviewing outside code properly 
 than writing it, and it's hard to tell whether a contributor understands the code they're sending.
 I plan to open them around 1.0.
 
-What helps most is an issue: a bug with the steps to reproduce it (Settings › About › Report a
-problem copies the version and the recent log for you), or an idea with what you are trying to do.
-If you have found the cause in the code, say where in the issue; that is often most of the fix.
+What helps most is an issue: a bug with the steps to reproduce it (Settings › About and updates ›
+Report a problem copies the version and the recent log for you), or an idea with what you are
+trying to do. If you have found the cause in the code, say where in the issue; that is often most
+of the fix.
+
+## Translations
+
+Arke's languages are translated with AI and checked by hand, so corrections from people who speak
+them are the most useful help there is. Use the
+[translation form](https://github.com/Koimsurai/Arke/issues/new?template=translation.yml): which
+language, where in Arke, what it says now and what it should say. Several small fixes in one
+language can go in one issue.
+
+Translations aren't taken from forks or patches, for the same reason as pull requests: every text
+has to stay in the same files, with the same checks, as the rest. When a new language comes, the
+people who asked for it are asked to read it in the release candidate, and their corrections go in
+before the stable release.
 
 ## Development
 
@@ -118,9 +135,13 @@ Stable release:
 ```bash
 cargo xtask version            # consume changesets, bump Cargo.toml, update CHANGELOG.md
 cargo xtask licenses           # refresh THIRD_PARTY_LICENSES.md (git add it if it is new)
+git switch -c release/0.2.0
 git commit -am "chore(release): 0.2.0"
+git push -u origin release/0.2.0   # open a pull request, so CI checks it before it is tagged
+# once its checks pass and it is merged:
+git switch main && git pull
 git tag v0.2.0
-git push --follow-tags         # the release workflow tests, builds and publishes
+git push origin v0.2.0         # the release workflow tests, builds and publishes
 ```
 
 The release workflow fails if the tag isn't the version xtask would publish (the `Cargo.toml`

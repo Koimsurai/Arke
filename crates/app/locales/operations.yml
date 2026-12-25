@@ -6625,3 +6625,21 @@ remote.opened_copy:
   uk: Це копія. Зміни в ній не зберігаються в початковому місці.
   sk: Toto je kópia. Zmeny v nej sa neukladajú na pôvodné miesto.
   cs: Toto je kopie. Změny v ní se neukládají na původní místo.
+error.menu_command_failed:
+  en: 'The command didn''t run: %{error}'
+  zh-TW: 這個指令沒有執行成功：%{error}
+  zh-CN: 这个命令没有执行成功：%{error}
+  de: 'Der Befehl wurde nicht ausgeführt: %{error}'
+  es: 'El comando no se ejecutó: %{error}'
+  pt-BR: 'O comando não foi executado: %{error}'
+  ja: 'コマンドを実行できませんでした: %{error}'
+  ru: 'Команда не выполнена: %{error}'
+  fr: 'La commande n''a pas été exécutée : %{error}'
+  ko: '명령을 실행하지 못했습니다: %{error}'
+  th: 'เรียกใช้คำสั่งไม่สำเร็จ: %{error}'
+  vi: 'Không thể chạy lệnh: %{error}'
+  it: 'Il comando non è stato eseguito: %{error}'
+  pl: 'Polecenie nie zostało wykonane: %{error}'
+  uk: 'Команду не виконано: %{error}'
+  sk: 'Príkaz sa nevykonal: %{error}'
+  cs: 'Příkaz se neprovedl: %{error}'

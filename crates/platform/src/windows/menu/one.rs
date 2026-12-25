@@ -315,7 +315,7 @@ fn sub_commands(
     reach: &mut Reach,
 ) -> Vec<ShellMenuEntry> {
     // Holds the submenu's place, so the rows below are never taken for the top command.
-    actions.push(Action::None);
+    actions.push(Action::Submenu(command.clone()));
     reach.depth += 1;
     let rows = read_sub_commands(command, items, actions, reach);
     reach.depth -= 1;
@@ -512,8 +512,9 @@ enum Action {
         target: PathBuf,
         items: IShellItemArray,
     },
-    /// No row: a submenu's own place, so ids and places stay in step.
-    None,
+    /// No row: a submenu's own place, so ids and places stay in step. Its command is held as long
+    /// as the menu: those it gave may still use it when they run (#2921).
+    Submenu(#[expect(dead_code, reason = "held, never asked again")] IExplorerCommand),
 }
 
 /// Runs a registry verb from `class` alone: Windows reads that class's verb and runs it (its
@@ -913,7 +914,7 @@ mod single {
                 // SAFETY: plain COM call on the thread that created it.
                 Action::Command { command, items } => unsafe { command.Invoke(items, None) },
                 Action::Drop { target, items } => drop_on(target, items, owner),
-                Action::None => Err(E_NOTIMPL.into()),
+                Action::Submenu(_) => Err(E_NOTIMPL.into()),
             }
         }
 
@@ -1059,7 +1060,15 @@ mod tests {
             file: PathBuf::from(r"C:\"),
             folder: PathBuf::from(r"C:\"),
         };
-        let menu: IContextMenu = super::single::Single(vec![Action::None, missing], None).into();
+        let submenu = fake::Command {
+            read: std::cell::Cell::new(false),
+            title: "Tools",
+            flags: 0,
+            children: Vec::new(),
+            ran: std::rc::Rc::default(),
+        };
+        let actions = vec![Action::Submenu(submenu.into()), missing];
+        let menu: IContextMenu = super::single::Single(actions, None).into();
         let directory = wide("");
         fill_single(
             menu,
@@ -1319,7 +1328,17 @@ mod tests {
             "nested submenus, separators, and nothing past the fourth level"
         );
 
-        // Its places: the submenus' own (`None`), then each command in the order read.
+        // The menu holds every command it was read from, for those below to use (#2921): only the
+        // menu lets go of them.
+        let held = actions
+            .iter()
+            .filter(|action| matches!(action, Action::Submenu(_)));
+        assert_eq!(held.count(), 3, "Tools, More and Deeper");
+        let weak = windows::core::Interface::downgrade(&top);
+        drop(top);
+        assert!(weak.is_ok_and(|top| top.upgrade().is_some()));
+
+        // Its places: the submenus' own, then each command in the order read.
         let Some(Action::Command { command, items: on }) = actions.get(3) else {
             panic!("place 3 is not a command: {} places", actions.len());
         };

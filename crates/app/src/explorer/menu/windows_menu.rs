@@ -855,7 +855,7 @@ impl Explorer {
                 shell.release_shell_menu(other);
             }
             if let Err(e) = ran {
-                let message = t!("error.system_menu_failed", error = e).into_owned();
+                let message = t!("error.menu_command_failed", error = e).into_owned();
                 let _ = tx.send(AppEvent::Notice(Err(message)));
             } else {
                 // "Pin to Quick Access" is one of these commands (#1735): read the pins now and

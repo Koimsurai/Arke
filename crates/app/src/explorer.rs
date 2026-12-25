@@ -650,6 +650,7 @@ pub(crate) enum AppEvent {
     CloudScan {
         dir: PathBuf,
         version: u64,
+        rows: cloud::ScannedRows,
         scan: crate::shell::CloudScan,
     },
     /// The shell hints that the items of this folder changed (`explorer/cloud.rs`).

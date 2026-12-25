@@ -240,6 +240,10 @@ impl Explorer {
         // "Search in this folder" looks in another folder than the one shown, and a search of the
         // whole PC has no root: no hit of theirs was scanned.
         let here = self.current_path() == Some(root);
+        if here && self.in_cloud(root) {
+            let listed: Vec<Entry> = hits.iter().filter(|e| !is_nested(e)).cloned().collect();
+            self.cloud_rows_shown(&listed, 0..listed.len(), cx);
+        }
         Marks {
             images: self.hit_icons(root, hits, cx),
             targets: self.link_targets(Some(root), hits, 0..hits.len(), cx),

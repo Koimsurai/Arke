@@ -67,20 +67,7 @@ actions!(
 );
 
 pub(crate) fn bind_keys(cx: &mut App) {
-    // Bound at the Explorer level so text inputs (filter, path bar) handle their own Ctrl+C/V and
-    // Delete first; deeper contexts take precedence.
-    let root = Some("Explorer");
     cx.bind_keys([
-        KeyBinding::new("ctrl-c", CopyFiles, root),
-        KeyBinding::new("ctrl-insert", CopyFiles, root),
-        KeyBinding::new("ctrl-x", CutFiles, root),
-        KeyBinding::new("ctrl-v", PasteFiles, root),
-        KeyBinding::new("shift-insert", PasteFiles, root),
-        KeyBinding::new("delete", DeleteFiles, root),
-        KeyBinding::new("ctrl-d", DeleteFiles, root),
-        KeyBinding::new("shift-delete", DeletePermanently, root),
-        KeyBinding::new("f2", RenameFile, root),
-        KeyBinding::new("ctrl-shift-n", NewFolder, root),
         // Ctrl+Z inside a text input undoes the typing (`text_input.rs`), not a file operation; Ctrl+Y
         // redoes nothing there either.
         KeyBinding::new("ctrl-y", gpui::NoAction, Some("TextInput")),
@@ -90,20 +77,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("tab", RenameNext, Some("RenameBox")),
         KeyBinding::new("shift-tab", RenamePrev, Some("RenameBox")),
     ]);
-    // Also where no file list has the keyboard but files can be deleted or restored; the window
-    // hands them to its active pane there (`workspace/render.rs`).
-    for place in UNDO_CONTEXTS {
-        let place = Some(*place);
-        cx.bind_keys([
-            KeyBinding::new("ctrl-z", UndoFileOp, place),
-            KeyBinding::new("ctrl-y", RedoFileOp, place),
-            KeyBinding::new("ctrl-shift-z", RedoFileOp, place),
-        ]);
-    }
 }
-
-/// Where Ctrl+Z and Ctrl+Y undo and redo file operations.
-pub(crate) const UNDO_CONTEXTS: &[&str] = &["Explorer", "Sidebar", "HomePage", "RecycleBin"];
 
 /// Undo history for file operations, global across windows and tabs like Explorer. Holds up to
 /// `UNDO_MAX`.

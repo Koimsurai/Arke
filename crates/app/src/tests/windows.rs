@@ -133,11 +133,7 @@ fn no_window_yet(cx: &mut TestAppContext) {
     arke_core::fs::mark_ui_thread();
     rust_i18n::set_locale("en");
     cx.executor().allow_parking();
-    cx.update(|cx| {
-        crate::text_input::bind_keys(cx);
-        crate::explorer::bind_keys(cx);
-        crate::workspace::bind_keys(cx);
-    });
+    cx.update(crate::commands::bind_defaults);
 }
 
 /// Past the moment the windows opened behind the front one are up and it came forward again.
@@ -606,11 +602,7 @@ fn last_tabs_restores_every_window(cx: &mut TestAppContext) {
     arke_core::fs::mark_ui_thread();
     rust_i18n::set_locale("en");
     cx.executor().allow_parking();
-    cx.update(|cx| {
-        crate::text_input::bind_keys(cx);
-        crate::explorer::bind_keys(cx);
-        crate::workspace::bind_keys(cx);
-    });
+    cx.update(crate::commands::bind_defaults);
     let place = WindowPlace {
         x: 40.,
         y: 50.,
@@ -662,11 +654,7 @@ fn last_tabs_restores_every_window_when_settings_arrive_late(cx: &mut TestAppCon
         arke_core::fs::mark_ui_thread();
         rust_i18n::set_locale("en");
         cx.executor().allow_parking();
-        cx.update(|cx| {
-            crate::text_input::bind_keys(cx);
-            crate::explorer::bind_keys(cx);
-            crate::workspace::bind_keys(cx);
-        });
+        cx.update(crate::commands::bind_defaults);
         let services = services(&fs);
         cx.add_window_view(move |window, cx| {
             Workspace::new(

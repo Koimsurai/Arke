@@ -317,6 +317,7 @@ actions!(
     ]
 );
 
+/// The keys that aren't a command's; the commands' are bound from their list (`commands.rs`).
 pub(crate) fn bind_keys(cx: &mut App) {
     // The confirmation and conflict dialogs' Tab and Enter (the window binds them too).
     crate::components::dialog::bind_keys(cx);
@@ -325,8 +326,6 @@ pub(crate) fn bind_keys(cx: &mut App) {
     view::list::bind_failed_keys(cx);
     crate::properties::bind_keys(cx);
     let list = Some("FileList");
-    let root = Some("Explorer");
-    let filter = Some("FilterBar");
     cx.bind_keys([
         KeyBinding::new("up", SelectPrev, list),
         KeyBinding::new("down", SelectNext, list),
@@ -349,87 +348,23 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-right", CursorRight, list),
         KeyBinding::new("ctrl-home", CursorFirst, list),
         KeyBinding::new("ctrl-end", CursorLast, list),
-        KeyBinding::new("ctrl-a", SelectAll, list),
         KeyBinding::new("ctrl-space", ToggleCursor, list),
         // Where Ctrl+Space turns the Chinese input method on and off (#944).
         KeyBinding::new("ctrl-alt-space", ToggleCursor, list),
-        KeyBinding::new("space", SpacePreview, list),
-        KeyBinding::new("shift-space", SpacePreview, list),
         KeyBinding::new("escape", Escape, list),
         KeyBinding::new("enter", OpenSelected, list),
-        KeyBinding::new("ctrl-enter", OpenInNewTab, list),
-        KeyBinding::new("alt-enter", ShowProperties, list),
-        // The right Alt, where it is AltGr (`commands.rs` `with_alt_gr`).
-        KeyBinding::new("ctrl-alt-enter", ShowProperties, list),
-        KeyBinding::new("shift-enter", OpenLocation, list),
-        KeyBinding::new("backspace", GoUp, list),
         // Grid view: move one cell left or right (no-op in details view).
         // Details view with the folder tree on: expand/collapse.
         KeyBinding::new("left", MoveLeft, list),
         KeyBinding::new("right", MoveRight, list),
-        // Dual pane: Alt+C copies and Alt+M moves to the other side (as in OneCommander). Tab and
-        // Shift+Tab reach the other pane as the next and previous stop (`workspace.rs`), so
-        // there is no separate key to switch (`FocusOtherPane` stays as a command).
-        // Total Commander's F5/F6 are avoided on purpose: F5 is refresh on Windows, and a slip
-        // would copy files.
-        // Without a split these keys fall through to other handlers.
-        KeyBinding::new("alt-c", CopyToPeer, list),
-        KeyBinding::new("alt-m", MoveToPeer, list),
         // Only while Quick Look is open; otherwise they pass on.
         KeyBinding::new("ctrl-=", LookZoomIn, list),
         KeyBinding::new("ctrl--", LookZoomOut, list),
         KeyBinding::new("ctrl-0", LookZoomReset, list),
-        // Explorer's Ctrl+numpad plus: the numpad key reports "+", and so does Ctrl+Shift+= (the
-        // shift is taken up by producing the character).
-        KeyBinding::new("ctrl-+", FitColumns, list),
         KeyBinding::new("ctrl-shift-enter", LookOpenWith, list),
         // Down in the filter box moves focus to the list.
-        KeyBinding::new("down", SelectNext, filter),
-        KeyBinding::new("alt-up", GoUp, root),
-        KeyBinding::new("alt-left", GoBack, root),
-        KeyBinding::new("alt-right", GoForward, root),
-        // The Browser Back / Forward keys, and what gesture software sends for them (#472).
-        KeyBinding::new("back", GoBack, root),
-        KeyBinding::new("forward", GoForward, root),
-        KeyBinding::new("f5", Refresh, root),
-        KeyBinding::new("ctrl-r", Refresh, root),
-        KeyBinding::new("ctrl-l", FocusPathBar, root),
-        KeyBinding::new("alt-d", FocusPathBar, root),
-        KeyBinding::new("ctrl-f", FocusFilter, root),
-        KeyBinding::new("ctrl-shift-f", FocusSearch, root),
-        KeyBinding::new("ctrl-k", FocusComputerSearch, root),
-        KeyBinding::new("alt-s", ToggleSearchMode, root),
-        KeyBinding::new("ctrl-h", ToggleHidden, root),
-        KeyBinding::new("ctrl-shift-c", CopyAsPath, root),
-        KeyBinding::new("ctrl-shift-a", AddToShelf, root),
+        KeyBinding::new("down", SelectNext, Some("FilterBar")),
     ]);
-    // Same as Explorer: Ctrl+Shift+6 details, Ctrl+Shift+1/2/3/4 extra large, large, medium and
-    // small icons, Ctrl+Shift+5 list. The photo wall takes Ctrl+Shift+9, which Explorer leaves
-    // free (its 7 and 8 are views Arke doesn't have, and a press there shouldn't land on the
-    // wall).
-    // On Windows Shift+digit produces a symbol (Shift+2 = @). KeyBinding::new doesn't map that, so
-    // KeyBinding::load is needed to apply the platform keyboard mapping or the keys never match.
-    let platform_bindings: Vec<KeyBinding> = [
-        (
-            "ctrl-shift-6",
-            Box::new(ViewDetails) as Box<dyn gpui::Action>,
-        ),
-        ("ctrl-shift-1", Box::new(ViewIconsExtraLarge)),
-        ("ctrl-shift-2", Box::new(ViewIcons)),
-        ("ctrl-shift-3", Box::new(ViewIconsMedium)),
-        ("ctrl-shift-4", Box::new(ViewIconsSmall)),
-        ("ctrl-shift-5", Box::new(ViewList)),
-        ("ctrl-shift-9", Box::new(ViewPhotos)),
-    ]
-    .into_iter()
-    .filter_map(|(keys, action)| {
-        let context = gpui::KeyBindingContextPredicate::parse("Explorer")
-            .ok()
-            .map(std::rc::Rc::new);
-        KeyBinding::load(keys, action, context, false, None, cx).ok()
-    })
-    .collect();
-    cx.bind_keys(platform_bindings);
     scope::bind_keys(cx);
     ops::bind_keys(cx);
     confirm::bind_keys(cx);

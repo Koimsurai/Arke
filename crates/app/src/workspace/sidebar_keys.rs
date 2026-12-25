@@ -102,33 +102,6 @@ pub(crate) fn bind_keys(cx: &mut gpui::App) {
         // A space typed in a rename box in the sidebar is text, not "open the row" (#807).
         gpui::KeyBinding::new("space", gpui::NoAction, Some("Sidebar > TextInput")),
     ]);
-    // Tab walks the stops from the places that are one (the list, the tree, the Home page, the
-    // pane row). Anywhere else Tab keeps its own meaning: menus, dialogs, a rename box, the
-    // settings pages. The path bar and the search box use Tab themselves (completing a path,
-    // entering the search panel) and hand it on when they have nothing to do with it, so only
-    // Shift+Tab is bound there.
-    // A page's own search box (Home, the Recycle Bin) too: it has no use for Tab, and it isn't
-    // always drawn inside one of the others (not with the sidebar collapsed, #795).
-    for context in [
-        "FileList",
-        "Sidebar",
-        "HomePage",
-        "RecycleBin",
-        "Toolbar",
-        "PageSearch",
-    ] {
-        cx.bind_keys([
-            gpui::KeyBinding::new("tab", FocusNextStop, Some(context)),
-            gpui::KeyBinding::new("shift-tab", FocusPrevStop, Some(context)),
-        ]);
-    }
-    for context in ["PathBar", "FilterBar"] {
-        cx.bind_keys([gpui::KeyBinding::new(
-            "shift-tab",
-            FocusPrevStop,
-            Some(context),
-        )]);
-    }
 }
 
 /// Opens a row (a click on it).

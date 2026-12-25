@@ -2812,12 +2812,7 @@ fn setup<'a>(
     rust_i18n::set_locale("en");
     // Background results wake the foreground task through channels, so the scheduler may park.
     cx.executor().allow_parking();
-    cx.update(|cx| {
-        crate::text_input::bind_keys(cx);
-        crate::explorer::bind_keys(cx);
-        crate::workspace::bind_keys(cx);
-        crate::palette::bind_keys(cx);
-    });
+    cx.update(crate::commands::bind_defaults);
     let services = Services {
         fs,
         shell,
@@ -3559,11 +3554,7 @@ fn cold_window(
     arke_core::fs::mark_ui_thread();
     rust_i18n::set_locale("en");
     cx.executor().allow_parking();
-    cx.update(|cx| {
-        crate::text_input::bind_keys(cx);
-        crate::explorer::bind_keys(cx);
-        crate::workspace::bind_keys(cx);
-    });
+    cx.update(crate::commands::bind_defaults);
     // Set once per process: a test that set it earlier keeps its time.
     crate::explorer::mark_process_start(started_at);
     let services = Services {

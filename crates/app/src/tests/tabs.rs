@@ -2401,11 +2401,7 @@ fn a_new_window_follows_startup_when_settings_are_already_read(cx: &mut TestAppC
     arke_core::fs::mark_ui_thread();
     rust_i18n::set_locale("en");
     cx.executor().allow_parking();
-    cx.update(|cx| {
-        crate::text_input::bind_keys(cx);
-        crate::explorer::bind_keys(cx);
-        crate::workspace::bind_keys(cx);
-    });
+    cx.update(crate::commands::bind_defaults);
     let home = t!("home.title").into_owned();
     for (start, expect_page, expect_folder) in [
         (StartLocation::HomePage, Some(home.clone()), r"C:\Users\me"),
@@ -4408,11 +4404,7 @@ fn restored_pinned_tabs_are_locked(cx: &mut TestAppContext) {
     arke_core::fs::mark_ui_thread();
     rust_i18n::set_locale("en");
     cx.executor().allow_parking();
-    cx.update(|cx| {
-        crate::text_input::bind_keys(cx);
-        crate::explorer::bind_keys(cx);
-        crate::workspace::bind_keys(cx);
-    });
+    cx.update(crate::commands::bind_defaults);
     let tab = |path: &str, pinned: bool| SessionTab {
         panes: vec![p(path)],
         active_pane: 0,

@@ -883,11 +883,13 @@ fn load_text(fs: &dyn Fs, shell: &dyn Shell, path: &Path, entry: &Entry) -> Prev
         .and_then(|e| e.to_str())
         .and_then(arke_core::highlight::lang_for);
     let marks = lang.map_or_default(|lang| arke_core::highlight::highlight(&text, lang));
-    // A local file may go on past its head: the rest is read as it is scrolled to. A file on a
-    // server or a network share is read only this far, as before: indexing would read all of it
-    // over the network.
-    let more =
-        bytes.len() as u64 >= TEXT_HEAD && !off_disk(path) && !arke_core::fs::is_network_path(path);
+    // A local file may go on past its head, and one in an archive (#2940): the rest is read as it
+    // is scrolled to. A file on a server or a network share is read only this far, as before:
+    // indexing would read all of it over the network.
+    let more = bytes.len() as u64 >= TEXT_HEAD && {
+        let file = arke_core::archive_path::holding_file(path);
+        !off_disk(&file) && !arke_core::fs::is_network_path(&file)
+    };
     PreviewData::Text(TextHead {
         lines: split_lines(&text, &marks),
         encoding,

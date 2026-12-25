@@ -7,11 +7,12 @@
 //!
 //! - The load reads the head of the file (64 KB) as before: decoded, highlighted, split into
 //!   lines ([`TextHead`]).
-//! - A local file longer than its head is indexed ([`arke_core::text_lines`]) on a background
-//!   thread once the view comes near the end of the head, so selecting a large file reads no more
-//!   than before. The same thread then reads blocks of [`BLOCK`] lines as they come into view and
-//!   decodes and highlights them. For code it also works out, block by block, whether each block
-//!   starts inside a comment or a string: until then blocks are shown plain, then read again.
+//! - A local file longer than its head, or one in an archive on this PC, is indexed
+//!   ([`arke_core::text_lines`]) on a background thread once the view comes near the end of the
+//!   head, so selecting a large file reads no more than before. The same thread then reads blocks
+//!   of [`BLOCK`] lines as they come into view and decodes and highlights them. For code it also
+//!   works out, block by block, whether each block starts inside a comment or a string: until then
+//!   blocks are shown plain, then read again.
 //! - Each surface (the pane, Quick Look) keeps its own [`TextLayout`]: how many rows each line
 //!   takes, estimated from its length until it has been laid out ([`Heights`]).
 
@@ -668,6 +669,9 @@ impl Indexed {
     }
 }
 
+/// A file opened to be read here and there.
+type Opened = Box<dyn arke_core::fs::ReadSeek>;
+
 /// A document's reader thread: indexes the file, then reads blocks as asked.
 struct ReadJob {
     source: TextSource,
@@ -689,15 +693,21 @@ impl ReadJob {
     fn run(&self, requests: &flume::Receiver<usize>) {
         let index = self.fs.open(&self.source.path).and_then(|mut file| {
             file.seek(SeekFrom::Start(self.source.first))?;
-            LineIndex::build(
+            let index = LineIndex::build(
                 &mut *file,
                 self.source.first,
                 self.source.encoding,
                 &self.cancel,
-            )
+            )?;
+            Ok(index.map(|index| (index, file)))
         });
-        let index = match index {
-            Ok(Some(index)) => Arc::new(index),
+        let (index, mut kept) = match index {
+            // One in an archive is kept open: opening it again would unpack it again. One on the
+            // disk isn't, so that it is in nobody's way.
+            Ok(Some((index, file))) => (
+                Arc::new(index),
+                arke_core::site::off_disk(&self.source.path).then_some(file),
+            ),
             Ok(None) => return,
             Err(err) => {
                 log::warn!("preview: couldn't index the text: {err}");
@@ -712,7 +722,7 @@ impl ReadJob {
         );
         self.send(TextUpdate::Index(Arc::clone(&index)));
         let carries = if let Some(lang) = self.source.lang {
-            let Some(carries) = self.carries(&index, lang, requests) else {
+            let Some(carries) = self.carries(&index, lang, requests, &mut kept) else {
                 return;
             };
             carries
@@ -722,8 +732,16 @@ impl ReadJob {
         while let Ok(first) = requests.recv() {
             let mut batch = vec![first];
             batch.extend(requests.try_iter());
-            self.serve(&index, batch, &carries);
+            self.serve(&index, batch, &carries, &mut kept);
         }
+    }
+
+    /// Opens the file, unless it was `kept` open.
+    fn opened(&self, kept: Option<&Opened>) -> Option<Opened> {
+        if kept.is_some() {
+            return None;
+        }
+        self.fs.open(&self.source.path).ok()
     }
 
     /// Where each block starts for the highlighter, worked out block by block from the top.
@@ -733,22 +751,24 @@ impl ReadJob {
         index: &LineIndex,
         lang: &'static Lang,
         requests: &flume::Receiver<usize>,
+        kept: &mut Option<Opened>,
     ) -> Option<Vec<Carry>> {
         let blocks = index.len().div_ceil(BLOCK);
         let mut carries = Vec::with_capacity(blocks);
         let mut carry = Carry::Code;
-        let mut file = self.fs.open(&self.source.path).ok();
+        let mut opened = self.opened(kept.as_ref());
         for block in 0..blocks {
             if self.cancel.load(Ordering::Relaxed) || requests.is_disconnected() {
                 return None;
             }
             let batch: Vec<usize> = requests.try_iter().collect();
             if !batch.is_empty() {
-                self.serve(index, batch, &carries);
+                self.serve(index, batch, &carries, kept);
             }
             carries.push(carry);
-            carry = file
+            carry = kept
                 .as_mut()
+                .or(opened.as_mut())
                 .and_then(|file| self.read(&mut **file, index, block).ok())
                 .map_or(Carry::Code, |texts| {
                     highlight_from(&texts.join("\n"), lang, carry).1
@@ -759,7 +779,13 @@ impl ReadJob {
     }
 
     /// Reads the asked blocks, the newest first; when many piled up, only the newest few.
-    fn serve(&self, index: &LineIndex, batch: Vec<usize>, carries: &[Carry]) {
+    fn serve(
+        &self,
+        index: &LineIndex,
+        batch: Vec<usize>,
+        carries: &[Carry],
+        kept: &mut Option<Opened>,
+    ) {
         let mut newest: Vec<usize> = Vec::new();
         for block in batch.into_iter().rev() {
             if !newest.contains(&block) {
@@ -770,10 +796,11 @@ impl ReadJob {
         if !skipped.is_empty() {
             self.send(TextUpdate::Skipped(skipped));
         }
-        let mut file = self.fs.open(&self.source.path).ok();
+        let mut opened = self.opened(kept.as_ref());
         for block in newest {
-            let texts = file
+            let texts = kept
                 .as_mut()
+                .or(opened.as_mut())
                 .and_then(|file| self.read(&mut **file, index, block).ok())
                 .unwrap_or_default();
             let carry = self.source.lang.zip(carries.get(block).copied());

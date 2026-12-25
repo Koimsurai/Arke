@@ -20,8 +20,11 @@ permissions:
 
 jobs:
   scan:
-    # After a release run only if it published; its head branch is the tag it ran for.
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # After a release run only if it published; its head branch is the tag it ran for. Only a run a
+    # push started: a pull request can change release.yml to run on itself.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     environment: VirusTotal
     permissions:

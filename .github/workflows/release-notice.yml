@@ -23,8 +23,12 @@ permissions:
 
 jobs:
   notify:
-    # After a release run only if it published; its head branch is the tag it ran for.
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # After a release run only if it published; its head branch is the tag it ran for. Only a run a
+    # push started: a pull request can change release.yml to run on itself, and its head branch,
+    # which the checkout below takes, would be the contributor's.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: read

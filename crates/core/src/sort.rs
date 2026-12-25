@@ -995,6 +995,11 @@ impl NameKey {
             KeyOrder::Natural(name.to_lowercase())
         })
     }
+
+    /// The key of the `name` of each of `items`, made on several threads for a long list.
+    pub fn of_each<T: Sync>(items: &[T], name: impl Fn(&T) -> &str + Sync) -> Vec<Self> {
+        crate::collate::for_each(items, |item| Self::new(name(item)))
+    }
 }
 
 impl Ord for NameKey {

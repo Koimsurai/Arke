@@ -294,6 +294,8 @@ pub(crate) struct RecycleBin {
     selection: Selection,
     /// How large that is, with the selection and the list it was worked out for.
     chosen_size: Cell<Option<((u64, u64), u64)>>,
+    /// How large the items shown are, once asked for ([`Self::shown_size`]).
+    shown_size: Cell<Option<u64>>,
     /// The row the cursor is on.
     cursor: Option<usize>,
     /// What letting go of the press on this item does to the selection, unless it was dragged.
@@ -694,6 +696,7 @@ impl RecycleBin {
             error: None,
             selection: Selection::default(),
             chosen_size: Cell::new(None),
+            shown_size: Cell::new(None),
             cursor: None,
             on_release: None,
             // Most recently deleted first: usually what you're looking for.
@@ -1626,8 +1629,6 @@ impl RecycleBin {
 impl RecycleBin {
     /// Command bar status: what's running or just finished, otherwise item count and size.
     fn status(&self, cx: &App) -> SharedString {
-        // While filtered: the items shown.
-        let total: u64 = self.shown_items().map(|ix| self.items[ix].size).sum();
         match (Self::busy(cx), &self.notice) {
             (Some(Job::Restore), _) => t!("recycle.restoring").into_owned().into(),
             (Some(Job::Purge), _) => t!("recycle.purging").into_owned().into(),
@@ -1647,10 +1648,11 @@ impl RecycleBin {
             {
                 tn!("recycle.listing", self.items.len()).into_owned().into()
             }
+            // While filtered: the items shown.
             (None, None) => tn!(
                 "recycle.summary",
                 self.row_count(),
-                size = format_size(total)
+                size = format_size(self.shown_size())
             )
             .into_owned()
             .into(),

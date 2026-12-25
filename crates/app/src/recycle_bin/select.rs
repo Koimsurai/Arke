@@ -6,11 +6,12 @@
 //! same [`Selection`] and a press goes through the same [`press_selection`].
 //!
 //! A folder tells its items by name. The bin can hold one name many times, so here an item is told
-//! by where it is in the bin ([`BinItem::now`]), which no other item has. Never by its row: more
+//! by where it is in the bin ([`Stored::now`]), which no other item has. Never by its row: more
 //! items are sorted in while a big bin is read and a filter leaves some out, and a restore or a
 //! permanent delete must reach the item that was pressed, whatever row it has by then.
 
-use std::path::Path;
+use std::ops::Deref;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -30,16 +31,19 @@ use crate::press_guard::is_double_click;
 use crate::shell::RecycledItem;
 use crate::theme;
 
-/// An item as the page holds it: a [`RecycledItem`] whose place in the bin is shared with what
-/// names the item by it. Cheap to clone: a sort makes a list of its own (`order.rs`).
+/// An item as the page holds it. Cheap to clone: a sort makes a list of its own (`order.rs`).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct BinItem {
+pub(super) struct BinItem(Arc<Stored>);
+
+/// A [`RecycledItem`] whose names are shared with what tells the item by them ([`keys_of`]).
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Stored {
     /// Where it is in the bin: what restore and purge know it by, and the selection.
     pub(super) now: Arc<str>,
     /// Original name.
     pub(super) name: Arc<str>,
     /// Original folder.
-    pub(super) from: Arc<Path>,
+    pub(super) from: PathBuf,
     /// When it was deleted.
     pub(super) deleted: Option<SystemTime>,
     /// Size; for folders the total of their contents.
@@ -50,14 +54,22 @@ pub(super) struct BinItem {
 
 impl From<RecycledItem> for BinItem {
     fn from(item: RecycledItem) -> Self {
-        Self {
+        Self(Arc::new(Stored {
             now: item.now.into(),
             name: item.name.into(),
-            from: item.from.into(),
+            from: item.from,
             deleted: item.deleted,
             size: item.size,
             is_dir: item.is_dir,
-        }
+        }))
+    }
+}
+
+impl Deref for BinItem {
+    type Target = Stored;
+
+    fn deref(&self) -> &Stored {
+        &self.0
     }
 }
 
@@ -67,7 +79,7 @@ impl BinItem {
         RecycledItem {
             now: self.now.to_string(),
             name: self.name.to_string(),
-            from: self.from.to_path_buf(),
+            from: self.from.clone(),
             deleted: self.deleted,
             size: self.size,
             is_dir: self.is_dir,
@@ -216,6 +228,7 @@ impl RecycleBin {
     /// cursor goes along with its item.
     pub(super) fn rows_changed(&mut self, keys: Option<Arc<Vec<Entry>>>) {
         self.keys = keys;
+        self.shown_size.set(None);
         if !self.selects() {
             self.cursor = None;
             return;
@@ -293,14 +306,33 @@ impl RecycleBin {
         {
             return size;
         }
-        let size = self
-            .items
-            .iter()
-            .filter(|item| self.selection.contains(&item.now))
-            .map(|item| item.size)
-            .sum();
+        let size = if self.selection.len() == self.row_count() {
+            self.shown_size()
+        } else {
+            self.chosen_from_cursor().map(|item| item.size).sum()
+        };
         self.chosen_size.set(Some((of, size)));
         size
+    }
+
+    /// The items selected, looked for from the cursor on in both directions until all are found:
+    /// they are mostly around it, and a big bin is long.
+    fn chosen_from_cursor(&self) -> impl Iterator<Item = &BinItem> {
+        let at = self.cursor.unwrap_or(0);
+        (0..self.row_count())
+            .flat_map(move |step| [at.checked_add(step), at.checked_sub(step + 1)])
+            .filter_map(|row| self.at_row(row?))
+            .filter(|item| self.selection.contains(&item.now))
+            .take(self.selection.len())
+    }
+
+    /// How large the items shown are together. Added up once for the rows there are.
+    pub(super) fn shown_size(&self) -> u64 {
+        self.shown_size.get().unwrap_or_else(|| {
+            let size = self.shown_items().map(|ix| self.items[ix].size).sum();
+            self.shown_size.set(Some(size));
+            size
+        })
     }
 
     /// What a drag that starts on the item at `now` in the bin carries: the selection if the item

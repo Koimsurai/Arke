@@ -11,7 +11,6 @@
 //! meanwhile waits and goes into the next one together, so a big bin read in many batches is
 //! sorted as often as the PC keeps up with, not for every batch.
 
-use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -190,28 +189,32 @@ impl Sorted {
 /// `items` sorted by a column, ascending (`true`) or descending: which is first, which next. Ties
 /// go by name, so the order is always the same.
 fn ordered(items: &[&BinItem], (column, ascending): (Column, bool)) -> Vec<usize> {
-    let turned = |order: Ordering| if ascending { order } else { order.reverse() };
-    let mut order: Vec<usize> = (0..items.len()).collect();
-    if column == Column::Name {
+    match column {
         // The file list's order, with each name's key made once.
-        let keys: Vec<NameKey> = items.iter().map(|item| NameKey::new(&item.name)).collect();
-        order.sort_by(|&a, &b| {
-            turned(keys[a].cmp(&keys[b])).then_with(|| items[a].name.cmp(&items[b].name))
-        });
-        return order;
+        Column::Name => {
+            let keys = NameKey::of_each(items, |item| &item.name);
+            ordered_by(items, keys, ascending)
+        }
+        Column::From => ordered_by(items, items.iter().map(|item| &item.from), ascending),
+        Column::Deleted => ordered_by(items, items.iter().map(|item| item.deleted), ascending),
+        Column::Size => ordered_by(items, items.iter().map(|item| item.size), ascending),
     }
-    order.sort_by(|&a, &b| {
-        let (a, b) = (items[a], items[b]);
-        let by_column = match column {
-            // Sorted above.
-            Column::Name => Ordering::Equal,
-            Column::From => a.from.cmp(&b.from),
-            Column::Deleted => a.deleted.cmp(&b.deleted),
-            Column::Size => a.size.cmp(&b.size),
-        };
-        turned(by_column).then_with(|| a.name.cmp(&b.name))
+}
+
+/// `items` in the order of their `keys`. These are sorted side by side in memory: going to an item
+/// for each comparison takes longer than the comparison.
+fn ordered_by<K: Ord>(
+    items: &[&BinItem],
+    keys: impl IntoIterator<Item = K>,
+    ascending: bool,
+) -> Vec<usize> {
+    let mut keyed: Vec<(K, usize)> = keys.into_iter().zip(0..).collect();
+    keyed.sort_by(|(a, x), (b, y)| {
+        let order = a.cmp(b);
+        let turned = if ascending { order } else { order.reverse() };
+        turned.then_with(|| items[*x].name.cmp(&items[*y].name))
     });
-    order
+    keyed.into_iter().map(|(_, ix)| ix).collect()
 }
 
 impl RecycleBin {

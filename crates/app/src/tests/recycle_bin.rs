@@ -1404,6 +1404,62 @@ fn the_bin_selects_items_not_rows(cx: &mut TestAppContext) {
     assert_eq!(restored(1), [at(2)]);
 }
 
+/// The status says how large what is selected is, wherever it is around the cursor, and how large
+/// the items shown are.
+#[gpui::test]
+fn the_bin_says_how_large_the_selection_is(cx: &mut TestAppContext) {
+    use arke_core::format::{format_count, format_size};
+    let shell = Arc::new(FakeShell::default());
+    // Newest first, the rows are 0 to 5, each twice as large as the one before.
+    *shell.recycled.lock() = (0..6u64)
+        .map(|row| crate::shell::RecycledItem {
+            now: format!("C:/$Recycle.Bin/S-1/$R{row}"),
+            name: format!("{} {row}.txt", if row < 2 { "one" } else { "two" }),
+            from: PathBuf::from("C:/o"),
+            deleted: Some(std::time::UNIX_EPOCH + Duration::from_secs(100 - row)),
+            size: 1 << row,
+            is_dir: false,
+        })
+        .collect();
+    let (_page, cx) = open_bin_page(cx, &shell);
+    wait_screen(cx, "the listing's end", offers_whole_bin);
+    let all = |count: usize, size: u64| {
+        tn!("recycle.summary", count, size = format_size(size)).into_owned()
+    };
+    let selected = |rows: &[u64]| {
+        let size = rows.iter().map(|row| 1 << row).sum();
+        let (count, size) = (format_count(rows.len()), format_size(size));
+        t!("recycle.selected", count = count, size = size).into_owned()
+    };
+    assert_eq!(bin_status(cx), all(6, 63));
+    for (keys, rows) in [
+        ("end", &[5][..]),
+        ("home", &[0]),
+        ("down down", &[2]),
+        ("shift-down shift-down", &[2, 3, 4]),
+        ("shift-home", &[0, 1, 2]),
+        // The cursor goes away from what is selected, to both ends of the list.
+        ("ctrl-end ctrl-space", &[0, 1, 2, 5]),
+        ("ctrl-home ctrl-space", &[1, 2, 5]),
+        ("ctrl-a", &[0, 1, 2, 3, 4, 5]),
+        ("ctrl-space", &[1, 2, 3, 4, 5]),
+    ] {
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+        assert_eq!(bin_status(cx), selected(rows), "after {keys}");
+    }
+    // Filtered, what is left of the selection counts, and then the rows there are.
+    cx.simulate_keystrokes("ctrl-f");
+    cx.simulate_input("one");
+    wait_screen(cx, "filtered", |cx| bin_count(cx) == 2);
+    assert_eq!(bin_status(cx), selected(&[1]));
+    cx.simulate_keystrokes("down home");
+    assert_eq!(bin_status(cx), selected(&[0]));
+    cx.simulate_keystrokes("escape");
+    assert_eq!(bin_count(cx), 2, "still filtered");
+    assert_eq!(bin_status(cx), all(2, 3));
+}
+
 /// Typing in the bin goes to the item of that name, as in a folder: one of several of the name
 /// after another, among those the filter shows, and what an input method composes when it is
 /// committed. Space selects.

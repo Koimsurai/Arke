@@ -53,7 +53,6 @@ it	conflict.go
 it	conflict.skip
 it	ctx.extract
 it	ctx.new_folder
-it	ctx.new_folder_tip
 it	ctx.paste
 it	ctx.view_columns
 it	ctx.view_details
@@ -214,7 +213,6 @@ it	settings.language
 it	settings.language_system
 it	settings.layout
 it	settings.layout_show
-it	settings.list
 it	settings.menu
 it	settings.page_general
 it	settings.reset_undo
@@ -331,7 +329,6 @@ pl	conflict.go
 pl	conflict.skip
 pl	ctx.extract
 pl	ctx.new_folder
-pl	ctx.new_folder_tip
 pl	ctx.paste
 pl	ctx.view_columns
 pl	ctx.view_details
@@ -490,7 +487,6 @@ pl	settings.group_sidebar
 pl	settings.language
 pl	settings.layout
 pl	settings.layout_show
-pl	settings.list
 pl	settings.menu
 pl	settings.page_general
 pl	settings.reset_undo
@@ -604,7 +600,6 @@ uk	conflict.go
 uk	conflict.skip
 uk	ctx.extract
 uk	ctx.new_folder
-uk	ctx.new_folder_tip
 uk	ctx.paste
 uk	ctx.view_columns
 uk	ctx.view_details
@@ -759,7 +754,6 @@ uk	settings.language
 uk	settings.language_system
 uk	settings.layout
 uk	settings.layout_show
-uk	settings.list
 uk	settings.menu
 uk	settings.page_general
 uk	settings.reset_undo
@@ -874,7 +868,6 @@ vi	conflict.go
 vi	conflict.skip
 vi	ctx.extract
 vi	ctx.new_folder
-vi	ctx.new_folder_tip
 vi	ctx.paste
 vi	ctx.view_columns
 vi	ctx.view_details
@@ -1031,7 +1024,6 @@ vi	settings.language
 vi	settings.language_system
 vi	settings.layout
 vi	settings.layout_show
-vi	settings.list
 vi	settings.menu
 vi	settings.page_general
 vi	settings.reset_undo

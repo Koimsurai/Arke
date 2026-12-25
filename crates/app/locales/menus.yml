@@ -115,24 +115,6 @@ ctx.new_folder:
   uk: Нова папка
   sk: Nový priečinok
   cs: Nová složka
-ctx.new_folder_tip:
-  en: New folder
-  zh-TW: 新增資料夾
-  zh-CN: 新建文件夹
-  de: Neuer Ordner
-  es: Nueva carpeta
-  pt-BR: Nova pasta
-  ja: 新しいフォルダー
-  ru: "Новая папка"
-  fr: "Nouveau dossier"
-  ko: "새 폴더"
-  th: "โฟลเดอร์ใหม่"
-  vi: Thư mục mới
-  it: Nuova cartella
-  pl: Nowy folder
-  uk: Нова папка
-  sk: Nový priečinok
-  cs: Nová složka
 ctx.view_details:
   en: Details
   zh-TW: 詳細資料

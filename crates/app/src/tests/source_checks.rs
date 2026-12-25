@@ -68,6 +68,7 @@ fn ui_code_uses_theme_tokens() {
 ///    Developer-facing text (comments, logs, assertions, panic messages) and tests are exempt.
 /// 2. Every locale key used in code, tests in `tests/` included, exists in the yml for every
 ///    language.
+/// 3. Every key of the yml is one the source asks for ([`assert_every_text_is_used`]).
 #[test]
 #[expect(clippy::too_many_lines, reason = "checks every locale key in one pass")]
 fn ui_text_comes_from_locales() {
@@ -85,10 +86,17 @@ fn ui_text_comes_from_locales() {
     let mut hardcoded = Vec::new();
     let mut used: BTreeSet<String> = BTreeSet::new();
     let mut defined: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    // Every string of the source, and the code between them: a superset that can't lose step.
+    let mut named: BTreeSet<String> = BTreeSet::new();
 
     for krate in ["app", "core", "formats", "platform", "ui"] {
         let dir = crates.join(krate);
         for (name, path) in rust_sources(&dir.join("src")) {
+            // This file names keys to talk about them, not to show them.
+            if !(krate == "app" && name == "tests/source_checks.rs") {
+                let source = std::fs::read_to_string(&path).unwrap();
+                named.extend(source.split('"').map(str::to_owned));
+            }
             if name == "tests.rs" {
                 continue;
             }
@@ -193,6 +201,50 @@ fn ui_text_comes_from_locales() {
     assert!(
         incomplete.is_empty(),
         "keys missing a language: {incomplete:?}"
+    );
+    assert_every_text_is_used(defined.keys(), &named);
+}
+
+/// Keys no string of the source spells out, each with why it stays.
+const KEYS_NOT_SPELLED_OUT: &[(&str, &str)] = &[
+    ("query.dm.today", "core's `date_word` builds it"),
+    ("query.dm.yesterday", "core's `date_word` builds it"),
+    ("query.dm.thisweek", "core's `date_word` builds it"),
+    ("query.dm.thismonth", "core's `date_word` builds it"),
+    ("query.dm.thisyear", "core's `date_word` builds it"),
+    ("net.map_title", "nothing shows it: to be removed"),
+];
+
+/// Every key of the locale files is in `named`, is put together from what is, or is listed.
+fn assert_every_text_is_used<'a>(
+    defined: impl Iterator<Item = &'a String>,
+    named: &std::collections::BTreeSet<String>,
+) {
+    let commands: std::collections::BTreeSet<String> = crate::commands::COMMANDS
+        .iter()
+        .map(|command| format!("cmd.{}", command.id))
+        .collect();
+    let asked = |key: &str| {
+        named.contains(key)
+            || commands.contains(key)
+            // A menu row's access key goes by the row's name.
+            || key.strip_prefix("access.").is_some_and(|row| {
+                named.contains(row.strip_suffix("_linux").unwrap_or(row))
+            })
+            // `tn!` adds the form to the key it is given.
+            || key
+                .strip_suffix("_one")
+                .or_else(|| key.strip_suffix("_other"))
+                .is_some_and(|base| named.contains(base))
+            || KEYS_NOT_SPELLED_OUT.iter().any(|(listed, _)| *listed == key)
+    };
+    // `_trash`: the Linux wording of the key without it (`texts.rs`).
+    let unused: Vec<&String> = defined
+        .filter(|key| !asked(key) && !key.strip_suffix("_trash").is_some_and(asked))
+        .collect();
+    assert!(
+        unused.is_empty(),
+        "keys no source asks for: remove them from the locale files: {unused:?}"
     );
 }
 

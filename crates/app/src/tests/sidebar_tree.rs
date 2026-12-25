@@ -422,7 +422,19 @@ fn a_folder_with_very_many_subfolders_shows_them_all(cx: &mut TestAppContext) {
     open(&ws, cx, r"C:\work\d2000");
     settle(cx, "d2000 is in view", |cx| in_view(cx, "d2000"));
     assert_eq!(marked(cx), ["d2000"]);
-    assert!(shows(cx, "d1999") && shows(cx, "d2001"));
+    // It is scrolled just into view, at an edge: a little further, so there are rows on both sides.
+    let frame = cx
+        .debug_bounds("sidebar-places-frame")
+        .expect("the places are drawn");
+    let to_middle = frame.center().y - row(cx, "d2000").y;
+    cx.simulate_event(gpui::ScrollEvent {
+        position: frame.center(),
+        delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), to_middle)),
+        ..gpui::ScrollEvent::default()
+    });
+    settle(cx, "its neighbours are drawn", |cx| {
+        shows(cx, "d1998") && shows(cx, "d2002")
+    });
     let drawn = rows_drawn(cx);
     assert!((10..100).contains(&drawn), "{drawn} rows");
 

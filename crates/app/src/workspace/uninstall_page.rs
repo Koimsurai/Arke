@@ -67,12 +67,10 @@ impl SettingsPanel {
             error: None,
             focus,
         });
-        let (tx, rx) = flume::bounded(1);
-        crate::explorer::spawn_thread("uninstall-service-check", move || {
-            let _ = tx.send(arke_indexd::client::installed());
-        });
+        let checked =
+            crate::ask::on_thread("uninstall-service-check", arke_indexd::client::installed);
         cx.spawn(async move |this, cx| {
-            if let Ok(installed) = rx.recv_async().await {
+            if let Some(installed) = checked.await {
                 let _ = this.update(cx, |this, cx| {
                     if let Some(ask) = this.uninstall.as_mut() {
                         ask.service = Some(installed);

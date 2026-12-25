@@ -977,13 +977,11 @@ impl SettingsPanel {
         self.font_weights = (family.clone(), Rc::default());
         let shell = Arc::clone(&self.shell);
         let locale = rust_i18n::locale().to_string();
-        let (tx, rx) = flume::bounded(1);
         let asked = family.clone();
-        crate::explorer::spawn_thread("font-weights", move || {
-            let _ = tx.send(shell.font_weights(&asked, &locale));
-        });
+        let weights =
+            crate::ask::on_thread("font-weights", move || shell.font_weights(&asked, &locale));
         cx.spawn(async move |this, cx| {
-            let Ok(weights) = rx.recv_async().await else {
+            let Some(weights) = weights.await else {
                 return;
             };
             let _ = this.update(cx, |this, cx| {

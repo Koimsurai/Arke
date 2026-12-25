@@ -814,8 +814,7 @@ impl HomePage {
             .read(cx)
             .settings
             .home_shows(HomePart::Recent);
-        let (tx, rx) = flume::bounded::<(bool, Vec<RecentFile>)>(1);
-        spawn_thread("home-recent", move || {
+        let listed = crate::ask::on_thread("home-recent", move || {
             // Off in Windows: the list isn't even read.
             let enabled = wanted && shell.recent_files_enabled();
             let files = if enabled {
@@ -823,10 +822,10 @@ impl HomePage {
             } else {
                 Vec::new()
             };
-            let _ = tx.send((enabled, files));
+            (enabled, files)
         });
         cx.spawn(async move |this, cx| {
-            if let Ok((enabled, mut recent)) = rx.recv_async().await {
+            if let Some((enabled, mut recent)) = listed.await {
                 recent.truncate(RECENT_MAX);
                 let _ = this.update(cx, |this, cx| {
                     this.show_recent = enabled;
@@ -850,18 +849,16 @@ impl HomePage {
         cx.notify();
         let shell = Arc::clone(&self.shell);
         let path = path.to_path_buf();
-        let (tx, rx) = flume::bounded::<()>(1);
-        spawn_thread("home-recent-remove", move || {
+        let removed = crate::ask::on_thread("home-recent-remove", move || {
             if let Err(err) = shell.remove_recent_file(&path) {
                 log::info!(
                     "cannot remove {} from the recent files: {err}",
                     path.display()
                 );
             }
-            let _ = tx.send(());
         });
         cx.spawn(async move |this, cx| {
-            if rx.recv_async().await.is_ok() {
+            if removed.await.is_some() {
                 let _ = this.update(cx, Self::reload);
             }
         })

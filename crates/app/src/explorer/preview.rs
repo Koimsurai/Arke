@@ -809,12 +809,10 @@ impl Explorer {
         };
         self.external_look.toggled(item.clone());
         let shell = Arc::clone(&self.services.shell);
-        let (tx, rx) = flume::bounded(1);
-        spawn_thread("external-preview", move || {
-            let _ = tx.send(program.open(&*shell, &item));
-        });
+        let opened =
+            crate::ask::on_thread("external-preview", move || program.open(&*shell, &item));
         cx.spawn(async move |this, cx| {
-            let Ok(Err(err)) = rx.recv_async().await else {
+            let Some(Err(err)) = opened.await else {
                 return;
             };
             log::info!("the external preview program did not start, Quick Look: {err}");

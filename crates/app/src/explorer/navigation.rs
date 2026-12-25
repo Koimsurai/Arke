@@ -226,8 +226,7 @@ impl Explorer {
         let fs = Arc::clone(&self.services.fs);
         let shell = Arc::clone(&self.services.shell);
         let probe = path.clone();
-        let (tx, rx) = flume::bounded(1);
-        spawn_thread("locked-nav-probe", move || {
+        let probed = crate::ask::on_thread("locked-nav-probe", move || {
             let (stat_tx, stat_rx) = flume::bounded(1);
             spawn_thread("locked-nav-stat", move || {
                 // Written with a separator at its end, an archive is a folder to the new tab.
@@ -238,10 +237,10 @@ impl Explorer {
                     .filter(|_| is_file && super::enter::opens_here(&*shell, &probe));
                 let _ = stat_tx.send((is_file, folder));
             });
-            let _ = tx.send(stat_rx.recv_timeout(LOCKED_PROBE_WAIT).unwrap_or_default());
+            stat_rx.recv_timeout(LOCKED_PROBE_WAIT).unwrap_or_default()
         });
         cx.spawn(async move |this, cx| {
-            let (is_file, folder) = rx.recv_async().await.unwrap_or_default();
+            let (is_file, folder) = probed.await.unwrap_or_default();
             let _ = this.update(cx, |this, cx| match folder {
                 Some(path) => cx.emit(ExplorerEvent::LockedNav { path, select }),
                 None => this.finish_locked_nav(path, select, is_file, cx),
@@ -387,13 +386,10 @@ impl Explorer {
         }
         let shell = Arc::clone(&self.services.shell);
         let root = path.to_path_buf();
-        let (tx, rx) = flume::bounded(1);
         let asked = root.clone();
-        spawn_thread("disc-probe", move || {
-            let _ = tx.send(shell.disc_media(&asked));
-        });
+        let media = crate::ask::on_thread("disc-probe", move || shell.disc_media(&asked));
         cx.spawn(async move |this, cx| {
-            let media = rx.recv_async().await.unwrap_or_default();
+            let media = media.await.unwrap_or_default();
             let _ = this.update(cx, |this, cx| {
                 let target = this.pending.as_ref().map(|p| p.path.as_path());
                 let here = target.or_else(|| this.current_path()) == Some(root.as_path());
@@ -555,21 +551,19 @@ impl Explorer {
                 if !waiting {
                     return;
                 }
-                let (tx, rx) = flume::bounded(1);
                 let probe = Arc::clone(&probe);
                 let target = path.clone();
-                spawn_thread("net-retry-probe", move || {
-                    let up = probe
+                let up = crate::ask::on_thread("net-retry-probe", move || {
+                    probe
                         .unc(&target)
                         .and_then(|unc| arke_core::net::server_of(&unc))
                         .is_some_and(|server| {
                             // A server the probe misjudged (#1161) is tried again as it is.
                             !arke_core::net::probe_trusted(&server)
                                 || probe.reach(&server) == arke_core::net::Reach::Up
-                        });
-                    let _ = tx.send(up);
+                        })
                 });
-                if rx.recv_async().await.unwrap_or(false) {
+                if up.await.unwrap_or(false) {
                     let _ = this.update(cx, |this, cx| {
                         if this.retry_token == token
                             && this.error_action == Some(ErrorAction::Retry(path.clone()))

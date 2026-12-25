@@ -56,17 +56,15 @@ impl Workspace {
             );
             let svg = cx.svg_renderer();
             let px = crate::media::icon_source_px(f32::from(crate::theme::icon()), 1.);
-            let (tell, told) = flume::bounded(1);
-            crate::explorer::spawn_thread("favorite-icon", {
+            let usable = crate::ask::on_thread("favorite-icon", {
                 let picture = picture.clone();
                 move || {
-                    let usable = shell.is_local_disk(&picture)
-                        && chosen::look(&*fs, &*shell, &svg, &picture, px).is_some();
-                    let _ = tell.send(usable);
+                    shell.is_local_disk(&picture)
+                        && chosen::look(&*fs, &*shell, &svg, &picture, px).is_some()
                 }
             });
             cx.spawn(async move |this, cx| {
-                let usable = told.recv_async().await.unwrap_or(false);
+                let usable = usable.await.unwrap_or(false);
                 let _ = this.update(cx, |this, cx| {
                     if usable {
                         SettingsStore::global(cx).update(cx, |s, cx| {
@@ -534,22 +532,19 @@ impl Workspace {
         let optical = shell.is_optical(&drive);
         let view = self.active_view().clone();
         let checker = Arc::clone(&shell);
-        let (tx, rx) = flume::bounded(1);
         let target = drive.clone();
-        crate::explorer::spawn_thread("eject", move || {
+        let ejected = crate::ask::on_thread("eject", move || {
             // Give tabs time to drop their watchers on this drive.
             std::thread::sleep(std::time::Duration::from_millis(300));
-            let result = if windows {
+            if windows {
                 shell.eject_with_windows(&target).map(|()| !target.exists())
             } else {
                 shell.eject_drive(&target).map(|()| true)
-            };
-            let _ = tx.send(result);
+            }
         });
         cx.spawn(async move |this, cx| {
             // No reply (thread gone) has no reason.
-            let result = rx
-                .recv_async()
+            let result = ejected
                 .await
                 .unwrap_or(Err(crate::shell::ShellError::Unsupported));
             let name = drive.display().to_string();
@@ -627,15 +622,13 @@ impl Workspace {
     fn disconnect_drive(&mut self, drive: PathBuf, cx: &mut Context<Self>) {
         let shell = Arc::clone(&self.active_view().read(cx).services.shell);
         let view = self.active_view().clone();
-        let (tx, rx) = flume::bounded(1);
         let target = drive.clone();
-        crate::explorer::spawn_thread("net-disconnect", move || {
-            let _ = tx.send(shell.net_disconnect(&target));
-        });
+        let disconnected =
+            crate::ask::on_thread("net-disconnect", move || shell.net_disconnect(&target));
         cx.spawn(async move |this, cx| {
-            let result = match rx.recv_async().await {
-                Ok(result) => result.map_err(|e| e.to_string()),
-                Err(_) => Err(String::new()),
+            let result = match disconnected.await {
+                Some(result) => result.map_err(|e| e.to_string()),
+                None => Err(String::new()),
             };
             let _ = this.update(cx, |this, cx| match result {
                 Ok(()) => this.reload_all_places(cx),
@@ -668,20 +661,18 @@ impl Workspace {
     ) {
         let shell = Arc::clone(&self.active_view().read(cx).services.shell);
         let owner = Explorer::owner_from(window);
-        let (tx, rx) = flume::bounded(1);
-        crate::explorer::spawn_thread("net-drive-dialog", move || {
-            let result = if map {
+        let answered = crate::ask::on_thread("net-drive-dialog", move || {
+            if map {
                 shell.map_drive_dialog(owner)
             } else {
                 shell.disconnect_drive_dialog(owner)
-            };
-            let _ = tx.send(result);
+            }
         });
-        cx.spawn(async move |this, cx| match rx.recv_async().await {
-            Ok(Ok(true)) => {
+        cx.spawn(async move |this, cx| match answered.await {
+            Some(Ok(true)) => {
                 let _ = this.update(cx, |this, cx| this.reload_all_places(cx));
             }
-            Ok(Err(err)) => log::warn!("network drive dialog failed: {err}"),
+            Some(Err(err)) => log::warn!("network drive dialog failed: {err}"),
             _ => {}
         })
         .detach();

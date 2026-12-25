@@ -482,17 +482,15 @@ impl Workspace {
                 if root.parent().is_none() && self.services.shell.is_optical(root) =>
             {
                 let shell = Arc::clone(&self.services.shell);
-                let (tx, rx) = flume::bounded(1);
                 let disc = root.clone();
-                crate::explorer::spawn_thread("disc-default", move || {
-                    let _ = tx.send(shell.run_disc_default(&disc));
-                });
+                let ran =
+                    crate::ask::on_thread("disc-default", move || shell.run_disc_default(&disc));
                 let event = event.clone();
                 cx.spawn_in(window, async move |this, cx| {
-                    match rx.recv_async().await {
-                        Ok(Ok(true)) => return,
-                        Ok(Err(e)) => log::warn!("disc's default command: {e}"),
-                        Ok(Ok(false)) | Err(_) => {}
+                    match ran.await {
+                        Some(Ok(true)) => return,
+                        Some(Err(e)) => log::warn!("disc's default command: {e}"),
+                        Some(Ok(false)) | None => {}
                     }
                     let _ = this.update_in(cx, |this, window, cx| {
                         this.run_home_event(&event, window, cx);

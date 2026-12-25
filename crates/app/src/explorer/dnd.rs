@@ -614,13 +614,11 @@ impl DragPreview {
         services: &super::Services,
         cx: &mut App,
     ) {
-        let (tx, rx) = flume::bounded(1);
         let shell = Arc::clone(&services.shell);
-        spawn_thread("drag-recycled-ids", move || {
-            let _ = tx.send(shell.recycle_drag_ids(&items));
-        });
+        let read =
+            crate::ask::on_thread("drag-recycled-ids", move || shell.recycle_drag_ids(&items));
         cx.spawn(async move |cx| {
-            let Ok(read) = rx.recv_async().await else {
+            let Some(read) = read.await else {
                 return;
             };
             cx.update(|cx| match read {
@@ -661,15 +659,16 @@ impl DragPreview {
             // Items on the disk and others in one drag: only Arke takes them.
             return;
         };
-        let (tx, rx) = flume::bounded(1);
         let listed = Arc::clone(&items);
-        spawn_thread("drag-list", move || {
-            let _ = tx.send(listed.listing().map(|_| listed.locked().cloned()));
+        let listed = crate::ask::on_thread("drag-list", move || {
+            listed.listing().map(|_| listed.locked().cloned())
         });
         cx.spawn(async move |cx| {
-            let listed = rx.recv_async().await;
+            let listed = listed.await;
             cx.update(|cx| match listed {
-                Ok(Ok(locked)) if cx.has_active_drag() && DRAG_ID.load(Ordering::Relaxed) == id => {
+                Some(Ok(locked))
+                    if cx.has_active_drag() && DRAG_ID.load(Ordering::Relaxed) == id =>
+                {
                     cx.set_global(PendingDragOut {
                         paths,
                         remote: Some(items),
@@ -680,7 +679,7 @@ impl DragPreview {
                         id,
                     });
                 }
-                Ok(Err(err)) => log::info!("remote items not listed for drag out: {err}"),
+                Some(Err(err)) => log::info!("remote items not listed for drag out: {err}"),
                 _ => {}
             });
         })
@@ -689,20 +688,19 @@ impl DragPreview {
 
     /// Builds the drag image in the background and stores it if the same drag is still active.
     fn prepare_image(job: DragImageJob, id: u64, services: &super::Services, cx: &mut App) {
-        let (tx, rx) = flume::bounded::<Option<DragImage>>(1);
         let fs = Arc::clone(&services.fs);
         let shell = Arc::clone(&services.shell);
-        spawn_thread("drag-image", move || {
+        let drawn = crate::ask::on_thread("drag-image", move || {
             let base = job.ready.or_else(|| {
                 job.decode
                     .then(|| fs.read(&job.request.path, MAX_THUMBNAIL_SOURCE).ok())
                     .flatten()
                     .and_then(|bytes| decode_thumbnail(&bytes, DRAG_THUMBNAIL).ok())
             });
-            let _ = tx.send(shell.drag_image(base, &job.request));
+            shell.drag_image(base, &job.request)
         });
         cx.spawn(async move |cx| {
-            let Ok(Some(image)) = rx.recv_async().await else {
+            let Some(Some(image)) = drawn.await else {
                 return;
             };
             cx.update(|cx| {

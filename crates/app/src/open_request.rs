@@ -267,16 +267,15 @@ async fn open_unchecked(
         return cx.update(|cx| open_taken_over(cx, services, request));
     };
     let started = Instant::now();
-    let (tx, rx) = flume::bounded(1);
     let (fs, path) = (Arc::clone(&services.fs), folder.clone());
-    explorer::spawn_thread("takeover-check", move || {
-        let _ = tx.send(fs.stat(&path).map(|entry| entry.is_dir_like()));
+    let checked = crate::ask::on_thread("takeover-check", move || {
+        fs.stat(&path).map(|entry| entry.is_dir_like())
     });
-    let why = match rx.recv_async().await {
-        Ok(Ok(true)) => None,
-        Ok(Ok(false)) => Some("not a folder".to_owned()),
-        Ok(Err(err)) => Some(err.to_string()),
-        Err(_) => Some("the check did not finish".to_owned()),
+    let why = match checked.await {
+        Some(Ok(true)) => None,
+        Some(Ok(false)) => Some("not a folder".to_owned()),
+        Some(Err(err)) => Some(err.to_string()),
+        None => Some("the check did not finish".to_owned()),
     };
     let ms = started.elapsed().as_millis();
     if let Some(why) = why {

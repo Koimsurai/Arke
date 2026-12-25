@@ -4199,24 +4199,6 @@ preview.other_types:
   uk: "Інші типи: %{count}"
   sk: "Iné typy: %{count}"
   cs: "Další typy: %{count}"
-preview.too_many:
-  en: Too many to summarize
-  zh-TW: "項目太多，只顯示數量"
-  zh-CN: "项目太多，只显示数量"
-  de: Zu viele für eine Zusammenfassung
-  es: Demasiados para resumir
-  pt-BR: Itens demais para resumir
-  ja: 多すぎて集計できません
-  ru: "Слишком много для сводки"
-  fr: "Trop d'éléments pour un résumé"
-  ko: "너무 많아 요약할 수 없습니다"
-  th: "มีมากเกินกว่าจะสรุปได้"
-  vi: Quá nhiều để tóm tắt
-  it: Troppi elementi da riepilogare
-  pl: Zbyt wiele, aby podsumować
-  uk: Забагато для підсумку
-  sk: Príliš veľa na zhrnutie
-  cs: Příliš mnoho pro shrnutí
 preview.more_items:
   en: "%{count} more"
   zh-TW: 還有 %{count} 項

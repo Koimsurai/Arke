@@ -1181,14 +1181,12 @@ impl Explorer {
         if self.view().is_none() {
             return pane.into_any_element();
         }
-        if count > super::view::SIZE_SUM_MAX {
-            return pane
-                .child(subtle(t!("preview.too_many").into_owned()))
-                .into_any_element();
-        }
-        // Counted once for the list and the selection, not on every frame.
+        // Counted once for the list and the selection, not on every frame. A long list is counted
+        // in the background.
         let (Some(totals), Some(kinds)) = (self.selection_totals(), self.selection_kinds()) else {
-            return pane.into_any_element();
+            return pane
+                .child(subtle(t!("props.calculating").into_owned()))
+                .into_any_element();
         };
         let (files, dirs) = (totals.files, totals.dirs);
         let mut rows: Vec<(String, String)> = Vec::new();

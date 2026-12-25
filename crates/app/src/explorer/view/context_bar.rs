@@ -1018,8 +1018,8 @@ impl Explorer {
             .then(|| DropPlace::program(model.path.join(&*entry.name), Self::drop_tab(cx)))
     }
 
-    /// Total size of the selection: its files, and its folders whose size is known. Skipped
-    /// when too many are selected (see [`Self::selection_totals`]).
+    /// Total size of the selection: its files, and its folders whose size is known (see
+    /// [`Self::selection_totals`]).
     pub(crate) fn selected_size(&self) -> Option<u64> {
         self.selection_totals()?.size
     }

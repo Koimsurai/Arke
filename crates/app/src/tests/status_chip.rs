@@ -341,6 +341,44 @@ fn the_preview_and_the_row_share_the_sizes_asked_for(cx: &mut TestAppContext) {
     assert!(view.read_with(cx, |v, _| !known(v, "big", 1000)));
 }
 
+/// Everything selected in a folder too long to be gone through while drawing: the total comes from
+/// the background, and stays on screen while a changed selection is counted.
+#[gpui::test]
+fn a_long_folder_selected_whole_has_its_total(cx: &mut TestAppContext) {
+    let count = 6_000;
+    let fs = FakeFs::new();
+    let names: Vec<String> = (0..count).map(|n| format!("f{n:05}.txt")).collect();
+    fs.insert_dir(DIR, names.iter().map(|name| file(name, 10)).collect());
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), DIR);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(DIR));
+    cx.simulate_resize(size(px(1200.), px(650.)));
+    settle(cx);
+    let total = |v: &Explorer| v.selection_totals().map(|t| (t.files, t.size));
+
+    view.update(cx, |v, cx| {
+        let list = v.view().unwrap();
+        v.selection.select_all(&list);
+        cx.notify();
+        assert_eq!(total(v), None, "not on the UI thread");
+    });
+    settle(cx);
+    let all = (count, Some(count as u64 * 10));
+    assert_eq!(view.read_with(cx, |v, _| total(v)), Some(all));
+    let kinds = view.read_with(cx, |v, _| v.selection_kinds()).unwrap();
+    assert_eq!(kinds.iter().map(|k| k.2).collect::<Vec<_>>(), [count]);
+    assert!(row_text(cx).is_some_and(|text| text.contains(&format_size(60_000))));
+
+    view.update(cx, |v, cx| {
+        let list = v.view().unwrap();
+        v.selection.toggle(&list, 0);
+        cx.notify();
+    });
+    settle(cx);
+    let rest = (count - 1, Some(all.1.unwrap() - 10));
+    assert_eq!(view.read_with(cx, |v, _| total(v)), Some(rest));
+}
+
 /// Settings › Files and folders hides the row and the list takes its room; turned on again it
 /// comes back.
 #[gpui::test]

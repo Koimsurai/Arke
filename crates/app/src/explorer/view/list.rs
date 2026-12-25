@@ -30,7 +30,8 @@ use super::super::search_select::rel_entry;
 use super::super::similar::hit_at_row;
 use super::super::tagging::{TagDrag, carried, tag_over};
 use super::super::{
-    DragPreview, DraggedFiles, DropPlace, ErrorAction, Explorer, GoUp, Look, ViewMode,
+    DragPreview, DraggedFiles, DropPlace, ErrorAction, Explorer, GoUp, Look, MarqueeList as _,
+    TypedList as _, ViewMode, on_steps,
 };
 use super::accept_drops_into;
 use super::cells::{
@@ -608,8 +609,9 @@ impl Explorer {
                     .display
                     .show_checkboxes
                     .then(|| self.item_checkbox(ix, is_selected, cx));
-                // Where an input method's composition shows (`list_ime.rs`).
-                let ime_anchor = (focused && cursor == Some(ix)).then(|| self.ime_anchor_probe());
+                // Where an input method's composition shows (`typing.rs`).
+                let ime_anchor =
+                    (focused && cursor == Some(ix)).then(|| self.typing.cursor_probe());
                 self.row_shell(ix, is_selected, is_cursor, focused, cx)
                     .a11y_item(ix, is_selected, cursor == Some(ix), || {
                         self.item_a11y_label(entry, &decor)
@@ -1080,9 +1082,9 @@ impl Explorer {
                         let corner = self.corner_marks(ix, entry, &decor, None);
                         let check = self.tile_check(ix, is_selected, cx);
                         let drops = (self.drop_dir(ix), self.drop_program(ix, cx));
-                        // Where an input method's composition shows (`list_ime.rs`).
+                        // Where an input method's composition shows (`typing.rs`).
                         let ime_anchor =
-                            (focused && cursor == Some(ix)).then(|| self.ime_anchor_probe());
+                            (focused && cursor == Some(ix)).then(|| self.typing.cursor_probe());
 
                         self.item_shell(ix, is_selected, is_cursor, focused, drops, cx)
                             .a11y_item(ix, is_selected, cursor == Some(ix), || {
@@ -1920,10 +1922,6 @@ impl Explorer {
         }
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "the list's key actions, one line each, then its parts"
-    )]
     pub(super) fn render_list(
         &mut self,
         window: &mut Window,
@@ -1982,26 +1980,7 @@ impl Explorer {
             .on_action(cx.listener(Self::open_context_menu_action))
             .on_action(cx.listener(Self::open_extended_context_menu_action))
             .on_key_down(cx.listener(Self::on_list_key_down))
-            .on_action(cx.listener(Self::select_prev))
-            .on_action(cx.listener(Self::select_next))
-            .on_action(cx.listener(Self::select_page_up))
-            .on_action(cx.listener(Self::select_page_down))
-            .on_action(cx.listener(Self::select_first))
-            .on_action(cx.listener(Self::select_last))
-            .on_action(cx.listener(Self::extend_prev))
-            .on_action(cx.listener(Self::extend_next))
-            .on_action(cx.listener(Self::extend_left))
-            .on_action(cx.listener(Self::extend_right))
-            .on_action(cx.listener(Self::extend_page_up))
-            .on_action(cx.listener(Self::extend_page_down))
-            .on_action(cx.listener(Self::extend_first))
-            .on_action(cx.listener(Self::extend_last))
-            .on_action(cx.listener(Self::cursor_prev))
-            .on_action(cx.listener(Self::cursor_next))
-            .on_action(cx.listener(Self::cursor_left))
-            .on_action(cx.listener(Self::cursor_right))
-            .on_action(cx.listener(Self::cursor_first))
-            .on_action(cx.listener(Self::cursor_last))
+            .map(|d| on_steps(d, cx, Self::key_step))
             .on_action(cx.listener(Self::select_all))
             .on_action(cx.listener(Self::invert_selection))
             .on_action(cx.listener(Self::toggle_cursor))
@@ -2012,8 +1991,6 @@ impl Explorer {
             .on_action(once(cx.listener(Self::open_in_split)))
             .on_action(once(cx.listener(Self::show_properties)))
             .on_action(once(cx.listener(Self::open_location)))
-            .on_action(cx.listener(Self::move_left))
-            .on_action(cx.listener(Self::move_right))
             .on_action(cx.listener(|this, _: &super::super::LookZoomIn, window, cx| {
                 this.look_zoom_key(Some(1), window, cx);
             }))
@@ -2040,8 +2017,8 @@ impl Explorer {
                 cx,
             ))
             .child(Self::render_zoom_capture(cx))
-            // Input method text for the type-ahead, and what is being composed.
-            .children(self.render_list_ime(focused, cx))
+            // An input method's text, and what is being composed.
+            .children(self.render_typing(focused, cx))
     }
 }
 

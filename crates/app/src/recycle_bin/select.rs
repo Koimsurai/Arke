@@ -16,12 +16,19 @@ use std::time::SystemTime;
 
 use arke_core::selection::position;
 use arke_core::{Entry, EntryKind, Selection};
-use gpui::{ClickEvent, Context, MouseDownEvent, Pixels, Point, Window};
+use gpui::{
+    Axis, Bounds, ClickEvent, Context, FocusHandle, MouseDownEvent, Pixels, Point, Window, point,
+    px,
+};
 
 use super::RecycleBin;
-use crate::explorer::{marquee_selection, press_selection, release_selection};
+use crate::explorer::{
+    Ground, Landing, ListBounds, ListTyping, Marquee, MarqueeList, Tiles, TypedList, ViewMode,
+    lines_between, press_selection, release_selection, select_hits,
+};
 use crate::press_guard::is_double_click;
 use crate::shell::RecycledItem;
+use crate::theme;
 
 /// An item as the page holds it: a [`RecycledItem`] whose place in the bin is shared with what
 /// names the item by it.
@@ -30,7 +37,7 @@ pub(super) struct BinItem {
     /// Where it is in the bin: what restore and purge know it by, and the selection.
     pub(super) now: Arc<str>,
     /// Original name.
-    pub(super) name: String,
+    pub(super) name: Arc<str>,
     /// Original folder.
     pub(super) from: PathBuf,
     /// When it was deleted.
@@ -45,7 +52,7 @@ impl From<RecycledItem> for BinItem {
     fn from(item: RecycledItem) -> Self {
         Self {
             now: item.now.into(),
-            name: item.name,
+            name: item.name.into(),
             from: item.from,
             deleted: item.deleted,
             size: item.size,
@@ -59,7 +66,7 @@ impl BinItem {
     pub(super) fn whole(&self) -> RecycledItem {
         RecycledItem {
             now: self.now.to_string(),
-            name: self.name.clone(),
+            name: self.name.to_string(),
             from: self.from.clone(),
             deleted: self.deleted,
             size: self.size,
@@ -68,14 +75,117 @@ impl BinItem {
     }
 }
 
+/// The rectangle (#812, #1362), told where the page's list lies.
+impl MarqueeList for RecycleBin {
+    type Row = Arc<str>;
+
+    fn marquee(&self) -> Option<&Marquee<Arc<str>>> {
+        self.marquee.as_ref()
+    }
+
+    fn marquee_mut(&mut self) -> &mut Option<Marquee<Arc<str>>> {
+        &mut self.marquee
+    }
+
+    fn list_bounds(&self) -> &ListBounds {
+        &self.list_bounds
+    }
+
+    fn ground(&self) -> Ground {
+        let bounds = self.list_bounds.get();
+        Ground {
+            bounds,
+            // Under the list's top padding.
+            rows: bounds.origin + point(px(0.), theme::s_4()),
+            scroll: self.scroll.0.borrow().base_handle.clone(),
+            strip: px(0.),
+            sideways: false,
+        }
+    }
+
+    fn select_in_area(&mut self, area: Bounds<Pixels>, base: Vec<Arc<str>>, toggle: bool) {
+        let keys = self.keys();
+        let line = self.line_h();
+        let hits = if self.view == ViewMode::Icons {
+            let (across, left, gap) = self.grid;
+            let width = self.icons.tile().w;
+            let tiles = Tiles {
+                across,
+                left,
+                width,
+                gap,
+                line,
+            };
+            tiles.hits(area, keys.len())
+        } else {
+            let lines = lines_between(area.top(), area.bottom(), line);
+            (lines.start..lines.end.min(keys.len())).collect()
+        };
+        let (selection, cursor) = (&mut self.selection, &mut self.cursor);
+        select_hits(selection, &keys, cursor, &hits, base, toggle);
+    }
+
+    fn drew_from_row(&mut self) {
+        self.after_marquee = true;
+        self.on_release = None;
+    }
+
+    fn takes_finger(&self, _: Point<Pixels>, axis: Axis, _: &Context<Self>) -> bool {
+        // The list scrolls up and down only, once it is longer than what shows.
+        let most = self.scroll.0.borrow().base_handle.max_offset().y;
+        let scrolls = axis == Axis::Vertical && most > px(0.5);
+        self.ask.is_none() && self.menu.is_none() && !scrolls
+    }
+}
+
+/// Typing goes to the item that had the name when it was deleted, among the rows that show.
+impl TypedList for RecycleBin {
+    fn typing(&self) -> &ListTyping {
+        &self.typing
+    }
+
+    fn typing_mut(&mut self) -> &mut ListTyping {
+        &mut self.typing
+    }
+
+    fn keyboard(&self) -> &FocusHandle {
+        &self.focus
+    }
+
+    fn takes_typing(&self) -> bool {
+        self.row_count() > 0 && self.ask.is_none() && self.menu.is_none()
+    }
+
+    fn typed_among(&mut self) -> Option<(Arc<Vec<Entry>>, Option<usize>)> {
+        Some((self.keys(), self.cursor))
+    }
+
+    fn go_to_typed(&mut self, ix: usize, cx: &mut Context<Self>) {
+        self.land(ix, Landing::Select);
+        self.scroll_to_row(ix);
+        cx.notify();
+    }
+
+    fn select_with_space(&mut self, cx: &mut Context<Self>) {
+        if self.takes_typing() {
+            self.go_to_typed(self.cursor.unwrap_or(0), cx);
+        }
+    }
+
+    fn beep(&self) {
+        self.shell.beep();
+    }
+}
+
 impl RecycleBin {
-    /// The rows as the entries [`Selection`] takes, each named by where its item is in the bin.
-    /// Made when first asked for after the rows changed, not for every batch of a listing.
+    /// The rows as the entries [`Selection`] takes, each named by where its item is in the bin
+    /// and shown by its own name, which typing looks for. Made when first asked for after the
+    /// rows changed, not for every batch of a listing.
     pub(super) fn keys(&mut self) -> Arc<Vec<Entry>> {
         if let Some(keys) = &self.keys {
             return Arc::clone(keys);
         }
-        // Only the name of a key is ever read.
+        // Only a key's two names are ever read.
         let blank = Entry::new("", EntryKind::File, 0, None, 0);
         let keys: Vec<Entry> = self
             .shown_items()
@@ -83,6 +193,7 @@ impl RecycleBin {
             .map(|item| {
                 let mut key = blank.clone();
                 key.name = Arc::clone(&item.now);
+                key.shown = Some(Arc::clone(&item.name));
                 key
             })
             .collect();
@@ -115,6 +226,40 @@ impl RecycleBin {
         let keys = self.keys();
         self.selection.select_only(&keys, row);
         self.cursor = Some(row);
+    }
+
+    /// A key took the cursor to `row`.
+    pub(super) fn land(&mut self, row: usize, landing: Landing) {
+        let keys = self.keys();
+        match landing {
+            Landing::Select => self.selection.select_only(&keys, row),
+            Landing::Extend => self.selection.extend_to(&keys, row, false),
+            Landing::Cursor => self.selection.move_cursor(&keys, row),
+        }
+        self.cursor = Some(row);
+    }
+
+    /// Ctrl+A: every item shown.
+    pub(super) fn select_all(&mut self, cx: &mut Context<Self>) {
+        let keys = self.keys();
+        self.selection.select_all(&keys);
+        cx.notify();
+    }
+
+    /// "Invert selection": of the items shown, those that weren't selected.
+    pub(super) fn invert_selection(&mut self, cx: &mut Context<Self>) {
+        let keys = self.keys();
+        self.selection.invert(&keys);
+        cx.notify();
+    }
+
+    /// Ctrl+Space: the cursor's item joins the selection or leaves it.
+    pub(super) fn toggle_cursor(&mut self, cx: &mut Context<Self>) {
+        if let Some(row) = self.cursor {
+            let keys = self.keys();
+            self.selection.toggle(&keys, row);
+            cx.notify();
+        }
     }
 
     /// The items selected, in the list's order.
@@ -160,8 +305,8 @@ impl RecycleBin {
     }
 
     /// A left press on the item `now`, last drawn at `row`: selects as in a folder. On the blank
-    /// space of a row that isn't selected it may draw a rectangle (#917, #1362); let go there, it
-    /// is a click.
+    /// space of a row that isn't selected, or with a finger that swiped anywhere on one, it may
+    /// draw a rectangle (#917, #1362, #2409); let go there, it is a click.
     pub(super) fn row_press(
         &mut self,
         now: &Arc<str>,
@@ -184,7 +329,7 @@ impl RecycleBin {
         // Decided before the press changes the selection, which a rectangle with Ctrl keeps.
         let blank = !self.selection.contains(now)
             && !is_double_click(event.click_count)
-            && self.press_on_blank(row, event.position, window);
+            && (crate::touch_hold::swiped(cx) || self.press_on_blank(row, event.position, window));
         let base = blank.then(|| self.marquee_base(m.control));
         self.on_release = press_selection(&mut self.selection, &keys, row, m, event.click_count)
             .map(|then| (Arc::clone(now), then));
@@ -229,20 +374,6 @@ impl RecycleBin {
         } else {
             Vec::new()
         }
-    }
-
-    /// The rows `hits` are in the rectangle: selected with what was before it, or flipped with
-    /// Ctrl, as in a folder (#1950).
-    pub(super) fn select_in_marquee(&mut self, base: Vec<Arc<str>>, toggle: bool, hits: &[usize]) {
-        let keys = self.keys();
-        let named = |row: usize| keys.get(row).map(|key| Arc::clone(&key.name));
-        let inside = hits.iter().filter_map(|&row| named(row));
-        self.selection
-            .select_names(marquee_selection(base, inside, toggle));
-        if let Some(&last) = hits.last() {
-            self.cursor = Some(last);
-        }
-        self.selection.set_cursor_name(self.cursor.and_then(named));
     }
 
     /// A right press at `at` on the item `now`, last drawn at `row`: its menu.

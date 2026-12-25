@@ -117,7 +117,14 @@ own items:
   folder searched, a bin item's where it is in the bin. Never a row: rows move.
 - `explorer/selection.rs`: `press_selection` and `release_selection`, what a press and its release
   select.
-- `explorer/marquee.rs`: `marquee_selection`, what a rectangle selects.
+- `explorer/step.rs`: `bind_steps` and `on_steps`, the arrows and the like alone, with Shift and
+  with Ctrl, and `Lines`, the item each goes to.
+- `explorer/marquee.rs`: `MarqueeList`, the rectangle: a list says where it lies, and what the
+  rectangle reaches is selected with `select_hits`.
+- `explorer/typing.rs`: `TypedList`, typing a name to go to its item, by keys or an input method.
+- `explorer/header.rs`: `label_cell`, a column's header, and `ColumnList`, the dividers that size
+  the columns and fit them to their content. How the columns lie is each list's own: a folder's run
+  on from the left, the bin's lie against the right edge (`recycle_bin/columns.rs`).
 
 A page keeps what is its own: where its items come from, its buttons and dialogs. A new list uses
 these; a part that another file must draw for itself is listed with its reason in `LIST_PARTS`

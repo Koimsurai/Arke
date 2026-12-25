@@ -158,7 +158,7 @@ fn a_typed_letter_counts_once(cx: &mut TestAppContext) {
 /// typed it does what the Space key does (Quick Look); inside one it is a letter of the name.
 #[gpui::test]
 fn a_space_typed_as_a_character_opens_quick_look(cx: &mut TestAppContext) {
-    use gpui::EntityInputHandler as _;
+    use crate::explorer::TypedList as _;
     let fs = FakeFs::new();
     fs.insert_dir(
         r"C:\remote",
@@ -169,7 +169,7 @@ fn a_space_typed_as_a_character_opens_quick_look(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("down");
     let typed = |cx: &mut VisualTestContext, text: &str| {
         cx.update(|window, cx| {
-            view.update(cx, |v, cx| v.replace_text_in_range(None, text, window, cx));
+            view.update(cx, |v, cx| v.commit(text, window, cx));
         });
         cx.run_until_parked();
     };
@@ -202,7 +202,7 @@ fn a_space_typed_as_a_character_opens_quick_look(cx: &mut TestAppContext) {
 /// composes shows in a box under the cursor item; the text it commits selects as typed letters do.
 #[gpui::test]
 fn an_input_method_selects_on_commit(cx: &mut TestAppContext) {
-    use gpui::EntityInputHandler as _;
+    use crate::explorer::TypedList as _;
     let fs = FakeFs::new();
     fs.insert_dir(
         r"C:\ime",
@@ -225,11 +225,7 @@ fn an_input_method_selects_on_commit(cx: &mut TestAppContext) {
 
     // Composing "wendang": the cursor stays, the box shows under its row.
     for typed in ["w", "wen", "wendang"] {
-        cx.update(|window, cx| {
-            view.update(cx, |v, cx| {
-                v.replace_and_mark_text_in_range(None, typed, None, window, cx);
-            });
-        });
+        view.update(cx, |v, cx| v.compose(typed, cx));
         cx.run_until_parked();
     }
     assert_eq!(
@@ -249,9 +245,7 @@ fn an_input_method_selects_on_commit(cx: &mut TestAppContext) {
 
     // Committed: the type-ahead takes the text, and the box goes.
     cx.update(|window, cx| {
-        view.update(cx, |v, cx| {
-            v.replace_text_in_range(None, "\u{6587}\u{6863}", window, cx);
-        });
+        view.update(cx, |v, cx| v.commit("\u{6587}\u{6863}", window, cx));
     });
     cx.run_until_parked();
     assert_eq!(
@@ -261,11 +255,9 @@ fn an_input_method_selects_on_commit(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("list-ime-composition").is_none());
 
     // Given up (Esc in the input method): nothing selected, nothing left shown.
-    cx.update(|window, cx| {
-        view.update(cx, |v, cx| {
-            v.replace_and_mark_text_in_range(None, "zhao", None, window, cx);
-            v.replace_and_mark_text_in_range(None, "", None, window, cx);
-        });
+    view.update(cx, |v, cx| {
+        v.compose("zhao", cx);
+        v.compose("", cx);
     });
     cx.run_until_parked();
     assert!(cx.debug_bounds("list-ime-composition").is_none());

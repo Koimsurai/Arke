@@ -24,7 +24,7 @@ use gpui::{
 use super::drop_policy::Role;
 use super::fold::RowLayout;
 use super::layout;
-use super::{DropPlace, TakesDrops as _};
+use super::{ColumnList as _, DropPlace, TakesDrops as _};
 use super::{Explorer, ExplorerEvent, FocusOtherPane, GoBack, GoForward, ViewMode};
 use crate::a11y::A11yExt as _;
 use crate::theme::{self, UiFont as _};

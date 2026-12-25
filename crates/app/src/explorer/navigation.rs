@@ -358,7 +358,7 @@ impl Explorer {
             folder_view,
             fresh: false,
         });
-        self.typeahead.reset();
+        self.typing.reset();
         self.loading_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(LOADING_DELAY).await;
             let _ = this.update(cx, |this, cx| {

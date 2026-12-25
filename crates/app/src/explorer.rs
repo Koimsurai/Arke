@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use arke_core::{
     DirModel, DirService, Entry, Fs, Gen, History, IoEvent, ListTiming, NavKind, NavPage,
-    SearchResults, SearchService, Selection, SortSpec, TypeAhead,
+    SearchResults, SearchService, Selection, SortSpec,
 };
 use gpui::{
     App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding, Pixels, ScrollStrategy,
@@ -64,6 +64,7 @@ mod frame;
 mod fresh;
 mod get_access;
 pub(crate) mod groups;
+mod header;
 mod held_up;
 mod hover_info;
 mod icons;
@@ -71,7 +72,6 @@ mod kept_search;
 mod late_files;
 mod layout;
 mod length;
-mod list_ime;
 mod localized_names;
 mod marquee;
 mod navigation;
@@ -111,13 +111,17 @@ mod sortopts;
 pub(crate) use sortopts::{GroupPick, group_picks};
 mod status_chip;
 mod status_total;
+mod step;
+pub(crate) use step::{Landing, Lines, Step, bind_steps, on_steps};
 pub(crate) mod tagging;
 mod toolbar;
 pub(crate) use toolbar::{FlyoutKeys, ToolbarKeys, ToolbarStop};
 mod top_bar;
 mod tree;
+mod typing;
 #[cfg(test)]
 pub(crate) use sizes::{FolderSize, outdate as outdate_sizes};
+pub(crate) use typing::{ListTyping, TypedList, typed_text};
 mod version_marks;
 mod view;
 mod viewopts;
@@ -181,7 +185,11 @@ pub(crate) use conflicts::Answers;
 #[cfg(test)]
 pub(crate) use conflicts::Choice;
 pub(crate) use details::text_width;
-pub(crate) use marquee::{beside_text, marquee_box, marquee_selection};
+pub(crate) use header::{ColumnList, Divider, Measure, Resizing, SortedBy, label_cell};
+pub(crate) use marquee::{
+    Ground, ListBounds, Marquee, MarqueeList, Tiles, beside_text, drawn_height, lines_between,
+    lines_on_screen, select_hits,
+};
 pub(crate) use ops::commit_problem;
 pub(crate) use ops::{
     CopyFiles, CutFiles, DeleteFiles, NewFolder, PasteFiles, RedoFileOp, RedoStack, RenameFile,
@@ -324,38 +332,11 @@ pub(crate) fn bind_keys(cx: &mut App) {
     view::toasts::bind_keys(cx);
     view::list::bind_failed_keys(cx);
     crate::properties::bind_keys(cx);
+    bind_steps("FileList", cx);
     let list = Some("FileList");
     cx.bind_keys([
-        KeyBinding::new("up", SelectPrev, list),
-        KeyBinding::new("down", SelectNext, list),
-        KeyBinding::new("pageup", SelectPageUp, list),
-        KeyBinding::new("pagedown", SelectPageDown, list),
-        KeyBinding::new("home", SelectFirst, list),
-        KeyBinding::new("end", SelectLast, list),
-        KeyBinding::new("shift-up", ExtendPrev, list),
-        KeyBinding::new("shift-down", ExtendNext, list),
-        KeyBinding::new("shift-left", ExtendLeft, list),
-        KeyBinding::new("shift-right", ExtendRight, list),
-        KeyBinding::new("shift-pageup", ExtendPageUp, list),
-        KeyBinding::new("shift-pagedown", ExtendPageDown, list),
-        KeyBinding::new("shift-home", ExtendFirst, list),
-        KeyBinding::new("shift-end", ExtendLast, list),
-        // Ctrl+PageUp and Ctrl+PageDown stay the tab switch.
-        KeyBinding::new("ctrl-up", CursorPrev, list),
-        KeyBinding::new("ctrl-down", CursorNext, list),
-        KeyBinding::new("ctrl-left", CursorLeft, list),
-        KeyBinding::new("ctrl-right", CursorRight, list),
-        KeyBinding::new("ctrl-home", CursorFirst, list),
-        KeyBinding::new("ctrl-end", CursorLast, list),
-        KeyBinding::new("ctrl-space", ToggleCursor, list),
-        // Where Ctrl+Space turns the Chinese input method on and off (#944).
-        KeyBinding::new("ctrl-alt-space", ToggleCursor, list),
         KeyBinding::new("escape", Escape, list),
         KeyBinding::new("enter", OpenSelected, list),
-        // Grid view: move one cell left or right (no-op in details view).
-        // Details view with the folder tree on: expand/collapse.
-        KeyBinding::new("left", MoveLeft, list),
-        KeyBinding::new("right", MoveRight, list),
         // Only while Quick Look is open; otherwise they pass on.
         KeyBinding::new("ctrl-=", LookZoomIn, list),
         KeyBinding::new("ctrl--", LookZoomOut, list),
@@ -1142,7 +1123,7 @@ pub(crate) struct Explorer {
     /// The path bar: its text box, folder menus and autocomplete (`path_bar.rs` keeps it).
     path_bar: path_bar::PathBar,
     /// Marquee selection in progress.
-    marquee: Option<marquee::Marquee>,
+    marquee: Option<Marquee<usize>>,
     list_bounds: marquee::ListBounds,
     /// What the pane row measured of itself on the last frame (`view.rs` keeps it).
     row_slots: view::RowSlots,
@@ -1173,9 +1154,8 @@ pub(crate) struct Explorer {
     similar: similar::Similar,
     /// The "this PC" query against the index (`scope.rs` keeps it).
     pc_query: scope::PcQuery,
-    typeahead: TypeAhead,
-    /// An input method composing in the list, for the type-ahead (`list_ime.rs` keeps it).
-    list_ime: list_ime::ListIme,
+    /// The name being typed in the list (`typing.rs` keeps it).
+    typing: ListTyping,
     pub(crate) view_mode: ViewMode,
     /// The Icons view's icon size and its zoom (`icons.rs` keeps them); the photo wall's picture
     /// size too.
@@ -1580,12 +1560,7 @@ impl Explorer {
 
         let list_focus = cx.focus_handle();
         window.focus(&list_focus, cx);
-        // A composition in the list ends with its keyboard (a click elsewhere).
-        subscriptions.push(cx.on_blur(&list_focus, window, |this, _window, cx| {
-            if this.list_ime.clear() {
-                cx.notify();
-            }
-        }));
+        subscriptions.push(cx.on_blur(&list_focus, window, Self::keyboard_left));
         let grid_bench = bench
             .as_ref()
             .is_some_and(|b| b.mode() == crate::bench::BenchMode::ScrollGrid);
@@ -1646,8 +1621,7 @@ impl Explorer {
             search_pick: search_select::SearchPick::default(),
             similar: similar::Similar::new(),
             pc_query: scope::PcQuery::default(),
-            typeahead: TypeAhead::default(),
-            list_ime: list_ime::ListIme::default(),
+            typing: ListTyping::default(),
             // The grid scroll benchmark starts in large icons.
             view_mode: if grid_bench {
                 ViewMode::Icons
@@ -1933,18 +1907,6 @@ impl Explorer {
             || (!self.display.network_thumbnails
                 && self.media.update(cx, |m, _| m.known_remote(dir)))
     }
-}
-
-#[derive(Clone, Copy)]
-enum Step {
-    Prev,
-    Next,
-    Left,
-    Right,
-    PageUp,
-    PageDown,
-    First,
-    Last,
 }
 
 impl Focusable for Explorer {

@@ -47,7 +47,7 @@ Moving and selecting:
 | Shift+Up, Down, Page Up, Page Down, Home, End | Extend the selection |
 | Ctrl+Up, Ctrl+Down, Ctrl+Home, Ctrl+End | Move the cursor only, without changing what is selected. Then Ctrl+Space adds or removes the item under it, so items that aren't next to each other can be picked from the keyboard. In icon views Ctrl+Left and Ctrl+Right move sideways too. A screen reader announces the item under the cursor and whether it is selected |
 | Ctrl+A | Select all. In Quick Look on text or a document: all of its text, which Ctrl+C then copies |
-| Ctrl+numpad plus | Size every column of the Details view to fit its content |
+| Ctrl+numpad plus | Size every column of the Details view to fit its content, in the Recycle Bin too |
 | Ctrl+Space or Ctrl+Alt+Space | Add or remove the item under the cursor from the selection. Use Ctrl+Alt+Space where Ctrl+Space turns a Chinese input method on and off |
 | Type letters | Jump to the next item whose name starts with what you typed (type-to-jump). When no name does, Windows' default sound plays. Space is part of the name while you are typing. With a Chinese, Japanese or Korean input method, the jump comes when you commit what you composed; the composition shows in a small box under the selected item |
 | Esc | Close Quick look if it is open, otherwise clear the filter, otherwise clear the selection |
@@ -367,6 +367,8 @@ Sections that expand and dropdowns open with Enter, or with the screen reader's 
 | Ctrl+F | Filter the Recycle Bin by name or original location; on Home, search this PC |
 | Down, Enter | From the page's search box, into the list (Recycle Bin) |
 | Up, Down, Page Up, Page Down, Home, End | Move through the items (Recycle Bin); Left and Right too in its Icons view |
+| Shift+Up and the like · Ctrl+Up and the like · Ctrl+Space | Select as far as there · move without selecting · select the item the keyboard is on or take it out (Recycle Bin, as in a folder) |
+| Type letters · Space | Jump to the next item whose name starts so, with an input method too · select the item the keyboard is on (Recycle Bin, as in a folder) |
 | Ctrl+Shift+6 · Ctrl+Shift+1 to 4 · Ctrl+wheel | Details · the icon sizes · a size smaller or larger (Recycle Bin, as in a folder) |
 | Shift+Alt+Left, Right · Shift+Alt+Up, Down · Shift+Alt+Home, End | Move the favorite card the keyboard is on one place · a row up or down, where Up or Down goes · to the first or last place (Home) |
 | Ctrl+A | Select all the items shown (Recycle Bin) |

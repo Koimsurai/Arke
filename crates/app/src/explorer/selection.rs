@@ -7,19 +7,16 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Instant;
 
 use arke_core::{Entry, NavKind, SearchHit, Selection};
 use gpui::{App, Context, KeyDownEvent, MouseDownEvent, Pixels, ScrollStrategy, Window};
 
 use super::enter::{EnterIn, as_folder, folder_shortcut_target, is_shortcut_file, opens_here};
 use super::{
-    AppEvent, CursorFirst, CursorLast, CursorLeft, CursorNext, CursorPrev, CursorRight, Escape,
-    Explorer, ExplorerEvent, ExtendFirst, ExtendLast, ExtendLeft, ExtendNext, ExtendPageDown,
-    ExtendPageUp, ExtendPrev, ExtendRight, GoUp, InvertSelection, MoveLeft, MoveRight,
-    OpenInNewTab, OpenInSplit, OpenLocation, OpenSelected, SelectAll, SelectFirst, SelectLast,
-    SelectNext, SelectPageDown, SelectPageUp, SelectPrev, ShowProperties, SpacePreview, Step,
-    ToggleCursor, ViewColumns, ViewDetails, ViewMode, preview, spawn_thread,
+    AppEvent, Escape, Explorer, ExplorerEvent, GoUp, InvertSelection, Landing, Lines,
+    MarqueeList as _, OpenInNewTab, OpenInSplit, OpenLocation, OpenSelected, SelectAll,
+    ShowProperties, SpacePreview, Step, ToggleCursor, TypedList as _, ViewColumns, ViewDetails,
+    ViewMode, preview, spawn_thread, typed_text,
 };
 use crate::press_guard::is_double_click;
 use crate::settings::Density;
@@ -242,7 +239,24 @@ impl Explorer {
         self.pick_view_mode(ViewMode::Details, cx);
     }
 
-    pub(super) fn move_left(&mut self, _: &MoveLeft, w: &mut Window, cx: &mut Context<Self>) {
+    /// A key that goes through the list.
+    pub(super) fn key_step(
+        &mut self,
+        step: Step,
+        landing: Landing,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match (landing, step) {
+            (Landing::Select, Step::Left) => self.move_left(w, cx),
+            (Landing::Select, Step::Right) => self.move_right(w, cx),
+            (Landing::Select, _) => self.select_step(step, w, cx),
+            (Landing::Extend, _) => self.extend_step(step, w, cx),
+            (Landing::Cursor, _) => self.cursor_step(step, w, cx),
+        }
+    }
+
+    fn move_left(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         // Quick Look seeks a video back and, where items are under each other, turns a PDF's pages
         // first; otherwise the Details tree collapses.
         if self.video_seek_by(-preview::SEEK_STEP, cx)
@@ -269,7 +283,7 @@ impl Explorer {
         }
     }
 
-    pub(super) fn move_right(&mut self, _: &MoveRight, w: &mut Window, cx: &mut Context<Self>) {
+    fn move_right(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.video_seek_by(preview::SEEK_STEP, cx)
             || (!self.side_by_side() && self.turn_pdf_page(preview::PageTurn::Next, cx))
         {
@@ -355,20 +369,24 @@ impl Explorer {
         }
         let cur = self.current_cursor();
         // Grid view: up/down moves a whole row; page moves a screen of rows.
-        let (stride, page) = if self.grid_active() {
-            let cols = self.measured.grid_cols.max(1);
+        let (across, page) = if self.grid_active() {
             let rows =
                 ((window.viewport_size().height - Self::list_chrome()) / self.tile().h).floor();
-            (cols, (rows as usize).max(1) * cols)
+            (self.measured.grid_cols.max(1), (rows as usize).max(1))
         } else {
             (1, self.page_rows(window))
+        };
+        let lines = Lines {
+            len: self.list_len(),
+            across,
+            page,
         };
         // Grouped grid: up/down goes to the same column of the adjacent row (a section's last row
         // may be short).
         if self.grid_active()
             && let (Some(groups), Some(i)) = (self.grid_groups(), cur)
         {
-            let rows = isize::try_from((page / stride).max(1)).unwrap_or(1);
+            let rows = isize::try_from(page).unwrap_or(1);
             match step {
                 Step::Prev => return groups.step(i, -1),
                 Step::Next => return groups.step(i, 1),
@@ -377,29 +395,23 @@ impl Explorer {
                 _ => {}
             }
         }
-        match step {
-            Step::Prev => cur.map_or(0, |i| i.saturating_sub(stride)),
-            Step::Next => cur.map_or(0, |i| (i + stride).min(self.list_len().saturating_sub(1))),
-            Step::Left => cur.map_or(0, |i| i.saturating_sub(1)),
-            Step::Right => cur.map_or(0, |i| i + 1),
-            Step::PageUp => cur.map_or(0, |i| i.saturating_sub(page)),
-            Step::PageDown => cur.map_or(0, |i| i + page),
-            Step::First => 0,
-            Step::Last => self.list_len().saturating_sub(1),
-        }
+        lines.target(cur, step)
     }
 
-    pub(super) fn select_prev(&mut self, _: &SelectPrev, w: &mut Window, cx: &mut Context<Self>) {
-        if self.search_move(Step::Prev, w, cx) {
+    /// The arrows (Left and Right where items lie beside each other), Page Up and Page Down, Home
+    /// and End. The last four turn a PDF's pages first, in Quick Look.
+    fn select_step(&mut self, step: Step, w: &Window, cx: &mut Context<Self>) {
+        let turn = match step {
+            Step::PageUp => Some(preview::PageTurn::Prev),
+            Step::PageDown => Some(preview::PageTurn::Next),
+            Step::First => Some(preview::PageTurn::First),
+            Step::Last => Some(preview::PageTurn::Last),
+            Step::Prev | Step::Next | Step::Left | Step::Right => None,
+        };
+        if turn.is_some_and(|turn| self.turn_pdf_page(turn, cx)) || self.search_move(step, w, cx) {
             return;
         }
-        self.select_index(self.target(self.vertical_step(Step::Prev), w), cx);
-    }
-    pub(super) fn select_next(&mut self, _: &SelectNext, w: &mut Window, cx: &mut Context<Self>) {
-        if self.search_move(Step::Next, w, cx) {
-            return;
-        }
-        self.select_index(self.target(self.vertical_step(Step::Next), w), cx);
+        self.select_index(self.target(self.vertical_step(step), w), cx);
     }
 
     /// Up or Down (`step`): in Quick Look over icons or the photo wall, the previous or next item
@@ -413,66 +425,19 @@ impl Explorer {
             other => other,
         }
     }
-    pub(super) fn select_page_up(
-        &mut self,
-        _: &SelectPageUp,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.turn_pdf_page(preview::PageTurn::Prev, cx) || self.search_move(Step::PageUp, w, cx)
-        {
-            return;
-        }
-        self.select_index(self.target(Step::PageUp, w), cx);
-    }
-    pub(super) fn select_page_down(
-        &mut self,
-        _: &SelectPageDown,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.turn_pdf_page(preview::PageTurn::Next, cx)
-            || self.search_move(Step::PageDown, w, cx)
-        {
-            return;
-        }
-        self.select_index(self.target(Step::PageDown, w), cx);
-    }
-    pub(super) fn select_first(&mut self, _: &SelectFirst, w: &mut Window, cx: &mut Context<Self>) {
-        if self.turn_pdf_page(preview::PageTurn::First, cx) || self.search_move(Step::First, w, cx)
-        {
-            return;
-        }
-        self.select_index(self.target(Step::First, w), cx);
-    }
-    pub(super) fn select_last(&mut self, _: &SelectLast, w: &mut Window, cx: &mut Context<Self>) {
-        if self.turn_pdf_page(preview::PageTurn::Last, cx) || self.search_move(Step::Last, w, cx) {
-            return;
-        }
-        self.select_index(self.target(Step::Last, w), cx);
-    }
-    pub(super) fn extend_prev(&mut self, _: &ExtendPrev, w: &mut Window, cx: &mut Context<Self>) {
+
+    /// The same keys with Shift.
+    fn extend_step(&mut self, step: Step, w: &Window, cx: &mut Context<Self>) {
+        let arrow = match step {
+            Step::Left | Step::Right if !self.side_by_side() => return,
+            Step::Prev | Step::Next | Step::Left | Step::Right => true,
+            Step::PageUp | Step::PageDown | Step::First | Step::Last => false,
+        };
         // Search results with "Similar results" move by list rows, extending from hit to hit.
-        if self.search_extend_move(Step::Prev, w, cx) {
+        if arrow && self.search_extend_move(step, w, cx) {
             return;
         }
-        self.extend_index(self.target(Step::Prev, w), cx);
-    }
-    pub(super) fn extend_next(&mut self, _: &ExtendNext, w: &mut Window, cx: &mut Context<Self>) {
-        if self.search_extend_move(Step::Next, w, cx) {
-            return;
-        }
-        self.extend_index(self.target(Step::Next, w), cx);
-    }
-    pub(super) fn extend_left(&mut self, _: &ExtendLeft, w: &mut Window, cx: &mut Context<Self>) {
-        if self.side_by_side() && !self.search_extend_move(Step::Left, w, cx) {
-            self.extend_index(self.target(Step::Left, w), cx);
-        }
-    }
-    pub(super) fn extend_right(&mut self, _: &ExtendRight, w: &mut Window, cx: &mut Context<Self>) {
-        if self.side_by_side() && !self.search_extend_move(Step::Right, w, cx) {
-            self.extend_index(self.target(Step::Right, w), cx);
-        }
+        self.extend_index(self.target(step, w), cx);
     }
 
     /// Items sit side by side, so Left and Right move between them: the icons grid, the photo
@@ -481,33 +446,12 @@ impl Explorer {
     pub(super) fn side_by_side(&self) -> bool {
         self.grid_active() || self.photos_active() || self.flow_active()
     }
-    pub(super) fn extend_page_up(
-        &mut self,
-        _: &ExtendPageUp,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.extend_index(self.target(Step::PageUp, w), cx);
-    }
-    pub(super) fn extend_page_down(
-        &mut self,
-        _: &ExtendPageDown,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.extend_index(self.target(Step::PageDown, w), cx);
-    }
-    pub(super) fn extend_first(&mut self, _: &ExtendFirst, w: &mut Window, cx: &mut Context<Self>) {
-        self.extend_index(self.target(Step::First, w), cx);
-    }
-    pub(super) fn extend_last(&mut self, _: &ExtendLast, w: &mut Window, cx: &mut Context<Self>) {
-        self.extend_index(self.target(Step::Last, w), cx);
-    }
 
     /// Ctrl+arrows, Ctrl+Home and Ctrl+End: the cursor goes where the plain key would take it, and
     /// what is selected stays as it is (D#1160). The item under the cursor is told to a screen
     /// reader as the focused one, and as selected or not.
-    pub(super) fn cursor_step(&mut self, step: Step, w: &Window, cx: &mut Context<Self>) {
+    fn cursor_step(&mut self, step: Step, w: &Window, cx: &mut Context<Self>) {
+        let step = self.vertical_step(step);
         // Left and Right go sideways only where items sit side by side.
         if matches!(step, Step::Left | Step::Right) && !self.side_by_side() {
             return;
@@ -546,25 +490,6 @@ impl Explorer {
             self.scroll_to_index(ix, ScrollStrategy::Nearest);
         }
         cx.notify();
-    }
-
-    pub(super) fn cursor_prev(&mut self, _: &CursorPrev, w: &mut Window, cx: &mut Context<Self>) {
-        self.cursor_step(self.vertical_step(Step::Prev), w, cx);
-    }
-    pub(super) fn cursor_next(&mut self, _: &CursorNext, w: &mut Window, cx: &mut Context<Self>) {
-        self.cursor_step(self.vertical_step(Step::Next), w, cx);
-    }
-    pub(super) fn cursor_left(&mut self, _: &CursorLeft, w: &mut Window, cx: &mut Context<Self>) {
-        self.cursor_step(Step::Left, w, cx);
-    }
-    pub(super) fn cursor_right(&mut self, _: &CursorRight, w: &mut Window, cx: &mut Context<Self>) {
-        self.cursor_step(Step::Right, w, cx);
-    }
-    pub(super) fn cursor_first(&mut self, _: &CursorFirst, w: &mut Window, cx: &mut Context<Self>) {
-        self.cursor_step(Step::First, w, cx);
-    }
-    pub(super) fn cursor_last(&mut self, _: &CursorLast, w: &mut Window, cx: &mut Context<Self>) {
-        self.cursor_step(Step::Last, w, cx);
     }
 
     pub(super) fn select_all(&mut self, _: &SelectAll, _: &mut Window, cx: &mut Context<Self>) {
@@ -645,7 +570,7 @@ impl Explorer {
         let elsewhere = !self.list_focus.is_focused(window)
             || self.confirm_dialog.is_open()
             || self.similar_focused()
-            || self.typeahead.is_typing(Instant::now());
+            || self.typing.under_way();
         if elsewhere {
             cx.propagate();
             return;
@@ -1070,7 +995,7 @@ impl Explorer {
             self.open_row_in_tab(ix, m.shift, cx);
         }
         if let Some(base) = marquee_base {
-            self.start_row_marquee(ix, event.position, base, m.control);
+            self.start_marquee(event.position, base, m.control, Some(ix));
         }
         cx.notify();
     }
@@ -1363,16 +1288,9 @@ impl Explorer {
         if self.confirm_dialog.is_open() {
             return;
         }
-        let ks = &event.keystroke;
-        if ks.modifiers.control || ks.modifiers.alt || ks.modifiers.platform {
-            return;
-        }
-        let Some(text) = ks.key_char.as_deref() else {
+        let Some(text) = typed_text(event) else {
             return;
         };
-        if text.is_empty() || text.chars().any(char::is_control) {
-            return;
-        }
         // K plays or pauses the video Quick Look plays (Space closes Quick Look, as ever).
         // F switches it to fullscreen and back.
         if (text.eq_ignore_ascii_case("k") && self.video_toggle_play(cx))
@@ -1386,48 +1304,6 @@ impl Explorer {
             cx.stop_propagation();
             return;
         }
-        // With Quick Look on another key, Space selects the item the keyboard is on, or the first
-        // one, as in File Explorer (#2327).
-        if text == " " && !self.typeahead.is_typing(Instant::now()) {
-            if !event.is_held && !self.stick_selected(cx) {
-                self.select_index(self.current_cursor().unwrap_or(0), cx);
-            }
-            cx.stop_propagation();
-            return;
-        }
-        // Taken here, the key is stopped, so Windows doesn't also make it a character for the
-        // list's input method handler (`list_ime.rs`): a letter counts once.
-        if self.type_ahead(text, event.is_held, cx) {
-            cx.stop_propagation();
-        }
-    }
-
-    /// Type-to-select with `text`, typed or committed by an input method (`list_ime.rs`). When no
-    /// name matches, the system's default sound says so, as in File Explorer (#1693), unless
-    /// `quiet` (the repeats of a held key). False when the list takes no type-ahead now: Space
-    /// outside a name being typed, searching or filtering (the keys go to the search box), nothing
-    /// listed.
-    pub(super) fn type_ahead(&mut self, text: &str, quiet: bool, cx: &mut Context<Self>) -> bool {
-        // Space starts no type-ahead: it is the Quick Look command's key (`space_preview_action`)
-        // or selects (`on_list_key_down`). Inside a name being typed it is a letter.
-        if text == " " && !self.typeahead.is_typing(Instant::now()) {
-            return false;
-        }
-        if self.search.mode || self.is_filtering() {
-            return false;
-        }
-        // The list on screen, so a match inside an expanded folder lands on its own row.
-        let Some(list) = self.view() else {
-            return false;
-        };
-        let found = self
-            .typeahead
-            .input(text, Instant::now(), &list, self.cursor);
-        if let Some(ix) = found {
-            self.select_index(ix, cx);
-        } else if !quiet {
-            self.services.shell.beep();
-        }
-        true
+        self.key_typed(text, event.is_held, cx);
     }
 }

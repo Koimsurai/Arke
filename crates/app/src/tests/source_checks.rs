@@ -2915,25 +2915,11 @@ const LIST_PARTS: &[(&str, &[Listed])] = &[
     ),
     (
         "marquee_box(",
-        &[
-            ("explorer/marquee.rs", 2, "the selection rectangle"),
-            (
-                "recycle_bin.rs",
-                1,
-                "goes when the bin's rectangle is the list's",
-            ),
-        ],
+        &[("explorer/marquee/drawn.rs", 2, "the selection rectangle")],
     ),
     (
         "CursorStyle::ResizeLeftRight",
-        &[
-            ("explorer/details.rs", 1, "the dividers between columns"),
-            (
-                "recycle_bin.rs",
-                1,
-                "goes when the bin's header is the list's",
-            ),
-        ],
+        &[("explorer/header.rs", 1, "the dividers between columns")],
     ),
     (
         "BTreeSet<usize>",

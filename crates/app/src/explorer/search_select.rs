@@ -533,17 +533,12 @@ impl Explorer {
         };
         let at = self.similar_row().map(|(at, _)| at);
         let hits = self.marquee_rows(area, keys.len(), |row| hit_at_row(row, at));
-        // The selection before the drag (kept with Ctrl) and the hits in the box.
-        let selection = &mut self.search_pick.selection;
-        let inside = hits
-            .iter()
-            .filter_map(|&ix| keys.get(ix).map(|e| Arc::clone(&e.name)));
-        selection.select_names(super::marquee::marquee_selection(base, inside, toggle));
-        if let Some(&last) = hits.last() {
-            self.search.cursor = Some(last);
+        if !hits.is_empty() {
             self.similar.unfocus();
-            selection.set_cursor_name(keys.get(last).map(|e| Arc::clone(&e.name)));
         }
+        let cursor = &mut self.search.cursor;
+        let selection = &mut self.search_pick.selection;
+        super::marquee::select_hits(selection, &keys, cursor, &hits, base, toggle);
     }
 
     // ───────────────────────── Location (#398) ─────────────────────────

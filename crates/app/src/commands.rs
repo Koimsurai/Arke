@@ -43,6 +43,8 @@ const UNDO_CONTEXTS: &[&str] = &["Explorer", "Sidebar", "HomePage", "RecycleBin"
 /// The views the Recycle Bin has too (#1042): it takes their default keys, as a folder does.
 const VIEW_DEFAULTS: &[&str] = &["Explorer", "RecycleBin"];
 const LIST: &[&str] = &["FileList"];
+/// Every list of items: the Recycle Bin's too.
+const LISTS: &[&str] = &["FileList", "RecycleItems"];
 /// Where Tab walks the window's stops (`workspace/sidebar_keys.rs`).
 const TAB_STOPS: &[&str] = &[
     "FileList",
@@ -590,13 +592,18 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::explorer::ViewPhotos
     ),
     command!("toggle_tree", EXPLORER, [], crate::explorer::ToggleTree),
-    command!("select_all", LIST, ["ctrl-a"], crate::explorer::SelectAll),
+    command!("select_all", LISTS, ["ctrl-a"], crate::explorer::SelectAll),
     // Ctrl+numpad plus, as in Explorer: every Details column to fit its content. The numpad key
     // reports "+", and so does Ctrl+Shift+= (the shift is taken up by producing the character).
-    command!("fit_columns", LIST, ["ctrl-+"], crate::explorer::FitColumns),
+    command!(
+        "fit_columns",
+        LISTS,
+        ["ctrl-+"],
+        crate::explorer::FitColumns
+    ),
     command!(
         "invert_selection",
-        LIST,
+        LISTS,
         [],
         crate::explorer::InvertSelection
     ),

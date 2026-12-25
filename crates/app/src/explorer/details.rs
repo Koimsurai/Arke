@@ -17,6 +17,7 @@
 //! - Link target is read in the background (`Fs::read_link`, never on the UI thread) and cached
 //!   per listing.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -31,12 +32,12 @@ use gpui::{
     SharedString, Window, div, prelude::*, px, svg,
 };
 
+use super::header::{ColumnList, Divider, Measure, Resizing, SortedBy, label_cell};
+use super::marquee::lines_on_screen;
 use super::view::cells::{date_cell, size_cell};
 use super::{AppEvent, Explorer, ViewMode, layout, spawn_thread};
-use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::prefs::Col;
-use crate::splitter::{DragEnd, Look, Splitter};
 use crate::theme;
 use crate::workspace::TooltipBelowExt as _;
 
@@ -62,10 +63,8 @@ struct LinkTargets {
 /// where the folder's links point. Only this module changes it; the layout asks whether a drag
 /// holds Name's width.
 pub(super) struct DetailsView {
-    /// Column widths were dragged but not saved yet (saved on release).
-    resized: bool,
-    /// Pressed on a column divider: which column, where (x), and its width then.
-    drag: Option<(Col, Pixels, Pixels)>,
+    /// The column divider being dragged.
+    resizing: Resizing,
     /// Where the symlinks and junctions in this folder point (Link target column).
     link_targets: LinkTargets,
     /// Dates as their columns show them (see [`DateTexts`]); drawing reads them through `&self`.
@@ -75,8 +74,7 @@ pub(super) struct DetailsView {
 impl DetailsView {
     pub(super) fn new() -> Self {
         Self {
-            resized: false,
-            drag: None,
+            resizing: Resizing::default(),
             link_targets: LinkTargets::default(),
             dates: RefCell::default(),
         }
@@ -84,13 +82,13 @@ impl DetailsView {
 
     /// A divider is being dragged and has moved: Name keeps its width until the release.
     pub(super) const fn holds_name(&self) -> bool {
-        self.resized && self.drag.is_some()
+        self.resizing.moved()
     }
 
     /// A column divider is being dragged.
     #[cfg(test)]
     pub(super) const fn dragging(&self) -> bool {
-        self.drag.is_some()
+        self.resizing.dragging()
     }
 }
 
@@ -414,115 +412,65 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let active = self.search.sort.filter(|s| s.column == column);
-        let label: SharedString = label.into();
-        div()
-            .id(("search-header", column as usize))
-            .debug_selector(move || format!("search-header-{}", column.key()))
-            .a11y_column_header(label.clone(), active.map(|s| s.ascending))
-            .flex()
-            .h_full()
-            .items_center()
-            .gap(theme::s_4())
-            .when(active.is_some(), |d| {
-                d.text_color(theme::text()).font_weight(theme::FW_STRONG)
-            })
-            .child(div().min_w_0().truncate().child(label))
-            .children(active.map(|s| {
-                // Same arrow as the Details headers: up for ascending.
-                svg()
-                    .path(Icon::ChevronRight.path())
-                    .size(theme::icon_sm())
-                    .flex_none()
-                    .text_color(theme::text_muted())
-                    .with_transformation(gpui::Transformation::rotate(gpui::radians(
-                        if s.ascending {
-                            -std::f32::consts::FRAC_PI_2
-                        } else {
-                            std::f32::consts::FRAC_PI_2
-                        },
-                    )))
-            }))
-            .cursor_pointer()
-            .hover(|s| s.text_color(theme::text()))
-            .tooltip_below(t!("col.sort_hint").into_owned())
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.click_search_header(column, cx);
-            }))
+        label_cell(
+            ("search-header", column as usize),
+            || format!("search-header-{}", column.key()),
+            label.into(),
+            active.map(|s| SortedBy::alone(s.ascending)),
+            true,
+        )
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            this.click_search_header(column, cx);
+        }))
     }
 
     fn header_cell(&self, col: Col, cx: &mut Context<Self>) -> AnyElement {
         // Not a place to sort by where the folder can't be (a server has no created time).
         let sort_column = col.sort_column().filter(|c| self.sort_offered(*c));
         let key = sort_column.and_then(|c| self.sort.key_of(c));
-        let primary = key.is_some_and(|(ix, _)| ix == 0);
-        let several = self.sort.key_count() > 1;
-        // Sort direction: small arrow from the same icon set (up for ascending), and the key's
-        // place when sorting by more than one column.
-        let arrow = key.map(|(_, ascending)| {
-            svg()
-                .path(Icon::ChevronRight.path())
-                .size(theme::icon_sm())
-                .flex_none()
-                .text_color(theme::text_muted())
-                .with_transformation(gpui::Transformation::rotate(gpui::radians(if ascending {
-                    -std::f32::consts::FRAC_PI_2
-                } else {
-                    std::f32::consts::FRAC_PI_2
-                })))
-        });
-        let place = key.filter(|_| several).map(|(ix, _)| {
-            div()
-                .flex_none()
-                .text_size(theme::fs_11())
-                .text_color(theme::text_subtle())
-                .child((ix + 1).to_string())
+        let sorted = key.map(|(place, ascending)| SortedBy {
+            ascending,
+            place,
+            several: self.sort.key_count() > 1,
         });
         let label: SharedString = col.label().into_owned().into();
         let order = self.col_order();
-        let cell = div()
-            .id(("details-header", col as usize))
-            .debug_selector(move || format!("details-header-{}", col.key()))
-            .a11y_column_header(label.clone(), key.map(|(_, ascending)| ascending))
-            .flex()
-            .h_full()
-            .items_center()
-            .gap(theme::s_4())
-            .when(key.is_some(), |d| d.text_color(theme::text()))
-            .when(primary, |d| d.font_weight(theme::FW_STRONG))
-            .child(div().min_w_0().truncate().child(label.clone()))
-            .children(arrow)
-            .children(place)
-            .when_some(sort_column, |d, column| {
-                d.cursor_pointer()
-                    .hover(|s| s.text_color(theme::text()))
-                    .tooltip_below(t!("col.sort_hint").into_owned())
-                    .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
-                        let sort = if e.modifiers().shift {
-                            this.sort.shift_toggled(column)
-                        } else {
-                            this.sort.toggled(column)
-                        };
-                        this.set_sort(sort, cx);
-                    }))
+        let cell = label_cell(
+            ("details-header", col as usize),
+            || format!("details-header-{}", col.key()),
+            label.clone(),
+            sorted,
+            sort_column.is_some(),
+        )
+        .when_some(sort_column, |d, column| {
+            d.tooltip_below(t!("col.sort_hint").into_owned())
+                .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                    let sort = if e.modifiers().shift {
+                        this.sort.shift_toggled(column)
+                    } else {
+                        this.sort.toggled(column)
+                    };
+                    this.set_sort(sort, cx);
+                }))
+        })
+        // Reordering: drag any header but Name, and those of a zip, onto another.
+        .when(col.movable(), |d| {
+            d.on_drag(DraggedHeader(col), move |_, _, _, cx| {
+                cx.new(|_| HeaderGhost(label.clone()))
             })
-            // Reordering: drag any header but Name, and those of a zip, onto another.
-            .when(col.movable(), |d| {
-                d.on_drag(DraggedHeader(col), move |_, _, _, cx| {
-                    cx.new(|_| HeaderGhost(label.clone()))
-                })
-            })
-            .drag_over::<DraggedHeader>(move |style, dragged, _, _| {
-                // A line where the column will land: before this one when moving left, after it
-                // when moving right.
-                match drop_side(dragged.0, col, &order) {
-                    Some(true) => style.border_r_2().border_color(theme::signal()),
-                    Some(false) => style.border_l_2().border_color(theme::signal()),
-                    None => style,
-                }
-            })
-            .on_drop(cx.listener(move |this, dragged: &DraggedHeader, _, cx| {
-                this.move_column(dragged.0, col, cx);
-            }));
+        })
+        .drag_over::<DraggedHeader>(move |style, dragged, _, _| {
+            // A line where the column will land: before this one when moving left, after it
+            // when moving right.
+            match drop_side(dragged.0, col, &order) {
+                Some(true) => style.border_r_2().border_color(theme::signal()),
+                Some(false) => style.border_l_2().border_color(theme::signal()),
+                None => style,
+            }
+        })
+        .on_drop(cx.listener(move |this, dragged: &DraggedHeader, _, cx| {
+            this.move_column(dragged.0, col, cx);
+        }));
         if col == Col::Name {
             // The label part of the Name header (see `name_header`).
             return cell.flex_1().min_w_0().into_any_element();
@@ -554,106 +502,6 @@ impl Explorer {
         });
     }
 
-    /// Sizes `col` (`None`: its default) while it is dragged or fitted: the folder's own column
-    /// while it remembers its view (#732), otherwise the app-wide one every window draws.
-    fn size_column(&mut self, col: Col, width: Option<Pixels>, cx: &mut Context<Self>) {
-        if let Some(columns) = self.own_columns_mut() {
-            columns.set_width(col, width);
-            cx.notify();
-        } else {
-            crate::prefs::set_width(col, width, cx);
-        }
-        self.details.resized = true;
-    }
-
-    /// After resizing: save the widths, for the folder shown while it remembers its view, or to
-    /// settings (shared by all windows).
-    pub(crate) fn save_column_widths(&mut self, cx: &mut Context<Self>) {
-        if !std::mem::take(&mut self.details.resized) {
-            return;
-        }
-        // The folder has columns of its own only while it remembers its view (`size_column`).
-        if self.folder_columns().is_some() {
-            log::info!("column widths for the folder shown");
-            self.remember_columns(cx);
-            return;
-        }
-        log::info!(
-            "column widths: {:?}",
-            Col::ALL.map(crate::prefs::stored_width)
-        );
-        crate::prefs::save_widths(cx);
-    }
-
-    /// A divider was double-clicked, or "Size column to fit" chosen on the header's menu (#1398):
-    /// fit `col` to what the visible rows show in it (and its header), like Explorer; with nothing
-    /// to measure, back to its default width.
-    pub(crate) fn autofit_column(&mut self, col: Col, window: &Window, cx: &mut Context<Self>) {
-        let width = self.content_width(col, window);
-        log::info!("column fit: {col:?} {width:?}");
-        self.size_column(col, width, cx);
-        self.save_column_widths(cx);
-    }
-
-    /// Ctrl+numpad plus: fit every column of the Details view (or of the search results) to its
-    /// content. Elsewhere the key passes on.
-    pub(super) fn fit_columns(
-        &mut self,
-        _: &super::FitColumns,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if !self.fit_all_columns(window, cx) {
-            cx.propagate();
-        }
-    }
-
-    /// Fits each shown column as a double-click on its divider does (the same measuring, so
-    /// bounded to the rows on screen), saving the widths once. Returns false where there is no
-    /// header to fit.
-    pub(crate) fn fit_all_columns(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
-        if self.failed.is_some() || !(self.search.mode || self.view_mode == ViewMode::Details) {
-            return false;
-        }
-        // Without rows nothing is measured: the columns stay as they are.
-        let fitted: Vec<(Col, Pixels)> = std::iter::once(Col::Name)
-            .chain(self.shown_columns())
-            .filter_map(|col| Some((col, self.content_width(col, window)?)))
-            .collect();
-        log::info!("column fit all: {fitted:?}");
-        for (col, width) in fitted {
-            self.size_column(col, Some(width), cx);
-        }
-        self.save_column_widths(cx);
-        true
-    }
-
-    /// The width `col` needs for its header and the rows on screen (`None` without rows).
-    fn content_width(&self, col: Col, window: &Window) -> Option<Pixels> {
-        let measure = |text: &str, size: Pixels, weight: gpui::FontWeight| {
-            text_width(window, text, size, weight)
-        };
-        let text_w = |text: &str, size: Pixels| measure(text, size, gpui::FontWeight::NORMAL);
-        let widths = if self.search.mode {
-            self.search_cell_widths(col, &text_w)?
-        } else {
-            self.detail_cell_widths(col, &text_w)?
-        };
-        if widths.is_empty() {
-            return None;
-        }
-        // The header: its label (semibold, as the primary sort key draws it) with room for the
-        // sort arrow and the key's place.
-        let mut header = measure(&col.label(), theme::fs_12(), theme::FW_STRONG)
-            + (theme::s_4() + theme::icon_sm()) * 2.;
-        if col == Col::Name {
-            header += self.name_lead(self.tree_active().then_some(0));
-        }
-        // A little air so subpixel rounding never truncates the widest text.
-        let widest = widths.into_iter().fold(header, Ord::max);
-        Some((widest + theme::s_4()).ceil())
-    }
-
     /// What comes before the name text in the Name column: the checkbox, the tree's indent and
     /// chevron at `depth`, and the icon, each with its gap.
     pub(super) fn name_lead(&self, depth: Option<u16>) -> Pixels {
@@ -680,11 +528,7 @@ impl Explorer {
     }
 
     /// Widths of `col`'s cells in the Details rows on screen, measured with `text_w`.
-    fn detail_cell_widths(
-        &self,
-        col: Col,
-        text_w: &dyn Fn(&str, Pixels) -> Pixels,
-    ) -> Option<Vec<Pixels>> {
+    fn detail_cell_widths(&self, col: Col, text_w: Measure<'_>) -> Option<Vec<Pixels>> {
         let view = self.view()?;
         let tree = self.tree_active();
         let mut widths = Vec::new();
@@ -770,11 +614,7 @@ impl Explorer {
     }
 
     /// Widths of `col`'s cells in the search results on screen, measured with `text_w`.
-    fn search_cell_widths(
-        &self,
-        col: Col,
-        text_w: &dyn Fn(&str, Pixels) -> Pixels,
-    ) -> Option<Vec<Pixels>> {
+    fn search_cell_widths(&self, col: Col, text_w: Measure<'_>) -> Option<Vec<Pixels>> {
         let results = self.search.results.as_ref()?;
         let mut widths = Vec::new();
         let base = self.search_in_name().map(std::path::PathBuf::from);
@@ -811,15 +651,8 @@ impl Explorer {
         &self,
         handle: &gpui::UniformListScrollHandle,
     ) -> std::ops::Range<usize> {
-        let row = self.laid_out_row_height();
-        let top = -handle.0.borrow().base_handle.offset().y;
         let height = self.list_bounds.get().size.height;
-        // Row counts on screen, never negative.
-        let (first, last) = (
-            (top / row).floor().max(0.) as usize,
-            ((top + height) / row).ceil().max(0.) as usize,
-        );
-        first..last
+        lines_on_screen(handle, height, self.laid_out_row_height())
     }
 
     // ───────────────────────── Cells ─────────────────────────
@@ -1120,60 +953,79 @@ fn shown_extension(entry: &Entry) -> SharedString {
         .map_or_default(|dot| SharedString::from(entry.name[dot..].to_owned()))
 }
 
-impl Explorer {
-    /// `cell` with its column's divider on its right edge: dragging it sizes `col` (the columns
-    /// to its right move along), double-clicking fits it to its content.
-    fn resizable<E: ParentElement + Styled>(&self, cell: E, col: Col, cx: &mut Context<Self>) -> E {
-        cell.relative().child(self.column_resize_handle(col, cx))
+/// The columns of the Details view and of the search results.
+impl ColumnList for Explorer {
+    const DIVIDER: Divider = Divider::Right;
+
+    fn resizing(&self) -> &Resizing {
+        &self.details.resizing
     }
 
-    /// Divider on a column header's right edge, in the gap to the next column (or the row's
-    /// padding after the last one): drag to resize, double-click to fit the content.
-    fn column_resize_handle(&self, col: Col, cx: &mut Context<Self>) -> impl IntoElement {
-        // Columns are 12 px apart: the divider sits in the middle, 8 px wide for an easy grab.
-        let hit = div()
-            .absolute()
-            .top_0()
-            .bottom_0()
-            .right(px(-10.))
-            .w(crate::theme::scaled_px(8.))
-            .flex()
-            .justify_center();
-        let line = div()
-            .w(px(1.))
-            .h(crate::theme::scaled_px(14.))
-            .my_auto()
-            .bg(theme::line());
-        let dragging = self.details.drag.is_some_and(|d| d.0 == col);
-        Splitter::new(("col-resize", col as usize), gpui::CursorStyle::ResizeLeftRight)
-            .look(Look::Subtle)
-            .dragging(dragging)
-            .on_start(cx.listener(move |this, e: &MouseDownEvent, _, cx| {
-                log::info!("column resize start: {col:?}");
-                this.activate_on_press(cx);
-                this.details.drag = Some((col, e.position.x, this.column_width(col)));
-            }))
-            .on_double_click(cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                this.activate_on_press(cx);
-                this.autofit_column(col, window, cx);
-            }))
-            // The column's left edge stays put; its right edge moves as far as the cursor did since
-            // the press, so it neither jumps to the cursor nor lags behind it.
-            .on_drag(cx.listener(move |this, e: &gpui::MouseMoveEvent, _, cx| {
-                if let Some((c, from, start)) = this.details.drag
-                    && c == col
-                {
-                    this.size_column(col, Some(start + e.position.x - from), cx);
-                    cx.notify();
-                }
-            }))
-            .on_end(cx.listener(|this, _: &DragEnd, _, cx| {
-                if this.details.drag.take().is_some() {
-                    this.save_column_widths(cx);
-                    cx.notify();
-                }
-            }))
-            .render(hit, line)
+    fn resizing_mut(&mut self) -> &mut Resizing {
+        &mut self.details.resizing
+    }
+
+    fn column_label(&self, col: Col) -> Cow<'static, str> {
+        col.label()
+    }
+
+    fn sized_columns(&self, _: &Window) -> Option<Vec<Col>> {
+        let header = self.search.mode || self.view_mode == ViewMode::Details;
+        (header && self.failed.is_none()).then(|| {
+            std::iter::once(Col::Name)
+                .chain(self.shown_columns())
+                .collect()
+        })
+    }
+
+    fn drawn_width(&self, col: Col, _: &Window) -> Pixels {
+        self.column_width(col)
+    }
+
+    /// The folder's own column while it remembers its view (#732), otherwise the app-wide one
+    /// every window draws.
+    fn give_width(&mut self, col: Col, width: Option<Pixels>, cx: &mut Context<Self>) {
+        if let Some(columns) = self.own_columns_mut() {
+            columns.set_width(col, width);
+            cx.notify();
+        } else {
+            crate::prefs::set_width(col, width, cx);
+        }
+    }
+
+    /// For the folder shown while it remembers its view, or to settings (shared by all windows).
+    fn save_widths(&mut self, cx: &mut Context<Self>) {
+        // The folder has columns of its own only while it remembers its view (`give_width`).
+        if self.folder_columns().is_some() {
+            log::info!("column widths for the folder shown");
+            self.remember_columns(cx);
+            return;
+        }
+        log::info!(
+            "column widths: {:?}",
+            Col::ALL.map(crate::prefs::stored_width)
+        );
+        crate::prefs::save_widths(cx);
+    }
+
+    fn cell_widths(&self, col: Col, measure: Measure<'_>) -> Option<Vec<Pixels>> {
+        if self.search.mode {
+            self.search_cell_widths(col, measure)
+        } else {
+            self.detail_cell_widths(col, measure)
+        }
+    }
+
+    fn before_label(&self, col: Col) -> Pixels {
+        if col == Col::Name {
+            self.name_lead(self.tree_active().then_some(0))
+        } else {
+            px(0.)
+        }
+    }
+
+    fn divider_pressed(&mut self, cx: &mut Context<Self>) {
+        self.activate_on_press(cx);
     }
 }
 

@@ -1,0 +1,233 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
+//! The same presses, keys and rectangles do the same in every list of items: a folder's rows, the
+//! column view's current column, search results and the Recycle Bin (docs/architecture.md, "Lists
+//! of items"). What is selected is read as a screen reader does. A list that comes to select in a
+//! way of its own fails here.
+
+use gpui::{Modifiers, MouseButton, Pixels, Point, TouchPhase, point, px};
+
+use super::screen::{self, Screen};
+use super::touch::{swipe, touch};
+use super::*;
+use crate::explorer::{InvertSelection, ViewMode};
+
+const NAMES: [&str; 5] = ["f0_x.txt", "f1_x.txt", "f2_x.txt", "f3_x.txt", "f4_x.txt"];
+
+/// A list with [`NAMES`] in it, from the top.
+struct List {
+    what: &'static str,
+    /// Where its first row starts.
+    origin: Point<Pixels>,
+    row: Pixels,
+}
+
+impl List {
+    /// On the name of row `ix`.
+    fn on(&self, ix: usize) -> Point<Pixels> {
+        self.origin + point(px(60.), self.row * (ix as f32 + 0.5))
+    }
+
+    /// In the empty space under the rows.
+    fn blank(&self) -> Point<Pixels> {
+        self.origin + point(px(200.), self.row * (NAMES.len() as f32 + 2.5))
+    }
+
+    /// Drags a rectangle from the empty space to row `ix`.
+    fn drag_up_to(&self, cx: &mut VisualTestContext, ix: usize, held: Modifiers) {
+        let to = self.on(ix);
+        cx.simulate_mouse_down(self.blank(), MouseButton::Left, held);
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), held);
+        cx.simulate_mouse_up(to, MouseButton::Left, held);
+    }
+
+    /// The rows selected are these.
+    #[track_caller]
+    fn expect(&self, cx: &mut VisualTestContext, rows: &[usize], after: &str) {
+        cx.run_until_parked();
+        let screen = Screen::read(cx);
+        let selected: Vec<usize> = NAMES
+            .iter()
+            .enumerate()
+            .filter(|(_, name)| {
+                screen
+                    .with_role("ListBoxOption")
+                    .any(|n| n.label().starts_with(**name) && n.selected() == Some(true))
+            })
+            .map(|(ix, _)| ix)
+            .collect();
+        assert_eq!(selected, rows, "{}, after {after}", self.what);
+    }
+}
+
+/// What every list does.
+fn selects_like_every_list(list: &List, cx: &mut VisualTestContext) {
+    let (none, ctrl, shift) = (Modifiers::none(), Modifiers::control(), Modifiers::shift());
+
+    // The press selects, not its release. In a selection of several it may start a drag of them
+    // all, so there the release does.
+    cx.simulate_mouse_down(list.on(1), MouseButton::Left, none);
+    list.expect(cx, &[1], "a press");
+    cx.simulate_mouse_up(list.on(1), MouseButton::Left, none);
+    list.expect(cx, &[1], "its release");
+    cx.simulate_click(list.on(3), ctrl);
+    list.expect(cx, &[1, 3], "Ctrl+click");
+    cx.simulate_mouse_down(list.on(1), MouseButton::Left, none);
+    list.expect(cx, &[1, 3], "a press on one of two");
+    cx.simulate_mouse_up(list.on(1), MouseButton::Left, none);
+    list.expect(cx, &[1], "its release");
+    cx.simulate_click(list.on(3), shift);
+    list.expect(cx, &[1, 2, 3], "Shift+click");
+    cx.simulate_click(list.on(2), ctrl);
+    list.expect(cx, &[1, 3], "Ctrl+click on a selected one");
+
+    // Keys, from the row last clicked.
+    cx.simulate_keystrokes("down");
+    list.expect(cx, &[3], "Down");
+    cx.simulate_keystrokes("shift-up shift-up");
+    list.expect(cx, &[1, 2, 3], "Shift+Up twice");
+    cx.simulate_keystrokes("shift-end");
+    list.expect(cx, &[3, 4], "Shift+End, from where Shift started");
+    cx.simulate_keystrokes("home");
+    list.expect(cx, &[0], "Home");
+    cx.simulate_keystrokes("ctrl-down ctrl-down");
+    list.expect(cx, &[0], "Ctrl+Down only takes the cursor along");
+    cx.simulate_keystrokes("ctrl-space");
+    list.expect(cx, &[0, 2], "Ctrl+Space");
+    cx.simulate_keystrokes("ctrl-end shift-pageup");
+    list.expect(cx, &[0, 1, 2], "Shift+Page Up from the last one picked");
+    cx.simulate_keystrokes("pagedown down");
+    list.expect(cx, &[4], "Page Down, and Down at the end");
+    cx.dispatch_action(InvertSelection);
+    list.expect(cx, &[0, 1, 2, 3], "Invert selection");
+    cx.simulate_keystrokes("ctrl-a");
+    list.expect(cx, &[0, 1, 2, 3, 4], "Ctrl+A");
+
+    // Rectangles.
+    cx.simulate_click(list.blank(), none);
+    list.expect(cx, &[], "a click beside the items");
+    list.drag_up_to(cx, 3, none);
+    list.expect(cx, &[3, 4], "a rectangle");
+    list.drag_up_to(cx, 2, ctrl);
+    list.expect(cx, &[2], "a rectangle with Ctrl, which flips");
+    list.drag_up_to(cx, 4, none);
+    list.expect(cx, &[4], "a rectangle, which starts over");
+
+    // A finger, down on an item that isn't selected: with nothing to scroll it draws one too.
+    let (from, to) = (list.on(3), list.on(1));
+    touch(cx, 1, TouchPhase::Started, from);
+    swipe(cx, 1, from, to - from, 6);
+    touch(cx, 1, TouchPhase::Ended, to);
+    list.expect(cx, &[1, 2, 3], "a finger's rectangle");
+}
+
+/// What every list does whose keys aren't a search box's: typing goes to the item named so.
+fn typing_goes_to_a_name(list: &List, shell: &FakeShell, cx: &mut VisualTestContext) {
+    let beeps = || shell.beeps.load(Ordering::Relaxed);
+    let before = beeps();
+    cx.simulate_click(list.blank(), Modifiers::none());
+    cx.simulate_keystrokes("f 3");
+    list.expect(cx, &[3], "the start of a name");
+    assert_eq!(beeps(), before, "{}: each key matched", list.what);
+    cx.simulate_keystrokes("q");
+    list.expect(cx, &[3], "a key no name has there");
+    assert_eq!(beeps(), before + 1, "{}: which it says", list.what);
+}
+
+/// A folder with [`NAMES`] in it, open and loaded, in a whole window: that is what follows a
+/// finger.
+fn open_folder<'a>(
+    cx: &'a mut TestAppContext,
+    shell: &Arc<FakeShell>,
+) -> (Entity<Explorer>, &'a mut VisualTestContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\", vec![dir("p")]);
+    fs.insert_dir(r"C:\p", NAMES.map(|n| file(n, 1)).into());
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(shell), r"C:\p");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    screen::connect(cx);
+    cx.run_until_parked();
+    (view, cx)
+}
+
+/// The list `view` draws, whose rows start `left` from its left edge.
+fn list_of(
+    what: &'static str,
+    view: &Entity<Explorer>,
+    left: Pixels,
+    cx: &mut VisualTestContext,
+) -> List {
+    let (bounds, row) = view.update(cx, |v, _| (v.list_bounds_for_test(), v.row_height()));
+    List {
+        what,
+        origin: bounds.origin + point(left, px(0.)),
+        row,
+    }
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_folder_selects_like_every_list(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = open_folder(cx, &shell);
+    let list = list_of("a folder", &view, px(0.), cx);
+    selects_like_every_list(&list, cx);
+    typing_goes_to_a_name(&list, &shell, cx);
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_current_column_selects_like_every_list(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = open_folder(cx, &shell);
+    view.update(cx, |v, cx| v.pick_view_mode(ViewMode::Columns, cx));
+    wait_until(cx, &view, "the parent's column", |v| {
+        v.view_mode == ViewMode::Columns
+    });
+    let all = list_of("the current column", &view, px(0.), cx);
+    let parent = wait_drawn(cx, "parent-column");
+    let left = parent.right() - all.origin.x;
+    let list = list_of("the current column", &view, left, cx);
+    selects_like_every_list(&list, cx);
+    typing_goes_to_a_name(&list, &shell, cx);
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn search_results_select_like_every_list(cx: &mut TestAppContext) {
+    let (view, cx) = open_folder(cx, &Arc::default());
+    cx.dispatch_action(FocusSearch);
+    // Exactly this: no "Similar results" row, which the keys stop at too.
+    cx.simulate_input("'_x");
+    wait_until(cx, &view, "search results", |v| final_hits(v).len() == 5);
+    view.update(cx, |v, cx| {
+        v.click_search_header(arke_core::SearchColumn::Name, cx);
+    });
+    cx.run_until_parked();
+    let list = list_of("search results", &view, px(0.), cx);
+    selects_like_every_list(&list, cx);
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_recycle_bin_selects_like_every_list(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (_ws, cx) = open_recycle_page(cx, &shell, &NAMES);
+    let bounds = wait_drawn(cx, "recycle-list");
+    let list = List {
+        what: "the Recycle Bin",
+        origin: bounds.origin,
+        row: crate::theme::h_row(),
+    };
+    selects_like_every_list(&list, cx);
+    typing_goes_to_a_name(&list, &shell, cx);
+}
+
+/// Where what is drawn as `selector` is.
+fn wait_drawn(cx: &mut VisualTestContext, selector: &'static str) -> gpui::Bounds<Pixels> {
+    wait_screen(cx, selector, |cx| cx.debug_bounds(selector).is_some());
+    cx.debug_bounds(selector).expect("just seen")
+}

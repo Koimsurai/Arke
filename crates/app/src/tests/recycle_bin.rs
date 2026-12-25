@@ -674,6 +674,112 @@ fn the_bins_columns_can_be_resized(cx: &mut TestAppContext) {
     cx.update(|_, cx| crate::prefs::set_width(Col::Location, None, cx));
 }
 
+/// A double-click on a divider fits the bin's column to what the rows show in it, and Ctrl+numpad
+/// plus fits them all, as in a folder's Details view. A text longer than the room there is leaves
+/// Name its own.
+#[gpui::test]
+fn the_bins_columns_fit_their_content(cx: &mut TestAppContext) {
+    use crate::prefs::Col;
+    use gpui::{Modifiers, MouseButton, Pixels, point, px};
+    let shell = Arc::new(FakeShell::default());
+    let mut from = [
+        "C:/a-folder-with-a-name-long-enough-to-need-a-wider-column",
+        "C:/o",
+    ];
+    let fill = |shell: &FakeShell, names: &str, from: [&str; 2]| {
+        *shell.recycled.lock() = from
+            .iter()
+            .zip(1u64..)
+            .map(|(from, n)| crate::shell::RecycledItem {
+                now: format!("C:/$Recycle.Bin/S-1/$R{n}"),
+                name: format!("{names}{n}.txt"),
+                from: PathBuf::from(from),
+                deleted: Some(std::time::UNIX_EPOCH + Duration::from_secs(n)),
+                size: n,
+                is_dir: false,
+            })
+            .collect();
+    };
+    fill(&shell, "a", from);
+    let (page, cx) = open_bin_page(cx, &shell);
+    cx.simulate_resize(gpui::size(px(1600.), px(900.)));
+    wait_screen(cx, "the Original location", |cx| {
+        cx.update(|window, _| window.refresh());
+        cx.debug_bounds("recycle-from-0").is_some()
+    });
+    let fitted = |text: &str| -> Pixels {
+        // The test text system draws every character 0.6 em wide; a little air after it.
+        let chars = f32::from(u16::try_from(text.chars().count()).expect("a short text"));
+        (px(chars * 12. * 0.6) + px(4.)).ceil()
+    };
+    let double_click = |cx: &mut VisualTestContext, column: &'static str| {
+        let header = cx.debug_bounds(column).expect("the header is drawn");
+        let at = point(header.left() - crate::theme::s_12() / 2., header.center().y);
+        for click_count in [1, 2] {
+            cx.simulate_event(gpui::MouseDownEvent {
+                button: MouseButton::Left,
+                position: at,
+                modifiers: Modifiers::none(),
+                click_count,
+                first_mouse: false,
+            });
+            cx.simulate_event(gpui::MouseUpEvent {
+                button: MouseButton::Left,
+                position: at,
+                modifiers: Modifiers::none(),
+                click_count,
+            });
+        }
+        cx.run_until_parked();
+    };
+
+    double_click(cx, "recycle-header-From");
+    let width = crate::prefs::width(Col::Location);
+    assert_eq!(width, fitted(from[0]));
+    let saved = cx.update(|_, cx| {
+        let store = crate::settings::SettingsStore::global(cx).read(cx);
+        store.settings.column_widths.get(Col::Location)
+    });
+    assert_eq!(saved, Some(f32::from(width) as u16));
+    assert_eq!(crate::prefs::user_width(Col::Size), None, "it alone");
+
+    // All at once, to a path the list has no room for.
+    let long = format!("C:/{}", "x".repeat(300));
+    from[0] = &long;
+    fill(&shell, "b", from);
+    page.update(cx, crate::recycle_bin::RecycleBin::reload);
+    wait_screen(cx, "the new items", |cx| {
+        bin_rows(cx) == ["b2.txt", "b1.txt"]
+    });
+    cx.simulate_resize(gpui::size(px(1300.), px(900.)));
+    for _ in 0..3 {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+    cx.dispatch_action(crate::explorer::FitColumns);
+    cx.run_until_parked();
+    assert!(crate::prefs::width(Col::Size) < Col::Size.default_width());
+    let name = cx.debug_bounds("recycle-header-Name").expect("drawn");
+    assert!(name.size.width >= px(199.), "{name:?}");
+    let drawn = cx.debug_bounds("recycle-header-From").expect("still there");
+    assert!(
+        (drawn.size.width - crate::prefs::width(Col::Location)).abs() <= px(1.),
+        "as wide as it can be: {drawn:?}"
+    );
+
+    // Tiles have no columns.
+    cx.update(|_, cx| {
+        for col in [Col::Location, Col::Modified, Col::Size] {
+            crate::prefs::set_width(col, None, cx);
+        }
+    });
+    cx.dispatch_action(crate::explorer::ViewIcons);
+    cx.run_until_parked();
+    cx.dispatch_action(crate::explorer::FitColumns);
+    cx.run_until_parked();
+    assert_eq!(crate::prefs::user_width(Col::Size), None);
+}
+
 /// #2752: the bin's sizes are written as large as its dates and its locations.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
@@ -1087,6 +1193,55 @@ fn the_bin_error_message_takes_the_keyboard(cx: &mut TestAppContext) {
     assert!(bin_focused(cx), "{:?}", bin_reads(cx));
 }
 
+/// Far down a long bin a rectangle takes the row under it at every display scale, as in a folder
+/// (#1449): rows are drawn in whole device pixels, and a computed height is off by a row there.
+#[gpui::test]
+fn a_marquee_takes_the_bin_rows_under_it(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton, point, px};
+    const ITEMS: u64 = 400;
+    let shell = Arc::new(FakeShell::default());
+    *shell.recycled.lock() = (1..=ITEMS)
+        .map(|n| crate::shell::RecycledItem {
+            now: format!(r"C:\$Recycle.Bin\S-1\$R{n}"),
+            name: format!("f{n:03}.txt"),
+            from: PathBuf::from(r"C:\o"),
+            deleted: Some(std::time::UNIX_EPOCH + Duration::from_secs(n)),
+            size: n,
+            is_dir: false,
+        })
+        .collect();
+    let (_page, cx) = open_bin_page(cx, &shell);
+    wait_screen(cx, "the bin is listed", |cx| !bin_rows(cx).is_empty());
+    for scale in [1., 1.25, 1.5, 1.75, 2.25] {
+        cx.simulate_scale_factor_change(scale);
+        cx.run_until_parked();
+        scroll_bin_to_end(cx);
+        let list = cx.debug_bounds("recycle-list").expect("the list is drawn");
+        let mut checked = 0;
+        for row in (300..ITEMS).step_by(3) {
+            let id: &'static str = format!("recycle-deleted-{row}").leak();
+            let Some(at) = cx
+                .debug_bounds(id)
+                .filter(|at| at.top() > list.top() && at.bottom() < list.bottom())
+            else {
+                continue;
+            };
+            // From the empty space left of the rows into this one only.
+            let y = at.center().y;
+            let from = point(list.left() + px(6.), y - px(2.));
+            let to = point(list.left() + px(60.), y + px(2.));
+            cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+            cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::none());
+            cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+            // The newest first.
+            let name = format!("f{:03}.txt", ITEMS - row);
+            assert_eq!(bin_selected(cx), [name], "{scale}");
+            checked += 1;
+        }
+        assert!(checked > 2, "{scale}: {checked}");
+    }
+}
+
 /// #812: a rectangle dragged from the list's empty space selects the rows it reaches into, with
 /// Ctrl it flips them, and a press on empty space clears the selection.
 #[gpui::test]
@@ -1249,6 +1404,84 @@ fn the_bin_selects_items_not_rows(cx: &mut TestAppContext) {
     assert_eq!(restored(1), [at(2)]);
 }
 
+/// Typing in the bin goes to the item of that name, as in a folder: one of several of the name
+/// after another, among those the filter shows, and what an input method composes when it is
+/// committed. Space selects.
+#[gpui::test]
+fn typing_in_the_bin_goes_to_a_name(cx: &mut TestAppContext) {
+    use crate::explorer::TypedList as _;
+    let shell = Arc::new(FakeShell::default());
+    *shell.recycled.lock() = [
+        "same.txt",
+        "alpha.txt",
+        "same.txt",
+        "\u{6587}\u{6863}.txt",
+        "a b.txt",
+    ]
+    .iter()
+    .zip(1u64..)
+    .map(|(name, n)| crate::shell::RecycledItem {
+        now: format!(r"C:\$Recycle.Bin\S-1\$R{n}"),
+        name: (*name).to_owned(),
+        from: PathBuf::from(r"C:\o"),
+        deleted: Some(std::time::UNIX_EPOCH + Duration::from_secs(1000 - n)),
+        size: 1,
+        is_dir: false,
+    })
+    .collect();
+    let (page, cx) = open_bin_page(cx, &shell);
+    wait_screen(cx, "the listing's end", offers_whole_bin);
+
+    cx.simulate_keystrokes("space");
+    assert_eq!(bin_rows_selected(cx), [0], "Space selects the first one");
+    cx.simulate_keystrokes("s");
+    assert_eq!(bin_rows_selected(cx), [0], "it is one of the name");
+    cx.simulate_keystrokes("s");
+    assert_eq!(bin_rows_selected(cx), [2], "the next of the name");
+    cx.simulate_keystrokes("s");
+    assert_eq!(bin_rows_selected(cx), [0], "and around");
+
+    // Composed: a box under the row, and nothing selected until it is committed. After a pause: a
+    // name of its own.
+    page.update(cx, |page, cx| {
+        page.typing_mut().reset();
+        page.compose("wendang", cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(bin_rows_selected(cx), [0], "nothing yet");
+    let list = cx.debug_bounds("recycle-list").expect("the list is drawn");
+    let shown = cx
+        .debug_bounds("list-ime-composition")
+        .expect("the composition is shown");
+    let under = list.top() + crate::theme::s_4() + crate::theme::h_row();
+    assert!(
+        (shown.top() - under).abs() <= gpui::px(1.),
+        "under the first row, at {under:?}: {shown:?}"
+    );
+    cx.simulate_input_method_text("\u{6587}\u{6863}", false);
+    assert_eq!(bin_rows_selected(cx), [3], "committed");
+    assert!(cx.debug_bounds("list-ime-composition").is_none());
+
+    // Leaving the list gives up what is being composed. Its search box takes what is typed there.
+    page.update(cx, |page, cx| page.compose("zhao", cx));
+    cx.simulate_keystrokes("ctrl-f");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("list-ime-composition").is_none());
+    let beeps = shell.beeps.load(Ordering::Relaxed);
+    cx.simulate_input("a");
+    wait_screen(cx, "filtered", |cx| {
+        bin_rows(cx) == ["same.txt", "alpha.txt", "same.txt", "a b.txt"]
+    });
+    cx.simulate_keystrokes("down");
+    cx.simulate_keystrokes("a space b");
+    assert_eq!(
+        bin_rows_selected(cx),
+        [3],
+        "a space is a letter of a name, and the rows are those shown"
+    );
+    assert_eq!(shell.beeps.load(Ordering::Relaxed), beeps);
+}
+
 /// #1362: a press and drag on a row does what it does in a folder's Details view. From the row's
 /// blank space (after a short name, left of the size) it draws a rectangle and lets go without
 /// changing what it selected; from the icon, a text or a row already selected it drags the item.
@@ -1396,8 +1629,9 @@ fn the_bin_shows_icons_and_keeps_its_view(cx: &mut TestAppContext) {
         TOTAL,
         "Left: back to the first item, and no further"
     );
-    cx.simulate_keystrokes("end down");
-    assert_eq!(picked(cx), 1, "Down on the last line stays");
+    // From over the end of a short last line, Down goes to the last item, as in a folder.
+    cx.simulate_keystrokes("end up right down");
+    assert_eq!(picked(cx), 1);
     cx.simulate_keystrokes("home");
     assert_eq!(picked(cx), TOTAL);
 

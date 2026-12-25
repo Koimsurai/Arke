@@ -281,10 +281,8 @@ impl Explorer {
                         this.put_localized_names(cx);
                     }
                     Err(e) => {
-                        this.error = Some(
-                            rust_i18n::t!("props.rename_failed", error = e.to_string())
-                                .into_owned(),
-                        );
+                        this.error =
+                            Some(t!("props.rename_failed", error = e.to_string()).into_owned());
                     }
                 }
                 cx.notify();

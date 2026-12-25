@@ -18,7 +18,6 @@ use arke_core::site::off_disk;
 use arke_core::text::decode_text;
 use arke_core::{Entry, Fs};
 use gpui::{Context, Pixels, point, px};
-use rust_i18n::t;
 
 use super::super::{AppEvent, spawn_thread};
 use super::office::{SlidesView, WorkbookView, load_office};

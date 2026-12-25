@@ -34,7 +34,6 @@ use std::time::Instant;
 use arke_core::tags::{Tag, TagColor, TagId, TagItems, row_key};
 use arke_core::{Entry, Gen};
 use gpui::{App, Context, SharedString, Window};
-use rust_i18n::t;
 
 use super::Explorer;
 use crate::settings::SettingsStore;

@@ -16,7 +16,6 @@ use gpui::{
     AnyElement, ClickEvent, Context, MouseDownEvent, SharedString, Transformation, Window,
     anchored, deferred, div, prelude::*, px, radians, svg,
 };
-use rust_i18n::t;
 
 use super::Explorer;
 use crate::a11y::A11yExt as _;

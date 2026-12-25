@@ -17,7 +17,6 @@
 use std::borrow::Cow;
 
 use arke_core::SortColumn;
-use rust_i18n::t;
 
 use crate::explorer::ViewMode;
 use crate::explorer::drop_policy::DragDefault;

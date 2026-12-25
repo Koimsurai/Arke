@@ -21,7 +21,6 @@ use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Div, ElementId, MouseButton, MouseDownEvent,
     Pixels, SharedString, Stateful, Window, canvas, div, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::menu::MenuAt;
 use super::{FileDropTarget as _, Sidebar, SidebarAction, SidebarRow, row};

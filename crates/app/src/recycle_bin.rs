@@ -52,7 +52,6 @@ use gpui::{
     SharedString, Subscription, TouchPhase, UniformListScrollHandle, WeakEntity, Window, actions,
     canvas, deferred, div, point, prelude::*, px, svg, uniform_list,
 };
-use rust_i18n::t;
 
 use arke_core::filetype::{FileKind, kind_for_extension};
 use arke_core::filter::FieldMatch;

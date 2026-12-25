@@ -33,7 +33,6 @@ use gpui::{
     AnyElement, Context, ElementId, MouseButton, MouseDownEvent, Pixels, ScrollStrategy, Window,
     div, point, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::{AppEvent, Explorer, ToggleTree, ViewMode};
 use crate::assets::Icon;

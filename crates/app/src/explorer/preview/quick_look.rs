@@ -17,7 +17,6 @@ use gpui::{
     MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollEvent, SharedString, Window, anchored,
     canvas, deferred, div, img, point, prelude::*, px,
 };
-use rust_i18n::t;
 
 use super::super::AppEvent;
 use super::load::{gzip_summary, shows_pixel_size};

@@ -19,7 +19,6 @@
 //! - Log reading, file writes and clipboard access run on background threads.
 
 use gpui::{App, Context, SharedString, div, prelude::*, svg};
-use rust_i18n::t;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -978,7 +977,6 @@ mod tests {
         MAX_PASTE, MAX_URL, compose, encode, installed_from, issue_url, log_tail, to_paste,
     };
     use crate::update::PackageManager;
-    use rust_i18n::t;
 
     #[test]
     fn a_report_names_where_arke_was_installed_from() {

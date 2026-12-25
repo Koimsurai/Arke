@@ -14,7 +14,6 @@
 use std::borrow::Cow;
 
 use gpui::{AnyElement, Context, div, prelude::*};
-use rust_i18n::t;
 
 use super::rows::{self, group_with, needs};
 use super::{

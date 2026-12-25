@@ -24,7 +24,6 @@ use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 
 use gpui::{App, Global};
-use rust_i18n::t;
 use sha2::{Digest, Sha256};
 
 use crate::build_info::{self, Channel};

@@ -9,7 +9,6 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, MouseUpEvent, Window, div,
     prelude::*, px,
 };
-use rust_i18n::t;
 
 use super::sidebar::SidebarAction;
 use super::tooltips::{note_drop, note_menu_open};

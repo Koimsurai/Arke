@@ -12,7 +12,6 @@ use std::time::Duration;
 
 use arke_core::archive_path::{ArchivePath, in_archive};
 use gpui::{App, Context};
-use rust_i18n::t;
 
 use super::enter::{EnterIn, as_folder, opens_here};
 use super::preview::PreviewPane;

@@ -5,7 +5,6 @@
 //! The pane's toasts: the notice ("Copied 3 items", with Undo or another action), progress of
 //! file operations and extraction, and errors, stacked in the paper's bottom-right.
 
-use rust_i18n::t;
 use std::sync::Arc;
 use std::time::Duration;
 

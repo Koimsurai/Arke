@@ -5,7 +5,6 @@
 //! Where a tab is: going to a folder (or a page), pinned tabs, discs and retries after a
 //! failure, back and forward through history, up, refresh and reload.
 
-use rust_i18n::t;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;

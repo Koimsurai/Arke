@@ -16,7 +16,6 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable as _, SharedString,
     Window, div, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::rows::{
     OptionFont, Ui, card, choice, choice_with, expander, readable, row, row_over, set, sub_row,

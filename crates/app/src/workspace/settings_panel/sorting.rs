@@ -12,7 +12,6 @@ use arke_core::SortColumn;
 use gpui::{
     AnyElement, App, ClickEvent, Context, SharedString, WeakEntity, Window, div, prelude::*,
 };
-use rust_i18n::t;
 
 use super::rows::{
     Flag, card, choice, choice_flagged, readable, set, sub_row, switch, text_button, two_controls,

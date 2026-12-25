@@ -42,7 +42,6 @@ use gpui::{
     KeyBinding, MouseDownEvent, Pixels, SharedString, Window, actions, anchored, canvas, deferred,
     div, point, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::drop_policy::{Role, Target as DropTarget};
 use super::{

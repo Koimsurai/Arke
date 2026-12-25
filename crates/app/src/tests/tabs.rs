@@ -2190,7 +2190,7 @@ fn folder_keys_work_on_home(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, fs, r"C:\t\sub");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\t\sub"));
-    let home = Some(rust_i18n::t!("home.title").into_owned());
+    let home = Some(t!("home.title").into_owned());
     let open_home = |cx: &mut VisualTestContext| {
         super::open_home(cx, false);
         assert_eq!(shown_page(cx), home);
@@ -4497,7 +4497,7 @@ fn a_tab_tooltip_is_the_full_path(cx: &mut TestAppContext) {
     cx.run_until_parked();
     ws.update(cx, |ws, cx| {
         let tip = ws.tab_tip(ws.active, cx);
-        assert_eq!(tip, Some(rust_i18n::t!("home.title").into_owned()));
+        assert_eq!(tip, Some(t!("home.title").into_owned()));
     });
 }
 

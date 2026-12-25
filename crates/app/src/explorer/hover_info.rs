@@ -35,7 +35,6 @@ use gpui::{
     MouseMoveEvent, Pixels, Point, Render, ScrollEvent, SharedString, Task, WeakEntity, Window,
     canvas, div, prelude::*,
 };
-use rust_i18n::t;
 
 use super::sizes::FolderSize;
 use super::view::decor::Decoration;

@@ -9,7 +9,6 @@ use std::rc::Rc;
 
 use arke_core::tags::TagColor;
 use gpui::{App, FocusHandle, KeyDownEvent, Pixels, Window, div, prelude::*};
-use rust_i18n::t;
 
 use crate::a11y::A11yExt as _;
 use crate::components::{hue_strip, hues, swatch_dot, swatch_ring};

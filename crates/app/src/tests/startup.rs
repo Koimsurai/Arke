@@ -147,7 +147,7 @@ fn restores_home_from_the_last_session(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(
         shown_page(cx),
-        Some(rust_i18n::t!("home.title").into_owned()),
+        Some(t!("home.title").into_owned()),
         "it opens on Home"
     );
     assert_eq!(ws.update(cx, |ws, cx| ws.session_snapshot(cx)), session);

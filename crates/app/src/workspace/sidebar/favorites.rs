@@ -13,7 +13,6 @@ use gpui::{
     Focusable as _, MouseButton, MouseDownEvent, Pixels, SharedString, Subscription, Window, div,
     prelude::*, svg,
 };
-use rust_i18n::t;
 
 use super::pin_drag::start_pin_drag;
 use super::sections::{section_id, section_rule};

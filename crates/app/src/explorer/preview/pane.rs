@@ -22,7 +22,6 @@ use gpui::{
     AnyElement, Bounds, ClickEvent, Context, MouseDownEvent, MouseMoveEvent, ObjectFit, Pixels,
     Point, SharedString, Window, div, img, prelude::*, px,
 };
-use rust_i18n::t;
 
 use super::super::details::DateTexts;
 use super::super::sizes::Total;
@@ -2212,7 +2211,6 @@ where
 
 #[cfg(test)]
 mod tests {
-    use rust_i18n::t;
 
     use super::detail_icon;
 

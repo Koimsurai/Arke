@@ -20,7 +20,6 @@ use gpui::{
     AnyElement, App, Context, Entity, Focusable as _, Pixels, Point, SharedString, Window,
     anchored, deferred, div, prelude::*, px,
 };
-use rust_i18n::t;
 
 use super::access::own_access;
 use super::{

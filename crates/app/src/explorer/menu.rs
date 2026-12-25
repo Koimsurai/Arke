@@ -34,7 +34,6 @@
 //!   bar), made as the list's are, and the submenus of the window's own menus;
 //! - `tags.rs`: "Tags", which puts tags on the items.
 
-use rust_i18n::t;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;

@@ -9,7 +9,6 @@ use std::borrow::Cow;
 use std::rc::Rc;
 
 use gpui::{AnyElement, App, FocusHandle, div, prelude::*, px};
-use rust_i18n::t;
 
 use super::rows::set;
 use crate::a11y::A11yExt as _;

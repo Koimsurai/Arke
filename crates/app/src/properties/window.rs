@@ -12,7 +12,6 @@ use gpui::{
     App, Bounds, Context, Point, Size, TitlebarOptions, Window, WindowBounds, WindowHandle,
     WindowOptions, prelude::*, px, size,
 };
-use rust_i18n::t;
 
 use super::{Properties, leaf, sc};
 use crate::explorer::Services;

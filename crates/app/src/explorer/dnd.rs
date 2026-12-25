@@ -52,7 +52,6 @@ use gpui::{
     MouseUpEvent, ParentElement, Pixels, PlatformInput, Point, Render, RenderImage, SharedString,
     StyleRefinement, Styled, WeakEntity, Window, canvas, div,
 };
-use rust_i18n::t;
 
 use super::drop_policy::{
     self as policy, Allowed, Button, Choice, Dest, DestKind, DragDefault, DropDecision, DropInput,

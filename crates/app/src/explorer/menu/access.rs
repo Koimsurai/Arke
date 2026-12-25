@@ -6,7 +6,6 @@
 //! and what a typed letter comes to.
 
 use gpui::SharedString;
-use rust_i18n::t;
 
 use super::{MenuCommand, MenuEntry};
 use crate::shell::Access;

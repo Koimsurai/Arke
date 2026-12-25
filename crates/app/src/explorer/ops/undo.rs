@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui::{App, Context, Global, Window};
-use rust_i18n::t;
 
 use super::{OpFollowUp, RedoFileOp, UndoFileOp};
 use crate::explorer::extract_undo::Made;

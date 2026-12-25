@@ -288,7 +288,6 @@ pub(super) enum SidebarAction {
 /// The menu of a part's heading on Home, in the words the sidebar's headings use.
 pub(super) fn home_part_menu(part: crate::settings::HomePart) -> Vec<SidebarRow> {
     use crate::settings::HomePart;
-    use rust_i18n::t;
     let name = match part {
         HomePart::Favorites => t!("sidebar.favorites"),
         HomePart::Drives => t!("home.drives"),
@@ -453,7 +452,7 @@ impl TabRow {
         if !self.pinned {
             return self.tip.clone();
         }
-        let pinned = rust_i18n::t!("sidebar.tab_pinned");
+        let pinned = t!("sidebar.tab_pinned");
         Some(match &self.tip {
             Some(tip) => format!("{pinned}\n{tip}"),
             None => pinned.into_owned(),
@@ -971,11 +970,9 @@ pub(super) fn display_name(path: &Path) -> String {
 pub(super) fn location_name(loc: &arke_core::Location) -> String {
     match loc {
         arke_core::Location::Folder(path) => display_name(path),
-        arke_core::Location::Page(arke_core::NavPage::Home) => {
-            rust_i18n::t!("home.title").into_owned()
-        }
+        arke_core::Location::Page(arke_core::NavPage::Home) => t!("home.title").into_owned(),
         arke_core::Location::Page(arke_core::NavPage::RecycleBin) => {
-            rust_i18n::t!("recycle.title").into_owned()
+            t!("recycle.title").into_owned()
         }
     }
 }

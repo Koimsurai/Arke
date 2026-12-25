@@ -11,7 +11,6 @@ use std::time::Instant;
 use gpui::{
     AnyElement, Context, Entity, MouseDownEvent, MouseMoveEvent, Window, div, prelude::*, px,
 };
-use rust_i18n::t;
 
 use super::sides::Spot;
 use super::{DraggedTab, Tab, Workspace};

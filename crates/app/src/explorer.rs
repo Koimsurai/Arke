@@ -10,7 +10,6 @@
 //! Directory I/O goes through `DirService`, search through `SearchService`, and Shell calls run
 //! on background threads. Results come back over flume channels and are handled in `handle_event`.
 
-use rust_i18n::t;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};

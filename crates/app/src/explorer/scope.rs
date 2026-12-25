@@ -35,7 +35,6 @@ use gpui::{
     MouseButton, MouseDownEvent, Pixels, SharedString, Window, actions, anchored, deferred, div,
     prelude::*, svg,
 };
-use rust_i18n::t;
 
 use super::filters::PanelGeometry;
 use super::search_select::Fresh;

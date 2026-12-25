@@ -15,7 +15,6 @@ use gpui::{
     AnyElement, App, FontStyle, FontWeight, InteractiveText, ObjectFit, SharedString,
     StrikethroughStyle, StyledText, TextRun, UnderlineStyle, div, img, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::preview::{MdImage, MdImages, TextSelect, select_runs, text_piece};
 use crate::assets::Icon;

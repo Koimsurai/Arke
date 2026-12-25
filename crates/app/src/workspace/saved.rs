@@ -22,7 +22,6 @@ use std::sync::Arc;
 use arke_core::NavKind;
 use arke_core::path::{PathMove, apply_move, path_move};
 use gpui::{App, ClickEvent, Context, Entity, Subscription, Task, Window, prelude::*};
-use rust_i18n::t;
 
 use super::Workspace;
 use super::sides::Spot;

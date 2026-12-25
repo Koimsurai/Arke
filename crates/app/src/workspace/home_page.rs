@@ -8,7 +8,6 @@
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, Subscription, Window, div, prelude::*, px,
 };
-use rust_i18n::t;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

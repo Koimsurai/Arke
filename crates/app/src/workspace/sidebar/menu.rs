@@ -15,7 +15,6 @@ use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, Context, KeyDownEvent, MouseDownEvent,
     MouseMoveEvent, Pixels, Point, SharedString, Window, canvas, div, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::submenu::{HoverWait, RowBounds, opens_submenu};
 use super::tree::place_default_name;

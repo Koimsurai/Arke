@@ -18,7 +18,6 @@ pub(crate) mod placeholders;
 mod remote_clip;
 mod remote_drop;
 
-use rust_i18n::t;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};

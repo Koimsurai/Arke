@@ -5,8 +5,6 @@
 //! Buttons drawn with the pane's look that other views use too: the ghost icon buttons, the
 //! window's caption buttons and the bars' vertical divider.
 
-use rust_i18n::t;
-
 use gpui::{App, ClickEvent, SharedString, Window, WindowControlArea, div, prelude::*, px, svg};
 
 use super::super::toolbar::ToolbarStop as _;

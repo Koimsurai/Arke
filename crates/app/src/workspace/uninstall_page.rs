@@ -9,7 +9,6 @@
 //! everything once this one is gone and shows the summary (`uninstall.rs`).
 
 use gpui::{App, ClickEvent, Context, FocusHandle, KeyBinding, Window, actions, div, prelude::*};
-use rust_i18n::t;
 
 use super::settings_panel::{SettingsPanel, card};
 use crate::a11y::A11yExt as _;

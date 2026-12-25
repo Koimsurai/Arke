@@ -33,7 +33,6 @@ use gpui::{
     AnyElement, App, Context, Div, ObjectFit, Pixels, RenderImage, SharedString, Stateful, div,
     img, prelude::*, svg,
 };
-use rust_i18n::t;
 
 use super::super::Explorer;
 use super::super::cloud::States;

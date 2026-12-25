@@ -19,7 +19,7 @@ pub(crate) enum BackupError {
     #[error("{0}")]
     Serialize(#[source] serde_json::Error),
     /// The file to import does not exist.
-    #[error("{}", rust_i18n::t!("backup.missing"))]
+    #[error("{}", t!("backup.missing"))]
     Missing {
         /// The file that was asked for.
         path: PathBuf,
@@ -43,13 +43,13 @@ pub(crate) enum BackupError {
         source: std::io::Error,
     },
     /// The file is not JSON.
-    #[error("{}", rust_i18n::t!("backup.not_json"))]
+    #[error("{}", t!("backup.not_json"))]
     NotJson(#[source] serde_json::Error),
     /// The file is JSON but not Arke settings.
-    #[error("{}", rust_i18n::t!("backup.not_arke"))]
+    #[error("{}", t!("backup.not_arke"))]
     NotArke,
     /// The file looks like Arke settings but a field does not fit.
-    #[error("{}", rust_i18n::t!("backup.broken", error = .0))]
+    #[error("{}", t!("backup.broken", error = .0))]
     Broken(#[source] serde_json::Error),
 }
 

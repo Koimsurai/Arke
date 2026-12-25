@@ -5,7 +5,6 @@
 //! The parts of a row: the name as shown and its rename box, icons and thumbnails, the size,
 //! date and location cells, and the row's wash.
 
-use rust_i18n::t;
 use std::cell::Cell;
 use std::ops::Range;
 use std::path::{Path, PathBuf};

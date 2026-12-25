@@ -45,7 +45,7 @@ fn closing_the_last_tab_can_open_home(cx: &mut TestAppContext) {
     assert_eq!(tab_names(cx).len(), 1);
     assert_eq!(
         shown_page(cx),
-        Some(rust_i18n::t!("home.title").into_owned()),
+        Some(t!("home.title").into_owned()),
         "the tab shows Home"
     );
     // Closing it again while Home shows leaves it be.

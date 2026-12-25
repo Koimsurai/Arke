@@ -440,7 +440,7 @@ impl Col {
 
     /// Header label.
     pub(crate) fn label(self) -> std::borrow::Cow<'static, str> {
-        rust_i18n::t!(self.row().text)
+        t!(self.row().text)
     }
 
     /// Whether its cells read as numbers, at the right edge.
@@ -966,9 +966,9 @@ pub(crate) fn dates_label(full: bool) -> std::borrow::Cow<'static, str> {
     use crate::shell::Shell as _;
     let (shell, now) = (crate::platform::SystemShell, std::time::SystemTime::now());
     if full {
-        rust_i18n::t!("settings.dates_full", example = shell.format_time(now))
+        t!("settings.dates_full", example = shell.format_time(now))
     } else {
-        rust_i18n::t!(
+        t!(
             "settings.dates_short",
             example = shell.format_time_short(now)
         )

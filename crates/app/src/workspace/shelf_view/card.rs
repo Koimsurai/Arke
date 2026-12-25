@@ -23,7 +23,6 @@ use gpui::{
     Pixels, ScrollStrategy, SharedString, Stateful, Subscription, UniformListScrollHandle, Window,
     div, prelude::*, px, relative, uniform_list,
 };
-use rust_i18n::t;
 
 use super::{SHELF_ROW, file_name, item_kind};
 use crate::a11y::{self, A11yExt as _};

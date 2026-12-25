@@ -12,7 +12,6 @@ use arke_core::archive_path::in_archive;
 use arke_core::path::{shown, shown_text};
 use arke_core::site::{Site, off_disk, site_of};
 use gpui::{Context, Window};
-use rust_i18n::t;
 
 use super::archive::is_archive;
 use super::{MenuCommand, open_with_list};

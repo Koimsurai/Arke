@@ -35,7 +35,6 @@ use std::time::SystemTime;
 use arke_core::time::days_from_civil;
 use arke_core::{Entry, SortColumn, SortSpec};
 use gpui::{AnyElement, ClickEvent, Context, SharedString, div, prelude::*, px, svg};
-use rust_i18n::t;
 
 use super::{Explorer, ViewMode};
 use crate::a11y::A11yExt as _;

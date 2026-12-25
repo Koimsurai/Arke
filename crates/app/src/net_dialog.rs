@@ -35,7 +35,6 @@ use gpui::{
     KeyBinding, KeyDownEvent, MouseDownEvent, Pixels, ScrollStrategy, SharedString, Subscription,
     UniformListScrollHandle, Window, actions, canvas, div, prelude::*, svg, uniform_list,
 };
-use rust_i18n::t;
 
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;

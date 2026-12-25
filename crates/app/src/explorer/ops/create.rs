@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui::{Context, Window};
-use rust_i18n::t;
 
 use super::{NewFolder, OpFollowUp, made_item};
 use crate::explorer::{AppEvent, Explorer, spawn_thread};

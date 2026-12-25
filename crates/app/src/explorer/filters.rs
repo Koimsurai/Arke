@@ -34,7 +34,6 @@ use gpui::{
     AnimationExt as _, AnyElement, App, Bounds, ClickEvent, Context, Focusable as _, MouseButton,
     MouseDownEvent, Pixels, Task, Window, canvas, div, prelude::*, svg,
 };
-use rust_i18n::t;
 
 use super::scope::{PanelItem, Scope};
 use super::similar::SimilarRow;

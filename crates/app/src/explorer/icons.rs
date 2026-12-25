@@ -20,7 +20,6 @@ use gpui::{
     AnyElement, Context, DispatchPhase, HitboxBehavior, PinchEvent, Pixels, ScrollDelta,
     ScrollEvent, TouchPhase, Window, canvas, prelude::*, px,
 };
-use rust_i18n::t;
 
 use super::{Explorer, ViewIcons, ViewIconsExtraLarge, ViewIconsMedium, ViewIconsSmall, ViewMode};
 use crate::theme;

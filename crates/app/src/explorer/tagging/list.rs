@@ -27,7 +27,6 @@ use gpui::{
     SharedString, Stateful, StyleRefinement, Subscription, Task, Window, actions, anchored,
     deferred, div, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::super::dnd::{Added, DropPlace, TakesDrops as _};
 use super::super::drop_policy::Target;

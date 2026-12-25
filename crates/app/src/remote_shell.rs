@@ -45,7 +45,6 @@ use arke_core::site::{Site, off_disk, site_of};
 use arke_core::{Entry, EntryKind};
 use arke_remote::{RemoteError, Remotes, TransferSink};
 use parking_lot::Mutex;
-use rust_i18n::t;
 
 use crate::shell::WindowRef;
 use crate::shell::{

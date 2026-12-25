@@ -37,7 +37,6 @@ use gpui::{
     FocusHandle, Focusable, KeyBinding, MouseButton, MouseDownEvent, Pixels, Point, ScrollHandle,
     SharedString, Stateful, Window, actions, canvas, div, point, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use arke_core::format::format_size;
 

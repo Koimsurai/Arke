@@ -18,7 +18,6 @@ use std::sync::Arc;
 
 use gpui::{AnyElement, App, Pixels, RenderImage, Window, img, prelude::*};
 use parking_lot::RwLock;
-use rust_i18n::t;
 
 pub(crate) use crate::platform::drive_look::DriveLook;
 use crate::shell::{Place, PlaceKind, Shell};

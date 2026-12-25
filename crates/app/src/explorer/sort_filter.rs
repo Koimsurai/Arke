@@ -5,7 +5,6 @@
 //! What the list shows and in which order: sorting (inline, or in the background for large
 //! folders) and the filter box and search on top of it.
 
-use rust_i18n::t;
 use std::path::Path;
 use std::sync::Arc;
 

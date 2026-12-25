@@ -6,7 +6,6 @@
 //! selection actions, view switcher, Copy/Move to the other pane, what folds into "⋯", and the
 //! info text about the folder or selection.
 
-use rust_i18n::t;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 

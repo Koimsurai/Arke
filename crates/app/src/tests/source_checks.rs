@@ -846,6 +846,26 @@ fn every_file_drop_asks_the_drop_policy() {
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
 }
 
+/// The app asks for its texts with its own `t!` (`texts.rs`), which is in scope everywhere:
+/// `rust_i18n`'s writes the whole lookup out at each place, close to a megabyte in all.
+#[test]
+fn texts_come_from_the_apps_own_macro() {
+    let app = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut problems = Vec::new();
+    for (name, path) in rust_sources(&app) {
+        if name == "texts.rs" || name == "tests/source_checks.rs" {
+            continue;
+        }
+        let source = std::fs::read_to_string(&path).unwrap();
+        for (no, line) in source.lines().enumerate() {
+            if line.contains("rust_i18n::t!") || line.contains("rust_i18n::t;") {
+                problems.push(format!("{name}:{}: {}", no + 1, line.trim()));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}
+
 /// Every place in the app something can be let go on, by file: the drop handlers the file has of
 /// its own, the places it describes to the drop policy (`DropPlace`), and what they are. The
 /// first kind is only for drags that carry no files, which reorder something.

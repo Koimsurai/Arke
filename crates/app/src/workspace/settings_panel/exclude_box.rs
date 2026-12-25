@@ -16,7 +16,6 @@ use arke_core::index_service::IndexSet;
 use gpui::{
     AnyElement, App, Context, Entity, Focusable as _, Subscription, Task, Window, div, prelude::*,
 };
-use rust_i18n::t;
 
 use super::SettingsPanel;
 use super::rows::{card, command_field, set};

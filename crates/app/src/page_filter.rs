@@ -23,7 +23,6 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, EventEmitter, Focusable as _, KeyBinding,
     SharedString, Subscription, Task, WeakEntity, Window, actions, div, prelude::*, svg,
 };
-use rust_i18n::t;
 
 use crate::assets::Icon;
 use crate::explorer::FILTER_PACE;

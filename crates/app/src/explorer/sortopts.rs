@@ -45,7 +45,6 @@ use gpui::{
     ElementId, FontWeight, Pixels, ScrollHandle, Stateful, Task, Window, canvas, div, prelude::*,
     px, svg,
 };
-use rust_i18n::t;
 
 use super::Explorer;
 use super::sort_flyout::{

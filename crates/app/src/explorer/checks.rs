@@ -86,7 +86,7 @@ impl Explorer {
         let state = if selected { Check::On } else { Check::Off };
         div()
             .id(("item-check", ix))
-            .a11y(gpui::Role::CheckBox, rust_i18n::t!("a11y.select_item"))
+            .a11y(gpui::Role::CheckBox, t!("a11y.select_item"))
             .aria_toggled(crate::a11y::toggled(selected))
             .flex_none()
             .p(px(2.))
@@ -138,7 +138,7 @@ impl Explorer {
         div()
             .id("header-check")
             .debug_selector(|| "header-check".to_owned())
-            .a11y(gpui::Role::CheckBox, rust_i18n::t!("checks.select_all"))
+            .a11y(gpui::Role::CheckBox, t!("checks.select_all"))
             .aria_toggled(match state {
                 Check::Off => gpui::Toggled::False,
                 Check::On => gpui::Toggled::True,
@@ -147,9 +147,7 @@ impl Explorer {
             .flex_none()
             .cursor_pointer()
             .child(check_box(state, true))
-            .tooltip(crate::workspace::tooltip(rust_i18n::t!(
-                "checks.select_all"
-            )))
+            .tooltip(crate::workspace::tooltip(t!("checks.select_all")))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _: &MouseDownEvent, window: &mut Window, cx| {

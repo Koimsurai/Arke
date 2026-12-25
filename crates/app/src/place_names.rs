@@ -12,7 +12,6 @@ use std::collections::BTreeMap;
 use std::path::{Component, Path, Prefix};
 
 use gpui::{AnyElement, Entity, MouseButton, div, prelude::*};
-use rust_i18n::t;
 
 use crate::settings::Settings;
 use crate::shell::{Place, PlaceKind};

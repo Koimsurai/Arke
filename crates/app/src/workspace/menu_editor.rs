@@ -51,7 +51,6 @@ use gpui::{
     px, svg,
 };
 use groups::Level;
-use rust_i18n::t;
 
 use super::settings_panel::{SettingsPanel, Ui, choice_with};
 use crate::a11y::A11yExt as _;

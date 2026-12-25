@@ -20,7 +20,6 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, DragMoveEvent, Entity, MouseButton, MouseDownEvent,
     Pixels, Point, SharedString, Window, div, prelude::*, px,
 };
-use rust_i18n::t;
 
 use super::sections::heading_chevron;
 use super::tree::cut_off;

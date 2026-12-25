@@ -14,7 +14,6 @@ use gpui::{
     Animation, AnimationExt as _, AnyElement, App, ClickEvent, Context, Entity, SharedString,
     UniformListScrollHandle, WeakEntity, Window, canvas, div, prelude::*, px, svg, uniform_list,
 };
-use rust_i18n::t;
 
 use super::{SettingsPanel, reset, search};
 use crate::a11y::A11yExt as _;

@@ -14,7 +14,6 @@ use gpui::{
     StatefulInteractiveElement, Styled, StyledText, UnderlineStyle, WeakEntity, Window, canvas,
     div, img, prelude::FluentBuilder, px, svg,
 };
-use rust_i18n::t;
 
 use super::access::{Cues, button_key, button_text_access, click_command, drawn_text};
 use super::{ContextMenu, LEVEL_STRIDE, LevelPopup, MenuCommand, MenuEntry, MenuItem};

@@ -45,7 +45,6 @@ use gpui::{
     MouseMoveEvent, MouseUpEvent, Pixels, ScrollHandle, ScrollStrategy, SharedString, Stateful,
     UniformListScrollHandle, Window, div, point, prelude::*, px, svg, uniform_list,
 };
-use rust_i18n::t;
 
 use super::drop_policy::Role;
 use super::enter::{into_zip, is_zip};

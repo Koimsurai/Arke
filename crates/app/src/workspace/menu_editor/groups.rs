@@ -33,7 +33,7 @@ use super::{
     DraggedRow, Editor, FocusHandle, MenuKind, MenuOwner, Pixels, Role, Roving, Settings,
     SettingsPanel, SettingsStore, SharedString, Shown, ShownRow, Target, Token, WeakEntity, Window,
     aim, div, edit, hidden_key, icon_owners, in_layout, keep_focus, line_fits, menu_layout,
-    menu_sample, owner_key, owner_of, px, row_h, rows_of, t, take_drops, theme,
+    menu_sample, owner_key, owner_of, px, row_h, rows_of, take_drops, theme,
 };
 use crate::a11y::A11yExt as _;
 use crate::explorer::Inside;

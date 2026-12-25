@@ -123,7 +123,7 @@ fn the_space_card_is_reached_with_the_keyboard(cx: &mut TestAppContext) {
             .map_or_else(String::new, |n| n.label().to_owned());
         seen.push(on);
     }
-    let heading = rust_i18n::t!("props.space").into_owned();
+    let heading = t!("props.space").into_owned();
     assert!(
         seen.iter()
             .any(|l| l.starts_with(&heading) && l.contains("Video") && l.contains("Code")),

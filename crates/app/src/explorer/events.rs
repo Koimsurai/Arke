@@ -6,7 +6,6 @@
 //! search, folder sizes...) handled on the UI thread, and arriving at a folder once its listing
 //! is in.
 
-use rust_i18n::t;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};

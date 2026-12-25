@@ -6,7 +6,6 @@
 //! The page itself is in `recycle_bin.rs`; this handles open/close, the top bar, and yielding on navigation.
 
 use gpui::{AnyElement, App, ClickEvent, Context, Entity, Subscription, Window, div, prelude::*};
-use rust_i18n::t;
 use std::sync::Arc;
 
 use super::Workspace;

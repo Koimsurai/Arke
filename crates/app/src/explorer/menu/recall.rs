@@ -31,8 +31,6 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use rust_i18n::t;
-
 use super::windows_menu::{entry_pin, find_pinned_as, no_others, shell_rows_mut};
 use super::{ContextMenu, MenuCommand, MenuEntry, MenuItem, placeholder, text_row};
 use crate::media::MenuIcon;

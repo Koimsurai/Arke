@@ -5,7 +5,6 @@
 //! The file list: rows in Details, tiles in the icon views, search results, and what shows
 //! instead of a list (empty folder, no match, a failed listing), with its scrollbars.
 
-use rust_i18n::t;
 use std::cell::Cell;
 use std::ops::Range;
 use std::path::{Path, PathBuf};

@@ -10,7 +10,6 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, FocusHandle, Focusable, IntoElement, ObjectFit, Render,
     Window, WindowControlArea, div, img, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::cards::button;
 use super::window::window_title;

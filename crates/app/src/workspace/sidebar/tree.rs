@@ -19,7 +19,6 @@ use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, Pixels,
     SharedString, div, prelude::*, relative, svg,
 };
-use rust_i18n::t;
 
 use super::sections::{section_id, section_rule};
 use super::{FileDropTarget as _, Sidebar, SidebarAction, SidebarEvent, display_name, place_icon};

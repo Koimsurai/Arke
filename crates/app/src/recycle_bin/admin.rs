@@ -17,7 +17,6 @@ use std::sync::atomic::Ordering;
 use arke_core::failure::FailReason;
 use arke_core::path::{key, key_within};
 use gpui::{AnyElement, ClickEvent, Context, SharedString, div, prelude::*};
-use rust_i18n::t;
 
 use super::{Job, PURGE_VERB, RecycleBin, RecycleEvent, Running};
 use crate::a11y::A11yExt as _;

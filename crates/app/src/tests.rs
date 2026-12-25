@@ -18,7 +18,6 @@ use arke_core::path::NameError;
 use arke_core::{Entry, EntryKind, NavKind, SortColumn, SortSpec};
 use gpui::{App, Entity, TestAppContext, VisualTestContext};
 use parking_lot::Mutex;
-use rust_i18n::t;
 
 use self::kit::{wait, wait as wait_screen};
 use crate::explorer::MenuCommand;

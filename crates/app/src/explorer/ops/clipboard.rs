@@ -11,7 +11,6 @@ use std::sync::Arc;
 use arke_core::archive_path::in_archive;
 use arke_core::site::off_disk;
 use gpui::{App, Context, Global, Window};
-use rust_i18n::t;
 
 use super::{
     CopyFiles, CutFiles, JobEnv, OpFollowUp, PasteFiles, job_crashed, made_item,

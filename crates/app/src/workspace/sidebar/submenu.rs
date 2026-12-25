@@ -20,7 +20,6 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{AnyElement, Bounds, Context, Entity, Pixels, Window};
-use rust_i18n::t;
 
 use super::menu::{
     line_before, list_command, menu_access, menu_checked, menu_glyph, menu_place, place_entry,

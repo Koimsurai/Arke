@@ -32,7 +32,6 @@ use gpui::{
     KeyBinding, Pixels, ScrollHandle, SharedString, Subscription, UniformListScrollHandle,
     WeakEntity, Window, actions, div, point, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::Workspace;
 use crate::a11y::A11yExt as _;

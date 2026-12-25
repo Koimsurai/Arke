@@ -14,7 +14,6 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, Div, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
     ScrollHandle, SharedString, Stateful, div, prelude::*, px,
 };
-use rust_i18n::t;
 
 use super::Sidebar;
 use super::sections::{section_id, section_label, section_rule};

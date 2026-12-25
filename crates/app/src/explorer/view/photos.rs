@@ -28,7 +28,6 @@ use gpui::{
     SharedString, Window, anchored, deferred, div, img, linear_color_stop, linear_gradient,
     prelude::*, px, svg, uniform_list,
 };
-use rust_i18n::t;
 
 use super::super::drop_policy::Role;
 use super::super::hover_info::Spot;

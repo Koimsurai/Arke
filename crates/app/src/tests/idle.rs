@@ -85,6 +85,7 @@ fn an_idle_window_asks_for_no_redraws(cx: &mut TestAppContext) {
     let _sidebar = count_notifies(cx, &sidebar, &redraws);
     // Other real threads (the places list, the drives' free space) answer in their own time too:
     // let a stretch of real time go by without a redraw before counting.
+    let deadline = Instant::now() + Duration::from_secs(20);
     let mut quiet = 0;
     while quiet < 10 {
         let before = redraws.get();

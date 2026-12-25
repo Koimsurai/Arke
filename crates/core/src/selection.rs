@@ -466,7 +466,7 @@ mod tests {
         let mut sel = Selection::default();
         sel.select_only(&list, 1);
         sel.toggle(&list, 3);
-        sel.names.insert("gone".into());
+        Arc::make_mut(&mut sel.names).insert("gone".into());
         let before = sel.revision();
         sel.invert(&list);
         assert_eq!(selected(&sel, &list), ["a", "c"]);

@@ -14,10 +14,10 @@ use crate::platform::spawn_thread;
 ///
 /// For what may wait on something outside of Arke; work that only computes goes to the background
 /// executor, whose few threads must not be held up.
-pub(crate) fn on_thread<R: Send + 'static>(
+pub(crate) fn on_thread<R: Send + 'static, W: FnOnce() -> R + Send + 'static>(
     name: &str,
-    work: impl FnOnce() -> R + Send + 'static,
-) -> impl Future<Output = Option<R>> + use<R> {
+    work: W,
+) -> impl Future<Output = Option<R>> + use<R, W> {
     let (tx, rx) = flume::bounded(1);
     spawn_thread(name, move || {
         let _ = tx.send(work());

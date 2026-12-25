@@ -176,7 +176,8 @@ pub fn rename_box<T: 'static>(
     text: impl Into<SharedString>,
     window: &mut Window,
     cx: &mut Context<T>,
-    done: impl Fn(&mut T, RenameEnd, &mut Window, &mut Context<T>) + Copy + 'static,
+    // Not `Copy`: here that is the action of Ctrl+C.
+    done: impl Fn(&mut T, RenameEnd, &mut Window, &mut Context<T>) + Clone + 'static,
 ) -> (Entity<TextInput>, [Subscription; 2]) {
     let input = cx.new(|cx| {
         let mut input = field(cx);
@@ -185,6 +186,7 @@ pub fn rename_box<T: 'static>(
         input
     });
     let focus = input.read(cx).focus_handle(cx);
+    let left = done.clone();
     let subscriptions = [
         cx.subscribe_in(
             &input,
@@ -196,7 +198,7 @@ pub fn rename_box<T: 'static>(
             },
         ),
         cx.on_blur(&focus, window, move |this, window, cx| {
-            done(this, RenameEnd::Blur, window, cx);
+            left(this, RenameEnd::Blur, window, cx);
         }),
     ];
     (input, subscriptions)

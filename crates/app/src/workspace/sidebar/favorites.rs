@@ -381,7 +381,7 @@ impl Sidebar {
         let customs = self.favorite_icons(paths.iter().map(PathBuf::as_path), theme::icon(), cx);
         self.keys.nest.set(usize::from(title.is_some()));
         let mut rows = Vec::new();
-        let mut keys: Vec<PlaceRow> = Vec::new();
+        let mut keys: Vec<(usize, PlaceRow)> = Vec::new();
         for (ix, ((path, (label, icon, file, slot)), custom)) in
             (first..).zip(paths.iter().zip(looks).zip(customs))
         {
@@ -412,15 +412,15 @@ impl Sidebar {
                 row_at,
                 self.pin_list_row(ix, slot, path, (label, file), row, cx),
             );
-            keys.extend((0..rows.len() - row_at).map(|n| PlaceRow::Pinned(path.clone(), n)));
+            keys.extend((0..rows.len() - row_at).map(|n| (ix, PlaceRow::Pinned(path.clone(), n))));
         }
         self.keys.nest.set(0);
-        // A parent for each row, so a folder pinned and also shown under This PC doesn't repeat an
-        // element id (the screen reader tree needs them unique).
+        // A parent for each favorite, so a folder pinned and also shown under This PC doesn't
+        // repeat an element id (the screen reader tree needs them unique). Not one for each row:
+        // a row stays the same one when the items under the favorite are parted otherwise.
         rows.into_iter()
             .zip(keys)
-            .enumerate()
-            .map(|(ix, (row, key))| {
+            .map(|(row, (ix, key))| {
                 self.favorite_drag.rows.item(
                     key,
                     div()

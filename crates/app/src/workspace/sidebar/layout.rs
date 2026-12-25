@@ -66,25 +66,16 @@ fn scrolling_over(
     let tallest = theme::h_row_side() * 1.6;
     let items = items.into_iter().enumerate().map(|(ix, item)| {
         let row = scroll.bounds_for_item(ix);
-        let cut = row.filter(|b| b.size.height <= tallest).and_then(|b| {
-            if b.top() < edge && b.bottom() > edge + px(0.5) {
-                Some((b.bottom() - edge) / b.size.height)
-            } else if b.bottom() > top && b.top() < top - px(0.5) {
-                Some((top - b.top()) / b.size.height)
-            } else {
-                None
-            }
-        });
+        let cut = row
+            .filter(|b| b.size.height <= tallest)
+            .and_then(|b| cut_opacity((b.top(), b.size.height), (top, edge)));
         match cut {
-            Some(hidden) => {
-                let hidden = hidden.clamp(0., 1.);
-                div()
-                    .flex()
-                    .flex_col()
-                    .opacity(CUT_ROW_OPACITY.0 + CUT_ROW_OPACITY.1 * (1. - hidden))
-                    .child(item)
-                    .into_any_element()
-            }
+            Some(opacity) => div()
+                .flex()
+                .flex_col()
+                .opacity(opacity)
+                .child(item)
+                .into_any_element(),
             None => item,
         }
     });
@@ -95,6 +86,21 @@ fn scrolling_over(
             .track_scroll(scroll)
             .children(items),
     )
+}
+
+/// The opacity of a row (its top and height) that an edge of the view (top and bottom) cuts off;
+/// `None` for one wholly in view or out of it.
+pub(super) fn cut_opacity(row: (Pixels, Pixels), view: (Pixels, Pixels)) -> Option<f32> {
+    let ((top, height), (above, below)) = (row, view);
+    let bottom = top + height;
+    let hidden = if top < below && bottom > below + px(0.5) {
+        (bottom - below) / height
+    } else if bottom > above && top < above - px(0.5) {
+        (above - top) / height
+    } else {
+        return None;
+    };
+    Some(CUT_ROW_OPACITY.0 + CUT_ROW_OPACITY.1 * (1. - hidden.clamp(0., 1.)))
 }
 
 /// Opacity of a row cut off at the bottom of a scrolling list: base plus this much times the
@@ -585,6 +591,13 @@ impl Sidebar {
         self.keys.enter(Part::Below);
         let below_items = self.place_rows(&runs.below, !lead, current.as_deref(), &places, cx);
         self.reveal_here();
+        // Items cut off by an edge are dimmed by where they were last frame (`scrolling_over`):
+        // with more or fewer of them (the tree parts its rows by the row the keyboard is on),
+        // that was another item's place, so they are drawn once more.
+        let drawn = (items.len(), below_items.len());
+        if self.items_drawn.replace(drawn) != drawn {
+            self.frame_wanted.set(true);
+        }
         self.keys.enter(Part::Foot);
         let foot = self.render_foot(cx);
         self.keys.enter(Part::Above);

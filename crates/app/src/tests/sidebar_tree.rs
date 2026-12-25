@@ -378,6 +378,129 @@ fn the_current_folder_is_scrolled_into_view(cx: &mut TestAppContext) {
     );
 }
 
+/// `C:\work` with 3,000 folders, `d0000` to `d2999`: every tenth has one in it.
+fn fs_with_very_many() -> Arc<FakeFs> {
+    let fs = fs();
+    let name = |n: usize| format!("d{n:04}");
+    fs.insert_dir(r"C:\work", (0..3_000).map(|n| dir(&name(n))).collect());
+    for n in 0..3_000_usize {
+        let inside = n.is_multiple_of(10).then(|| dir("in"));
+        fs.insert_dir(
+            format!(r"C:\work\{}", name(n)),
+            inside.into_iter().collect(),
+        );
+    }
+    fs
+}
+
+/// The row with this label is drawn, all of it in view.
+fn in_view(cx: &mut VisualTestContext, label: &str) -> bool {
+    let row: &'static str = format!("sidebar {label}").leak();
+    let (Some(frame), Some(row)) = (
+        cx.debug_bounds("sidebar-places-frame"),
+        cx.debug_bounds(row),
+    ) else {
+        return false;
+    };
+    row.top() >= frame.top() - gpui::px(1.) && row.bottom() <= frame.bottom() + gpui::px(1.)
+}
+
+/// How many of the 3,000 folders have a row drawn.
+fn rows_drawn(cx: &mut VisualTestContext) -> usize {
+    (0..3_000)
+        .filter(|n| shows(cx, &format!("d{n:04}")))
+        .count()
+}
+
+/// A folder with any number of subfolders shows them all (once only the first 500), with only the
+/// rows in view drawn: the tree opens to one far down, the keyboard goes through them to the very
+/// last and back out, and each loses its expand arrow once it is known to have nothing in it.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
+fn a_folder_with_very_many_subfolders_shows_them_all(cx: &mut TestAppContext) {
+    let (ws, cx) = window_at(cx, fs_with_very_many(), r"C:\work");
+    open(&ws, cx, r"C:\work\d2000");
+    settle(cx, "d2000 is in view", |cx| in_view(cx, "d2000"));
+    assert_eq!(marked(cx), ["d2000"]);
+    assert!(shows(cx, "d1999") && shows(cx, "d2001"));
+    let drawn = rows_drawn(cx);
+    assert!((10..100).contains(&drawn), "{drawn} rows");
+
+    // The rows are one right under the other, whichever the tree looks for.
+    let tops: Vec<f32> = ["d1998", "d1999", "d2000", "d2001", "d2002"]
+        .map(|name| f32::from(row(cx, name).y))
+        .to_vec();
+    let steps: Vec<f32> = tops.windows(2).map(|pair| pair[1] - pair[0]).collect();
+    assert!(
+        steps.iter().all(|step| (step - steps[0]).abs() < 0.01) && steps[0] > 0.,
+        "{steps:?}"
+    );
+
+    let leaf = |cx: &mut VisualTestContext, name: &str| {
+        let path = Path::new(r"C:\work").join(name);
+        ws.update(cx, |ws, cx| ws.sidebar().read(cx).tree().is_leaf(&path))
+    };
+    settle(cx, "what is in view is looked into", |cx| {
+        leaf(cx, "d1999") && leaf(cx, "d2001")
+    });
+    assert!(!leaf(cx, "d2000") && !leaf(cx, "d2010"));
+    assert!(!leaf(cx, "d2998"), "not looked into yet");
+
+    // The keyboard: from the folder shown, one row up and down, and past the ones drawn.
+    let cursor = |cx: &mut VisualTestContext| {
+        ws.update(cx, |ws, cx| {
+            let cursor = ws.sidebar().read(cx).cursor();
+            cursor.and_then(|key| key.rsplit('\\').next().map(str::to_owned))
+        })
+    };
+    for _ in 0..6 {
+        if super::sidebar_keys::keyboard_region(cx) == "sidebar" {
+            break;
+        }
+        super::kit::key(cx, "shift-f6");
+    }
+    assert_eq!(cursor(cx).as_deref(), Some("d2000"));
+    super::kit::key(cx, "down");
+    assert_eq!(cursor(cx).as_deref(), Some("d2001"));
+    super::kit::key(cx, "up");
+    super::kit::key(cx, "up");
+    super::kit::key(cx, "up");
+    assert_eq!(cursor(cx).as_deref(), Some("d1998"));
+    // Two at once, before anything is drawn.
+    cx.simulate_keystrokes("up up up");
+    assert_eq!(cursor(cx).as_deref(), Some("d1995"));
+    for _ in 0..60 {
+        super::kit::key(cx, "down");
+    }
+    assert_eq!(cursor(cx).as_deref(), Some("d2055"));
+    settle(cx, "the row is scrolled to", |cx| in_view(cx, "d2055"));
+
+    // Right opens it and goes in; Left goes out, closes it and goes to the folder they are in.
+    for _ in 0..5 {
+        super::kit::key(cx, "down");
+    }
+    super::kit::key(cx, "right");
+    settle(cx, "d2060 is open", |cx| shows(cx, "in"));
+    super::kit::key(cx, "right");
+    assert_eq!(cursor(cx).as_deref(), Some("in"));
+    super::kit::key(cx, "left");
+    assert_eq!(cursor(cx).as_deref(), Some("d2060"));
+    super::kit::key(cx, "left");
+    assert!(!expanded(&ws, cx, r"C:\work\d2060"));
+    super::kit::key(cx, "left");
+    assert_eq!(cursor(cx).as_deref(), Some("work"));
+    settle(cx, "its row is scrolled to", |cx| in_view(cx, "work"));
+    assert!(rows_drawn(cx) < 100);
+    super::kit::key(cx, "down");
+    assert_eq!(cursor(cx).as_deref(), Some("d0000"));
+
+    // The last of them, and from there on scrolled into view as they are looked into.
+    super::kit::key(cx, "end");
+    super::kit::key(cx, "up");
+    settle(cx, "the end is scrolled to", |cx| shows(cx, "d2999"));
+    settle(cx, "the end is looked into", |cx| leaf(cx, "d2999"));
+}
+
 /// #2477: so is the row of a folder on a mapped drive, which is under Network, once the slower
 /// listing of the folders above it is in.
 #[gpui::test]

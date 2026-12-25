@@ -177,9 +177,8 @@ fn double_clicking_a_tree_row_expands_it(cx: &mut TestAppContext) {
     double_click(cx, at);
     refresh(cx);
     assert!(expanded(&ws, cx, r"C:\"), "a double-click expands it");
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while ws
-        .update(cx, |ws, cx| {
+    wait(cx, "subfolders not listed", |cx| {
+        ws.update(cx, |ws, cx| {
             ws.sidebar()
                 .read(cx)
                 .tree()
@@ -187,12 +186,8 @@ fn double_clicking_a_tree_row_expands_it(cx: &mut TestAppContext) {
                 .cloned()
                 .flatten()
         })
-        .is_none()
-    {
-        assert!(Instant::now() < deadline, "subfolders not listed");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+        .is_some()
+    });
     // Its subfolders are rows now.
     let _ = row(cx, "work");
 

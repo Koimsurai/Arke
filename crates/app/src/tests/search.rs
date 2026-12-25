@@ -184,11 +184,7 @@ fn live_filter_small_and_large_directories(cx: &mut TestAppContext) {
     assert_eq!(view.update(cx, |v, _| view_names(v)), ["bravo.txt"]);
     // Enter opens the first match.
     cx.simulate_keystrokes("enter");
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while shell.opened.lock().is_empty() {
-        assert!(Instant::now() < deadline, "file was not opened");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_shell("file was not opened", || !shell.opened.lock().is_empty());
     assert_eq!(
         shell.opened.lock().as_slice(),
         [PathBuf::from(r"C:\f\bravo.txt")]
@@ -668,16 +664,13 @@ fn content_search_on_an_indexed_share_uses_the_index(cx: &mut TestAppContext) {
             );
         });
     });
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !global.update(cx, |g, _| {
-        g.net
-            .iter()
-            .any(|n| n.status.count == Some(4) && n.status.scanning.is_none())
-    }) {
-        assert!(Instant::now() < deadline, "network index not built");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(cx, "network index not built", |cx| {
+        global.update(cx, |g, _| {
+            g.net
+                .iter()
+                .any(|n| n.status.count == Some(4) && n.status.scanning.is_none())
+        })
+    });
     // A walk of the share lists its subfolder; the list showing the share itself may list the
     // share again whenever it refreshes, which says nothing about the search.
     let team = Path::new(r"\\nas\share\team");

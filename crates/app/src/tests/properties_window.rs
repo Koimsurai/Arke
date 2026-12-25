@@ -65,15 +65,7 @@ pub(super) fn wait_for(
     what: &str,
     pred: impl Fn(&Properties) -> bool,
 ) {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        cx.run_until_parked();
-        if view.update(cx, |v, _| pred(v)) {
-            return;
-        }
-        assert!(Instant::now() < deadline, "timed out waiting for: {what}");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(cx, what, |cx| view.update(cx, |v, _| pred(v)));
 }
 
 pub(super) fn ready(cx: &mut VisualTestContext, view: &Entity<Properties>) {

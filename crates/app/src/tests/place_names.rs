@@ -130,11 +130,9 @@ fn rename_from_menu(cx: &mut VisualTestContext, row: &str) {
 /// Opens This PC's drive `C:` with its chevron, so its folders have rows.
 fn open_drive_c(cx: &mut VisualTestContext) {
     click_drawn(cx, r"chev-0-C:\");
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !sidebar_shows(cx, "a") {
-        assert!(Instant::now() < deadline, "C: never listed its folders");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(cx, "C: never listed its folders", |cx| {
+        sidebar_shows(cx, "a")
+    });
 }
 
 /// Starts renaming the place at `path` from the menu of its sidebar row (named `row`), types

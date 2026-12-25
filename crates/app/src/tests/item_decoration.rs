@@ -193,12 +193,9 @@ fn open(cx: &mut TestAppContext) -> (Entity<Explorer>, &mut VisualTestContext) {
     cx.simulate_keystrokes("ctrl-x");
     wait_shell("cut", || shell.clipboard().is_some_and(|c| c.cut));
     let names = [Arc::<str>::from("cut zq.txt")];
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while view.update(cx, |v, cx| v.cut_flags(&names, cx)) != [true] {
-        assert!(Instant::now() < deadline, "the cut marks");
-        std::thread::sleep(Duration::from_millis(5));
-        cx.run_until_parked();
-    }
+    wait(cx, "the cut marks", |cx| {
+        view.update(cx, |v, cx| v.cut_flags(&names, cx)) == [true]
+    });
     (view, cx)
 }
 

@@ -19,6 +19,23 @@ use crate::explorer::{Explorer, PreviewBody};
 use crate::settings::{Settings, SettingsStore};
 use crate::workspace::Workspace;
 
+/// Waits, running the app, until `done`.
+pub(super) fn wait(
+    cx: &mut VisualTestContext,
+    what: &str,
+    mut done: impl FnMut(&mut VisualTestContext) -> bool,
+) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        cx.run_until_parked();
+        if done(cx) {
+            return;
+        }
+        assert!(Instant::now() < deadline, "timed out waiting for: {what}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// Draws frames until `done`, for what follows a frame and then arrives from the background.
 pub(super) fn draw_until(
     cx: &mut VisualTestContext,

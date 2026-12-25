@@ -136,11 +136,9 @@ fn a_change_right_before_quitting_is_written(cx: &mut TestAppContext) {
     cx.update(add_new);
     cx.quit();
     // Quitting waits for the writing threads, but not under a test's clock.
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while !(holds(&shelf, "new.txt") && holds(&views, "new")) {
-        assert!(Instant::now() < deadline, "never written");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_shell("never written", || {
+        holds(&shelf, "new.txt") && holds(&views, "new")
+    });
     assert!(holds(&shelf, "first.txt"));
 }
 

@@ -572,12 +572,9 @@ fn a_picture_dropped_on_a_workspace_becomes_its_icon(cx: &mut TestAppContext) {
     assert!(saved(cx, "Work").expect("saved").icon.is_none());
 
     drop_on(cx, logo);
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while saved(cx, "Work").expect("saved").icon.is_none() {
-        assert!(Instant::now() < deadline, "the picture was never read");
-        std::thread::sleep(Duration::from_millis(5));
-        cx.run_until_parked();
-    }
+    wait(cx, "the picture was never read", |cx| {
+        saved(cx, "Work").expect("saved").icon.is_some()
+    });
     let kept = saved(cx, "Work").expect("saved").icon;
     assert!(matches!(kept, Some(WorkspaceIcon::Picture(_))));
     refresh(cx);

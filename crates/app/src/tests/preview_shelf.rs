@@ -620,12 +620,9 @@ fn shelf_collects_items_and_copies_or_moves_them(cx: &mut TestAppContext) {
     view.update(cx, |v, cx| whole_shelf_to_here(v, true, cx));
     wait_shell("move", || shell.ops().len() == 3);
     assert!(matches!(shell.ops()[2], FileOp::Move { .. }));
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !shelf_paths(cx).is_empty() {
-        assert!(Instant::now() < deadline, "moved items still on the shelf");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(cx, "moved items still on the shelf", |cx| {
+        shelf_paths(cx).is_empty()
+    });
 }
 
 /// #2203: the shelf's buttons as commands, for the keyboard: "Show shelf" opens it with the
@@ -740,12 +737,9 @@ fn missing_shelf_items_are_marked_and_skipped(cx: &mut TestAppContext) {
         let fs: Arc<dyn arke_core::Fs> = Arc::clone(&v.services.fs);
         ShelfStore::global(cx).update(cx, |s, cx| s.recheck(fs, cx));
     });
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !shelf_paths(cx).iter().any(|(_, _, missing)| *missing) {
-        assert!(Instant::now() < deadline, "not marked missing");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(cx, "not marked missing", |cx| {
+        shelf_paths(cx).iter().any(|(_, _, missing)| *missing)
+    });
     assert_eq!(
         shelf_paths(cx),
         [

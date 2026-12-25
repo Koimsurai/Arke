@@ -21,7 +21,7 @@ use super::kit::{
 };
 use super::*;
 use crate::layout::{EditLayout, Item};
-use crate::settings::{NavPlace, Settings, SidebarSection, TabLayout, TabStripPlace};
+use crate::settings::{NavPlace, SidebarSection, TabLayout, TabStripPlace};
 
 const HERE: &str = r"C:\w";
 

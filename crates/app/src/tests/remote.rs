@@ -82,15 +82,7 @@ fn host_key(cx: &mut VisualTestContext) -> Option<(String, String)> {
 }
 
 fn wait(cx: &mut VisualTestContext, what: &str, done: &dyn Fn(&mut VisualTestContext) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        cx.run_until_parked();
-        if done(cx) {
-            return;
-        }
-        assert!(Instant::now() < deadline, "timed out waiting for: {what}");
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    super::wait(cx, what, done);
 }
 
 /// The app's shell is the local one wrapped for remote locations: what Windows says about Quick

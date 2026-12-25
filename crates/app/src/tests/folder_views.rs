@@ -529,12 +529,9 @@ fn remembered_views_survive_a_restart(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("ctrl-shift-2");
     // Past the save delay; the writer thread then writes the file
     cx.executor().advance_clock(Duration::from_secs(1));
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while crate::folder_views::peek_file(&file).is_empty() {
-        assert!(Instant::now() < deadline, "folder views were not saved");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(cx, "folder views were not saved", |_| {
+        !crate::folder_views::peek_file(&file).is_empty()
+    });
 
     // "Restart": a fresh store reads the file, a new window opens A the remembered way
     cx.update(|_, cx| {

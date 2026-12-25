@@ -318,12 +318,7 @@ fn imported_commands_wait_for_a_yes(cx: &mut TestAppContext) {
     settings_category(cx, &t!("settings.page_general"));
     expand_card(cx, &t!("backup.title"));
     settings_page::browse_to_import(cx, &shell, path);
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !settings(cx).show_hidden {
-        assert!(Instant::now() < deadline, "never imported");
-        std::thread::sleep(Duration::from_millis(5));
-        cx.run_until_parked();
-    }
+    wait(cx, "never imported", |cx| settings(cx).show_hidden);
     let mine = vec![mine];
     assert_eq!(settings(cx).commands, mine, "nothing added yet");
     // Only the one that isn't here is offered.
@@ -381,12 +376,7 @@ fn imported_programs_wait_for_a_yes(cx: &mut TestAppContext) {
     settings_category(cx, &t!("settings.page_general"));
     expand_card(cx, &t!("backup.title"));
     settings_page::browse_to_import(cx, &shell, path);
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !settings(cx).show_hidden {
-        assert!(Instant::now() < deadline, "never imported");
-        std::thread::sleep(Duration::from_millis(5));
-        cx.run_until_parked();
-    }
+    wait(cx, "never imported", |cx| settings(cx).show_hidden);
     let imported = settings(cx);
     assert!(imported.external_copy.is_empty(), "turned off, as there");
     assert_eq!(

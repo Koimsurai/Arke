@@ -5,6 +5,7 @@
 //! GPUI tests for pinned Windows commands that don't wait for the whole Windows menu
 //! (`explorer/menu/parts.rs`, #129, #278).
 
+use super::wait as wait_for;
 use super::*;
 use crate::explorer::EarlyMenuForTest;
 use crate::shell::ShellMenuEntry;
@@ -126,12 +127,7 @@ fn a_pinned_command_shows_before_the_whole_windows_menu(cx: &mut TestAppContext)
             .as_ref()
             .is_some_and(|m| m.shell_state().0)
     });
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while owners(cx).len() < 2 {
-        assert!(Instant::now() < deadline, "owners not learned");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_for(cx, "owners not learned", |cx| owners(cx).len() >= 2);
     let learned = owners(cx);
     assert_eq!(
         learned.get("Compress with 7-Zip").map(String::as_str),
@@ -159,14 +155,10 @@ fn a_pinned_command_shows_before_the_whole_windows_menu(cx: &mut TestAppContext)
     right_click(&view, cx, Some(0));
     // The row is drawn ahead as soon as the menu opens (seen on this kind before, #325), maybe
     // before 7-Zip's menu has been read: wait for both, not just the row.
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !rows_above_more_options(&view, cx).contains(&"Compress with 7-Zip".to_owned())
-        || shell.extensions_read.lock().is_empty()
-    {
-        assert!(Instant::now() < deadline, "pinned row didn't show early");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_for(cx, "pinned row didn't show early", |cx| {
+        rows_above_more_options(&view, cx).contains(&"Compress with 7-Zip".to_owned())
+            && !shell.extensions_read.lock().is_empty()
+    });
     assert!(
         view.update(cx, |v, _| v
             .context_menu
@@ -325,12 +317,9 @@ fn registry_and_packaged_commands_show_and_run_on_their_own(cx: &mut TestAppCont
 
     // First menu: learned from the verbs alone.
     right_click(&view, cx, Some(0));
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while owners(cx).len() < 2 || pin_types(cx).is_empty() {
-        assert!(Instant::now() < deadline, "owners not learned");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_for(cx, "owners not learned", |cx| {
+        owners(cx).len() >= 2 && !pin_types(cx).is_empty()
+    });
     let learned = owners(cx);
     assert_eq!(
         learned.get("Open Git Bash here").map(String::as_str),
@@ -342,12 +331,9 @@ fn registry_and_packaged_commands_show_and_run_on_their_own(cx: &mut TestAppCont
         Some(terminal.as_str())
     );
     // The manifest's type, and the kind of item it showed for (the fake's files are `.txt`).
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while pin_types(cx).get(&terminal).is_none_or(|t| t.len() < 2) {
-        assert!(Instant::now() < deadline, "item kinds not learned");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_for(cx, "item kinds not learned", |cx| {
+        pin_types(cx).get(&terminal).is_some_and(|t| t.len() >= 2)
+    });
     assert_eq!(pin_types(cx)[&terminal], ["Directory", ".txt"]);
     assert!(
         shell.extensions_read.lock().is_empty(),
@@ -362,15 +348,11 @@ fn registry_and_packaged_commands_show_and_run_on_their_own(cx: &mut TestAppCont
     *shell.menu_gate.lock() = Some(whole_gate);
     *shell.part_gate.lock() = Some(parts_gate);
     right_click(&view, cx, Some(0));
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !["Open Git Bash here", "Open in Terminal"]
-        .iter()
-        .all(|l| rows_above_more_options(&view, cx).contains(&(*l).to_owned()))
-    {
-        assert!(Instant::now() < deadline, "pinned rows not drawn ahead");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_for(cx, "pinned rows not drawn ahead", |cx| {
+        ["Open Git Bash here", "Open in Terminal"]
+            .iter()
+            .all(|l| rows_above_more_options(&view, cx).contains(&(*l).to_owned()))
+    });
     let rows = rows_above_more_options(&view, cx);
     assert!(rows.contains(&"Open in Terminal".to_owned()), "{rows:?}");
     // Chosen before its source answered: nothing runs yet.
@@ -386,12 +368,9 @@ fn registry_and_packaged_commands_show_and_run_on_their_own(cx: &mut TestAppCont
     let _ = open_parts.send(());
     let _ = open_parts.send(());
     *shell.part_gate.lock() = None;
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while shell.shell_invoked.lock().is_empty() {
-        assert!(Instant::now() < deadline, "pending click never ran");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_for(cx, "pending click never ran", |_| {
+        !shell.shell_invoked.lock().is_empty()
+    });
     let ran = shell.shell_invoked.lock().clone();
     assert_eq!(ran.len(), 1);
     assert!(ran[0].0 >= 100 && ran[0].1 == 1, "{ran:?}");
@@ -456,12 +435,9 @@ fn a_command_in_a_packaged_submenu_shows_on_its_own(cx: &mut TestAppContext) {
     let (open_gate, gate) = flume::unbounded();
     *shell.menu_gate.lock() = Some(gate);
     right_click(&view, cx, Some(0));
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !rows_above_more_options(&view, cx).contains(&"Extract here".to_owned()) {
-        assert!(Instant::now() < deadline, "pinned row didn't show early");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_for(cx, "pinned row didn't show early", |cx| {
+        rows_above_more_options(&view, cx).contains(&"Extract here".to_owned())
+    });
     super::popup_menus::highlight_row(cx, "Extract here");
     cx.simulate_keystrokes("enter");
     wait_shell("ran in NanaZip's menu", || {
@@ -485,12 +461,9 @@ fn a_pinned_command_whose_source_fails_is_greyed(cx: &mut TestAppContext) {
     wait_until(cx, &view, "load", loaded(r"C:\p"));
     pin(cx, &["Open in Terminal"]);
     right_click(&view, cx, Some(0));
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !owners(cx).contains_key("Open in Terminal") || pin_types(cx).is_empty() {
-        assert!(Instant::now() < deadline, "owner not learned");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_for(cx, "owner not learned", |cx| {
+        owners(cx).contains_key("Open in Terminal") && !pin_types(cx).is_empty()
+    });
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
 
@@ -1126,19 +1099,6 @@ fn pin_seen(cx: &mut VisualTestContext) -> std::collections::BTreeMap<String, Ve
 }
 
 /// Waits, running the app, until `done`.
-fn wait_for(
-    cx: &mut VisualTestContext,
-    what: &str,
-    mut done: impl FnMut(&mut VisualTestContext) -> bool,
-) {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !done(cx) {
-        assert!(Instant::now() < deadline, "{what}");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
 /// #278: an extension's pinned command shows as soon as the menu opens where the extension
 /// showed it for this kind of item before, without waiting for the extension (a third-party
 /// DLL loaded and asked, up to a second on a slow PC). When it doesn't add it this time, the row

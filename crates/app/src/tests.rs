@@ -20,6 +20,7 @@ use gpui::{App, Entity, TestAppContext, VisualTestContext};
 use parking_lot::Mutex;
 use rust_i18n::t;
 
+use self::kit::{wait, wait as wait_screen};
 use crate::explorer::MenuCommand;
 use crate::explorer::{
     DeleteFiles, Explorer, ExplorerEvent, FocusFilter, FocusPathBar, FocusSearch, OpenInNewTab,
@@ -2874,15 +2875,7 @@ fn wait_until(
     what: &str,
     pred: impl Fn(&Explorer) -> bool,
 ) {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        cx.run_until_parked();
-        if view.update(cx, |v, _| pred(v)) {
-            return;
-        }
-        assert!(Instant::now() < deadline, "timed out waiting for: {what}");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(cx, what, |cx| view.update(cx, |v, _| pred(v)));
 }
 
 /// Like [`wait_until`] for a predicate that reads more than the pane: its preview is an entity of
@@ -2893,15 +2886,7 @@ fn wait_until_app(
     what: &str,
     pred: impl Fn(&Explorer, &App) -> bool,
 ) {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        cx.run_until_parked();
-        if view.update(cx, |v, cx| pred(v, cx)) {
-            return;
-        }
-        assert!(Instant::now() < deadline, "timed out waiting for: {what}");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(cx, what, |cx| view.update(cx, |v, cx| pred(v, cx)));
 }
 
 /// Like [`wait_until`] for work that streams its results on a timer (content search): the test
@@ -2912,16 +2897,13 @@ fn wait_until_ticking(
     what: &str,
     pred: impl Fn(&Explorer) -> bool,
 ) {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        cx.run_until_parked();
-        if view.update(cx, |v, _| pred(v)) {
-            return;
+    wait(cx, what, |cx| {
+        let done = view.update(cx, |v, _| pred(v));
+        if !done {
+            cx.executor().advance_clock(Duration::from_millis(100));
         }
-        assert!(Instant::now() < deadline, "timed out waiting for: {what}");
-        cx.executor().advance_clock(Duration::from_millis(100));
-        std::thread::sleep(Duration::from_millis(5));
-    }
+        done
+    });
 }
 
 fn loaded(path: &str) -> impl Fn(&Explorer) -> bool + '_ {
@@ -3230,23 +3212,6 @@ fn open_recycle_page<'a>(
     (ws, cx)
 }
 
-/// Waits until `done` holds for what the window shows.
-fn wait_screen(
-    cx: &mut VisualTestContext,
-    what: &str,
-    done: impl Fn(&mut VisualTestContext) -> bool,
-) {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        cx.run_until_parked();
-        if done(cx) {
-            return;
-        }
-        assert!(Instant::now() < deadline, "timed out waiting for: {what}");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
 fn click_drawn(cx: &mut VisualTestContext, selector: &'static str) {
     cx.run_until_parked();
     let bounds = cx
@@ -3276,19 +3241,12 @@ fn purge_job(cx: &mut VisualTestContext) -> Option<(crate::op_center::JobState, 
 
 /// Waits for the background drag image.
 fn wait_for_drag_image(cx: &mut VisualTestContext) {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        cx.run_until_parked();
-        let ready = cx.update(|_, cx| {
+    wait(cx, "the drag image", |cx| {
+        cx.update(|_, cx| {
             cx.try_global::<crate::explorer::PendingDragOut>()
                 .is_some_and(|p| p.image.is_some())
-        });
-        if ready {
-            return;
-        }
-        assert!(Instant::now() < deadline, "drag image was not built");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+        })
+    });
 }
 
 fn wait_watcher(fs: &FakeFs, dir: &Path) {
@@ -3310,15 +3268,7 @@ fn wait_shell(what: &str, pred: impl Fn() -> bool) {
 /// Like [`wait_shell`] for shell calls the UI starts: keeps the UI going while it waits, since a
 /// busy machine may not have reached the call yet.
 fn wait_shell_in(cx: &mut VisualTestContext, what: &str, pred: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        cx.run_until_parked();
-        if pred() {
-            return;
-        }
-        assert!(Instant::now() < deadline, "timed out waiting for: {what}");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(cx, what, |_| pred());
 }
 
 /// A folder listed a moment ago (a tree folder expanded to create in it) is watched from a

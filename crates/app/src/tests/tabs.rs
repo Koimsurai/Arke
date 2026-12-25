@@ -1360,15 +1360,9 @@ fn a_folder_shortcut_opens_its_target_in_a_new_tab(cx: &mut TestAppContext) {
     wait_until(cx, &first, "load", loaded(r"C:\a"));
     cx.run_until_parked();
     let wait_for_tabs = |cx: &mut VisualTestContext, count: usize| {
-        let deadline = Instant::now() + Duration::from_secs(20);
-        while tab_count(&ws, cx) != count {
-            cx.run_until_parked();
-            assert!(
-                Instant::now() < deadline,
-                "timed out waiting for {count} tabs"
-            );
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        wait(cx, &format!("{count} tabs"), |cx| {
+            tab_count(&ws, cx) == count
+        });
     };
 
     // The menu: the row is there, and the target opens behind this tab.
@@ -2747,11 +2741,7 @@ fn background_tab_is_current_when_switched_back(cx: &mut TestAppContext) {
     open_tabs(&ws, cx, &[r"C:\b"]);
     assert_eq!(active(&ws, cx), 1);
     let a = Path::new(r"C:\a");
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while fs.watcher_count(a) == 0 {
-        assert!(Instant::now() < deadline, "watcher did not start");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_watcher(&fs, a);
     let reads = fs.read_dir_calls();
     fs.add_file(a, "while-away.txt", 1);
     fs.remove(a, "file_000000.txt");
@@ -3769,17 +3759,11 @@ fn a_history_jump_on_the_other_side_of_a_split(cx: &mut TestAppContext) {
     assert_eq!(at(&right, cx), Some(p(r"C:\c")));
 
     // The keys go to the pane the jump focused; a busy machine may take a moment to get there.
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !cx.update(|window, cx| {
-        gpui::Focusable::focus_handle(left.read(cx), cx).contains_focused(window, cx)
-    }) {
-        assert!(
-            Instant::now() < deadline,
-            "the jump left the focus on the pane"
-        );
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(cx, "the jump left the focus on the pane", |cx| {
+        cx.update(|window, cx| {
+            gpui::Focusable::focus_handle(left.read(cx), cx).contains_focused(window, cx)
+        })
+    });
     // The steps stay in line: forward on the left comes back after the right's own step. Back
     // and forward go through the workspace as the keys' handler does (the keys themselves are
     // covered by the tests above): a key reaches it through the window's last drawn frame and
@@ -3980,12 +3964,7 @@ fn a_file_typed_in_a_pinned_tab_opens_without_a_duplicate_tab(cx: &mut TestAppCo
     cx.simulate_input(r"C:\q\y.txt");
     cx.simulate_keystrokes("enter");
     wait_shell_in(cx, "opened", || shell.opened.lock().len() == 2);
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while tab_count(&ws, cx) < 2 {
-        assert!(Instant::now() < deadline, "no tab opened");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(cx, "no tab opened", |cx| tab_count(&ws, cx) >= 2);
     let q = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &q, "q with y selected", |e| {
         loaded(r"C:\q")(e) && selected_name(e).as_deref() == Some("y.txt")

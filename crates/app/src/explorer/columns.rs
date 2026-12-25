@@ -622,8 +622,7 @@ impl Explorer {
         if model.sorted_by == spec {
             return;
         }
-        if model.entries.len() <= super::tree::INLINE_RESORT_MAX {
-            let sorted = service::resort(&model.entries, spec);
+        if let Some(sorted) = service::resort_at_once(&model.entries, spec) {
             model.replace_sorted(Arc::new(sorted), spec);
         } else {
             model.generation = listing.service.navigate(model.path.clone(), opts);

@@ -598,14 +598,12 @@ pub(super) fn shows_pixel_size(path: &Path, entry: &Entry) -> bool {
 
 /// Media details already read, per file as listed (path, modified, size): moving back to a video
 /// shows them at once. `None` values are files with none.
-type MediaDetailsCache = std::collections::HashMap<
+type MediaDetailsCache = arke_core::recent::Recent<
     (PathBuf, Option<std::time::SystemTime>, u64),
     Option<arke_core::media_info::MediaDetails>,
 >;
 static MEDIA_DETAILS: std::sync::LazyLock<parking_lot::Mutex<MediaDetailsCache>> =
-    std::sync::LazyLock::new(parking_lot::Mutex::default);
-/// Forgotten past this many.
-pub(super) const MEDIA_DETAILS_MAX: usize = 512;
+    std::sync::LazyLock::new(|| parking_lot::Mutex::new(MediaDetailsCache::new(256)));
 
 /// A video's or audio file's details (#574), from the shell (Windows: the property system, in the
 /// thumbnail host), cached like the pictures. `None` for other files, files that aren't here
@@ -631,12 +629,7 @@ pub(in crate::explorer) fn media_details_of(
     }
     // The host couldn't be asked: nothing is remembered, so the next look asks again.
     let read = shell.media_details(path).ok()?;
-    let mut known = MEDIA_DETAILS.lock();
-    if known.len() >= MEDIA_DETAILS_MAX {
-        known.clear();
-    }
-    known.insert(key, read);
-    drop(known);
+    MEDIA_DETAILS.lock().insert(key, read);
     read
 }
 

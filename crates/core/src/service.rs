@@ -42,6 +42,7 @@ use crate::entry::Entry;
 use crate::fs::{Change, ChangeEvent, DirIter, Fs, Listed, Outdated};
 use crate::model::Delta;
 use crate::net::{FailKind, NetProbe};
+use crate::pace::Pace;
 use crate::sort::SortSpec;
 
 /// Request generation; bumped by every navigation so stale results can be dropped.
@@ -1011,6 +1012,14 @@ pub fn resort(entries: &[Entry], spec: SortSpec) -> Vec<Entry> {
     let mut v = entries.to_vec();
     spec.sort(&mut v);
     v
+}
+
+/// [`resort`] on the UI thread; `None` when there are too many entries for that: list the folder
+/// again in the new order instead.
+pub fn resort_at_once(entries: &[Entry], spec: SortSpec) -> Option<Vec<Entry>> {
+    static PACE: Pace = Pace::new(2_000);
+    PACE.fits(entries.len())
+        .then(|| PACE.time(entries.len(), || resort(entries, spec)))
 }
 
 #[cfg(test)]

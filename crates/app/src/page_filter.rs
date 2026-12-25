@@ -26,6 +26,7 @@ use gpui::{
 use rust_i18n::t;
 
 use crate::assets::Icon;
+use crate::explorer::FILTER_PACE;
 use crate::explorer::scope::Scope;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
@@ -491,8 +492,10 @@ impl ItemFilter {
             rows
         };
         let how = P::FIELDS;
-        if rows.len() <= crate::explorer::INLINE_FILTER_MAX {
-            let shown = filter_fields(&rows[..], how, &query).map(Arc::<[usize]>::from);
+        if FILTER_PACE.fits(rows.len()) {
+            let shown = FILTER_PACE
+                .time(rows.len(), || filter_fields(&rows[..], how, &query))
+                .map(Arc::<[usize]>::from);
             let filter = page.item_filter();
             filter.task = None;
             filter.shown_for = query;
@@ -503,7 +506,9 @@ impl ItemFilter {
             let matched = query.clone();
             let shown = cx
                 .background_executor()
-                .spawn(async move { filter_fields(&rows[..], how, &matched) })
+                .spawn(async move {
+                    FILTER_PACE.time(rows.len(), || filter_fields(&rows[..], how, &matched))
+                })
                 .await;
             let _ = this.update(cx, |page, cx| {
                 // Typed on meanwhile, or the items changed: match again.

@@ -40,10 +40,6 @@ use crate::assets::Icon;
 use crate::settings::SettingsStore;
 use crate::theme;
 
-/// Expanded folders (and the column view's parent column) with at most this many items resort
-/// inline when the sort changes; larger ones are relisted in the background in the new order.
-pub(super) const INLINE_RESORT_MAX: usize = 2_000;
-
 /// The flattened entries and their rows.
 type FlatList = (Arc<Vec<Entry>>, Arc<Vec<TreeRow>>);
 
@@ -610,8 +606,7 @@ impl Explorer {
             if node.model.sorted_by == spec {
                 continue;
             }
-            if node.model.entries.len() <= INLINE_RESORT_MAX {
-                let sorted = service::resort(&node.model.entries, spec);
+            if let Some(sorted) = service::resort_at_once(&node.model.entries, spec) {
                 node.model.replace_sorted(Arc::new(sorted), spec);
                 changed = true;
             } else {

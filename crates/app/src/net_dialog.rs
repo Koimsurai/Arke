@@ -493,21 +493,19 @@ impl NetDialog {
         // Network by its name, and signs in to with the credentials it keeps (#1291).
         let locate = matches!(self.kind, NetDialogKind::Map { .. }) && self.letter.is_none();
         let shell = Arc::clone(&self.shell);
-        let (tx, rx) = flume::bounded(1);
-        crate::explorer::spawn_thread("net-connect", move || {
-            let result = shell.net_connect(&request).and_then(|remembered| {
+        let connected = crate::ask::on_thread("net-connect", move || {
+            shell.net_connect(&request).and_then(|remembered| {
                 if locate {
                     shell.add_network_location(&request.share)?;
                 }
                 Ok(remembered)
-            });
-            let _ = tx.send(result);
+            })
         });
         cx.spawn(async move |this, cx| {
             // The reason is shown in the dialog; no reply (thread gone) has none.
-            let result = match rx.recv_async().await {
-                Ok(result) => result.map_err(|e| e.to_string()),
-                Err(_) => Err(String::new()),
+            let result = match connected.await {
+                Some(result) => result.map_err(|e| e.to_string()),
+                None => Err(String::new()),
             };
             let _ = this.update(cx, |this, cx| {
                 this.busy = false;
@@ -598,25 +596,22 @@ impl NetDialog {
         self.error = None;
         cx.notify();
         let remotes = Arc::clone(&self.remotes);
-        let (tx, rx) = flume::bounded(1);
         let target = url.clone();
         let key = key_file.clone();
-        crate::explorer::spawn_thread("remote-connect", move || {
+        let signed_in = crate::ask::on_thread("remote-connect", move || {
             if let Some(key) = &trust
                 && let Err(err) = remotes.trust(key)
             {
-                let _ = tx.send(Err(RemoteError::Local(err)));
-                return;
+                return Err(RemoteError::Local(err));
             }
             remotes.set_key_file(&target, key);
-            let _ = tx.send(remotes.sign_in(&target, secret, remember));
+            remotes.sign_in(&target, secret, remember)
         });
         let save = matches!(self.kind, NetDialogKind::Map { .. });
         cx.spawn(async move |this, cx| {
-            let result = rx
-                .recv_async()
+            let result = signed_in
                 .await
-                .unwrap_or_else(|_| Err(RemoteError::Server(t!("net.failed").into_owned())));
+                .unwrap_or_else(|| Err(RemoteError::Server(t!("net.failed").into_owned())));
             let _ = this.update(cx, |this, cx| {
                 this.busy = false;
                 match result {

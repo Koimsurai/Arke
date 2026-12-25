@@ -735,13 +735,12 @@ fn app_main(mut args: Args) {
         // A download that is waiting (from before Windows restarted) waits again; with
         // automatic updates on it goes in when Arke quits (`update_quiet.rs`).
         if bench.is_none() {
-            let (pending_tx, pending_rx) = flume::bounded(1);
-            explorer::spawn_thread("update-cleanup", move || {
+            let cleaned = ask::on_thread("update-cleanup", move || {
                 let pending = update::clean_up_old();
                 if pending.is_some() {
                     update_quiet::probe_install_folder();
                 }
-                let _ = pending_tx.send(pending);
+                pending
             });
             update_quiet::mark_resident(resident, background);
             cx.on_app_quit(|cx| {
@@ -758,7 +757,7 @@ fn app_main(mut args: Args) {
                 cx.background_executor()
                     .timer(Duration::from_secs(15))
                     .await;
-                if let Ok(Some(file)) = pending_rx.recv_async().await {
+                if let Some(Some(file)) = cleaned.await {
                     cx.update(|cx| update_quiet::restore(file, cx));
                 }
                 // Hourly (`update::CHECK_EVERY_SECS` says why): nothing tells this PC that a

@@ -1861,13 +1861,12 @@ impl RecycleBin {
             .join("\r\n");
         let items = Arc::new(items);
         let shell = Arc::clone(&self.shell);
-        let (tx, rx) = flume::bounded(1);
-        spawn_thread("recycle-cut", move || {
+        let written = crate::ask::on_thread("recycle-cut", move || {
             let set = shell.set_clipboard_text(&names);
-            let _ = tx.send(set.map(|()| shell.clipboard_seq()));
+            set.map(|()| shell.clipboard_seq())
         });
         cx.spawn(async move |this, cx| {
-            let Ok(set) = rx.recv_async().await else {
+            let Some(set) = written.await else {
                 return;
             };
             let _ = this.update(cx, |this, cx| {
@@ -2020,8 +2019,7 @@ impl RecycleBin {
         };
         cx.set_global(Running(Some((job, Arc::clone(&progress)))));
         cx.notify();
-        let (tx, rx) = flume::bounded(1);
-        spawn_thread("recycle-op", move || {
+        let done = crate::ask::on_thread("recycle-op", move || {
             let restoring =
                 (job == Job::Restore).then(|| Restoring::of(&items, to.as_deref(), &*shell));
             let result = match (job, &to) {
@@ -2029,12 +2027,12 @@ impl RecycleBin {
                 (Job::Restore, None) => shell.recycle_restore(&items, owner),
                 (Job::Purge, _) => shell.recycle_purge(&items, &progress),
             };
-            let _ = tx.send((result, restoring.map(Restoring::over)));
+            (result, restoring.map(Restoring::over))
         });
         cx.spawn(async move |this, cx| {
-            let (result, restored) = match rx.recv_async().await {
-                Ok((result, restored)) => (Ok(result), restored),
-                Err(gone) => (Err(gone), None),
+            let (result, restored) = match done.await {
+                Some((result, restored)) => (Ok(result), restored),
+                None => (Err(()), None),
             };
             // Cancelled after some items failed or with one half deleted: both are said.
             let stopped = matches!(result, Ok(Err(ShellError::Stopped { .. })));

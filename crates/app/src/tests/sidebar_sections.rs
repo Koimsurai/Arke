@@ -12,7 +12,7 @@
 use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, point, px};
 
 use super::kit::{
-    bounds, change, current, drawn, in_w as p, refresh, right_click_at as right_click,
+    bounds, change, come_to_rest, current, drawn, in_w as p, refresh, right_click_at as right_click,
 };
 use super::side_menus::labels;
 use super::*;
@@ -648,22 +648,14 @@ fn the_tabs_unstack_by_themselves(cx: &mut TestAppContext) {
     refresh(cx);
     assert!(drawn(cx, "tab-stack"), "the favorites take the room");
 
-    // The frames asked for, until the window is at rest.
-    let rest = |cx: &mut VisualTestContext| {
-        let mut frames = 0;
-        while cx.update(gpui::Window::simulate_next_frame) > 0 {
-            frames += 1;
-            assert!(frames < 30, "the window comes to rest");
-        }
-    };
-    // Those the test's own drawing left over first.
-    rest(cx);
+    // The frames the test's own drawing left over first.
+    come_to_rest(cx);
     cx.update(|_, cx| {
         SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(|st| st.toggle_collapsed(SidebarSection::Favorites), cx);
         });
     });
-    rest(cx);
+    come_to_rest(cx);
     assert!(!drawn(cx, "tab-stack"));
     assert!(tab_shown(cx, 2));
 }

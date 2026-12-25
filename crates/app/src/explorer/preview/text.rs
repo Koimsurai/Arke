@@ -33,7 +33,7 @@ use arke_core::text_lines::{LineIndex, read_lines};
 use gpui::{AnyElement, Pixels, ScrollHandle, SharedString, canvas, div, prelude::*, px};
 
 use super::super::{AppEvent, spawn_thread};
-use super::heights::{Heights, Plan, height_probe, placed};
+use super::heights::{Edge, Heights, Plan, height_probe, placed};
 use super::select::{LAST_PIECE, Spot, TextSelect, select_highlights};
 use super::{CodeLine, lines_with_marks};
 use crate::shell::Shell;
@@ -1027,17 +1027,17 @@ fn long_line(
 }
 
 /// One line's row: its number, and its text (empty while its block is read), which can be
-/// selected on `select`'s surface. `model_rows` is what the model has for it, `est` its estimate;
-/// `seen` the rows of it on screen, for a long line.
+/// selected on `select`'s surface. `model_rows` is what the model has for it; `seen` the rows of
+/// it on screen, for a long line.
 fn line_row(
     ix: usize,
     line: Option<Line>,
     look: RowLook,
     layout: &Rc<RefCell<TextLayout>>,
-    (model_rows, est): (u32, u32),
+    model_rows: u32,
     seen: Range<usize>,
     select: &TextSelect,
-) -> AnyElement {
+) -> gpui::Div {
     #[cfg(test)]
     note_built_row();
     let pending = line.is_none();
@@ -1113,10 +1113,6 @@ fn line_row(
         .debug_selector(move || format!("preview-line-{ix}"))
         // A line still being read keeps the room it will take.
         .when(pending, |d| d.min_h(look.line_h * model_rows as f32))
-        .when(look.wrap && !pending, |d| {
-            d.child(rows_probe(Rc::clone(layout), ix, est, look.line_h))
-        })
-        .into_any_element()
 }
 
 /// Records how many rows the row it fills was laid out in.
@@ -1125,10 +1121,11 @@ fn rows_probe(
     ix: usize,
     est: u32,
     line_h: Pixels,
+    edge: Option<Edge>,
 ) -> impl IntoElement {
-    height_probe(move |bounds, _, _| {
-        let rows = (bounds.size.height / line_h).round().max(1.) as u32;
-        layout.borrow_mut().heights.record(ix, rows, est);
+    height_probe(edge, move |height| {
+        let rows = (height / line_h).round().max(1.) as u32;
+        layout.borrow_mut().heights.record(ix, rows, est)
     })
 }
 
@@ -1209,7 +1206,15 @@ pub(super) fn code_view(
                 let at = ix - plan.start;
                 let within = |row: u64| row.saturating_sub(tops[at]) as usize;
                 let seen = within(seen.start)..within(seen.end);
-                line_row(ix, doc.line(ix), look, &layout, sizes[at], seen, select)
+                let line = doc.line(ix);
+                let read = line.is_some();
+                let (rows, est) = sizes[at];
+                line_row(ix, line, look, &layout, rows, seen, select)
+                    .when(wrap && read, |d| {
+                        let edge = Edge::of(ix, &plan, count, scroll);
+                        d.child(rows_probe(Rc::clone(&layout), ix, est, line_h, edge))
+                    })
+                    .into_any_element()
             })
             .collect()
     };

@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use gpui::{AnyElement, App, Bounds, Pixels, ScrollHandle, Window, canvas, div, point, prelude::*};
+use gpui::{AnyElement, Bounds, Pixels, ScrollHandle, canvas, div, point, prelude::*};
 
 /// Parts per run whose heights are summed up.
 const RUN: usize = 256;
@@ -35,6 +35,10 @@ pub(super) struct Heights {
     measured: HashMap<usize, u32>,
     /// Heights of each run of [`RUN`] parts: estimates, corrected by `measured`
     runs: Vec<u64>,
+    /// All of `runs` together
+    total: u64,
+    /// What `total` was for the last frame
+    planned: u64,
     /// First part on screen at the last frame
     anchor: usize,
     /// Units to scroll by at the next frame, so the first part on screen stays where it is
@@ -96,6 +100,7 @@ impl Heights {
                 }
             })
             .collect();
+        self.total = self.runs.iter().sum();
         self.anchor = self.anchor.min(count.saturating_sub(1));
         if let Some(was) = was {
             self.shift += between(was, self.anchor_top(est));
@@ -124,24 +129,26 @@ impl Heights {
     fn adjust(&mut self, ix: usize, delta: i64) {
         if let Some(run) = self.runs.get_mut(ix / RUN) {
             *run = run.saturating_add_signed(delta);
+            self.total = self.total.saturating_add_signed(delta);
         }
         if ix < self.anchor {
             self.shift += delta;
         }
     }
 
-    /// Part `ix` was laid out `height` units tall; `est` is its estimate.
-    pub(super) fn record(&mut self, ix: usize, height: u32, est: u32) {
+    /// Part `ix` was laid out `height` units tall; `est` is its estimate. Returns whether all
+    /// parts together are shorter by now than the last [`Self::plan`] had them.
+    pub(super) fn record(&mut self, ix: usize, height: u32, est: u32) -> bool {
         let old = self.measured.get(&ix).copied().unwrap_or(est);
-        if ix >= self.count || old == height {
-            return;
+        if ix < self.count && old != height {
+            if height == est {
+                self.measured.remove(&ix);
+            } else {
+                self.measured.insert(ix, height);
+            }
+            self.adjust(ix, i64::from(height) - i64::from(old));
         }
-        if height == est {
-            self.measured.remove(&ix);
-        } else {
-            self.measured.insert(ix, height);
-        }
-        self.adjust(ix, i64::from(height) - i64::from(old));
+        self.total < self.planned
     }
 
     /// How far `scroll` is scrolled down, moved first by what the parts above the screen turned
@@ -161,7 +168,8 @@ impl Heights {
     /// both sides, so a part scrolled into view is laid out already.
     pub(super) fn plan(&mut self, at: u64, view: u64, over: u64, est: Estimate) -> Plan {
         let count = self.count;
-        let total: u64 = self.runs.iter().sum();
+        let total = self.total;
+        self.planned = total;
         // The part holding unit `at`: whole runs first, then part by part.
         let mut y = 0;
         let mut anchor = 0;
@@ -237,16 +245,59 @@ pub(super) fn placed(
         .child(stack().top(top).children(parts(plan.anchor..plan.end)))
 }
 
-/// An empty box over the part it is in (which must be `relative`) that tells `record` where the
-/// part was laid out.
+/// The first or the last part a frame laid out, which tells whether the screen is full.
+pub(super) struct Edge {
+    scroll: ScrollHandle,
+    /// It is the first, and there are parts above it.
+    above: bool,
+    /// It is the last, and there are parts below it.
+    below: bool,
+    /// It is the last of all.
+    end: bool,
+}
+
+impl Edge {
+    /// Part `ix` of the `count` there are, laid out by `plan`; `None` for one in the middle.
+    pub(super) fn of(ix: usize, plan: &Plan, count: usize, scroll: &ScrollHandle) -> Option<Self> {
+        let above = ix == plan.start && ix > 0;
+        let last = ix + 1 == plan.end;
+        (above || last).then(|| Self {
+            scroll: scroll.clone(),
+            above,
+            below: last && ix + 1 < count,
+            end: last && ix + 1 == count,
+        })
+    }
+
+    /// Whether the screen has room left that another frame fills: the part is at `at`, and all
+    /// parts together are `shorter` than its frame took them for.
+    fn leaves_room(&self, at: Bounds<Pixels>, shorter: bool) -> bool {
+        let screen = self.scroll.bounds();
+        (self.above && at.top() > screen.top())
+            || ((self.below || self.end && shorter) && at.bottom() < screen.bottom())
+    }
+}
+
+/// An empty box over the part it is in (which must be `relative`) that tells `record` how tall
+/// the part was laid out ([`Heights::record`]). When parts turn out so much shorter than estimated
+/// that the screen isn't full, another frame follows, which knows better.
 pub(super) fn height_probe(
-    record: impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) + 'static,
+    edge: Option<Edge>,
+    record: impl FnOnce(Pixels) -> bool + 'static,
 ) -> impl IntoElement {
-    canvas(record, |_, (), _, _| {})
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
+    canvas(
+        move |bounds, window, _| {
+            let shorter = record(bounds.size.height);
+            if edge.is_some_and(|edge| edge.leaves_room(bounds, shorter)) {
+                window.request_animation_frame();
+            }
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 #[cfg(test)]
@@ -272,6 +323,23 @@ mod tests {
         heights.record(498, 1, 1);
         assert_eq!(heights.shift, 0);
         assert_eq!(heights.top_of(500, &est), 500);
+    }
+
+    /// Recording says when the parts are shorter than the frame took them for, until the next
+    /// frame, which has it right.
+    #[test]
+    fn heights_shorter_than_the_frame_had_are_told() {
+        let est = |_: usize| 3;
+        let mut heights = Heights::default();
+        heights.restart(1000, None, Some(3), &est);
+        assert_eq!(heights.plan(0, 30, 4, &est).total, 3000);
+        assert!(!heights.record(0, 3, 3));
+        assert!(!heights.record(1, 5, 3), "taller");
+        assert!(!heights.record(2, 1, 3), "as tall as before again");
+        assert!(heights.record(3, 1, 3));
+        assert!(heights.record(4, 3, 3), "still");
+        assert_eq!(heights.plan(0, 30, 4, &est).total, 2998);
+        assert!(!heights.record(3, 1, 3));
     }
 
     /// New estimates keep the first part on screen first. Scrolled past the end, the last part is

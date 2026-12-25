@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use gpui::{Modifiers, Pixels, Point, px, size};
 
-use super::kit::{bounds, click_at_and_settle as press, settle};
+use super::kit::{bounds, click_at_and_settle as press, come_to_rest, settle};
 use super::*;
 use crate::theme;
 
@@ -323,14 +323,7 @@ fn the_buttons_go_by_themselves_once_the_tabs_fit(cx: &mut TestAppContext) {
             ws.close_tab(last, window, cx);
         }
     });
-    cx.run_until_parked();
-    // Only the frames Arke asks for itself.
-    let mut frames = 0;
-    while cx.update(gpui::Window::simulate_next_frame) > 0 {
-        cx.run_until_parked();
-        frames += 1;
-        assert!(frames < 30, "the window comes to rest");
-    }
+    come_to_rest(cx);
     assert!(cx.debug_bounds("all-tabs").is_none(), "the list goes");
     assert!(
         cx.debug_bounds("strip-scroll-left").is_none()

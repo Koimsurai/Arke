@@ -7,7 +7,7 @@
 
 use std::fmt::Write as _;
 
-use super::kit::show_preview_pane;
+use super::kit::{come_to_rest, show_preview_pane};
 use super::*;
 use crate::explorer::{PreviewBody, take_built_rows_for_test};
 use gpui::{point, px};
@@ -303,4 +303,33 @@ fn long_lines_wrap_in_a_large_text(cx: &mut TestAppContext) {
     cx.run_until_parked();
     scroll_to_end(cx, &view);
     assert_drawn_inside(cx, LINES - 1);
+}
+
+/// Lines that turn out shorter than estimated leave no blank room at the end: the frames that
+/// fill it follow by themselves, with nothing else happening.
+#[gpui::test]
+fn the_end_of_a_text_fills_the_view_by_itself(cx: &mut TestAppContext) {
+    const LINES: usize = 400;
+    // Estimated from its bytes, of which each of these characters takes two.
+    let body = vec!["é".repeat(70); LINES].join("\n");
+    let (view, cx) = previewed(cx, r"C:\accents", "notes.txt", body);
+    come_to_rest(cx);
+    view.update(cx, |v, cx| {
+        v.preview.update(cx, |preview, cx| {
+            let scroll = &preview.previewer.scroll;
+            scroll.set_offset(point(px(0.), -scroll.max_offset().y));
+            cx.notify();
+        });
+    });
+    come_to_rest(cx);
+    let frame = cx.debug_bounds("preview-text").expect("the text is drawn");
+    let last = assert_drawn_inside(cx, LINES - 1);
+    assert!(
+        last.bottom() > frame.bottom() - last.size.height,
+        "the last line {last:?} is at the bottom of {frame:?}"
+    );
+    let top = (0..LINES)
+        .find_map(|ix| line_bounds(cx, ix))
+        .expect("lines are drawn");
+    assert!(top.top() <= frame.top(), "{top:?} starts below {frame:?}");
 }

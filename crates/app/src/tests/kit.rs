@@ -72,6 +72,17 @@ pub(super) fn settle(cx: &mut VisualTestContext) {
     frames(cx, 4);
 }
 
+/// Draws only the frames the app asks for by itself, until it asks for none.
+pub(super) fn come_to_rest(cx: &mut VisualTestContext) {
+    cx.run_until_parked();
+    let mut frames = 0;
+    while cx.update(gpui::Window::simulate_next_frame) > 0 {
+        cx.run_until_parked();
+        frames += 1;
+        assert!(frames < 30, "the window comes to rest");
+    }
+}
+
 /// Whether `selector` was drawn in the last frame.
 pub(super) fn drawn(cx: &mut VisualTestContext, selector: &str) -> bool {
     cx.debug_bounds(selector.to_owned().leak()).is_some()

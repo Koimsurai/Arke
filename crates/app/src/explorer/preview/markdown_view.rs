@@ -20,7 +20,7 @@ use gpui::{
 };
 
 use super::MdImage;
-use super::heights::{Plan, height_probe, placed};
+use super::heights::{Edge, Plan, height_probe, placed};
 use super::markdown::{
     CodeRow, Content, Extent, Gap, MdLayout, MdView, Page, Part, Row, Shown, TableRow, Wrap,
     WrapKind,
@@ -355,24 +355,13 @@ impl Layout<'_> {
             .into_any_element()
     }
 
-    /// Records how tall row `ix` was laid out. When rows turn out so much shorter than estimated
-    /// that the screen isn't full, another frame follows, which knows better.
+    /// Records how tall row `ix` was laid out.
     fn probe(&self, ix: usize, est: u32) -> impl IntoElement + use<> {
         let layout = Rc::clone(self.view.layout(self.metrics.large));
-        let more_above = ix == self.plan.start && ix > 0;
-        let more_below = ix + 1 == self.plan.end && ix + 1 < self.count;
-        let scroll = (more_above || more_below).then(|| self.scroll.clone());
-        height_probe(move |bounds, window, _| {
-            let height = (bounds.size.height / UNIT).round() as u32;
-            layout.borrow_mut().heights.record(ix, height, est);
-            if let Some(scroll) = scroll {
-                let screen = scroll.bounds();
-                if (more_above && bounds.top() > screen.top())
-                    || (more_below && bounds.bottom() < screen.bottom())
-                {
-                    window.request_animation_frame();
-                }
-            }
+        let edge = Edge::of(ix, self.plan, self.count, self.scroll);
+        height_probe(edge, move |height| {
+            let height = (height / UNIT).round() as u32;
+            layout.borrow_mut().heights.record(ix, height, est)
         })
     }
 

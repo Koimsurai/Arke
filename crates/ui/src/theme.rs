@@ -1716,6 +1716,19 @@ pub fn preview_sheet<E: gpui::Styled>(element: E) -> E {
         .bg(card())
 }
 
+/// A part of a rounded frame that is drawn in several, one below the other: the sides, and the
+/// top and the bottom with their corners in its `first` and `last` part.
+pub fn framed_part<E: gpui::Styled>(element: E, first: bool, last: bool) -> E {
+    let mut part = element.border_x_1().border_color(line());
+    if first {
+        part = part.border_t_1().rounded_t(r_8());
+    }
+    if last {
+        part = part.border_b_1().rounded_b(r_8());
+    }
+    part
+}
+
 /// The fill of a card (a group of settings, a panel) on the paper.
 pub fn card() -> Rgba {
     if is_dark() {

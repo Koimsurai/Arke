@@ -73,7 +73,6 @@ mod layout;
 mod length;
 mod list_ime;
 mod localized_names;
-mod markdown_view;
 mod marquee;
 mod navigation;
 pub(crate) use navigation::{PlacesTarget, reload_places_of};
@@ -587,10 +586,16 @@ pub(crate) enum AppEvent {
         generation: u64,
         program: crate::shell::ProgramVersion,
     },
-    /// The pictures a previewed Markdown file shows from its folder (#554), by source as written.
-    PreviewImages {
+    /// A picture a previewed Markdown file shows from its folder (#554), by source as written.
+    PreviewPicture {
         generation: u64,
-        images: Vec<(String, preview::MdImage)>,
+        src: String,
+        image: preview::MdImage,
+    },
+    /// A previewed Markdown file, all of it: what was shown so far is the head.
+    PreviewMarkdown {
+        generation: u64,
+        page: preview::MarkdownPage,
     },
     /// The total size of the previewed folder, worked out or looked up in the background
     /// (`explorer/preview/folder_total.rs`).

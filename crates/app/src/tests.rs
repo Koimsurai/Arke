@@ -107,6 +107,7 @@ mod place_menus;
 mod place_names;
 mod popup_menus;
 mod preview_info;
+mod preview_markdown;
 mod preview_media;
 mod preview_resave;
 mod preview_select;

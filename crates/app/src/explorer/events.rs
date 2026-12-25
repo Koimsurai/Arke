@@ -284,7 +284,8 @@ impl Explorer {
             | AppEvent::PreviewCreated { .. }
             | AppEvent::PreviewMedia { .. }
             | AppEvent::PreviewProgram { .. }
-            | AppEvent::PreviewImages { .. }
+            | AppEvent::PreviewPicture { .. }
+            | AppEvent::PreviewMarkdown { .. }
             | AppEvent::PreviewFolderTotal { .. }
             | AppEvent::ZoomImage { .. }
             | AppEvent::ZoomSvg { .. }) => self.preview_result(event, cx),

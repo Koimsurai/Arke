@@ -74,6 +74,7 @@ mod api;
 mod api_host;
 mod app_windows;
 mod archive_password;
+mod ask;
 mod assets;
 mod bench;
 mod bench_index;

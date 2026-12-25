@@ -1151,34 +1151,10 @@ fn note_archive_opened(path: &Path) {
 
 /// What Windows' association for `path`'s extension says about its default program (`what`).
 fn handler_string(path: &Path, what: windows::Win32::UI::Shell::ASSOCSTR) -> Option<String> {
-    use windows::Win32::UI::Shell::{ASSOCF_NONE, AssocQueryStringW};
-    use windows::core::PWSTR;
+    use windows::Win32::UI::Shell::ASSOCF_NONE;
     debug_assert!(!arke_core::fs::is_ui_thread());
-    let ext = path.extension()?;
-    let assoc = wide(std::ffi::OsString::from(format!(
-        ".{}",
-        ext.to_string_lossy()
-    )));
-    // A program's full path may be long.
-    let mut buffer = [0u16; 1024];
-    let mut len = 1024u32;
-    // SAFETY: `assoc` is NUL-terminated; the buffer holds `len` characters.
-    let asked = unsafe {
-        AssocQueryStringW(
-            ASSOCF_NONE,
-            what,
-            PCWSTR(assoc.as_ptr()),
-            PCWSTR::null(),
-            Some(PWSTR(buffer.as_mut_ptr())),
-            &raw mut len,
-        )
-    };
-    if asked.is_err() {
-        return None;
-    }
-    let end = (len as usize).saturating_sub(1).min(buffer.len());
-    let text = String::from_utf16_lossy(&buffer[..end]);
-    (!text.is_empty()).then_some(text)
+    let ext = path.extension()?.to_string_lossy();
+    arke_platform::windows::assoc::associated(&format!(".{ext}"), ASSOCF_NONE, what, None)
 }
 
 impl Shell for WinShell {
@@ -2824,33 +2800,8 @@ impl Shell for WinShell {
     }
 
     fn default_app(&self, path: &Path) -> Option<String> {
-        use windows::Win32::UI::Shell::{ASSOCF_NONE, ASSOCSTR_FRIENDLYAPPNAME, AssocQueryStringW};
-        use windows::core::PWSTR;
-        debug_assert!(!arke_core::fs::is_ui_thread());
-        let ext = path.extension()?;
-        let assoc = wide(std::ffi::OsString::from(format!(
-            ".{}",
-            ext.to_string_lossy()
-        )));
-        let mut buffer = [0u16; 260];
-        let mut len = 260u32;
-        // SAFETY: `assoc` is NUL-terminated; the buffer holds `len` characters.
-        let asked = unsafe {
-            AssocQueryStringW(
-                ASSOCF_NONE,
-                ASSOCSTR_FRIENDLYAPPNAME,
-                PCWSTR(assoc.as_ptr()),
-                PCWSTR::null(),
-                Some(PWSTR(buffer.as_mut_ptr())),
-                &raw mut len,
-            )
-        };
-        if asked.is_err() {
-            return None;
-        }
-        let end = (len as usize).saturating_sub(1).min(buffer.len());
-        let name = String::from_utf16_lossy(&buffer[..end]);
-        (!name.is_empty()).then_some(name)
+        use windows::Win32::UI::Shell::ASSOCSTR_FRIENDLYAPPNAME;
+        handler_string(path, ASSOCSTR_FRIENDLYAPPNAME)
     }
 
     fn volume_info(&self, root: &Path) -> Option<crate::shell::VolumeInfo> {

@@ -886,6 +886,69 @@ fn win_e_with_no_window_open_brings_back_the_last_session(cx: &mut TestAppContex
     assert_eq!(saved_firsts(cx), [p(r"C:\a"), p(r"C:\c")]);
 }
 
+/// #2953: a window with a pinned tab is closed while another is open, then that one: the pinned tab
+/// comes back at the next start, in front of what the last window had. Unpinned there, it is gone
+/// for good.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_pinned_tab_outlives_its_window(cx: &mut TestAppContext) {
+    let fs = fake_fs();
+    no_window_yet(cx);
+    last_session(cx, |s| {
+        s.session_windows = vec![
+            saved_window(&[r"C:\c", r"C:\d"], None),
+            saved_window_with_pins(&[r"C:\a", r"C:\b"], &[r"C:\a"]),
+        ];
+        s.session_windows[0].session.active = 1;
+    });
+    settings(cx, |s| s.start_location = StartLocation::LastSession);
+    let services = services(&fs);
+    let start = |cx: &mut TestAppContext| {
+        let opened = cx.update(|cx| {
+            crate::app_windows::open_explorer(cx, &services, None, None, Instant::now())
+        });
+        assert!(opened);
+        settle(cx);
+    };
+    let close = |window: gpui::WindowHandle<Workspace>, cx: &mut TestAppContext| {
+        window
+            .update(cx, |_, window, _| window.remove_window())
+            .unwrap();
+        cx.run_until_parked();
+    };
+    let pins = |cx: &mut TestAppContext| -> Vec<(PathBuf, bool)> {
+        let windows = saved_windows(cx);
+        assert_eq!(windows.len(), 1);
+        let tabs = windows[0].session.tabs.iter();
+        tabs.map(|t| (t.panes[0].clone(), t.pinned)).collect()
+    };
+    start(cx);
+    assert_eq!(workspaces(cx).len(), 2);
+
+    close(window_on(cx, r"C:\a"), cx);
+    let kept = [(p(r"C:\a"), true), (p(r"C:\c"), false), (p(r"C:\d"), false)];
+    assert_eq!(pins(cx), kept);
+    assert_eq!(saved_windows(cx)[0].session.active, 2, "the tab shown");
+    let last = workspaces(cx)[0];
+    assert_eq!(
+        tabs_of(last, cx),
+        [Some(p(r"C:\c")), Some(p(r"C:\d"))],
+        "the window still open is left alone"
+    );
+    close(last, cx);
+    assert_eq!(pins(cx), kept);
+
+    start(cx);
+    let window = workspaces(cx)[0];
+    let all = [Some(p(r"C:\a")), Some(p(r"C:\c")), Some(p(r"C:\d"))];
+    assert_eq!(tabs_of(window, cx), all);
+    assert_eq!(active_tab(window, cx), Some(p(r"C:\d")));
+    window.update(cx, |ws, _, cx| ws.toggle_pin(0, cx)).unwrap();
+    cx.run_until_parked();
+    close(window, cx);
+    assert!(pins(cx).iter().all(|(_, pinned)| !pinned));
+}
+
 /// The "Search this PC" key with no window open, new windows opening to Home: the window opens on
 /// the search with the cursor in its box, and Home doesn't open over it once the window is up
 /// (#708).

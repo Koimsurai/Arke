@@ -618,9 +618,33 @@ impl SessionTab {
                 .zip(&other.panes)
                 .all(|(a, b)| arke_core::path::same(a, b))
     }
+
+    /// Whether the two are the same tab to pin: they show the same, or the same page of those
+    /// open once in a window (Settings, the Recycle Bin, the shelf), whatever folder is under it.
+    pub(crate) fn same_pin(&self, other: &Self) -> bool {
+        self.shows_same(other) || (self.page.is_some() && self.page == other.page)
+    }
 }
 
 impl Session {
+    /// Puts `tabs` in front of the others; the one shown stays the one shown.
+    pub(crate) fn put_in_front(&mut self, tabs: Vec<SessionTab>) {
+        let by = tabs.len();
+        if !self.tabs.is_empty() {
+            self.active += by;
+        }
+        if let Some(split) = &mut self.split {
+            split.right_from += by;
+            split.shown = split.shown.map(|ix| ix + by);
+        }
+        if let Some(workspace) = &mut self.workspace {
+            for ix in &mut workspace.tabs {
+                *ix += by;
+            }
+        }
+        self.tabs.splice(0..0, tabs);
+    }
+
     /// Whether the window showed two folders beside each other: its two sides, or its tab in
     /// front was split.
     pub(crate) fn shows_two(&self) -> bool {

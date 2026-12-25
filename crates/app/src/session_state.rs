@@ -283,9 +283,7 @@ impl SessionState {
             .flat_map(|w| w.session.tabs.iter())
             .filter(|t| t.pinned)
         {
-            let same =
-                |t: &SessionTab| t.shows_same(tab) || (tab.page.is_some() && t.page == tab.page);
-            if !tabs.iter().any(same) {
+            if !tabs.iter().any(|t| t.same_pin(tab)) {
                 tabs.push(tab.clone());
             }
         }

@@ -32,7 +32,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use arke_core::tags::{Tag, TagColor, TagId, TagItems, row_key};
-use arke_core::{Entry, Gen};
+use arke_core::{Entry, Gen, Location};
 use gpui::{App, Context, SharedString, Window};
 
 use super::Explorer;
@@ -47,6 +47,9 @@ const FADED: f32 = 0.26;
 pub(crate) struct Tagging {
     /// The tag under the pointer, or the one the keyboard is on in the list.
     over: Option<TagId>,
+    /// Where the pane was when the pointer came on that tag: going elsewhere takes the tag from
+    /// under it, which nothing tells of (#2934).
+    over_at: Option<Location>,
     /// Those clicked in the list, in that order.
     pinned: Vec<TagId>,
     glow: Glow,
@@ -205,6 +208,10 @@ impl Explorer {
         self.follow_outside(cx);
         self.sync_tag_list(window, cx);
         self.follow_tags(cx);
+        if self.tagging.over_at.is_some() && self.tagging.over_at != self.here() {
+            self.tagging.over = None;
+            self.tagging.over_at = None;
+        }
         let tagging = &mut self.tagging;
         if !tagging.pinned.is_empty() || tagging.over.is_some() {
             let known = if crate::tags::on(cx) {
@@ -293,6 +300,7 @@ impl Explorer {
         };
         if self.tagging.over != over {
             self.tagging.over = over;
+            self.tagging.over_at = over.and_then(|_| self.here());
             cx.notify();
         }
     }

@@ -475,6 +475,33 @@ fn the_pointer_opens_the_list_and_lights_a_tag(cx: &mut TestAppContext) {
     assert!(listed(cx).is_empty(), "the list went");
 }
 
+/// #2934: a tag lit by resting on it goes out as the pane goes elsewhere: the mark it was on is
+/// gone, and nothing says that the pointer left it.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_tag_rested_on_goes_out_with_its_folder(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let work = make(cx, "Work");
+    put(cx, work, &["box"]);
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let mark = cx.debug_bounds("tag-mark-0").expect("the mark");
+    cx.simulate_mouse_move(mark.center(), None, Modifiers::none());
+    draws(
+        cx,
+        &[
+            ("a.txt", &["faded"]),
+            ("b.txt", &["faded"]),
+            ("box", &["Tags: Work"]),
+            ("c.txt", &["faded"]),
+            ("empty", &["faded"]),
+        ],
+    );
+    view.update(cx, |v, cx| v.navigate(at("box"), NavKind::New, cx));
+    wait_until(cx, &view, "load", loaded(r"C:\shelf\box"));
+    draws(cx, &[]);
+}
+
 /// Everything in the list from the keyboard: a tag is made by typing its name, found, pinned,
 /// renamed, moved and deleted, which can be undone.
 #[gpui::test]

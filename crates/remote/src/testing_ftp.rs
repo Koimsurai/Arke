@@ -113,6 +113,10 @@ pub struct FtpOptions {
     pub list_self: bool,
     /// FEAT offers MFMT, which dates the file.
     pub mfmt: bool,
+    /// Uploads are read a megabyte at a time, with a pause after each (#2927).
+    pub pauses: bool,
+    /// Uploads lose their first block, and end as if nothing was wrong.
+    pub loses_data: bool,
 }
 
 /// A running server.
@@ -401,12 +405,24 @@ impl Conn<'_> {
             return Ok(());
         }
         let mut buf = [0u8; 4096];
+        if self.options.loses_data {
+            data.read_exact(&mut buf)?;
+        }
+        let mut before_pause = 1 << 20;
         // Written as it arrives, so an upload cut off leaves what came.
         while let Ok(n) = data.read(&mut buf) {
             if n == 0 {
                 break;
             }
             file.write_all(&buf[..n])?;
+            if self.options.pauses {
+                if n >= before_pause {
+                    std::thread::sleep(Duration::from_millis(350));
+                    before_pause = 1 << 20;
+                } else {
+                    before_pause -= n;
+                }
+            }
         }
         self.say("226 Transfer complete")
     }

@@ -38,6 +38,7 @@ features = [
     "Win32_Devices_PortableDevices",
     "Win32_Foundation",
     "Win32_Networking_WinHttp",
+    "Win32_Networking_WinSock",
     "Win32_Security_Credentials",
     "Win32_Storage_FileSystem",
     "Win32_System_Diagnostics_Debug",

@@ -394,9 +394,13 @@ impl Remotes {
         let target = url.path.as_str();
         let server = self.ftp_server(url);
         if server.uploads_direct() {
-            return self.ftp_run(url, false, &cancel, |s| {
+            let stored = self.ftp_run(url, false, &cancel, |s| {
                 s.store(target, reader, &cancel, &mut |n| sink.add_bytes(n))
             });
+            if matches!(stored, Err(RemoteError::Incomplete)) {
+                self.discard_ftp_file(url, target);
+            }
+            return stored;
         }
         let temp = ftp::temp_path(target);
         let stored = self.ftp_run(url, false, &cancel, |s| {

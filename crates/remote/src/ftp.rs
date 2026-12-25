@@ -405,6 +405,69 @@ fn lost(err: &io::Error) -> RemoteError {
     RemoteError::Lost
 }
 
+/// What a socket is waited for.
+#[derive(Clone, Copy)]
+enum Ready {
+    ToRead,
+    ToWrite,
+}
+
+/// Makes `stream` one for [`read_polled`] and [`write_polled`]: a read or write that can't go on
+/// comes back instead of blocking.
+///
+/// On Windows never with a timeout: a send that timed out may still have gone out, and sending it
+/// again put the same bytes into the file twice (#2927); a read that timed out may have lost what
+/// it took. There a call takes what it can at once, and [`wait`] waits for more.
+#[cfg(windows)]
+fn set_polled(stream: &TcpStream) -> io::Result<()> {
+    stream.set_nonblocking(true)
+}
+
+/// See the Windows one. Here a call that timed out has moved nothing, so it waits itself.
+#[cfg(not(windows))]
+fn set_polled(stream: &TcpStream) -> io::Result<()> {
+    stream.set_read_timeout(Some(POLL))?;
+    stream.set_write_timeout(Some(POLL))
+}
+
+/// Waits until `stream` is ready, [`POLL`] at most.
+#[cfg(windows)]
+fn wait(stream: &TcpStream, ready: Ready) -> io::Result<()> {
+    use std::os::windows::io::AsRawSocket as _;
+
+    use windows::Win32::Networking::WinSock::{FD_SET, SOCKET, SOCKET_ERROR, TIMEVAL, select};
+
+    let socket = usize::try_from(stream.as_raw_socket()).map_err(io::Error::other)?;
+    let mut set = FD_SET {
+        fd_count: 1,
+        ..FD_SET::default()
+    };
+    set.fd_array[0] = SOCKET(socket);
+    let limit = TIMEVAL {
+        tv_sec: 0,
+        tv_usec: i32::try_from(POLL.as_micros()).map_err(io::Error::other)?,
+    };
+    let set: *mut FD_SET = &raw mut set;
+    let (incoming, outgoing) = match ready {
+        Ready::ToRead => (Some(set), None),
+        Ready::ToWrite => (None, Some(set)),
+    };
+    // SAFETY: the set and the limit live through the call, and the socket is open: `stream` is
+    // borrowed.
+    let result = unsafe { select(0, incoming, outgoing, None, Some(&raw const limit)) };
+    if result == SOCKET_ERROR {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// See the Windows one: the read or write itself has waited.
+#[cfg(not(windows))]
+#[expect(clippy::unnecessary_wraps, reason = "as on Windows, where it can fail")]
+const fn wait(_stream: &TcpStream, _ready: Ready) -> io::Result<()> {
+    Ok(())
+}
+
 /// Reads some bytes (0 at the end of the stream), waiting `idle` at most for the first of them and
 /// asking `cancel` every [`POLL`].
 fn read_polled(
@@ -424,6 +487,7 @@ fn read_polled(
                 if started.elapsed() > idle {
                     return Err(RemoteError::Timeout);
                 }
+                wait(stream, Ready::ToRead).map_err(|e| lost(&e))?;
             }
             Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
             Err(err) => return Err(lost(&err)),
@@ -453,6 +517,7 @@ fn write_polled(
                 if moved.elapsed() > idle {
                     return Err(RemoteError::Timeout);
                 }
+                wait(stream, Ready::ToWrite).map_err(|e| lost(&e))?;
             }
             Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
             Err(err) => return Err(lost(&err)),
@@ -583,8 +648,7 @@ impl Session {
         };
         let peer = stream.peer_addr().map_err(|e| lost(&e))?.ip();
         let _ = stream.set_nodelay(true);
-        stream.set_read_timeout(Some(POLL))?;
-        stream.set_write_timeout(Some(POLL))?;
+        set_polled(&stream)?;
         let mut session = Self {
             stream,
             inbox: Vec::new(),
@@ -794,8 +858,7 @@ impl Session {
             RemoteError::Unreachable(self.shown.clone())
         })?;
         let _ = stream.set_nodelay(true);
-        stream.set_read_timeout(Some(POLL))?;
-        stream.set_write_timeout(Some(POLL))?;
+        set_polled(&stream)?;
         Ok(stream)
     }
 
@@ -1212,7 +1275,35 @@ impl Session {
         self.finish(cancel)
     }
 
-    /// Uploads what `reader` gives to `path`, which the server creates or empties first.
+    /// The size the server has for the file just uploaded to `path` (`arg` on the wire), as far as
+    /// one question tells: `None` when it doesn't say.
+    fn stored_size(
+        &mut self,
+        path: &str,
+        arg: &[u8],
+        cancel: Cancel<'_>,
+    ) -> RemoteResult<Option<u64>> {
+        let arg = match self.learned.size.get() {
+            Some(SizeAnswers::Never) => return Ok(None),
+            Some(SizeAnswers::Names) => {
+                if !self.is_dir(parent_of(path), cancel)? {
+                    return Ok(None);
+                }
+                arg.rsplit(|b| *b == b'/').next().unwrap_or_default()
+            }
+            Some(SizeAnswers::Paths) | None => arg,
+        };
+        let reply = self.command(cancel, "SIZE", arg)?;
+        Ok(reply
+            .lines
+            .first()
+            .filter(|_| reply.code == 213)
+            .and_then(|line| line.trim().parse().ok()))
+    }
+
+    /// Uploads what `reader` gives to `path`, which the server creates or empties first. A file
+    /// that has another size there than what was sent is [`RemoteError::Incomplete`]; the caller
+    /// removes it.
     pub(crate) fn store(
         &mut self,
         path: &str,
@@ -1223,6 +1314,7 @@ impl Session {
         let arg = self.wire(path)?;
         let mut data = self.begin(cancel, "STOR", &arg, Unknown::Server)?;
         let mut buf = vec![0u8; CHUNK];
+        let mut sent = 0;
         loop {
             if cancel() {
                 return Err(RemoteError::Cancelled);
@@ -1236,12 +1328,21 @@ impl Session {
                 break;
             }
             write_polled(&mut data, &buf[..n], cancel, self.tuning.data)?;
-            progress(u64::try_from(n).unwrap_or(u64::MAX));
+            let n = u64::try_from(n).unwrap_or(u64::MAX);
+            sent += n;
+            progress(n);
         }
         // Closing the connection is how the server learns the file is complete.
         let _ = data.shutdown(Shutdown::Write);
         drop(data);
-        self.finish(cancel)
+        self.finish(cancel)?;
+        match self.stored_size(path, &arg, cancel)? {
+            Some(size) if size != sent => {
+                log::warn!("ftp: sent {sent} bytes, the server has {size}");
+                Err(RemoteError::Incomplete)
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Creates a folder.
@@ -2083,6 +2184,58 @@ mod tests {
         fx.run(|s| s.store("/copy.bin", &mut data, &never, &mut |_| {}))
             .unwrap();
         assert_eq!(std::fs::read(fx.root.join("copy.bin")).unwrap(), big);
+    }
+
+    /// A server that stops reading for a while gets each byte once (#2927): on Windows a send that
+    /// had timed out was sent again, though it had gone out.
+    #[test]
+    fn an_upload_to_a_server_that_pauses_arrives_as_it_was() {
+        let fx = fixture(
+            FtpOptions {
+                pauses: true,
+                // So that the size isn't what tells.
+                no_size: true,
+                ..options(ListFormat::Unix)
+            },
+            quick(),
+        );
+        // No two blocks are alike.
+        let big: Vec<u8> = (0..2_000_000u32).flat_map(u32::to_le_bytes).collect();
+        let mut data: &[u8] = &big;
+        fx.run(|s| s.store("/big.bin", &mut data, &never, &mut |_| {}))
+            .unwrap();
+        let got = std::fs::read(fx.root.join("big.bin")).unwrap();
+        assert_eq!(got.len(), big.len());
+        assert!(got == big, "the same length, but not the same bytes");
+    }
+
+    #[test]
+    fn an_upload_of_another_size_than_was_sent_is_not_taken_for_whole() {
+        for size_bare_only in [false, true] {
+            let fx = fixture(
+                FtpOptions {
+                    loses_data: true,
+                    size_bare_only,
+                    ..options(ListFormat::Unix)
+                },
+                quick(),
+            );
+            std::fs::write(fx.root.join("other.txt"), b"other").unwrap();
+            // Teaches the client how this server's SIZE is to be asked.
+            assert!(matches!(
+                fx.run(|s| s.stat("/new.bin", &never)),
+                Err(RemoteError::NotFound)
+            ));
+            let big = vec![7u8; 20_000];
+            let mut data: &[u8] = &big;
+            let stored = fx.run(|s| s.store("/new.bin", &mut data, &never, &mut |_| {}));
+            assert!(
+                matches!(stored, Err(RemoteError::Incomplete)),
+                "{size_bare_only}: {stored:?}"
+            );
+            // The connection is in step, and used again.
+            assert_eq!(fx.names("/"), ["new.bin", "other.txt"]);
+        }
     }
 
     #[test]

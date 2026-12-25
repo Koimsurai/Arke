@@ -66,6 +66,8 @@ mod tiles;
 
 use registry::{PAGES, PageDef};
 
+pub(in crate::workspace) use registry::report_summary;
+
 pub(crate) use rows::flyout_switch;
 // The About page's removal card is the only user outside; it is Windows-only.
 #[cfg(windows)]

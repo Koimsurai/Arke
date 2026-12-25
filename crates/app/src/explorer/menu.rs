@@ -48,6 +48,7 @@ use gpui::{
 
 use crate::assets::Icon;
 use crate::media::MenuIcon;
+use crate::menu_entries::command_def;
 use crate::shell::{Access, ShellMenuEntry};
 
 mod access;
@@ -378,51 +379,7 @@ pub(crate) fn app_name(exe: &std::path::Path) -> String {
 /// Icons for Arke's own commands (every item has one, like the Windows 11 menu), in the menus
 /// outside the file list too.
 pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
-    use MenuCommand as C;
-    Some(match command {
-        C::Open => Icon::Open,
-        C::OpenInNewTab | C::OpenHitLocationInNewTab => Icon::TabOpen,
-        C::OpenInSplit => Icon::Split,
-        C::OpenInNewWindow | C::DropShortcut | C::NewShortcut | C::PasteShortcut => Icon::External,
-        C::Cut | C::DropMove | C::MoveToPeer => Icon::Cut,
-        C::Copy | C::CopyAddress | C::DropCopy | C::CopyToPeer | C::CopyText => Icon::Copy,
-        C::Paste | C::PasteInto => Icon::Paste,
-        C::Rename | C::EditAddress => Icon::Rename,
-        C::Delete | C::DeleteForever | C::ClearHistory | C::DropRecycle | C::DropDelete => {
-            Icon::Trash
-        }
-        C::CopyPath | C::CopyRelativePath => Icon::CopyPath,
-        C::NewFolder | C::NewFolderIn | C::MoveToNewFolder => Icon::FolderPlus,
-        C::Undo => Icon::Undo,
-        C::Redo => Icon::Redo,
-        C::OpenTerminal => Icon::Terminal,
-        C::Compress | C::ExtractAll | C::ExtractToPeer | C::CompressToPeer => Icon::Zip,
-        C::Refresh => Icon::Refresh,
-        C::ViewDetails => Icon::ViewList,
-        C::ViewList => Icon::ViewFlow,
-        C::ViewIcons => Icon::ViewGrid,
-        C::ViewColumns => Icon::ViewColumns,
-        C::ViewPhotos => Icon::ViewPhotos,
-        C::RevealInExplorer => Icon::Explorer,
-        C::TogglePin => Icon::Pin,
-        C::NewTextFile | C::NewFileIn => Icon::Plus,
-        C::Properties => Icon::Info,
-        C::OpenWith(_) | C::OpenWithType(_) | C::ChooseApp => Icon::OpenWith,
-        C::ImportSettings => Icon::Settings,
-        C::SetBackground => Icon::Image,
-        C::KeepOnDevice => Icon::Drive,
-        C::OpenAsFolder | C::OpenFileLocation | C::OpenHitLocation | C::GoToLinkTarget => {
-            Icon::Folder
-        }
-        C::ToggleSearchNetwork | C::SearchInFolder => Icon::Search,
-        C::FreeUpSpace => Icon::Cloud,
-        C::AddToShelf => Icon::Shelf,
-        C::TakeOffShelf => Icon::Close,
-        C::ToggleSync => Icon::Link,
-        C::ToggleCompare => Icon::Compare,
-        C::Custom(_) => Icon::Bolt,
-        _ => return None,
-    })
+    command_def(command).glyph
 }
 
 /// A button of the icon row whose letter an enabled row of the same menu has keeps no letter: the key
@@ -464,33 +421,10 @@ fn drop_shadowed_button_keys(entries: &mut [MenuEntry], which: impl Fn(&MenuItem
 /// user can change. The shortcut column shows that key as it is now, or none. A row not here keeps
 /// the key it is built with: one that can't change (Enter opens).
 pub(crate) const fn command_id(command: MenuCommand) -> Option<&'static str> {
-    use MenuCommand as C;
-    Some(match command {
-        C::ViewDetails => "view_details",
-        C::ViewList => "view_list",
-        C::ViewPhotos => "view_photos",
-        C::ToggleSync => "toggle_sync_browsing",
-        C::ToggleCompare => "compare_folders",
-        C::Paste => "paste",
-        C::PasteShortcut => "paste_shortcut",
-        C::Undo => "undo",
-        C::Redo => "redo",
-        C::Refresh => "refresh",
-        C::OpenInNewTab => "open_in_new_tab",
-        C::CopyToPeer => "copy_to_peer",
-        C::MoveToPeer => "move_to_peer",
-        C::AddToShelf => "add_to_shelf",
-        C::CopyPath => "copy_as_path",
-        C::EditAddress => "focus_path_bar",
-        C::NewFolder => "new_folder",
-        C::Cut => "cut",
-        C::Copy => "copy",
-        C::Rename => "rename",
-        C::Delete | C::TakeOffShelf => "delete",
-        C::Properties => "properties",
-        C::Custom(key) => key,
-        _ => return None,
-    })
+    match command {
+        MenuCommand::Custom(key) => Some(key),
+        _ => command_def(command).id,
+    }
 }
 
 /// What a row is built with where it shows the key of its command on the right: the place that

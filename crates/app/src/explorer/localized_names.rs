@@ -169,7 +169,7 @@ impl Explorer {
                 let shown = crate::localized::read_marked(&*fs, &dir)
                     .filter(|shown| leaf.as_deref() != Some(shown.as_str()))
                     .map(Arc::from);
-                asked.push((dir.clone(), shown));
+                asked.push((dir, shown));
             }
             (found, asked)
         });

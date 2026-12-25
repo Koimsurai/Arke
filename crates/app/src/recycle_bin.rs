@@ -2028,7 +2028,7 @@ impl RecycleBin {
             let result = match result {
                 Ok(result) => result.map_err(|e| e.to_string()),
                 // The thread died without an answer.
-                Err(_) => Err(t!("ops.crashed").into_owned()),
+                Err(()) => Err(t!("ops.crashed").into_owned()),
             };
             // Recorded even if the page was closed meanwhile.
             cx.update(|cx| {

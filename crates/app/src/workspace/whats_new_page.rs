@@ -1046,21 +1046,6 @@ enum Look {
     Under,
 }
 
-/// The button of the card whose picture is `media`: what to try right away.
-fn try_button(media: &str) -> Option<AnyElement> {
-    use crate::components::{Button, ButtonSize, ButtonVariant};
-    (media == "layout-editor").then(|| {
-        Button::new("whats-new-try", t!("layout.edit").into_owned())
-            .variant(ButtonVariant::Primary)
-            .size(ButtonSize::Regular)
-            .key_stop()
-            .on_click(|_, window, cx| {
-                window.dispatch_action(Box::new(crate::layout::EditLayout), cx);
-            })
-            .into_any_element()
-    })
-}
-
 /// Card `i`'s picture: the whole card's background, or its top with the text under it.
 fn highlight_picture(i: usize, media: &Entity<CardMedia>, look: Look, cx: &App) -> Div {
     // Inside the card's border.
@@ -1096,10 +1081,6 @@ fn highlight_view(
     let described = text.clone();
     let spoken_title = title.clone();
     let spoken_text = text.clone();
-    let button = media
-        .and(highlight.media.as_deref())
-        .and_then(try_button)
-        .map(|button| div().flex().pt(theme::s_8()).child(button));
     let picture = media.map(|media| highlight_picture(i, media, look, cx));
     let words = div()
         .flex()
@@ -1153,9 +1134,7 @@ fn highlight_view(
                     .py(pad)
                     .flex()
                     .flex_col()
-                    .justify_between()
-                    .child(words)
-                    .children(button),
+                    .child(words),
             ),
             Look::Plate => card.flex_col().justify_end().p(theme::s_12()).child(
                 words
@@ -1167,14 +1146,12 @@ fn highlight_view(
                         a: 0.92,
                         ..theme::overlay()
                     })
-                    .shadow(theme::elev_1())
-                    .children(button),
+                    .shadow(theme::elev_1()),
             ),
-            Look::Under => card.flex_col().child(
-                words
-                    .p(if large { theme::s_16() } else { theme::s_12() })
-                    .children(button),
-            ),
+            Look::Under => {
+                card.flex_col()
+                    .child(words.p(if large { theme::s_16() } else { theme::s_12() }))
+            }
         })
         .into_any_element()
 }

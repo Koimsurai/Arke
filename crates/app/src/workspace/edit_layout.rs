@@ -71,7 +71,7 @@ use crate::layout::marks::{self, Mark, Marks};
 use crate::layout::{self, Item, Region, Snapshot};
 use crate::reorder::Reorder;
 use crate::settings::{NavPlace, Settings, SettingsStore, TabLayout, TabStripPlace};
-use crate::theme::{self, UiFont as _};
+use crate::theme;
 
 mod places;
 
@@ -269,12 +269,9 @@ impl Render for PieceGhost {
             .flex_none()
             .size(theme::icon())
             .text_color(theme::text());
-        let lifted = div()
-            .bg(theme::overlay())
+        let lifted = theme::lifted(div())
             .border_1()
-            .border_color(theme::signal_line())
-            .shadow(theme::elev_float())
-            .ui_font();
+            .border_color(theme::signal_line());
         if let Some(name) = self.row.clone() {
             lifted
                 .w(theme::sidebar_full_width() - theme::s_16())

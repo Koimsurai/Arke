@@ -45,7 +45,7 @@ use crate::motion::Leaving;
 use crate::settings::SettingsStore;
 use crate::tags::{TagStore, TagUndo};
 use crate::text_input::{InputEvent, TextInput};
-use crate::theme::{self, UiFont as _};
+use crate::theme;
 
 actions!(
     tag_list,
@@ -1431,8 +1431,7 @@ impl Render for TagPreview {
             .pl(self.grab.x + theme::s_12())
             .pt(self.grab.y + theme::s_8())
             .child(
-                div()
-                    .ui_font()
+                theme::lifted(div())
                     .text_size(theme::fs_14())
                     .text_color(theme::text())
                     .flex()
@@ -1443,8 +1442,6 @@ impl Render for TagPreview {
                     .px(theme::s_12())
                     .py(theme::s_6())
                     .rounded(theme::r_8())
-                    .bg(theme::overlay())
-                    .shadow(theme::elev_3())
                     .child(tag_mark(self.drag.color, theme::scaled_px(10.)))
                     .child(div().truncate().child(self.drag.name.clone())),
             )

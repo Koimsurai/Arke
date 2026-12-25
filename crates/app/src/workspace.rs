@@ -28,7 +28,7 @@ use crate::explorer::{Explorer, Services, StartClock};
 use crate::palette::LocationPalette;
 use crate::redraw::Stores;
 use crate::settings::{SettingsStore, TabLayout};
-use crate::theme::{self, UiFont as _};
+use crate::theme;
 
 mod arrange;
 mod dialogs;
@@ -353,16 +353,13 @@ impl Render for DraggedTab {
                 )
                 .child(pindrop::action_label())
         });
-        div()
+        theme::lifted(div())
             .h(theme::h_row())
             .px(theme::s_8())
             .flex()
             .items_center()
             .gap(theme::s_8())
             .rounded(theme::r_8())
-            .bg(theme::overlay())
-            .shadow(theme::elev_float())
-            .ui_font()
             .text_size(theme::fs_14())
             .text_color(theme::text())
             .child(sidebar::page_or_root(self.page, self.root.as_ref()))

@@ -1699,6 +1699,12 @@ pub fn list_selection(focused: bool) -> Rgba {
     }
 }
 
+/// What follows the pointer while something is dragged: the overlay, lifted off the page, in the
+/// interface's font.
+pub fn lifted<E: UiFont>(element: E) -> E {
+    element.bg(overlay()).shadow(elev_float()).ui_font()
+}
+
 /// Settings cards: on the paper, slightly lighter (like Windows 11 Settings cards). Border uses `line()`.
 /// The page a text, Markdown or document preview sits on in the preview pane: a card with a hairline
 /// edge, so it reads as a sheet rather than a hole in the pane.

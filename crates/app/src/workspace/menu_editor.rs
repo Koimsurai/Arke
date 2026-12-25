@@ -502,7 +502,7 @@ struct Lifted {
 
 impl Render for Lifted {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let row = div()
+        let row = theme::lifted(div())
             .w(menu_w())
             .h(row_h())
             .px(theme::s_8())
@@ -510,9 +510,6 @@ impl Render for Lifted {
             .items_center()
             .gap(theme::s_8())
             .rounded(theme::r_8())
-            .bg(theme::overlay())
-            .shadow(theme::elev_float())
-            .ui_font()
             .text_size(theme::fs_14())
             .text_color(theme::text())
             .child(mark(self.row.glyph, self.row.image.clone()))

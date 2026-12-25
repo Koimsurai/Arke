@@ -37,7 +37,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::prefs::Col;
 use crate::splitter::{DragEnd, Look, Splitter};
-use crate::theme::{self, UiFont as _};
+use crate::theme;
 use crate::workspace::TooltipBelowExt as _;
 
 /// What the Link target column knows about one link.
@@ -103,14 +103,10 @@ struct HeaderGhost(SharedString);
 
 impl Render for HeaderGhost {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .ui_font()
+        theme::lifted(div())
             .px(theme::s_8())
             .py(theme::s_4())
             .rounded(theme::r_8())
-            // A drag preview: the overlay, lifted, no border.
-            .bg(theme::overlay())
-            .shadow(theme::elev_float())
             .text_size(theme::fs_12())
             .text_color(theme::text())
             .child(self.0.clone())

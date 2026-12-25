@@ -93,6 +93,29 @@ Use these instead of writing another copy:
 - `arke_platform::spawn_thread(name, f)`: a named background thread whose spawn failure is logged.
 - `arke_platform::paths`: Arke's folders under `%APPDATA%` and `%LOCALAPPDATA%` (the XDG config,
   state and cache folders elsewhere).
+- `crate::ask::on_thread(name, work)` (the app): asks something that may block on a thread of its
+  own, and gives a future with the answer. Work that only computes goes to the background executor.
+- `arke_core::pace::Pace`: whether a list is short enough to work over at once on the UI thread,
+  by how long that work takes on this PC. Not a number of items.
+- `arke_core::recent::Recent`: a cache that lets go of what wasn't used lately, instead of being
+  emptied when it is full.
+- `t!`, `tn!` (the app): an interface text, and one that depends on a number. In scope everywhere;
+  `rust_i18n::t!` writes the whole lookup out at each place.
+- `arke_ui::keynav::step_around`: the row before or after in a list that goes round.
+- `arke_ui::components::click_away`: the layer under a flyout that closes it.
+- `arke_ui::theme::lifted`: the look of what is being dragged.
+- `crates/app/src/tests/kit.rs`: what the app's tests share (waiting, making folders and entries).
+
+## Tables
+
+Some things the app has many of are listed in one place, and everything that needs them reads it
+there. A new one is a new row:
+
+- `commands.rs`: every command with its name and default keys.
+- `menu_entries.rs`: every entry of the context menus with its icon, texts and letters.
+- `prefs.rs`, `COLUMNS`: the columns of the file list.
+- `workspace/settings_panel/registry.rs`: every setting's row, for its page, Settings' search and
+  the report.
 
 ## Components
 

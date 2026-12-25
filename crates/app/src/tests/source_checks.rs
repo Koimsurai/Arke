@@ -2862,6 +2862,130 @@ fn window_refreshes_are_listed() {
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
 }
 
+/// A file that has something, how often, and why.
+type Listed = (&'static str, usize, &'static str);
+
+/// What a list of items is made of, and the only files that may have each part, each with how
+/// often and why it isn't the list's own. The files' list (a folder, search results, the bin) has
+/// one of each: a list that is written apart misses every fix the other gets. A new one uses the
+/// list's; ask before adding a row here.
+const LIST_PARTS: &[(&str, &[Listed])] = &[
+    (
+        "uniform_list(",
+        &[
+            (
+                "explorer/view/list.rs",
+                3,
+                "the list: rows, tiles, and search results",
+            ),
+            (
+                "explorer/view/photos.rs",
+                1,
+                "the photo wall lays pictures of all heights out in bands; its selection, rectangle \
+                 and menu are the list's",
+            ),
+            (
+                "explorer/columns.rs",
+                1,
+                "the levels above in the column view: a click goes there, nothing is selected",
+            ),
+            (
+                "workspace/shelf_view/card.rs",
+                1,
+                "the Shelf's card, part of the sidebar and its keys; it selects as the list does",
+            ),
+            (
+                "explorer/conflict_dialog.rs",
+                1,
+                "a choice for each name, not items: nothing is selected or dragged",
+            ),
+            ("explorer/preview/pdf_pane.rs", 1, "a document's pages"),
+            ("net_dialog.rs", 1, "a dropdown's options"),
+            (
+                "workspace/settings_panel/rows.rs",
+                1,
+                "a dropdown's options",
+            ),
+            (
+                "recycle_bin.rs",
+                1,
+                "goes when the bin's rows are the list's",
+            ),
+        ],
+    ),
+    (
+        "marquee_box(",
+        &[
+            ("explorer/marquee.rs", 2, "the selection rectangle"),
+            (
+                "recycle_bin.rs",
+                1,
+                "goes when the bin's rectangle is the list's",
+            ),
+        ],
+    ),
+    (
+        "CursorStyle::ResizeLeftRight",
+        &[
+            ("explorer/details.rs", 1, "the dividers between columns"),
+            (
+                "recycle_bin.rs",
+                1,
+                "goes when the bin's header is the list's",
+            ),
+        ],
+    ),
+    (
+        "BTreeSet<usize>",
+        &[(
+            "workspace/whats_new_page.rs",
+            1,
+            "which sections are open, not a selection",
+        )],
+    ),
+    (
+        "entry_visual(",
+        &[
+            ("explorer/view/cells.rs", 1, "an item's icon or thumbnail"),
+            (
+                "recycle_bin.rs",
+                2,
+                "goes when the bin's rows are the list's",
+            ),
+        ],
+    ),
+];
+
+/// Every list of items uses the parts of the one list: outside test code, each part is only where
+/// [`LIST_PARTS`] says, as often as it says.
+#[test]
+fn list_parts_are_shared() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut problems = Vec::new();
+    for (name, path) in rust_sources(&dir) {
+        if name == "tests.rs" || name.starts_with("tests/") || name.ends_with("/tests.rs") {
+            continue;
+        }
+        let source = std::fs::read_to_string(&path).unwrap();
+        let lines = non_test_lines(&source);
+        for (part, files) in LIST_PARTS {
+            let found = lines
+                .iter()
+                .filter(|(_, code, _)| code.contains(part))
+                .count();
+            let listed = files.iter().find(|(file, ..)| *file == name);
+            let listed = listed.map_or(0, |(_, count, _)| *count);
+            if found != listed {
+                problems.push(format!(
+                    "app/{name}: {part} {found} times, listed {listed}. A list of items uses the \
+                     file list's (docs/architecture.md, \"Lists of items\")"
+                ));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}
+
 /// Locale texts that name a key a command has by default although it isn't Arke's key, each with
 /// why.
 const KEY_IN_TEXT_ALLOWED: &[(&str, &str)] = &[

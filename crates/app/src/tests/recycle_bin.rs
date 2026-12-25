@@ -1087,8 +1087,8 @@ fn the_bin_error_message_takes_the_keyboard(cx: &mut TestAppContext) {
     assert!(bin_focused(cx), "{:?}", bin_reads(cx));
 }
 
-/// #812: a rectangle dragged from the list's empty space selects the rows it reaches into, Ctrl
-/// keeps the selection from before, and a press on empty space clears it.
+/// #812: a rectangle dragged from the list's empty space selects the rows it reaches into, with
+/// Ctrl it flips them, and a press on empty space clears the selection.
 #[gpui::test]
 fn the_recycle_bin_selects_with_a_marquee(cx: &mut TestAppContext) {
     use gpui::{Modifiers, MouseButton, point, px};
@@ -1132,7 +1132,7 @@ fn the_recycle_bin_selects_with_a_marquee(cx: &mut TestAppContext) {
     // A press on empty space clears the selection.
     cx.simulate_click(start, none);
     assert!(bin_selected(cx).is_empty());
-    // With Ctrl the selection stays and the rectangle adds to it.
+    // With Ctrl the selection stays and the rectangle flips what it reaches, as in a folder.
     let lower = point(x, top + row * 3.5);
     cx.simulate_mouse_down(start, MouseButton::Left, none);
     cx.simulate_mouse_move(lower, Some(MouseButton::Left), none);
@@ -1144,10 +1144,109 @@ fn the_recycle_bin_selects_with_a_marquee(cx: &mut TestAppContext) {
     assert_eq!(bin_selected(cx).len(), 2, "Ctrl keeps the selection");
     cx.simulate_mouse_move(to, Some(MouseButton::Left), ctrl);
     cx.simulate_mouse_up(to, MouseButton::Left, ctrl);
-    assert_eq!(bin_selected(cx).len(), 3, "row 3 added");
+    assert_eq!(bin_selected(cx), ["f3.txt"], "row 3 in, 4 and 5 out");
     // A press on a row is a click, not a rectangle.
     cx.simulate_click(point(x, top + row * 0.5), none);
     assert_eq!(bin_selected(cx), ["f5.txt"]);
+}
+
+/// The rows of the bin that are selected, counted from the top.
+fn bin_rows_selected(cx: &mut VisualTestContext) -> Vec<usize> {
+    bin_nodes(cx, "ListBoxOption")
+        .into_iter()
+        .enumerate()
+        .filter(|(_, (_, selected))| *selected == Some(true))
+        .map(|(row, _)| row)
+        .collect()
+}
+
+/// Selecting in the bin goes by the item, not by its row or its name. Four files of one name are
+/// in it, and the two read last sort in between a press and its release and move the rows: what
+/// was pressed stays what is selected, and is what a restore takes. A filter that leaves a
+/// selected item out leaves it out of a restore too, and selects nothing in its place.
+#[gpui::test]
+fn the_bin_selects_items_not_rows(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton, point, px};
+    let shell = Arc::new(FakeShell::default());
+    let (gate_tx, gate) = flume::unbounded();
+    *shell.recycle_gate.lock() = Some(gate);
+    shell.recycle_chunk.store(2, Ordering::Relaxed);
+    let at = |id: u64| format!(r"C:\$Recycle.Bin\S-1\$R{id}");
+    // Newest first, the rows are 1, 2 to begin with and 3, 1, 4, 2 in the end.
+    *shell.recycled.lock() = [
+        (1, 100, "first"),
+        (2, 50, "first"),
+        (3, 300, "last"),
+        (4, 75, "last"),
+    ]
+    .map(|(id, secs, dir)| crate::shell::RecycledItem {
+        now: at(id),
+        name: "same.txt".to_owned(),
+        from: PathBuf::from(r"C:\o").join(dir),
+        deleted: Some(std::time::UNIX_EPOCH + Duration::from_secs(secs)),
+        size: 1,
+        is_dir: false,
+    })
+    .to_vec();
+    let (_page, cx) = open_bin_page(cx, &shell);
+    wait_screen(cx, "the first two", |cx| bin_count(cx) == 2);
+    let restored = |n: usize| match &shell.undone.lock()[n] {
+        crate::shell::Undo::PutBack(items) => {
+            items.iter().map(|i| i.now.clone()).collect::<Vec<_>>()
+        }
+        crate::shell::Undo::Remove(_) => panic!("not a restore"),
+    };
+
+    let (none, ctrl, shift) = (Modifiers::none(), Modifiers::control(), Modifiers::shift());
+    let list = cx.debug_bounds("recycle-list").expect("the list is drawn");
+    let icon = |row: usize| {
+        let y = crate::theme::h_row() * (row as f32 + 0.5) + crate::theme::s_4();
+        list.origin + point(crate::theme::s_8() + crate::theme::s_12() + px(4.), y)
+    };
+    cx.simulate_mouse_down(icon(0), MouseButton::Left, none);
+    assert_eq!(bin_rows_selected(cx), [0], "the press selects");
+    // Enough for the listings the restores below start too.
+    for _ in 0..10 {
+        gate_tx.send(()).unwrap();
+    }
+    wait_screen(cx, "all four", |cx| bin_count(cx) == 4);
+    assert_eq!(bin_rows_selected(cx), [1], "the selection went with it");
+    cx.simulate_mouse_up(icon(0), MouseButton::Left, none);
+    assert_eq!(bin_rows_selected(cx), [1], "let go on another item's row");
+    wait_screen(cx, "the listing's end", offers_whole_bin);
+
+    // A press in a selection of several keeps it, as it may be dragged; its release narrows it.
+    cx.simulate_click(icon(3), shift);
+    assert_eq!(bin_rows_selected(cx), [1, 2, 3], "from the first one");
+    cx.simulate_mouse_down(icon(2), MouseButton::Left, none);
+    assert_eq!(bin_rows_selected(cx), [1, 2, 3]);
+    cx.simulate_mouse_up(icon(2), MouseButton::Left, none);
+    assert_eq!(bin_rows_selected(cx), [2]);
+    cx.simulate_click(icon(1), ctrl);
+    assert_eq!(bin_rows_selected(cx), [1, 2], "Ctrl adds");
+    cx.simulate_click(icon(2), ctrl);
+    assert_eq!(bin_rows_selected(cx), [1], "and takes out");
+
+    assert!(!press(cx, &t!("recycle.restore")));
+    wait_screen(cx, "restored", |cx| bin_count(cx) == 3);
+    assert_eq!(restored(0), [at(1)], "the one pressed at first");
+    wait_screen(cx, "the listing's end", offers_whole_bin);
+
+    // Left are 3, 4, 2; the filter shows 3 and 4, both selected, and then 2 alone.
+    cx.simulate_keystrokes("ctrl-a");
+    assert_eq!(bin_rows_selected(cx), [0, 1, 2]);
+    cx.simulate_keystrokes("ctrl-f");
+    cx.simulate_input("last");
+    wait_screen(cx, "filtered", |cx| bin_count(cx) == 2);
+    assert_eq!(bin_rows_selected(cx), [0, 1]);
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("first");
+    wait_screen(cx, "filtered again", |cx| bin_count(cx) == 1);
+    assert!(bin_rows_selected(cx).is_empty(), "not the row's new item");
+    cx.simulate_click(icon(0), none);
+    assert!(!press(cx, &t!("recycle.restore")));
+    wait_shell_in(cx, "restored", || shell.undone.lock().len() == 2);
+    assert_eq!(restored(1), [at(2)]);
 }
 
 /// #1362: a press and drag on a row does what it does in a folder's Details view. From the row's
@@ -1199,8 +1298,10 @@ fn a_drag_from_a_bin_rows_blank_space_draws_a_marquee(cx: &mut TestAppContext) {
         (first.right() - px(4.), "the size"),
     ] {
         assert!(drag(cx, on_row(x, 3.)), "from {what}");
+        assert_eq!(bin_selected(cx), names[3..4], "the press selected it");
     }
 
+    cx.simulate_click(on_row(icon, 0.), none);
     assert!(
         !drag(cx, on_row(first.left() + px(2.), 3.)),
         "left of the size"
@@ -1592,13 +1693,13 @@ fn put_back(names: &[&str], parent: &str) -> crate::shell::Undo {
     )
 }
 
-/// A drag that starts on row `ix` of the open Recycle Bin page.
+/// A drag that starts on the item `name` of the open Recycle Bin page (`open_recycle_page`).
 fn bin_drag(
     ws: &Entity<Workspace>,
     cx: &mut VisualTestContext,
-    ix: usize,
+    name: &str,
 ) -> crate::explorer::DraggedFiles {
-    cx.update(|_, cx| bin_drag_now(ws, cx, ix))
+    cx.update(|_, cx| bin_drag_now(ws, cx, name))
 }
 
 /// #739: items dragged from the bin onto a folder are moved out of it there, as File Explorer
@@ -1613,7 +1714,7 @@ fn bin_items_dragged_onto_a_folder_are_moved_out_of_the_bin_there(cx: &mut TestA
     let row = Target::Folder(Role::ListRow);
 
     cx.update(|window, cx| {
-        let drag = bin_drag_now(&ws, cx, 0);
+        let drag = bin_drag_now(&ws, cx, "a.txt");
         let takes = |target, dest: Option<&str>| {
             crate::explorer::decide_for_test(&drag, target, dest.map(Path::new), window, cx)
                 .expect("a drag of the bin's items")
@@ -1639,7 +1740,7 @@ fn bin_items_dragged_onto_a_folder_are_moved_out_of_the_bin_there(cx: &mut TestA
 
     // A row that isn't selected is dragged alone.
     click_row(cx, "b.txt");
-    let drag = bin_drag(&ws, cx, 0);
+    let drag = bin_drag(&ws, cx, "a.txt");
     cx.update(|window, cx| {
         crate::explorer::drop_for_test(&drag, row, Some(PathBuf::from(r"C:\dest")), window, cx);
     });
@@ -1651,7 +1752,7 @@ fn bin_items_dragged_onto_a_folder_are_moved_out_of_the_bin_there(cx: &mut TestA
 
     // A row in the selection takes the whole selection.
     cx.simulate_keystrokes("ctrl-a");
-    let drag = bin_drag(&ws, cx, 0);
+    let drag = bin_drag(&ws, cx, "b.txt");
     cx.update(|window, cx| {
         crate::explorer::drop_for_test(&drag, row, Some(PathBuf::from(r"D:\other")), window, cx);
     });
@@ -1665,14 +1766,14 @@ fn bin_items_dragged_onto_a_folder_are_moved_out_of_the_bin_there(cx: &mut TestA
 }
 
 /// The drag's items, read for a drag that is not started from a row.
-fn bin_drag_now(ws: &Entity<Workspace>, cx: &mut App, ix: usize) -> crate::explorer::DraggedFiles {
+fn bin_drag_now(ws: &Entity<Workspace>, cx: &mut App, name: &str) -> crate::explorer::DraggedFiles {
     let page = ws.read(cx).recycle_for_test().expect("the page is open");
     let source = ws.read(cx).active_view().downgrade();
     crate::explorer::DraggedFiles::from_recycled(
         source,
         crate::explorer::RecycledDrag {
             page: page.downgrade(),
-            ix,
+            item: format!(r"C:\$Recycle.Bin\S-1\$R{name}").into(),
         },
     )
 }
@@ -1686,7 +1787,7 @@ fn dragging_bin_items_reads_their_shell_ids_in_the_background(cx: &mut TestAppCo
     let shell = Arc::new(FakeShell::default());
     let (ws, cx) = open_recycle_page(cx, &shell, &["a.txt", "b.txt"]);
     click_row(cx, "b.txt");
-    let drag = bin_drag(&ws, cx, 1);
+    let drag = bin_drag(&ws, cx, "b.txt");
     cx.update(|_, cx| {
         let _card = DragPreview::start(&drag, gpui::point(gpui::px(4.), gpui::px(4.)), cx);
         let carried = cx

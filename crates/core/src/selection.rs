@@ -33,7 +33,9 @@ pub struct Selection {
     revision: u64,
 }
 
-fn position(entries: &[Entry], name: &str, hint: Option<usize>) -> Option<usize> {
+/// Where the entry named `name` is in `entries`. `hint` is where it was last, looked at before a
+/// scan.
+pub fn position(entries: &[Entry], name: &str, hint: Option<usize>) -> Option<usize> {
     if let Some(ix) = hint
         && entries.get(ix).is_some_and(|e| &*e.name == name)
     {

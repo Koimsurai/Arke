@@ -23,6 +23,7 @@ use arke_core::{Entry, NavKind, SearchHit, SearchResults, Selection};
 use gpui::{Bounds, Context, Modifiers, Pixels, ScrollStrategy, point, px};
 
 use super::Explorer;
+use super::selection::{OnRelease, release_selection};
 use super::similar::{hit_at_row, row_of_hit};
 
 /// Most tabs one "Open file location in new tab" opens (#487, #695).
@@ -253,11 +254,11 @@ impl Explorer {
         self.search.cursor = Some(ix);
     }
 
-    /// A Ctrl+click on the selected hit `ix` was let go: it leaves the selection.
-    pub(super) fn search_toggle(&mut self, ix: usize) {
-        if let Some(keys) = self.search_keys() {
-            self.search_pick.selection.toggle(&keys, ix);
-        }
+    /// The press on hit `ix` was let go ([`release_selection`]). Whether it changed anything.
+    pub(super) fn search_release(&mut self, ix: usize, then: OnRelease, clicks: usize) -> bool {
+        self.search_keys().is_none_or(|keys| {
+            release_selection(&mut self.search_pick.selection, &keys, ix, then, clicks)
+        })
     }
 
     /// Whether the user selected some hit, so that every hit's check box shows; the one that only

@@ -626,7 +626,7 @@ impl Explorer {
 /// What a marquee selects: the selection before the drag (`base`) plus the names in the box, or
 /// with `toggle` (Ctrl, #1950) `base` with each name in the box flipped. Worked out from `base`
 /// each time, so a name the box leaves goes back to how it was.
-pub(super) fn marquee_selection(
+pub(crate) fn marquee_selection(
     base: Vec<Arc<str>>,
     inside: impl Iterator<Item = Arc<str>>,
     toggle: bool,

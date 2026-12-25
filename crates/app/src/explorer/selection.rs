@@ -65,6 +65,23 @@ pub(crate) fn press_selection(
     None
 }
 
+/// The press on item `ix` of `list` that left `then` for its release ([`press_selection`]) was let
+/// go without a drag, the `clicks`th time in a row. Whether that changed the selection.
+pub(crate) fn release_selection(
+    selection: &mut Selection,
+    list: &[Entry],
+    ix: usize,
+    then: OnRelease,
+    clicks: usize,
+) -> bool {
+    match then {
+        OnRelease::Narrow if clicks != 1 => return false,
+        OnRelease::Narrow => selection.select_only(list, ix),
+        OnRelease::Unselect => selection.toggle(list, ix),
+    }
+    true
+}
+
 impl Explorer {
     pub(super) fn entry_count(&self) -> usize {
         self.model.as_ref().map_or(0, |m| m.entries.len())
@@ -1301,23 +1318,16 @@ impl Explorer {
         let Some((_, what)) = self.press.on_release.filter(|(on, _)| *on == ix) else {
             return false;
         };
-        match what {
-            OnRelease::Narrow if clicks != 1 => return false,
-            OnRelease::Narrow if self.search.mode => self.search_select_only(ix),
-            OnRelease::Unselect if self.search.mode => self.search_toggle(ix),
-            OnRelease::Narrow => {
-                if let Some(view) = self.view() {
-                    self.selection.select_only(&view, ix);
-                }
-            }
-            OnRelease::Unselect => {
-                if let Some(view) = self.view() {
-                    self.selection.toggle(&view, ix);
-                }
-            }
+        let changed = if self.search.mode {
+            self.search_release(ix, what, clicks)
+        } else {
+            self.view()
+                .is_none_or(|view| release_selection(&mut self.selection, &view, ix, what, clicks))
+        };
+        if changed {
+            self.press.on_release = None;
         }
-        self.press.on_release = None;
-        true
+        changed
     }
 
     /// Middle click on a folder: a new tab in the background, in front with Ctrl (#591).

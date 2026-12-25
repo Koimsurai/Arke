@@ -106,6 +106,23 @@ Use these instead of writing another copy:
 - `arke_ui::theme::lifted`: the look of what is being dragged.
 - `crates/app/src/tests/kit.rs`: what the app's tests share (waiting, making folders and entries).
 
+## Lists of items
+
+A folder, search results, the Recycle Bin and the Shelf's card are lists of items, and a press, a
+key or a rectangle does the same in each. What does it is written once, and each list gives it its
+own items:
+
+- `arke_core::Selection`: what is selected, the cursor and where a range starts, told by a name
+  no other item of the list has. A folder's is the file name, a search hit's the path below the
+  folder searched, a bin item's where it is in the bin. Never a row: rows move.
+- `explorer/selection.rs`: `press_selection` and `release_selection`, what a press and its release
+  select.
+- `explorer/marquee.rs`: `marquee_selection`, what a rectangle selects.
+
+A page keeps what is its own: where its items come from, its buttons and dialogs. A new list uses
+these; a part that another file must draw for itself is listed with its reason in `LIST_PARTS`
+(`tests/source_checks.rs`).
+
 ## Tables
 
 Some things the app has many of are listed in one place, and everything that needs them reads it

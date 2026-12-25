@@ -166,7 +166,7 @@ pub(crate) use preview::program_rows;
 pub(crate) use preview::{PreviewBody, PreviewData};
 #[cfg(test)]
 pub(crate) use preview::{Saved, saved_since, take_built_rows_for_test};
-pub(crate) use selection::{OnRelease, press_selection};
+pub(crate) use selection::{OnRelease, press_selection, release_selection};
 pub(crate) use top_bar::{
     AdminAlone, TitleLayout, page_search_row, tabs_in_title_bar, title_name_width,
     title_search_place,
@@ -181,7 +181,7 @@ pub(crate) use conflicts::Answers;
 #[cfg(test)]
 pub(crate) use conflicts::Choice;
 pub(crate) use details::text_width;
-pub(crate) use marquee::{beside_text, marquee_box};
+pub(crate) use marquee::{beside_text, marquee_box, marquee_selection};
 pub(crate) use ops::commit_problem;
 pub(crate) use ops::{
     CopyFiles, CutFiles, DeleteFiles, NewFolder, PasteFiles, RedoFileOp, RedoStack, RenameFile,

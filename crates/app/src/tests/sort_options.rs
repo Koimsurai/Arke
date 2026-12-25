@@ -7,6 +7,7 @@
 
 use gpui::{Bounds, Modifiers, Pixels, px};
 
+use super::kit::{change as change_settings, draw_and_click as click};
 use super::*;
 use crate::explorer::ViewMode;
 use crate::folder_views::FolderViewStore;
@@ -25,16 +26,6 @@ fn sized_folder(cx: &mut TestAppContext) -> (Entity<Explorer>, &mut VisualTestCo
         ["a.txt", "b.txt", "c.jpg"]
     );
     (view, cx)
-}
-
-fn click(cx: &mut VisualTestContext, id: &'static str) {
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
-    let bounds = cx
-        .debug_bounds(id)
-        .unwrap_or_else(|| panic!("{id} should be drawn"));
-    cx.simulate_click(bounds.center(), Modifiers::none());
-    cx.run_until_parked();
 }
 
 fn is_open(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> bool {
@@ -374,13 +365,6 @@ fn folder_order_is_picked_per_folder(cx: &mut TestAppContext) {
         (false, true),
         "another folder takes the new default"
     );
-}
-
-fn change_settings(cx: &mut VisualTestContext, f: impl FnOnce(&mut crate::settings::Settings)) {
-    cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx));
-    });
-    cx.run_until_parked();
 }
 
 fn open_folder(view: &Entity<Explorer>, cx: &mut VisualTestContext, path: &'static str) {

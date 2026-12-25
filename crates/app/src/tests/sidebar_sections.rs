@@ -9,42 +9,15 @@
 //! while the places are scrolled. Home, Favorites and This PC hide and come back from the
 //! sidebar's menus, and the vertical tabs get a scrollbar once they don't fit (#323).
 
-use gpui::{Bounds, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, point, px};
+use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, point, px};
 
+use super::kit::{
+    bounds, change, current, drawn, in_w as p, refresh, right_click_at as right_click,
+};
+use super::side_menus::labels;
 use super::*;
-use crate::settings::{Settings, SettingsStore, SidebarSection};
+use crate::settings::SidebarSection;
 use crate::theme::Density;
-
-fn p(name: &str) -> PathBuf {
-    PathBuf::from(r"C:\w").join(name)
-}
-
-fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut Settings) + 'static) {
-    cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
-    cx.run_until_parked();
-}
-
-fn current(cx: &mut VisualTestContext) -> Settings {
-    cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.clone())
-}
-
-fn refresh(cx: &mut VisualTestContext) {
-    for _ in 0..3 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
-}
-
-fn drawn(cx: &mut VisualTestContext, selector: &str) -> bool {
-    let id: &'static str = Box::leak(selector.to_owned().into_boxed_str());
-    cx.debug_bounds(id).is_some()
-}
-
-fn bounds(cx: &mut VisualTestContext, selector: &str) -> Bounds<Pixels> {
-    let id: &'static str = Box::leak(selector.to_owned().into_boxed_str());
-    cx.debug_bounds(id)
-        .unwrap_or_else(|| panic!("{selector} is drawn"))
-}
 
 fn click(cx: &mut VisualTestContext, at: gpui::Point<Pixels>) {
     cx.simulate_event(MouseDownEvent {
@@ -662,20 +635,9 @@ fn tabs_stacked_while_the_highlight_moves_keep_it(cx: &mut TestAppContext) {
     assert_eq!(glide, None, "the highlight is on the card");
 }
 
-fn right_click(cx: &mut VisualTestContext, at: gpui::Point<Pixels>) {
-    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
-    cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
-    cx.run_until_parked();
-}
-
 /// The open sidebar menu's rows, as drawn.
 fn menu(_ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> Option<Vec<String>> {
     side_menus::drawn(cx)
-}
-
-/// The open menu's rows, without the lines.
-fn labels(cx: &mut VisualTestContext) -> Option<Vec<String>> {
-    side_menus::labels(cx)
 }
 
 /// "Hide “…”" for the section whose name is the locale key `name`.

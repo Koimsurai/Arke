@@ -6,16 +6,13 @@
 //! second `arke.exe` ask for (`open_request.rs`), and the last session saving and restoring
 //! every window (`session.rs`).
 
+use super::kit::p;
 use super::*;
 use crate::instance::OpenRequest;
 use crate::session_state::SessionState;
 use crate::settings::{
     Session, SessionTab, SessionWindow, SettingsStore, StartLocation, WindowPlace,
 };
-
-fn p(path: &str) -> PathBuf {
-    PathBuf::from(path)
-}
 
 fn services(fs: &Arc<FakeFs>) -> Services {
     Services {

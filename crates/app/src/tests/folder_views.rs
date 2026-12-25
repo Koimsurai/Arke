@@ -7,6 +7,7 @@
 use gpui::AppContext;
 use std::sync::Arc;
 
+use super::kit::{change as change_settings, draw_and_click as click};
 use super::*;
 use crate::explorer::ViewMode;
 use crate::folder_views::{FolderView, FolderViewStore, Picked};
@@ -26,11 +27,6 @@ fn remembered(cx: &mut VisualTestContext, path: &str) -> Option<FolderView> {
 
 fn remembered_count(cx: &mut VisualTestContext) -> usize {
     cx.update(|_, cx| FolderViewStore::global(cx).read(cx).len())
-}
-
-fn change_settings(cx: &mut VisualTestContext, f: impl FnOnce(&mut crate::settings::Settings)) {
-    cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
-    cx.run_until_parked();
 }
 
 fn go(view: &Entity<Explorer>, cx: &mut VisualTestContext, path: &str) {
@@ -675,18 +671,6 @@ fn look(
 /// The defaults in Settings, in [`look`].
 const DEFAULT_LOOK: (ViewMode, (SortColumn, bool), bool, bool) =
     (ViewMode::Details, (SortColumn::Name, true), false, false);
-
-/// Clicks `id`.
-fn click(cx: &mut VisualTestContext, id: &'static str) {
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
-    let at = cx
-        .debug_bounds(id)
-        .unwrap_or_else(|| panic!("{id} should be drawn"))
-        .center();
-    cx.simulate_click(at, gpui::Modifiers::none());
-    cx.run_until_parked();
-}
 
 /// Clicks `id` in the Sort flyout, opened for it and closed again.
 fn in_sort_flyout(view: &Entity<Explorer>, cx: &mut VisualTestContext, id: &'static str) {

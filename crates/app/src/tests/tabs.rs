@@ -8,6 +8,8 @@
 use arke_core::compare::Mark;
 use std::sync::Arc;
 
+// `settle` here: a few frames, so the workspace has noticed a page that closed.
+use super::kit::{change, folders, open_tabs, p, refresh as settle};
 use super::*;
 use crate::saved_workspaces::WorkspaceStore;
 use crate::workspace::{CompareFolders, SelectDifferences, ToggleSyncBrowsing};
@@ -19,22 +21,6 @@ fn active(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> usize {
 fn sorted(mut names: Vec<String>) -> Vec<String> {
     names.sort();
     names
-}
-
-fn p(path: &str) -> PathBuf {
-    PathBuf::from(path)
-}
-
-/// Opens tabs on `paths` after the first one and waits for each to list.
-fn open_tabs(ws: &Entity<Workspace>, cx: &mut VisualTestContext, paths: &[&str]) {
-    for path in paths {
-        ws.update_in(cx, |ws, window, cx| {
-            let at = ws.tab_views().count();
-            ws.open_tab(p(path), at, true, window, cx);
-        });
-        let view = ws.update(cx, |ws, _| ws.active_view().clone());
-        wait_until(cx, &view, path, loaded(path));
-    }
 }
 
 /// Splits the active tab and sends the right pane to `right`; returns both panes.
@@ -1991,14 +1977,6 @@ fn toolbar_back_and_forward_step_through_home(cx: &mut TestAppContext) {
     assert_eq!(page(cx), None);
 }
 
-/// A few frames, so the workspace has noticed a page that closed.
-fn settle(cx: &mut VisualTestContext) {
-    for _ in 0..3 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
-}
-
 /// #490: closing Home (its button, Esc, Settings) over the folder it was opened from is a step
 /// back: Forward opens it again, and Back from there is the folder.
 #[gpui::test]
@@ -2518,13 +2496,6 @@ fn ctrl_b_slides_the_sidebar(cx: &mut TestAppContext) {
     );
     assert_ne!(expanded(cx), before, "expanding slides it out");
     crate::motion::force_for_test(false);
-}
-
-fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut crate::settings::Settings) + 'static) {
-    cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx));
-    });
-    cx.run_until_parked();
 }
 
 /// #122: collapsed, the column also has the pinned folders, the Recycle Bin, the Shelf and the
@@ -3608,14 +3579,6 @@ fn at(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> Option<PathBuf> {
 fn go(view: &Entity<Explorer>, cx: &mut VisualTestContext, path: &str) {
     view.update(cx, |e, cx| e.navigate(p(path), NavKind::New, cx));
     wait_until(cx, view, path, loaded(path));
-}
-
-fn folders(paths: &[&str]) -> Arc<FakeFs> {
-    let fs = FakeFs::new();
-    for path in paths {
-        fs.insert_many(*path, 1);
-    }
-    fs
 }
 
 /// A row chosen after the pane's history moved under the open menu (a slow folder finished

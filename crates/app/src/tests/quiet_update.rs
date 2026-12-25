@@ -8,6 +8,7 @@
 
 use std::sync::atomic::AtomicBool;
 
+use super::kit::drawn;
 use super::*;
 use crate::build_info::Channel;
 use crate::op_center::OpCenter;
@@ -173,10 +174,6 @@ fn download_ready(host: &FakeHost, cx: &mut VisualTestContext, version: &str) ->
     host.report(Report::Done(Ok(file.clone())));
     cx.run_until_parked();
     file
-}
-
-fn drawn(cx: &mut VisualTestContext, id: &'static str) -> bool {
-    cx.debug_bounds(id).is_some()
 }
 
 fn quit_as(cx: &mut VisualTestContext, reason: Option<QuitReason>) {

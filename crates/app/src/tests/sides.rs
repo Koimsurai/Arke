@@ -6,22 +6,12 @@
 //! on top get a strip per side, tabs go from one side to the other, and a window too narrow for
 //! two folders shows the side in use. With the tabs in the sidebar one tab holds both folders.
 
-use gpui::{Bounds, Modifiers, MouseButton, Pixels, Point, point, px, size};
+use gpui::{Modifiers, MouseButton, Pixels, Point, point, px, size};
 
+use super::kit::{bounds, p, settle};
 use super::*;
 use crate::settings::{SettingsStore, TabLayout};
 use crate::workspace::{SameFolderInOtherPane, SwapPanes, ToggleSplit};
-
-fn p(path: &str) -> PathBuf {
-    PathBuf::from(path)
-}
-
-fn settle(cx: &mut VisualTestContext) {
-    for _ in 0..4 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
-}
 
 fn layout(cx: &mut VisualTestContext, layout: TabLayout) {
     cx.update(|_, cx| {
@@ -137,11 +127,6 @@ fn go(ws: &Entity<Workspace>, cx: &mut VisualTestContext, path: &str) {
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     view.update(cx, |v, cx| v.navigate(p(path), NavKind::New, cx));
     wait_active(ws, cx, path);
-}
-
-fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> {
-    cx.debug_bounds(selector)
-        .unwrap_or_else(|| panic!("{selector} drawn"))
 }
 
 fn move_to(cx: &mut VisualTestContext, at: Point<Pixels>) {

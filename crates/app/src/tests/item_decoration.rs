@@ -11,9 +11,9 @@ use std::collections::BTreeSet;
 
 use gpui::{Modifiers, px, size};
 
+use super::kit::change as change_settings;
 use super::*;
 use crate::explorer::{ViewMode, drawn};
-use crate::settings::{Settings, SettingsStore};
 
 const DIR: &str = r"C:\deco";
 
@@ -142,11 +142,6 @@ fn expected(room: Room) -> drawn::Drawn {
             (entry.name.to_string(), marks)
         })
         .collect()
-}
-
-fn change_settings(cx: &mut VisualTestContext, f: impl FnOnce(&mut Settings)) {
-    cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
-    cx.run_until_parked();
 }
 
 /// The table's folder in Details, with everything hidden shown, extensions hidden, its cloud

@@ -8,6 +8,7 @@
 
 use std::sync::Arc;
 
+use super::kit::{change, refresh};
 use super::*;
 use crate::settings::SettingsStore;
 use crate::shell::{Place, PlaceKind};
@@ -17,11 +18,6 @@ const SHARE: &str = r"\\nas\docs";
 /// The names the sidebar gives their rows by default.
 const DRIVE_ROW: &str = r"docs (\\nas) (Z:)";
 const SHARE_ROW: &str = "docs (nas)";
-
-fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut crate::settings::Settings) + 'static) {
-    cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
-    cx.run_until_parked();
-}
 
 /// "Remove from the list" on the share, as the sidebar's menu does.
 fn forget(cx: &mut VisualTestContext, share: &str) {
@@ -95,13 +91,6 @@ fn window_on(
     cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
     refresh(cx);
     (ws, cx)
-}
-
-fn refresh(cx: &mut VisualTestContext) {
-    for _ in 0..3 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
 }
 
 /// The sidebar draws a row with this label.

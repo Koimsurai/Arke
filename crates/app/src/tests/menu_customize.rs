@@ -8,28 +8,10 @@
 
 use gpui::{Bounds, Modifiers, MouseButton, Pixels, point, px, size};
 
+pub(super) use super::kit::{bounds as drawn, change, refresh};
 use super::*;
-use crate::settings::{Settings, SettingsStore};
+use crate::settings::Settings;
 use crate::shell::ShellMenuEntry;
-
-pub(super) fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut Settings) + 'static) {
-    cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
-    cx.run_until_parked();
-}
-
-pub(super) fn refresh(cx: &mut VisualTestContext) {
-    for _ in 0..3 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
-}
-
-/// Where the element with debug selector `selector` was drawn.
-pub(super) fn drawn(cx: &mut VisualTestContext, selector: &str) -> Bounds<Pixels> {
-    let selector: &'static str = selector.to_owned().leak();
-    cx.debug_bounds(selector)
-        .unwrap_or_else(|| panic!("{selector} drawn"))
-}
 
 /// Drags the element drawn at `from` to the middle of `to`, as the mouse does.
 pub(super) fn drag(cx: &mut VisualTestContext, from: Bounds<Pixels>, to: Bounds<Pixels>) {

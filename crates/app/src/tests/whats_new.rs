@@ -7,15 +7,11 @@
 
 use gpui::Modifiers;
 
+pub(super) use super::kit::change;
 use super::*;
 use crate::build_info::Channel;
 use crate::settings::SettingsStore;
 use crate::update::{Release, Stopped, UpdateState};
-
-pub(super) fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut crate::settings::Settings)) {
-    cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
-    cx.run_until_parked();
-}
 
 /// Starts over as a release build of `version` (what a restart after an update does), with the
 /// settings the previous version left.

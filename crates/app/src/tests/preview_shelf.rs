@@ -4,6 +4,7 @@
 
 //! GPUI tests for PDF and Office previews, cloud sync states and the shelf.
 
+use super::kit::show_preview_pane;
 use super::*;
 use crate::explorer::drop_policy::{Role, Target};
 use crate::explorer::{PreviewBody, ShelfDrag};
@@ -1069,17 +1070,6 @@ fn quick_look_previews_office_files(cx: &mut TestAppContext) {
             Some(("e.doc", PreviewBody::Nothing))
         )
     });
-}
-
-/// Turns the preview pane on (through settings, like the toolbar button) in a window wide enough
-/// for it.
-fn show_preview_pane(cx: &mut VisualTestContext) {
-    cx.simulate_resize(gpui::size(gpui::px(1500.), gpui::px(800.)));
-    cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx)
-            .update(cx, |s, cx| s.update(|st| st.preview_pane = true, cx));
-    });
-    cx.run_until_parked();
 }
 
 /// The preview pane scrolls through every page of a PDF, not just the first: pages render as

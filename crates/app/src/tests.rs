@@ -74,6 +74,7 @@ mod item_decoration;
 mod kept_files;
 mod kept_search;
 mod keyboard_reach;
+mod kit;
 mod known_folder_icons;
 mod layout_entry;
 mod lazy_submenus;

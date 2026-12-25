@@ -4,6 +4,7 @@
 
 //! GPUI tests: the sidebar and the Home page.
 
+use super::kit::change as change_settings;
 use super::*;
 
 #[gpui::test]
@@ -502,16 +503,6 @@ fn home_lists_phones_with_the_drives_and_follows_them(cx: &mut TestAppContext) {
     wait(cx, "the phone gone", &|now| {
         !now.iter().any(|n| n == "Pixel 9")
     });
-}
-
-fn change_settings(
-    cx: &mut VisualTestContext,
-    f: impl FnOnce(&mut crate::settings::Settings) + 'static,
-) {
-    cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx));
-    });
-    cx.run_until_parked();
 }
 
 /// What the sidebar's tree lists under `dir` now, once it was listed.

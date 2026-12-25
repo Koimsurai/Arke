@@ -10,6 +10,8 @@ use std::sync::Arc;
 
 use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
 
+// The tree follows the folder after a frame and lists folders in the background: draw until done.
+use super::kit::{change, draw_until as settle, refresh, right_click_at as right_click};
 use super::*;
 use crate::settings::SettingsStore;
 use crate::shell::{Place, PlaceKind};
@@ -80,28 +82,6 @@ fn window_with_places<'a>(
 /// A window on `C:\work`.
 fn window(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext) {
     window_at(cx, fs(), r"C:\work")
-}
-
-fn refresh(cx: &mut VisualTestContext) {
-    for _ in 0..3 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
-}
-
-/// Draws frames until `done`: the tree follows the folder after a frame and lists folders in the
-/// background.
-fn settle(
-    cx: &mut VisualTestContext,
-    what: &str,
-    mut done: impl FnMut(&mut VisualTestContext) -> bool,
-) {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !done(cx) {
-        assert!(Instant::now() < deadline, "timed out waiting for: {what}");
-        refresh(cx);
-        std::thread::sleep(Duration::from_millis(5));
-    }
 }
 
 /// Where the sidebar draws the row with this label.
@@ -457,11 +437,6 @@ fn deep_window(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestCo
     (ws, cx)
 }
 
-fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut crate::settings::Settings) + 'static) {
-    cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
-    cx.run_until_parked();
-}
-
 /// #424 (it was #307: stay on the favorite): working in a folder inside a favorite, the tree
 /// opens under This PC and the sidebar scrolls to the folder's row there, as File Explorer does.
 #[gpui::test]
@@ -546,12 +521,6 @@ fn the_tiles_stay_in_view_while_the_tree_follows(cx: &mut TestAppContext) {
             "{slot} {tile:?} in {frame:?}"
         );
     }
-}
-
-fn right_click(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>) {
-    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
-    cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
-    cx.run_until_parked();
 }
 
 /// Opens the menu of the sidebar's empty space, as a right click below the tabs does.

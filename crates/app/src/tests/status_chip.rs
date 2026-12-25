@@ -7,25 +7,14 @@
 //! hidden by its setting, and never over a row since the list ends above it.
 
 use arke_core::format::format_size;
-use gpui::{Bounds, Modifiers, MouseButton, Pixels, point, px, size};
+use gpui::{Modifiers, MouseButton, point, px, size};
 
+use super::kit::{bounds, settle};
 use super::*;
 
 const DIR: &str = r"C:\chip";
 const OTHER: &str = r"C:\other";
 const LONG: &str = r"C:\long";
-
-fn settle(cx: &mut VisualTestContext) {
-    for _ in 0..4 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
-}
-
-fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> {
-    cx.debug_bounds(selector)
-        .unwrap_or_else(|| panic!("{selector} drawn"))
-}
 
 /// A window `width` wide on [`DIR`]: two files of 12 and 30 bytes and a folder.
 fn open(

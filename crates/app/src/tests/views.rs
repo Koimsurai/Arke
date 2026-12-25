@@ -8,15 +8,12 @@
 use gpui::{Modifiers, ScrollDelta, ScrollEvent, point, px};
 use std::sync::Arc;
 
+use super::kit::sep;
 use super::*;
 use crate::explorer::{IconSize, ViewMode};
 use crate::folder_views::FolderViewStore;
 use crate::media::MediaKey;
 use crate::settings::SettingsStore;
-
-fn sep(parts: &[&str]) -> String {
-    parts.join(&arke_core::tree::SEP.to_string())
-}
 
 fn icons_of(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> (ViewMode, IconSize) {
     view.update(cx, |v, _| (v.view_mode, v.icons.size))

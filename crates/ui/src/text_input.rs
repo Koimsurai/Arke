@@ -19,9 +19,9 @@ use gpui::{
     CursorStyle, DispatchPhase, ElementId, ElementInputHandler, Entity, EntityInputHandler,
     EventEmitter, FocusHandle, Focusable, Font, GlobalElementId, IndentAdjustment, KeyBinding,
     LayoutId, LineFragment, LineLayout, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    PaintQuad, Pixels, Point, ShapedLine, SharedString, Style, TextRun, UTF16Selection,
-    UnderlineStyle, Window, actions, anchored, deferred, div, fill, point, prelude::*, px,
-    relative, size, svg,
+    PaintQuad, Pixels, Point, ShapedLine, SharedString, Style, Subscription, TextRun,
+    UTF16Selection, UnderlineStyle, Window, actions, anchored, deferred, div, fill, point,
+    prelude::*, px, relative, size, svg,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -154,6 +154,51 @@ pub enum InputEvent {
     Cancel,
     /// Content changed (typing, delete, paste, IME composition). Not fired by `set_text`.
     Changed,
+}
+
+/// How a [`rename_box`] was left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenameEnd {
+    /// Enter was pressed.
+    Enter,
+    /// Escape was pressed.
+    Escape,
+    /// The keyboard went elsewhere.
+    Blur,
+}
+
+/// A box that renames something where it is shown: `field` with `text` in it, all selected.
+/// `done` hears how it was left. The caller gives it the keyboard, and keeps the subscriptions as
+/// long as the box.
+pub fn rename_box<T: 'static>(
+    field: impl FnOnce(&mut Context<TextInput>) -> TextInput,
+    text: impl Into<SharedString>,
+    window: &mut Window,
+    cx: &mut Context<T>,
+    done: impl Fn(&mut T, RenameEnd, &mut Window, &mut Context<T>) + Copy + 'static,
+) -> (Entity<TextInput>, [Subscription; 2]) {
+    let input = cx.new(|cx| {
+        let mut input = field(cx);
+        input.set_text(text, cx);
+        input.select_all_text(cx);
+        input
+    });
+    let focus = input.read(cx).focus_handle(cx);
+    let subscriptions = [
+        cx.subscribe_in(
+            &input,
+            window,
+            move |this, _, event: &InputEvent, window, cx| match event {
+                InputEvent::Confirm => done(this, RenameEnd::Enter, window, cx),
+                InputEvent::Cancel => done(this, RenameEnd::Escape, window, cx),
+                InputEvent::Changed => {}
+            },
+        ),
+        cx.on_blur(&focus, window, move |this, window, cx| {
+            done(this, RenameEnd::Blur, window, cx);
+        }),
+    ];
+    (input, subscriptions)
 }
 
 #[expect(

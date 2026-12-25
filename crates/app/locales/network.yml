@@ -58,24 +58,6 @@ net.login_ok:
   uk: Увійти
   sk: Prihlásiť sa
   cs: Přihlásit se
-net.map_title:
-  en: "Map network drive"
-  zh-TW: "連線網路磁碟機"
-  zh-CN: 映射网络驱动器
-  de: Netzlaufwerk verbinden
-  es: Conectar unidad de red
-  pt-BR: Mapear unidade de rede
-  ja: ネットワーク ドライブの割り当て
-  ru: "Подключение сетевого диска"
-  fr: "Connecter un lecteur réseau"
-  ko: "네트워크 드라이브 연결"
-  th: "แมปไดรฟ์เครือข่าย"
-  vi: Ánh xạ ổ đĩa mạng
-  it: Connetti disco di rete
-  pl: Mapuj dysk sieciowy
-  uk: Під’єднати мережевий диск
-  sk: Pripojiť sieťovú jednotku
-  cs: Připojit síťovou jednotku
 net.map_intro:
   en: "Add a shared folder, with its own drive letter or without one"
   zh-TW: "新增共用資料夾，可指派磁碟機代號，也可以不指派"

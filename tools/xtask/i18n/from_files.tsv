@@ -131,7 +131,6 @@ it	nav.forward
 it	nav.refresh
 it	nav.up
 it	net.folder
-it	net.map_title
 it	net.no_letter
 it	net.password
 it	op.compress
@@ -406,7 +405,6 @@ pl	nav.back
 pl	nav.forward
 pl	nav.refresh
 pl	net.folder
-pl	net.map_title
 pl	net.no_letter
 pl	net.password
 pl	op.compress
@@ -675,7 +673,6 @@ uk	nav.forward
 uk	nav.refresh
 uk	nav.up
 uk	net.folder
-uk	net.map_title
 uk	net.password
 uk	op.compress
 uk	op.copy
@@ -944,7 +941,6 @@ vi	nav.back
 vi	nav.forward
 vi	nav.refresh
 vi	net.folder
-vi	net.map_title
 vi	net.password
 vi	op.compress
 vi	op.copy

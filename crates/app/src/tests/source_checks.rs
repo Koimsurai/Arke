@@ -212,7 +212,6 @@ const KEYS_NOT_SPELLED_OUT: &[(&str, &str)] = &[
     ("query.dm.thisweek", "core's `date_word` builds it"),
     ("query.dm.thismonth", "core's `date_word` builds it"),
     ("query.dm.thisyear", "core's `date_word` builds it"),
-    ("net.map_title", "nothing shows it: to be removed"),
 ];
 
 /// Every key of the locale files is in `named`, is put together from what is, or is listed.

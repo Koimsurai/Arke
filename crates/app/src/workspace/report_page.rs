@@ -25,7 +25,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use super::Workspace;
-use super::settings_panel::{SettingsEvent, SettingsPanel, expander, readable};
+use super::settings_panel::{SettingsEvent, SettingsPanel, expander, readable, report_summary};
 use super::update_page::{button, open_url};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -220,51 +220,17 @@ fn system_version() -> String {
     }
 }
 
-/// Main settings, excluding paths, recent folders and accounts.
+/// The settings that differ from their defaults and a few that always count (`registry.rs`), without
+/// paths, names or command lines, and what no row of Settings has.
 fn settings_summary(s: &Settings) -> String {
-    format!(
-        "- theme {:?}, material {:?}, file icons {:?}, density {:?}, tabs {:?}\n\
-         - view {:?}, sort {:?}{}, folders {:?}, groups {}, per-folder views {}\n\
-         - hidden {}, protected {}, extensions {}, thumbnails {} (network {}), status marks {}, folder sizes {}, \
-         tags {} ({} made, names {})\n\
-         - single click {} (point to select {}), archives as folders {}, check boxes {}, status chip {}, preview {}, \
-         search this PC {}\n\
-         - keep running {}, start {:?}\n",
-        s.theme,
-        s.material,
-        s.file_icons,
-        s.density,
-        s.tab_layout,
-        s.default_view,
-        s.sort_by,
-        if s.sort_descending {
-            " (descending)"
-        } else {
-            ""
-        },
-        s.folders,
-        s.group_rows,
-        s.remember_folder_views,
-        s.show_hidden,
-        s.show_protected,
-        s.show_extensions,
-        s.show_thumbnails,
-        s.network_thumbnails,
-        s.status_marks,
-        s.folder_sizes,
-        s.tags_on,
-        s.tags.len(),
-        s.tag_names,
-        s.single_click,
-        s.point_to_select,
-        s.archives_as_folders,
-        s.show_checkboxes,
-        s.status_chip,
-        s.preview_pane,
-        s.global_search,
-        s.keep_running,
-        s.start_location,
-    )
+    use std::fmt::Write as _;
+    let mut out = report_summary(s);
+    // Tags are made and shown from the list, not in Settings.
+    if !s.tags.is_empty() {
+        let (made, names) = (s.tags.len(), s.tag_names);
+        let _ = writeln!(out, "- tags made {made}, their names shown {names}");
+    }
+    out
 }
 
 /// "Open folders in Arke" and Win+E: the settings, and who the registry says handles folders and
@@ -1033,11 +999,11 @@ mod tests {
             super::WindowFacts::default(),
         );
         assert!(
-            report.contains(", start Home\n"),
+            report.contains(", start Home, "),
             "the start location (#116)"
         );
         assert!(
-            report.contains(", per-folder views true\n"),
+            report.contains(", folder-views true, "),
             "whether folders remember their views (#124)"
         );
         assert!(
@@ -1063,6 +1029,64 @@ mod tests {
             "the report goes in Log"
         );
         assert!(!url.contains(' '));
+    }
+
+    /// No path, name, address or command line of the user's comes out of the settings, even before
+    /// the report is scrubbed: only that they were changed.
+    #[test]
+    fn the_settings_say_nothing_private() {
+        use crate::settings::{NewTabAction, Settings, StartLocation};
+        let folder = std::path::PathBuf::from(r"C:\Users\Mallory\Secret plan");
+        let command = r#""C:\Users\Mallory\Secret plan\tool.exe" --as Mallory "%1""#;
+        let s = Settings {
+            pinned: vec![folder.clone()],
+            favorites: Some(vec![folder.clone()]),
+            background_image: Some(folder.join("Mallory.jpg")),
+            font: "Mallory's hand".to_owned(),
+            start_location: StartLocation::Folder,
+            start_folder: Some(folder.clone()),
+            start_workspace: Some("Secret plan".to_owned()),
+            new_tab: NewTabAction::Folder,
+            new_tab_folder: Some(folder.clone()),
+            external_preview: command.to_owned(),
+            external_preview_switch: command.to_owned(),
+            external_copy: command.to_owned(),
+            search_network: vec![folder.clone()],
+            search_excluded: vec![folder],
+            column_order: vec!["Mallory".to_owned()],
+            commands: vec![crate::custom_commands::CustomCommand {
+                name: "Secret plan".to_owned(),
+                run: command.to_owned(),
+                ..Default::default()
+            }],
+            tags: vec![arke_core::tags::Tag {
+                id: arke_core::tags::TagId(1),
+                name: "Mallory".to_owned(),
+                color: arke_core::tags::TagColor::default(),
+            }],
+            ..Settings::default()
+        };
+        let said = super::settings_summary(&s);
+        for private in ["Mallory", "Secret", "Users", "tool.exe", "--as", "\\"] {
+            assert!(!said.contains(private), "{private}: {said}");
+        }
+        for key in [
+            "background",
+            "font",
+            "external-preview",
+            "external-preview-switch",
+            "external-copy",
+            "search-drives",
+            "search-net-places",
+            "own-commands",
+        ] {
+            assert!(
+                said.contains(&format!("{key} (value left out)")),
+                "{key}: {said}"
+            );
+        }
+        assert!(said.contains(", new-tab Folder"), "{said}");
+        assert!(said.contains("\n- tags made 1, "), "{said}");
     }
 
     /// A log that just restarted still has its earlier lines in the report: the previous log's

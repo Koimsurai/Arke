@@ -66,6 +66,8 @@ mod tiles;
 
 use registry::{PAGES, PageDef};
 
+pub(in crate::workspace) use registry::report_summary;
+
 pub(crate) use rows::flyout_switch;
 // The About page's removal card is the only user outside; it is Windows-only.
 #[cfg(windows)]
@@ -99,7 +101,6 @@ fn page_max_w() -> gpui::Pixels {
 
 pub(super) fn bind_keys(cx: &mut App) {
     cx.bind_keys([
-        KeyBinding::new("ctrl-,", OpenSettings, Some("Workspace")),
         KeyBinding::new("escape", CloseSettings, Some("SettingsPage")),
         KeyBinding::new("up", DropdownUp, Some("SettingsPage")),
         KeyBinding::new("down", DropdownDown, Some("SettingsPage")),

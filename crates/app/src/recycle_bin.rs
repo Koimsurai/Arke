@@ -196,27 +196,6 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("space", RecycleToastPress, Some(TOAST_CONTEXT)),
         KeyBinding::new("escape", RecycleToastLeave, Some(TOAST_CONTEXT)),
     ]);
-    // A folder's view keys (#1042): Ctrl+Shift+6 Details, Ctrl+Shift+1/2/3/4 the icon sizes.
-    // Loaded with the keyboard's mapping, as the file list's are: Shift+digit types a symbol.
-    let views: Vec<KeyBinding> = [
-        (
-            "ctrl-shift-6",
-            Box::new(ViewDetails) as Box<dyn gpui::Action>,
-        ),
-        ("ctrl-shift-1", Box::new(ViewIconsExtraLarge)),
-        ("ctrl-shift-2", Box::new(ViewIcons)),
-        ("ctrl-shift-3", Box::new(ViewIconsMedium)),
-        ("ctrl-shift-4", Box::new(ViewIconsSmall)),
-    ]
-    .into_iter()
-    .filter_map(|(keys, action)| {
-        let context = gpui::KeyBindingContextPredicate::parse(CONTEXT)
-            .ok()
-            .map(Rc::new);
-        KeyBinding::load(keys, action, context, false, None, cx).ok()
-    })
-    .collect();
-    cx.bind_keys(views);
 }
 
 /// What the Recycle Bin's view is remembered under, among the folders' (`folder_views.rs`): the

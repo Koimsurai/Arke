@@ -63,7 +63,7 @@ Opening and navigating:
 | Backspace or Alt+Up | Go up to the parent folder |
 | Alt+Left, Alt+Right · Browser Back, Browser Forward | Back, forward (the keys of a keyboard or gesture software) |
 | F5 or Ctrl+R | Refresh |
-| Space | Quick look (preview) of the selected item; press it again or Esc to close. Give Quick look another key and Space selects the item the keyboard is on, or the first one, as in File Explorer |
+| Space or Shift+Space | Quick look (preview) of the selected item; press it again or Esc to close. Give Quick look another key and Space selects the item the keyboard is on, or the first one, as in File Explorer |
 | K | In Quick Look on a video: play or pause |
 | Left, Right | In Quick Look on a video: back or forward 5 seconds. On a PDF or slides: turn pages in Details and Columns; in Icons, Photos and List, the previous or next file |
 | Page Up, Page Down | In Quick Look on a PDF or slides: turn pages |
@@ -80,6 +80,7 @@ Changing files:
 | Delete, Ctrl+D | Move to the Recycle Bin |
 | Shift+Delete | Delete permanently |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste |
+| Ctrl+Insert, Shift+Insert | Copy, paste, as in File Explorer |
 | Ctrl+Shift+C | Copy the path |
 | Ctrl+Shift+N | New folder |
 | Ctrl+Z | Undo the last file operation |
@@ -118,7 +119,7 @@ keyboard starts on Continue:
 | Keys | Action |
 | --- | --- |
 | Ctrl+Shift+6 | Details view |
-| Ctrl+Shift+1, 2, 3, 4 | Icons: extra large, large, medium, small |
+| Ctrl+Shift+1, Ctrl+Shift+2, Ctrl+Shift+3, Ctrl+Shift+4 | Icons: extra large, large, medium, small |
 | Ctrl+Shift+5 | List view |
 | Ctrl+Shift+9 | Photos: the photo wall |
 | Ctrl+= , Ctrl+- , Ctrl+0 | Zoom the list in, out, reset |

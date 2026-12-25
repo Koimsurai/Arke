@@ -19,9 +19,7 @@ fn app(cx: &mut TestAppContext, fs: &Arc<FakeFs>, f: impl FnOnce(&mut Settings))
     rust_i18n::set_locale("en");
     cx.executor().allow_parking();
     cx.update(|cx| {
-        crate::text_input::bind_keys(cx);
-        crate::explorer::bind_keys(cx);
-        crate::workspace::bind_keys(cx);
+        crate::commands::bind_defaults(cx);
         SettingsStore::global(cx).update(cx, |store, cx| {
             store.settings.single_window = false;
             f(&mut store.settings);

@@ -22,12 +22,9 @@ use super::{
 };
 use crate::assets::Icon;
 use crate::explorer::{AppEvent, Explorer, spawn_thread};
+use crate::menu_entries::command_def;
 use crate::settings::SettingsStore;
 use crate::shell::{MenuHandler, ShellMenu, ShellMenuEntry};
-
-/// Windows Terminal's "Open in Terminal" (its packaged command's class id): the same as Arke's
-/// own row (#735).
-const WINDOWS_TERMINAL: &str = "{9F156763-7844-4DC4-B2B1-901F640F5155}";
 
 impl ContextMenu {
     /// Of the pinned commands `keys`, the ones drawn ahead (`coming`) turned out not to be
@@ -1154,7 +1151,6 @@ pub(super) fn repeats_rows(
 /// The canonical verbs of Windows' rows Arke's menu (`ours`) has its own of, and of the ones only
 /// File Explorer may run.
 fn covered_verbs(ours: &[MenuEntry]) -> Vec<&'static str> {
-    use MenuCommand as C;
     let open_with: &[&str] = if has_submenu(ours, super::open_with::OPEN_WITH) {
         &["openas"]
     } else {
@@ -1167,22 +1163,7 @@ fn covered_verbs(ours: &[MenuEntry]) -> Vec<&'static str> {
             MenuEntry::Actions(items) => items.iter().map(|i| i.command).collect(),
             _ => Vec::new(),
         })
-        .flat_map(|command| match command {
-            C::Open => &["open", "explore"][..],
-            C::OpenInNewTab => &["opennewtab"][..],
-            C::Cut => &["cut"][..],
-            C::Copy => &["copy"][..],
-            C::Paste | C::PasteInto => &["paste"][..],
-            C::PasteShortcut => &["pastelink"][..],
-            C::Refresh => &["refresh"][..],
-            C::Rename => &["rename"][..],
-            C::Delete => &["delete"][..],
-            C::CopyPath => &["copyaspath"][..],
-            C::Properties => &["properties"][..],
-            C::OpenInNewWindow => &["opennewwindow"][..],
-            C::OpenTerminal => &[WINDOWS_TERMINAL][..],
-            _ => &[][..],
-        })
+        .flat_map(|command| command_def(command).verbs)
         .chain(open_with)
         .chain(EXPLORER_ONLY_VERBS)
         .copied()
@@ -1742,6 +1723,7 @@ fn may_hold(entries: &[MenuEntry], key: &str) -> bool {
 mod duplicate_tests {
     use super::super::item;
     use super::*;
+    use crate::menu_entries::WINDOWS_TERMINAL;
 
     fn shell_item(label: &str, verb: Option<&str>) -> ShellMenuEntry {
         ShellMenuEntry::Item {

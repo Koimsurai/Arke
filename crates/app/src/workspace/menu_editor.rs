@@ -63,7 +63,8 @@ use crate::explorer::{
     pin_look, widest_menu,
 };
 use crate::key_reorder::{KeyMove, MoveEarlier, MoveFirst, MoveLast, MoveLater};
-use crate::menu_layout::{self, CORE, Token};
+use crate::menu_entries::is_core;
+use crate::menu_layout::{self, Token};
 use crate::settings::{Settings, SettingsStore};
 use crate::theme::{self, UiFont as _};
 
@@ -461,7 +462,7 @@ impl DraggedRow {
 
     /// Whether it is one of the entries that can't be turned off.
     fn always_shown(&self) -> bool {
-        self.in_more || matches!(&self.owner, MenuOwner::Entry(key) if CORE.contains(key))
+        self.in_more || matches!(&self.owner, MenuOwner::Entry(key) if is_core(key))
     }
 
     /// Whether it goes back to where it was, wherever it is let go: a hidden item of another

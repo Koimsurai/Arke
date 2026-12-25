@@ -50,7 +50,7 @@ use gpui::{
     EventEmitter, FocusHandle, Focusable, KeyBinding, KeyDownEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, Point, ScrollEvent, ScrollStrategy,
     SharedString, Subscription, TouchPhase, UniformListScrollHandle, WeakEntity, Window, actions,
-    anchored, canvas, deferred, div, point, prelude::*, px, svg, uniform_list,
+    canvas, deferred, div, point, prelude::*, px, svg, uniform_list,
 };
 use rust_i18n::t;
 
@@ -63,6 +63,7 @@ use arke_core::{Entry, EntryKind};
 
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::components::click_away;
 use crate::explorer::restore_undo::Restoring;
 use crate::explorer::{
     ConfirmButton, ConfirmKeys, Cues, DragPreview, DraggedFiles, Explorer, IconSize, MenuConfirm,
@@ -3164,32 +3165,11 @@ impl RecycleBin {
             cx,
         );
         let viewport = window.viewport_size();
-        let scrim = deferred(
-            anchored().position(point(px(0.), px(0.))).child(
-                div()
-                    .id("recycle-menu-scrim")
-                    .w(viewport.width)
-                    .h(viewport.height)
-                    .occlude()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                            cx.stop_propagation();
-                            this.menu = None;
-                            cx.notify();
-                        }),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                            cx.stop_propagation();
-                            this.menu = None;
-                            cx.notify();
-                        }),
-                    ),
-            ),
-        )
-        .with_priority(1);
+        let close = cx.listener(|this, _: &MouseDownEvent, _, cx| {
+            this.menu = None;
+            cx.notify();
+        });
+        let scrim = click_away("recycle-menu-scrim", viewport, close).with_priority(1);
         Some(scrim.into_any_element())
     }
 

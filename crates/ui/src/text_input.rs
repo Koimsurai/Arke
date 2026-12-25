@@ -20,13 +20,14 @@ use gpui::{
     EventEmitter, FocusHandle, Focusable, Font, GlobalElementId, IndentAdjustment, KeyBinding,
     LayoutId, LineFragment, LineLayout, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     PaintQuad, Pixels, Point, ShapedLine, SharedString, Style, Subscription, TextRun,
-    UTF16Selection, UnderlineStyle, Window, actions, anchored, deferred, div, fill, point,
-    prelude::*, px, relative, size, svg,
+    UTF16Selection, UnderlineStyle, Window, actions, div, fill, point, prelude::*, px, relative,
+    size, svg,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::components::click_away;
 use crate::theme::{self, UiFont as _};
 
 actions!(
@@ -2607,30 +2608,9 @@ impl TextInput {
         );
         let viewport = window.viewport_size();
         // A click anywhere else only closes the menu.
-        let scrim = deferred(
-            anchored().position(point(px(0.), px(0.))).child(
-                div()
-                    .id("text-input-menu-scrim")
-                    .w(viewport.width)
-                    .h(viewport.height)
-                    .occlude()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                            cx.stop_propagation();
-                            this.close_menu(cx);
-                        }),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                            cx.stop_propagation();
-                            this.close_menu(cx);
-                        }),
-                    ),
-            ),
-        )
-        .with_priority(MENU_PRIORITY);
+        let close = cx.listener(|this, _: &MouseDownEvent, _, cx| this.close_menu(cx));
+        let scrim =
+            click_away("text-input-menu-scrim", viewport, close).with_priority(MENU_PRIORITY);
         Some(scrim.into_any_element())
     }
 

@@ -6607,3 +6607,21 @@ elevate.polkit_message:
   uk: Arke потрібен дозвіл адміністратора, щоб змінювати файли, які може змінювати лише адміністратор
   sk: Arke potrebuje oprávnenie správcu na zmenu súborov, ktoré môže meniť iba správca
   cs: Arke potřebuje oprávnění správce ke změně souborů, které může měnit pouze správce
+remote.opened_copy:
+  en: This is a copy. Changes to it aren't saved back where it came from.
+  zh-TW: 開啟的是副本，對它的變更不會存回原來的位置。
+  zh-CN: 打开的是副本，对它的更改不会保存回原来的位置。
+  de: Dies ist eine Kopie. Änderungen daran werden nicht am Ursprungsort gespeichert.
+  es: Esto es una copia. Los cambios no se guardan en la ubicación original.
+  pt-BR: Esta é uma cópia. As alterações não são salvas no local de origem.
+  ja: 開いたのはコピーです。変更は元の場所に保存されません。
+  ru: Открыта копия. Изменения в ней не сохраняются в исходном месте.
+  fr: Ceci est une copie. Les modifications ne sont pas enregistrées à l'emplacement d'origine.
+  ko: 복사본이 열렸습니다. 변경한 내용은 원래 위치에 저장되지 않습니다.
+  th: ไฟล์ที่เปิดเป็นสำเนา การเปลี่ยนแปลงจะไม่ถูกบันทึกกลับไปยังตำแหน่งเดิม
+  vi: Đây là một bản sao. Các thay đổi trên nó sẽ không được lưu lại vị trí ban đầu.
+  it: Questa è una copia. Le modifiche non vengono salvate nella posizione originale.
+  pl: To jest kopia. Zmiany w niej nie są zapisywane w pierwotnym miejscu.
+  uk: Це копія. Зміни в ній не зберігаються в початковому місці.
+  sk: Toto je kópia. Zmeny v nej sa neukladajú na pôvodné miesto.
+  cs: Toto je kopie. Změny v ní se neukládají na původní místo.

@@ -12,6 +12,7 @@ use arke_core::{Entry, NavKind, SearchHit, Selection};
 use gpui::{App, Context, KeyDownEvent, MouseDownEvent, Pixels, ScrollStrategy, Window};
 
 use super::enter::{EnterIn, as_folder, folder_shortcut_target, is_shortcut_file, opens_here};
+use super::packed::say_copies_stay_copies;
 use super::{
     AppEvent, Escape, Explorer, ExplorerEvent, GoUp, HoverPick, InvertSelection, Landing, Lines,
     MarqueeList as _, OpenInNewTab, OpenInSplit, OpenLocation, OpenSelected, PointList, SelectAll,
@@ -824,8 +825,11 @@ impl Explorer {
                 let _ = tx.send(AppEvent::OpenFailed { path, error });
                 return;
             }
-            if let Err(error) = shell.open(&path, sort) {
-                let _ = tx.send(AppEvent::OpenFailed { path, error });
+            match shell.open(&path, sort) {
+                Ok(()) => say_copies_stay_copies(&path, &tx),
+                Err(error) => {
+                    let _ = tx.send(AppEvent::OpenFailed { path, error });
+                }
             }
         });
     }
@@ -851,7 +855,7 @@ impl Explorer {
     /// call, as File Explorer hands them over, so three videos open as one playlist in one
     /// window. Shortcuts open one by one (one to a folder opens it in Arke). A single file
     /// takes [`Self::open_file`]'s way.
-    pub(in crate::explorer) fn open_files(&self, mut paths: Vec<PathBuf>, cx: &mut App) {
+    pub(crate) fn open_files(&self, mut paths: Vec<PathBuf>, cx: &mut App) {
         if paths.len() < 2 {
             if let Some(path) = paths.pop() {
                 self.open_file(path, cx);
@@ -900,7 +904,13 @@ impl Explorer {
             if files.is_empty() {
                 return;
             }
-            for (path, error) in shell.open_many(&files, Some(sort)) {
+            let failed = shell.open_many(&files, Some(sort));
+            for path in &files {
+                if failed.iter().all(|(not, _)| not != path) {
+                    say_copies_stay_copies(path, &tx);
+                }
+            }
+            for (path, error) in failed {
                 let _ = tx.send(AppEvent::OpenFailed { path, error });
             }
         });

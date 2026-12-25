@@ -1152,7 +1152,7 @@ const SHARED_STATE: &[(&str, &str)] = &[
          redraws the window it is open in",
     ),
     (
-        "explorer/ops.rs NEXT_FLASH",
+        "explorer/ops/clipboard.rs NEXT_FLASH",
         "id counter for copy flashes; never drawn",
     ),
     (
@@ -1872,7 +1872,7 @@ const NOT_DRAWN: &[(&str, &str)] = &[
          when it ends; nothing draws from it",
     ),
     (
-        "explorer/ops.rs CopyFlash",
+        "explorer/ops/clipboard.rs CopyFlash",
         "the rows to flash after a copy, read as the list draws; set with the notify that \
          redraws the pane and cleared by its own timer, which notifies too",
     ),

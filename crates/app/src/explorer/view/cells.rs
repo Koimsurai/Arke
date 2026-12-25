@@ -186,7 +186,7 @@ pub(in crate::explorer) fn name_cell(
         Some((input, problem)) => {
             let rename_box = div()
                 .debug_selector(|| "rename-box".to_owned())
-                // Tab and Shift+Tab here go to the next and previous item (`explorer/ops.rs`).
+                // Tab and Shift+Tab here go to the next and previous item (`explorer/ops/rename.rs`).
                 .key_context("RenameBox")
                 // Presses stay in the box: the row under it would take focus back to the list,
                 // which commits the rename, and a double-click would open the file (#69).

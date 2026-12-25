@@ -521,3 +521,21 @@ remote.device_silent:
   uk: Пристрій не відповідає. Розблокуйте його, потім від’єднайте й під’єднайте знову
   sk: Zariadenie neodpovedá. Odomknite ho, potom ho odpojte a znova pripojte
   cs: Zařízení neodpovídá. Odemkněte je, poté odpojte a znovu připojte
+remote.phone:
+  en: "Phone"
+  zh-TW: "手機"
+  zh-CN: "手机"
+  de: "Telefon"
+  es: "Teléfono"
+  pt-BR: "Telefone"
+  ja: "電話"
+  ru: "Телефон"
+  fr: "Téléphone"
+  ko: "휴대폰"
+  th: "โทรศัพท์"
+  vi: "Điện thoại"
+  it: "Telefono"
+  pl: "Telefon"
+  uk: "Телефон"
+  sk: "Telefón"
+  cs: "Telefon"

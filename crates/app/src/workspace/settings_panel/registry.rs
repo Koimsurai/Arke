@@ -1873,7 +1873,7 @@ mod tests {
         assert!(changed(&defaults, None).is_empty());
         let mut s = Settings {
             show_hidden: true,
-            sort_by: crate::settings::SortBy::Size,
+            sort_by: arke_core::SortColumn::Size,
             theme: crate::settings::ThemeMode::Dark,
             show_created: true,
             external_copy: "copy.exe".to_owned(),

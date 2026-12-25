@@ -166,7 +166,7 @@ fn the_pane_asks_for_what_was_listed(cx: &mut TestAppContext) {
             "/grouped-by-date",
             |s| {
                 s.group_rows = true;
-                s.sort_by = crate::settings::SortBy::Modified;
+                s.sort_by = SortColumn::Modified;
             },
             None,
         ),

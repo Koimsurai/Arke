@@ -1201,17 +1201,12 @@ impl Explorer {
             ),
             MenuEntry::Separator,
         ];
-        entries.extend(
-            Col::ALL
-                .into_iter()
-                .filter(|col| Col::MOVABLE.contains(col))
-                .map(|col| {
-                    MenuEntry::Item(MenuItem {
-                        checked: self.col_shown(col),
-                        ..action(col.label(), MenuCommand::ToggleColumn(col), true)
-                    })
-                }),
-        );
+        entries.extend(Col::ALL.into_iter().filter(|col| col.movable()).map(|col| {
+            MenuEntry::Item(MenuItem {
+                checked: self.col_shown(col),
+                ..action(col.label(), MenuCommand::ToggleColumn(col), true)
+            })
+        }));
         entries.push(MenuEntry::Separator);
         entries.push(item_if(
             self.col_order() != Col::MOVABLE,

@@ -195,8 +195,8 @@ impl Explorer {
     /// first time.
     pub(crate) fn selection_totals(&self) -> Option<Rc<SelectionTotals>> {
         let (list, stamp) = self.to_count()?;
-        let mut last = self.sel_totals.last.borrow_mut();
-        if !last
+        let mut known = self.sel_totals.last.borrow_mut();
+        if !known
             .as_ref()
             .is_some_and(|c| c.stamp == stamp && c.list.is(&list))
         {
@@ -209,14 +209,14 @@ impl Explorer {
             } else {
                 // The ones before stay for the few frames the count takes, so they don't blink
                 // with every step of a selection being extended.
-                let before = last.as_ref().and_then(|c| c.totals.as_ref())?;
+                let before = known.as_ref().and_then(|c| c.totals.as_ref())?;
                 let many = |totals: &SelectionTotals| totals.files + totals.dirs > 1;
                 return (self.sel_totals.counting.is_some()
                     && self.selection.len() > 1
                     && many(&before.1))
                 .then(|| Rc::clone(&before.1));
             };
-            *last = Some(Cached {
+            *known = Some(Cached {
                 list: ListOf::new(&list),
                 stamp,
                 counted,
@@ -224,7 +224,7 @@ impl Explorer {
                 kinds: None,
             });
         }
-        let cached = last.as_mut()?;
+        let cached = known.as_mut()?;
         let sizes = (self.folder_sizes.revision(), self.asked_sizes.revision());
         if let Some((_, totals)) = cached.totals.as_ref().filter(|(of, _)| *of == sizes) {
             return Some(Rc::clone(totals));
@@ -239,8 +239,8 @@ impl Explorer {
     pub(crate) fn selection_kinds(&self) -> Option<KindCounts> {
         // Brings the cache up to date with the list and the selection.
         self.selection_totals()?;
-        let mut last = self.sel_totals.last.borrow_mut();
-        let cached = last.as_mut()?;
+        let mut known = self.sel_totals.last.borrow_mut();
+        let cached = known.as_mut()?;
         if let Some(kinds) = cached.kinds.as_ref().filter(|k| k.current()) {
             return Some(Arc::clone(&kinds.counts));
         }

@@ -8,7 +8,7 @@
 
 use super::kit::press;
 use super::*;
-use crate::settings::{Settings, SettingsStore, SortBy, ThemeMode};
+use crate::settings::{Settings, SettingsStore, ThemeMode};
 
 /// A window on `C:\r` with `change` made to the settings and Settings open, tall enough for the
 /// longest page.
@@ -181,7 +181,7 @@ fn reset_all_asks_keeps_the_users_lists_and_can_be_undone(cx: &mut TestAppContex
     let kept = favorites.clone();
     let (_ws, cx) = settings_with(cx, move |s| {
         s.show_hidden = true;
-        s.sort_by = SortBy::Size;
+        s.sort_by = SortColumn::Size;
         s.theme = ThemeMode::Dark;
         s.favorites = kept;
         s.shortcuts
@@ -220,7 +220,7 @@ fn reset_all_asks_keeps_the_users_lists_and_can_be_undone(cx: &mut TestAppContex
     let s = settings(cx);
     assert_eq!(
         (s.show_hidden, s.sort_by, s.theme),
-        (true, SortBy::Size, ThemeMode::Dark),
+        (true, SortColumn::Size, ThemeMode::Dark),
         "Undo brings them back"
     );
     assert_eq!(s.favorites, favorites);
@@ -232,7 +232,7 @@ fn reset_all_asks_keeps_the_users_lists_and_can_be_undone(cx: &mut TestAppContex
 fn reset_this_page_resets_only_its_settings(cx: &mut TestAppContext) {
     let (_ws, cx) = settings_with(cx, |s| {
         s.show_hidden = true;
-        s.sort_by = SortBy::Size;
+        s.sort_by = SortColumn::Size;
         s.theme = ThemeMode::Dark;
     });
     assert!(

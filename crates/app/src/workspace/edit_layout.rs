@@ -66,6 +66,7 @@ use super::sidebar_keys::Part;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::key_reorder::KeyMove;
+use crate::keynav::step_around;
 use crate::layout::marks::{self, Mark, Marks};
 use crate::layout::{self, Item, Region, Snapshot};
 use crate::reorder::Reorder;
@@ -2187,15 +2188,7 @@ impl Workspace {
     /// Tab, Right or Down (or `back`, Shift+Tab, Left or Up): the next stop, round from the last
     /// to the first.
     fn step_layout_cursor(&mut self, back: bool, cx: &mut Context<Self>) {
-        self.move_layout_cursor(
-            |at, count| match (at, back) {
-                (None, false) => 0,
-                (None, true) => count - 1,
-                (Some(at), false) => (at + 1) % count,
-                (Some(at), true) => (at + count - 1) % count,
-            },
-            cx,
-        );
+        self.move_layout_cursor(|at, count| step_around(at, count, !back), cx);
     }
 
     /// The keyboard goes to the stop `pick` chooses from its place and how many are drawn; a

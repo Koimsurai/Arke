@@ -13,7 +13,7 @@ use rust_i18n::t;
 
 use crate::a11y::A11yExt as _;
 use crate::components::{hue_strip, hues, swatch_dot, swatch_ring};
-use crate::keynav::KeyStop as _;
+use crate::keynav::{KeyStop as _, step_around};
 use crate::settings::Accent;
 use crate::theme;
 
@@ -138,8 +138,8 @@ fn step(at: TagColor, key: &gpui::Keystroke) -> Option<TagColor> {
     let count = TagColor::SET.len();
     let now = TagColor::SET.iter().position(|color| *color == at);
     let to = match key.key.as_str() {
-        "right" | "down" => now.map_or(0, |ix| (ix + 1) % count),
-        "left" | "up" => now.map_or(count - 1, |ix| (ix + count - 1) % count),
+        "right" | "down" => step_around(now, count, true),
+        "left" | "up" => step_around(now, count, false),
         _ => return None,
     };
     TagColor::SET.get(to).copied()

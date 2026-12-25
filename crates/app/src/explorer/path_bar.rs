@@ -52,6 +52,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::MenuRow;
 use crate::folder_icon::folder_icon;
+use crate::keynav::step_around;
 use crate::shell::Place;
 use crate::text_input::TextInput;
 use crate::theme::{self, UiFont as _};
@@ -948,12 +949,7 @@ impl Explorer {
         if len == 0 {
             return;
         }
-        let next = match (current, forward) {
-            (None, true) => 0,
-            (None, false) => len - 1,
-            (Some(i), true) => (i + 1) % len,
-            (Some(i), false) => (i + len - 1) % len,
-        };
+        let next = step_around(current, len, forward);
         match self.path_bar.popup.as_mut() {
             Some(p) => {
                 p.highlighted = Some(next);

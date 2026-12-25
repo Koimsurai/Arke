@@ -44,6 +44,7 @@ use super::decor::Decoration;
 use super::name_text::NameText;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::keynav::step_around;
 use crate::media::{ItemPicture, MediaKey};
 use crate::prefs::Col;
 use crate::press_guard::{is_double_click, once};
@@ -197,11 +198,8 @@ impl Explorer {
         if count == 0 {
             return;
         }
-        let next = match buttons.iter().position(|b| b.is_focused(window)) {
-            Some(at) if forward => (at + 1) % count,
-            Some(at) => (at + count - 1) % count,
-            None => 0,
-        };
+        let now = buttons.iter().position(|b| b.is_focused(window));
+        let next = now.map_or(0, |at| step_around(Some(at), count, forward));
         window.focus(&buttons[next], cx);
         cx.notify();
     }

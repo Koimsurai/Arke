@@ -75,6 +75,7 @@ use crate::explorer::{
     wheel_notches,
 };
 use crate::folder_views::{FolderView, FolderViewStore, Picked};
+use crate::keynav::step_around;
 use crate::media::{ItemPicture, MediaKey};
 use crate::op_center::OpCenter;
 use crate::page_filter::{FilterItems, FilterPage, FilterTarget, ItemFilter, SearchBox};
@@ -1405,12 +1406,7 @@ impl RecycleBin {
     /// Up and Down in the menu: the row before or after, round the ends.
     fn menu_step(&mut self, forward: bool, cx: &mut Context<Self>) {
         let count = self.menu_picks().len();
-        self.menu_row = Some(match (self.menu_row, forward) {
-            (None, true) => 0,
-            (None, false) => count - 1,
-            (Some(row), true) => (row + 1) % count,
-            (Some(row), false) => (row + count - 1) % count,
-        });
+        self.menu_row = Some(step_around(self.menu_row, count, forward));
         cx.notify();
     }
 

@@ -168,8 +168,10 @@ pub struct DirService {
 const NET_CACHE_DIRS: usize = 32;
 /// Folders with more entries are not remembered (memory, and they are slow to list anyway).
 const NET_CACHE_MAX_ENTRIES: usize = 50_000;
-/// Network folders with more entries are not rechecked (every recheck transfers the whole listing).
-const NET_RECHECK_MAX_ENTRIES: usize = 10_000;
+/// A network folder is rechecked at most once per this many times what listing it took last, since
+/// every recheck transfers the whole listing: a usual folder right away, one that takes ten
+/// seconds to list about every two minutes.
+const NET_RECHECK_COST_FACTOR: u32 = 10;
 
 /// Recently listed network folders (memory only).
 #[derive(Default)]
@@ -817,7 +819,7 @@ impl Job {
         opts: ListOptions,
         hidden_count: usize,
     ) {
-        if opts.watch && entries.len() <= NET_RECHECK_MAX_ENTRIES {
+        if opts.watch {
             let (tx, rx) = flume::bounded(1);
             {
                 // Under the lock: a navigation since then has already cleared the slot.
@@ -832,7 +834,7 @@ impl Job {
             let seen = Arc::clone(entries);
             let _ = std::thread::Builder::new()
                 .name(format!("recheck-{}", self.generation))
-                .spawn(move || job.recheck_dir(&dir, &seen, opts.show_hidden, &rx));
+                .spawn(move || job.recheck_dir(&dir, seen, opts.show_hidden, &rx));
         }
         if entries.len() <= NET_CACHE_MAX_ENTRIES {
             self.cache.lock().put(
@@ -848,12 +850,13 @@ impl Job {
         }
     }
 
-    /// Network folder recheck: on each signal, relist once and send only differences.
-    /// Skipped while the server is unreachable (the view is not cleared).
+    /// Network folder recheck: on each signal, relist once and send only differences, as often as
+    /// [`NET_RECHECK_COST_FACTOR`] allows. Skipped while the server is unreachable (the view is
+    /// not cleared).
     fn recheck_dir(
         self,
         dir: &Path,
-        first: &[Entry],
+        first: Arc<Vec<Entry>>,
         show_hidden: bool,
         wake: &flume::Receiver<()>,
     ) {
@@ -867,10 +870,11 @@ impl Job {
             };
             (kind, e.size, e.modified, e.attributes)
         };
-        let mut last: HashMap<Arc<str>, Fingerprint> = first
-            .iter()
-            .map(|e| (Arc::clone(&e.name), fingerprint(e)))
-            .collect();
+        // Made at the first signal: most folders are left before one comes.
+        let mut first = Some(first);
+        let mut last: HashMap<Arc<str>, Fingerprint> = HashMap::new();
+        // When the folder may be listed again.
+        let mut due = Instant::now();
         loop {
             // Wait for a signal; leaving the folder drops the sender, which ends the wait.
             let signal = wake.recv();
@@ -878,33 +882,55 @@ impl Job {
             if signal.is_err() || self.is_stale() {
                 return;
             }
+            // Soon after the last time, it waits until then; more signals ask for the same.
+            while let Some(wait) = due.checked_duration_since(Instant::now()) {
+                match wake.recv_timeout(wait) {
+                    Ok(()) => {}
+                    Err(flume::RecvTimeoutError::Timeout) => break,
+                    Err(flume::RecvTimeoutError::Disconnected) => return,
+                }
+            }
+            if let Some(first) = first.take() {
+                last = first
+                    .iter()
+                    .map(|e| (Arc::clone(&e.name), fingerprint(e)))
+                    .collect();
+            }
+            let started = Instant::now();
             let Ok(iter) = self.fs.read_dir(dir) else {
                 continue;
             };
             let mut now: HashMap<Arc<str>, Fingerprint> = HashMap::with_capacity(last.len());
             let mut upserts = Vec::new();
-            for entry in iter.filter_map(Result::ok) {
+            let mut broken = false;
+            for entry in iter {
                 if self.is_stale() {
                     return;
                 }
+                let Ok(entry) = entry else {
+                    broken = true;
+                    break;
+                };
                 if entry.concealed(show_hidden) {
                     continue;
                 }
                 let fp = fingerprint(&entry);
-                if last.get(&entry.name) != Some(&fp) {
-                    upserts.push(entry.clone());
+                let (name, old) = last
+                    .remove_entry(&entry.name)
+                    .map_or_else(|| (Arc::clone(&entry.name), None), |(n, fp)| (n, Some(fp)));
+                if old != Some(fp) {
+                    upserts.push(entry);
                 }
-                now.insert(entry.name, fp);
-                if now.len() > NET_RECHECK_MAX_ENTRIES {
-                    return;
-                }
+                now.insert(name, fp);
             }
-            let removed: Vec<Arc<str>> = last
-                .keys()
-                .filter(|name| !now.contains_key(*name))
-                .cloned()
-                .collect();
-            last = now;
+            let removed: Vec<Arc<str>> = if broken {
+                // The connection was lost on the way: what wasn't read yet isn't gone.
+                last.extend(now);
+                Vec::new()
+            } else {
+                due = Instant::now() + started.elapsed().saturating_mul(NET_RECHECK_COST_FACTOR);
+                std::mem::replace(&mut last, now).into_keys().collect()
+            };
             if upserts.is_empty() && removed.is_empty() {
                 continue;
             }
@@ -1415,6 +1441,133 @@ mod tests {
         svc.recheck();
         std::thread::sleep(Duration::from_millis(300));
         assert_eq!(fs.read_dir_calls(), calls);
+    }
+
+    /// A share whose listings take `delay` and, once `cut`, break off after the first item.
+    struct FlakyShare {
+        inner: Arc<FakeFs>,
+        delay: Duration,
+        cut: std::sync::atomic::AtomicBool,
+    }
+
+    impl Fs for FlakyShare {
+        fn read_dir(&self, path: &Path) -> std::io::Result<crate::fs::DirIter> {
+            std::thread::sleep(self.delay);
+            let items = self.inner.read_dir(path)?;
+            if self.cut.load(Ordering::SeqCst) {
+                let lost = std::io::Error::from(std::io::ErrorKind::ConnectionReset);
+                return Ok(Box::new(items.take(1).chain(std::iter::once(Err(lost)))));
+            }
+            Ok(items)
+        }
+        fn stat(&self, path: &Path) -> std::io::Result<Entry> {
+            self.inner.stat(path)
+        }
+        fn watch(
+            &self,
+            path: &Path,
+            cb: crate::fs::WatchCallback,
+        ) -> std::io::Result<Box<dyn Send>> {
+            self.inner.watch(path, cb)
+        }
+        fn read(&self, path: &Path, max: u64) -> std::io::Result<Vec<u8>> {
+            self.inner.read(path, max)
+        }
+        fn read_head(&self, path: &Path, len: u64) -> std::io::Result<Vec<u8>> {
+            self.inner.read_head(path, len)
+        }
+    }
+
+    /// Whether a change came that adds `name`, and one that removes `gone`.
+    fn changes_seen(events: &Mutex<Vec<IoEvent>>, name: &str, gone: &str) -> (bool, bool) {
+        let events = events.lock();
+        let deltas = || {
+            events.iter().filter_map(|e| match e {
+                IoEvent::Delta { delta, .. } => Some(delta),
+                _ => None,
+            })
+        };
+        (
+            deltas().any(|d| d.upserts.iter().any(|e| &*e.name == name)),
+            deltas().any(|d| d.removed.iter().any(|n| &**n == gone)),
+        )
+    }
+
+    /// A network folder of any size is rechecked (one of more than 10,000 items never was). A
+    /// check asked for right after another waits its turn, by what listing the folder takes, and
+    /// is still made.
+    #[test]
+    fn big_network_folders_are_rechecked_too_but_not_all_the_time() {
+        let fake = FakeFs::new();
+        let share = PathBuf::from(r"\\nas\share\big");
+        fake.insert_many(&share, 12_000);
+        let fs = FlakyShare {
+            inner: Arc::clone(&fake),
+            delay: Duration::from_millis(30),
+            cut: false.into(),
+        };
+        let (svc, events, _) = network_service(Arc::new(fs), crate::net::Reach::Up);
+        svc.navigate(share.clone(), opts(true));
+        let listed = |e: &IoEvent| matches!(e, IoEvent::Listing { complete: true, .. });
+        assert!(wait_for(&events, Duration::from_secs(5), listed));
+        let added = |name: &'static str| {
+            move |e: &IoEvent| {
+                matches!(e, IoEvent::Delta { delta, .. }
+                    if delta.upserts.iter().any(|e| &*e.name == name))
+            }
+        };
+        fake.add_file(&share, "one.txt", 1);
+        svc.recheck();
+        assert!(wait_for(&events, Duration::from_secs(5), added("one.txt")));
+
+        let since = Instant::now();
+        fake.add_file(&share, "two.txt", 1);
+        svc.recheck();
+        assert!(wait_for(&events, Duration::from_secs(20), added("two.txt")));
+        let waited = since.elapsed();
+        assert!(waited > Duration::from_millis(200), "after {waited:?}");
+    }
+
+    /// The server goes away in the middle of a recheck: what wasn't read yet isn't gone, and the
+    /// next check finds what did change.
+    #[test]
+    fn a_recheck_that_breaks_off_removes_nothing() {
+        let fake = FakeFs::new();
+        let share = PathBuf::from(r"\\nas\share\cut");
+        fake.insert_many(&share, 50);
+        fake.add_file(&share, "zz gone.txt", 1);
+        let fs = Arc::new(FlakyShare {
+            inner: Arc::clone(&fake),
+            delay: Duration::ZERO,
+            cut: false.into(),
+        });
+        let (svc, events, _) =
+            network_service(Arc::clone(&fs) as Arc<dyn Fs>, crate::net::Reach::Up);
+        svc.navigate(share.clone(), opts(true));
+        let listed = |e: &IoEvent| matches!(e, IoEvent::Listing { complete: true, .. });
+        assert!(wait_for(&events, Duration::from_secs(5), listed));
+        fs.cut.store(true, Ordering::SeqCst);
+        svc.recheck();
+        std::thread::sleep(Duration::from_millis(300));
+        let removed =
+            |e: &IoEvent| matches!(e, IoEvent::Delta { delta, .. } if !delta.removed.is_empty());
+        assert!(!events.lock().iter().any(removed), "nothing was removed");
+
+        fs.cut.store(false, Ordering::SeqCst);
+        fake.remove(&share, "zz gone.txt");
+        fake.add_file(&share, "new.txt", 1);
+        svc.recheck();
+        assert!(wait_for(&events, Duration::from_secs(5), removed));
+        assert_eq!(
+            changes_seen(&events, "new.txt", "zz gone.txt"),
+            (true, true)
+        );
+        let gone = |e: &IoEvent| match e {
+            IoEvent::Delta { delta, .. } => delta.removed.len(),
+            _ => 0,
+        };
+        let gone: usize = events.lock().iter().map(gone).sum();
+        assert_eq!(gone, 1);
     }
 
     /// The list of a big folder has room for some new files, not for thousands that never come; the

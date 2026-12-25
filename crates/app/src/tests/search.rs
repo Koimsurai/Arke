@@ -529,6 +529,50 @@ fn content_search_finds_text_inside_documents(cx: &mut TestAppContext) {
     );
 }
 
+/// Files a content search couldn't look into are said beside what it found, in this folder and in
+/// subfolders: a match missing from them would go unnoticed otherwise.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_content_search_says_which_files_it_couldnt_search(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\c",
+        vec![dir("sub"), file("broken.docx", 1), file("memo.txt", 1)],
+    );
+    fs.insert_dir(r"C:\c\sub", vec![file("torn.xlsx", 1)]);
+    fs.set_content(r"C:\c\memo.txt", b"the invoice".to_vec());
+    for broken in [r"C:\c\broken.docx", r"C:\c\sub\torn.xlsx"] {
+        fs.set_content(broken, b"PK\x03\x04 and nothing more".to_vec());
+    }
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\c");
+    cx.simulate_resize(gpui::size(gpui::px(1600.), gpui::px(900.)));
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\c"));
+    super::screen::connect(cx);
+    let says = |cx: &mut VisualTestContext, files: usize| {
+        let note = tn!("info.unsearched", files).into_owned();
+        let screen = super::screen::Screen::read(cx);
+        screen.nodes().any(|node| node.label().contains(&note))
+    };
+    cx.dispatch_action(FocusFilter);
+    cx.simulate_input("invoice");
+    cx.update(|window, cx| view.update(cx, |v, cx| v.toggle_contents(window, cx)));
+    wait_until_ticking(cx, &view, "searched this folder", |v| {
+        view_names(v) == ["memo.txt"] && !v.content_searching()
+    });
+    assert!(says(cx, 1), "one in this folder");
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            v.set_scope(crate::explorer::scope::Scope::Subfolders, cx);
+            v.keep_filter_focus(window, cx);
+        });
+    });
+    wait_until_ticking(cx, &view, "searched the subfolders", |v| {
+        final_hits(v).len() == 1
+    });
+    assert!(says(cx, 2), "two with the subfolders");
+}
+
 /// The search panel shows the keys that choose each scope under its segments (#1033).
 #[gpui::test]
 fn the_search_panel_shows_the_scope_keys(cx: &mut TestAppContext) {

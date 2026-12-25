@@ -40,6 +40,7 @@ use rust_i18n::t;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::dropdown;
+use crate::keynav::step_around;
 use crate::scrollbar::ScrollbarDrag;
 use crate::settings::RemotePlace;
 use crate::shell::{NetConnect, Shell};
@@ -768,8 +769,8 @@ fn chip_group(
                 let at = selected.unwrap_or(0);
                 let to = match event.keystroke.key.as_str() {
                     "left" | "up" | "right" | "down" if selected.is_none() => 0,
-                    "left" | "up" => (at + count - 1) % count,
-                    "right" | "down" => (at + 1) % count,
+                    "left" | "up" => step_around(Some(at), count, false),
+                    "right" | "down" => step_around(Some(at), count, true),
                     "home" => 0,
                     "end" => count - 1,
                     _ => return,

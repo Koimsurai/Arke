@@ -29,7 +29,7 @@ use crate::a11y::{A11yExt as _, item_label};
 use crate::explorer::TakesDrops as _;
 use crate::key_reorder::{KeyMove, position_text, target};
 use crate::settings::{PinSlot, Settings, SettingsStore};
-use crate::theme::{self, UiFont as _};
+use crate::theme;
 use crate::workspace::pindrop::PinDrops as _;
 use crate::workspace::sidebar_keys::{Movable, NavRow};
 use crate::workspace::tabdrag::{PinSnapshot, PlaceRow, crosses};
@@ -54,7 +54,7 @@ struct GroupPreview(SharedString);
 impl Render for GroupPreview {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div().flex().child(
-            div()
+            theme::lifted(div())
                 .debug_selector(|| "fav-group-lifted".to_owned())
                 .max_w(theme::sidebar_full_width())
                 .h(theme::h_row_side())
@@ -62,9 +62,6 @@ impl Render for GroupPreview {
                 .flex()
                 .items_center()
                 .rounded(theme::r_8())
-                .bg(theme::overlay())
-                .shadow(theme::elev_float())
-                .ui_font()
                 .text_size(theme::fs_14())
                 .font_weight(theme::FW_STRONG)
                 .text_color(theme::text())

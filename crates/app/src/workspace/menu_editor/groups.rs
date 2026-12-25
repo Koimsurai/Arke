@@ -37,7 +37,7 @@ use super::{
 };
 use crate::a11y::A11yExt as _;
 use crate::explorer::Inside;
-use crate::text_input::{InputEvent, TextInput};
+use crate::text_input::{RenameEnd, TextInput, rename_box};
 
 /// The rows of one list: the menu itself, or the group known by this key.
 pub(super) type Level = Option<&'static str>;
@@ -606,28 +606,20 @@ pub(super) fn name(
     };
     let first = new && own(&shown_now(weak, cx)).count() == 1;
     let _ = weak.update(cx, |panel, cx| {
-        let input = cx.new(|cx| {
+        let field = |cx: &mut Context<TextInput>| {
             let hint = t!("menuorder.group_name").into_owned();
-            let mut input = TextInput::new(hint, cx).key_stop();
-            input.set_text(now, cx);
-            input.select_all_text(cx);
-            input
+            TextInput::new(hint, cx).key_stop()
+        };
+        let (input, events) = rename_box(field, now, window, cx, |panel, end, window, cx| {
+            // Whether to keep the name, and whether to take the keyboard back to the row.
+            let how = match end {
+                RenameEnd::Enter => (true, true),
+                RenameEnd::Escape => (false, true),
+                RenameEnd::Blur => (true, false),
+            };
+            named(panel, how, window, cx);
         });
         let focus = input.focus_handle(cx);
-        let events = [
-            cx.subscribe_in(
-                &input,
-                window,
-                move |panel, _, event, window, cx| match event {
-                    InputEvent::Confirm => named(panel, (true, true), window, cx),
-                    InputEvent::Cancel => named(panel, (false, true), window, cx),
-                    InputEvent::Changed => {}
-                },
-            ),
-            cx.on_blur(&focus, window, move |panel, window, cx| {
-                named(panel, (true, false), window, cx);
-            }),
-        ];
         if let Some(editor) = panel.menu_editor.as_mut() {
             editor.naming = Some(Naming {
                 key,

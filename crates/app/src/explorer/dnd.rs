@@ -66,7 +66,7 @@ mod shortcut;
 mod writable;
 use crate::recycle_bin::RecycleBin;
 use crate::shell::{DragImage, DragImageRequest, RecycledItem};
-use crate::theme::{self, UiFont as _};
+use crate::theme;
 pub(crate) use hold::{hold_temp_drop, in_drop_folder, in_temp_folder, new_drop_folder, settle};
 pub(crate) use shortcut::forget as forget_shortcuts;
 use shortcut::{Lead, is_shortcut};
@@ -1066,7 +1066,7 @@ impl Render for DragPreview {
         let (action, keys) = Self::action_lines(window, cx);
         // Place the card just below-right of the cursor like Explorer, regardless of where the row
         // was grabbed.
-        let card = div()
+        let card = theme::lifted(div())
             .debug_selector(|| "drag-card".to_owned())
             .flex()
             .flex_col()
@@ -1074,9 +1074,6 @@ impl Render for DragPreview {
             .px(theme::s_12())
             .py(theme::s_6())
             .rounded(theme::r_8())
-            .bg(theme::overlay())
-            .shadow(theme::elev_float())
-            .ui_font()
             .text_size(theme::fs_14())
             .text_color(theme::text())
             .child(

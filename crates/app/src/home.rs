@@ -54,7 +54,7 @@ use crate::press_guard::is_double_click;
 use crate::settings::{HomePart, SettingsStore};
 use crate::shell::{Place, PlaceKind, Shell};
 use crate::text_input::TextInput;
-use crate::theme::{self, UiFont as _};
+use crate::theme;
 
 actions!(
     home,
@@ -460,7 +460,7 @@ struct CardPreview {
 impl Render for CardPreview {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let lift = CARD_LIFT;
-        let body = div()
+        let body = theme::lifted(div())
             .size_full()
             .flex()
             .flex_col()
@@ -468,10 +468,6 @@ impl Render for CardPreview {
             .justify_center()
             .gap(theme::s_8() * lift)
             .rounded(theme::r_8() * lift)
-            // A drag preview: the overlay, lifted, no border.
-            .bg(theme::overlay())
-            .shadow(theme::elev_float())
-            .ui_font()
             .text_size(theme::fs_13() * lift)
             .text_color(theme::text())
             .child(crate::assets::place_visual(

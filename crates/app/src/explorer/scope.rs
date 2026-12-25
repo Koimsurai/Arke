@@ -43,6 +43,7 @@ use super::{Explorer, ExplorerEvent};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::global_search::{Found, GlobalSearch};
+use crate::keynav::step_around;
 use crate::theme::{self, UiFont as _};
 use crate::workspace::TooltipBelowExt as _;
 
@@ -580,8 +581,13 @@ impl Explorer {
             let count = self.menu_choices(facet).len().max(1);
             self.panel.menu_keys = true;
             match mv {
-                Move::Up => self.panel.menu_cursor = (self.panel.menu_cursor + count - 1) % count,
-                Move::Down => self.panel.menu_cursor = (self.panel.menu_cursor + 1) % count,
+                Move::Up => {
+                    self.panel.menu_cursor =
+                        step_around(Some(self.panel.menu_cursor), count, false);
+                }
+                Move::Down => {
+                    self.panel.menu_cursor = step_around(Some(self.panel.menu_cursor), count, true);
+                }
                 Move::Home => self.panel.menu_cursor = 0,
                 Move::End => self.panel.menu_cursor = count - 1,
                 // Like a menu bar: the neighbouring filter's menu opens instead.

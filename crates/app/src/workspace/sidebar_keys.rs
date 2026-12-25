@@ -34,6 +34,7 @@ use gpui::{
 use super::Workspace;
 use crate::a11y::A11yExt as _;
 use crate::key_reorder::KeyMove;
+use crate::keynav::step_around;
 use crate::settings::{PinSlot, SettingsStore};
 use crate::theme;
 
@@ -519,11 +520,7 @@ impl Workspace {
             return true;
         }
         let at = ring.iter().position(|s| *s == now).unwrap_or(0);
-        let next = if forward {
-            ring[(at + 1) % ring.len()]
-        } else {
-            ring[(at + ring.len() - 1) % ring.len()]
-        };
+        let next = ring[step_around(Some(at), ring.len(), forward)];
         if now == Stop::PathBar {
             self.active_view()
                 .update(cx, |e, cx| e.cancel_path_edit(window, cx));
@@ -584,11 +581,7 @@ impl Workspace {
         };
         let mut next = at;
         let next = loop {
-            next = if forward {
-                (next + 1) % order.len()
-            } else {
-                (next + order.len() - 1) % order.len()
-            };
+            next = step_around(Some(next), order.len(), forward);
             if drawn(order[next]) {
                 break order[next];
             }

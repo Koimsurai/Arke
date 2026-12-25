@@ -40,12 +40,12 @@ use crate::assets::Icon;
 use crate::components::{Button, ButtonVariant, IconButton, IconButtonSize, MenuRow};
 use crate::explorer::DraggedFiles;
 use crate::key_reorder::{self, KeyMove, MoveEarlier, MoveFirst, MoveLast, MoveLater};
-use crate::keynav::KeyStop as _;
+use crate::keynav::{KeyStop as _, step_around};
 use crate::motion::Leaving;
 use crate::settings::SettingsStore;
 use crate::tags::{TagStore, TagUndo};
 use crate::text_input::{InputEvent, TextInput};
-use crate::theme::{self, UiFont as _};
+use crate::theme;
 
 actions!(
     tag_list,
@@ -431,12 +431,7 @@ impl Explorer {
         if rows.is_empty() {
             return;
         }
-        let at = match (list.current(&rows, cx), forward) {
-            (None, true) => 0,
-            (None, false) => rows.len() - 1,
-            (Some(at), true) => (at + 1) % rows.len(),
-            (Some(at), false) => (at + rows.len() - 1) % rows.len(),
-        };
+        let at = step_around(list.current(&rows, cx), rows.len(), forward);
         list.at = Some(at);
         list.scroll.scroll_to_item(at);
         // As under the pointer: what has the tag is lit.
@@ -1436,8 +1431,7 @@ impl Render for TagPreview {
             .pl(self.grab.x + theme::s_12())
             .pt(self.grab.y + theme::s_8())
             .child(
-                div()
-                    .ui_font()
+                theme::lifted(div())
                     .text_size(theme::fs_14())
                     .text_color(theme::text())
                     .flex()
@@ -1448,8 +1442,6 @@ impl Render for TagPreview {
                     .px(theme::s_12())
                     .py(theme::s_6())
                     .rounded(theme::r_8())
-                    .bg(theme::overlay())
-                    .shadow(theme::elev_3())
                     .child(tag_mark(self.drag.color, theme::scaled_px(10.)))
                     .child(div().truncate().child(self.drag.name.clone())),
             )

@@ -479,14 +479,8 @@ struct LiftedColumn {
 
 impl Render for LiftedColumn {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        use crate::theme::UiFont as _;
         let label = column_colors(column_shape(div()), self.on).child(self.label.clone());
-        let lifted = div()
-            .rounded(theme::R_FULL)
-            .bg(theme::overlay())
-            .shadow(theme::elev_float())
-            .ui_font()
-            .child(label);
+        let lifted = theme::lifted(div()).rounded(theme::R_FULL).child(label);
         crate::reorder::follow_pointer(self.grabbed, theme::s_24(), lifted)
     }
 }

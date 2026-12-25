@@ -26,6 +26,7 @@ use crate::explorer::{
     Cues, MenuCommand, MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight,
     MenuUp, access_key_text, access_text, assign_access, fixed_by_path, glyph_for, submenu_chevron,
 };
+use crate::keynav::step_around;
 use crate::settings::{FAVORITES_MAX, Settings, SettingsStore};
 use crate::shell::{Access, Place, PlaceKind};
 use crate::theme::{self, UiFont as _};
@@ -1196,12 +1197,7 @@ impl Workspace {
         if count == 0 {
             return;
         }
-        menu.highlighted = Some(match (menu.highlighted, forward) {
-            (None, true) => 0,
-            (None, false) => count - 1,
-            (Some(ix), true) => (ix + 1) % count,
-            (Some(ix), false) => (ix + count - 1) % count,
-        });
+        menu.highlighted = Some(step_around(menu.highlighted, count, forward));
         cx.notify();
     }
 

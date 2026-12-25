@@ -25,7 +25,7 @@ use arke_core::Entry;
 use arke_core::filetype::{FileKind, file_kind, maybe_transport_stream};
 use gpui::{
     AnyElement, ClickEvent, Context, MouseButton, MouseDownEvent, ObjectFit, Pixels, RenderImage,
-    SharedString, Window, anchored, deferred, div, img, linear_color_stop, linear_gradient, point,
+    SharedString, Window, anchored, deferred, div, img, linear_color_stop, linear_gradient,
     prelude::*, px, svg, uniform_list,
 };
 use rust_i18n::t;
@@ -43,6 +43,7 @@ use super::list::{flash_at, sideways_is_not_down};
 use super::name_text::NameText;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::components::click_away;
 use crate::media::{ItemPicture, MediaKey, icon_source_px};
 use crate::theme;
 
@@ -659,24 +660,12 @@ impl Explorer {
     ) -> Vec<AnyElement> {
         let current = timeline.runs.get(run).and_then(|r| r.period.month());
         let (width, height) = (self.measured.screen.0.width, self.measured.screen.0.height);
-        let scrim = deferred(
-            anchored().position(point(px(0.), px(0.))).child(
-                div()
-                    .id("photo-jump-scrim")
-                    .w(width)
-                    .h(height)
-                    .occlude()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                            cx.stop_propagation();
-                            this.close_photo_jump(cx);
-                        }),
-                    ),
-            ),
-        )
-        .with_priority(1)
-        .into_any_element();
+        let close = cx.listener(|this, _: &MouseDownEvent, _, cx| {
+            this.close_photo_jump(cx);
+        });
+        let scrim = click_away("photo-jump-scrim", gpui::size(width, height), close)
+            .with_priority(1)
+            .into_any_element();
         let rows: Vec<AnyElement> = timeline
             .months()
             .into_iter()

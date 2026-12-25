@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::explorer::groups::Grouping;
 use crate::explorer::{IconSize, ViewMode};
 use crate::json_store::{self, Parsed, Step};
+use crate::prefs::Col;
 use crate::session_state::SessionKeeper;
 
 mod groups;
@@ -786,57 +787,6 @@ pub(crate) enum NavScope {
     WithinTab,
 }
 
-/// Default sort column.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum SortBy {
-    #[default]
-    Name,
-    Modified,
-    Type,
-    Size,
-    Created,
-    Extension,
-    Attributes,
-    Dimensions,
-    Length,
-    Bitrate,
-}
-
-impl SortBy {
-    /// The list column this sorts by.
-    pub(crate) const fn column(self) -> SortColumn {
-        match self {
-            Self::Name => SortColumn::Name,
-            Self::Modified => SortColumn::Modified,
-            Self::Type => SortColumn::Type,
-            Self::Size => SortColumn::Size,
-            Self::Created => SortColumn::Created,
-            Self::Extension => SortColumn::Extension,
-            Self::Attributes => SortColumn::Attributes,
-            Self::Dimensions => SortColumn::Dimensions,
-            Self::Length => SortColumn::Length,
-            Self::Bitrate => SortColumn::Bitrate,
-        }
-    }
-
-    /// The stored name for a list column (`SortColumn` lives in core and has no serde).
-    pub(crate) const fn from_column(column: SortColumn) -> Self {
-        match column {
-            SortColumn::Name => Self::Name,
-            SortColumn::Modified => Self::Modified,
-            SortColumn::Type => Self::Type,
-            SortColumn::Size => Self::Size,
-            SortColumn::Created => Self::Created,
-            SortColumn::Extension => Self::Extension,
-            SortColumn::Attributes => Self::Attributes,
-            SortColumn::Dimensions => Self::Dimensions,
-            SortColumn::Length => Self::Length,
-            SortColumn::Bitrate => Self::Bitrate,
-        }
-    }
-}
-
 /// A saved SFTP or WebDAV location.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -852,73 +802,59 @@ pub(crate) struct RemotePlace {
 }
 
 /// User-resized column widths in pixels (`None` is the default). For Name this is a cap; it still shrinks in narrow windows.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+/// Stored as a map by [`Col::key`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ColumnWidths {
-    pub(crate) name: Option<u16>,
-    pub(crate) modified: Option<u16>,
-    pub(crate) created: Option<u16>,
-    #[serde(rename = "type")]
-    pub(crate) kind: Option<u16>,
-    pub(crate) size: Option<u16>,
-    pub(crate) extension: Option<u16>,
-    pub(crate) attributes: Option<u16>,
-    pub(crate) link_target: Option<u16>,
-    pub(crate) dimensions: Option<u16>,
-    pub(crate) length: Option<u16>,
-    pub(crate) bitrate: Option<u16>,
-    pub(crate) location: Option<u16>,
-    /// Those of a zip, written once the user sized them: most files never have them.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) packed: Option<u16>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) ratio: Option<u16>,
+    /// By `Col as usize`.
+    widths: [Option<u16>; Col::COUNT],
     /// Keys this version doesn't know, such as a later version's: kept and written back as they
     /// were, as [`Settings::other`] is.
-    #[serde(flatten)]
     pub(crate) other: serde_json::Map<String, serde_json::Value>,
 }
 
 impl ColumnWidths {
-    pub(crate) const fn get(&self, col: crate::prefs::Col) -> Option<u16> {
-        use crate::prefs::Col;
-        match col {
-            Col::Name => self.name,
-            Col::Modified => self.modified,
-            Col::Created => self.created,
-            Col::Type => self.kind,
-            Col::Size => self.size,
-            Col::Extension => self.extension,
-            Col::Attributes => self.attributes,
-            Col::LinkTarget => self.link_target,
-            Col::Dimensions => self.dimensions,
-            Col::Length => self.length,
-            Col::Bitrate => self.bitrate,
-            Col::Location => self.location,
-            Col::Packed => self.packed,
-            Col::Ratio => self.ratio,
-        }
+    pub(crate) const fn get(&self, col: Col) -> Option<u16> {
+        self.widths[col as usize]
     }
 
-    pub(crate) const fn set(&mut self, col: crate::prefs::Col, width: Option<u16>) {
-        use crate::prefs::Col;
-        let slot = match col {
-            Col::Name => &mut self.name,
-            Col::Modified => &mut self.modified,
-            Col::Created => &mut self.created,
-            Col::Type => &mut self.kind,
-            Col::Size => &mut self.size,
-            Col::Extension => &mut self.extension,
-            Col::Attributes => &mut self.attributes,
-            Col::LinkTarget => &mut self.link_target,
-            Col::Dimensions => &mut self.dimensions,
-            Col::Length => &mut self.length,
-            Col::Bitrate => &mut self.bitrate,
-            Col::Location => &mut self.location,
-            Col::Packed => &mut self.packed,
-            Col::Ratio => &mut self.ratio,
+    pub(crate) const fn set(&mut self, col: Col, width: Option<u16>) {
+        self.widths[col as usize] = width;
+    }
+}
+
+impl Serialize for ColumnWidths {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap as _;
+        let mut map = serializer.serialize_map(None)?;
+        for col in Col::ALL {
+            let width = self.get(col);
+            // Those of a zip are written once the user sized them: most files never have them.
+            if width.is_some() || !Col::OF_ZIP.contains(&col) {
+                map.serialize_entry(col.key(), &width)?;
+            }
+        }
+        for (key, value) in &self.other {
+            map.serialize_entry(key, value)?;
+        }
+        map.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for ColumnWidths {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::Error as _;
+        let serde_json::Value::Object(saved) = serde_json::Value::deserialize(deserializer)? else {
+            return Err(D::Error::custom("column widths are a map"));
         };
-        *slot = width;
+        let mut out = Self::default();
+        for (key, value) in saved {
+            if let Some(col) = Col::from_key(&key) {
+                out.set(col, Option::deserialize(value).map_err(D::Error::custom)?);
+            } else {
+                out.other.insert(key, value);
+            }
+        }
+        Ok(out)
     }
 }
 
@@ -1269,7 +1205,7 @@ pub(crate) struct Settings {
     /// An item's tags are written out after its name, not only drawn.
     pub(crate) tag_names: bool,
     /// Default sort for new tabs; changes also apply to tabs that have not picked their own sort.
-    pub(crate) sort_by: SortBy,
+    pub(crate) sort_by: SortColumn,
     pub(crate) sort_descending: bool,
     pub(crate) folders: FolderOrder,
     /// View mode for new tabs.
@@ -1347,7 +1283,7 @@ pub(crate) struct Settings {
     pub(crate) group_rows: bool,
     /// With [`group_rows`](Self::group_rows) on: the column the groups follow; `None` follows the
     /// sort's own column, as the switch always did. An older version ignores it and keeps it.
-    pub(crate) group_by: Option<SortBy>,
+    pub(crate) group_by: Option<SortColumn>,
     /// Folders form a group of their own in the default grouping (#995). An older version ignores
     /// it and keeps it.
     pub(crate) group_folders_own: bool,
@@ -1596,7 +1532,7 @@ impl Default for Settings {
             tags: Vec::new(),
             tags_on: true,
             tag_names: false,
-            sort_by: SortBy::default(),
+            sort_by: SortColumn::default(),
             sort_descending: false,
             folders: FolderOrder::default(),
             default_view: ViewMode::default(),
@@ -1626,8 +1562,8 @@ impl Default for Settings {
             point_to_select: true,
             archives_as_folders: false,
             full_dates: false,
-            show_modified: true,
-            show_created: false,
+            show_modified: Col::Modified.shown_by_default(),
+            show_created: Col::Created.shown_by_default(),
             column_widths: ColumnWidths::default(),
             preview_width: None,
             preview_room: None,
@@ -1638,14 +1574,14 @@ impl Default for Settings {
             video_volume: 100,
             video_muted: false,
             column_view_widths: ColumnViewWidths::default(),
-            show_type: true,
-            show_size: true,
-            show_extension: false,
-            show_attributes: false,
-            show_link_target: false,
-            show_dimensions: false,
-            show_length: false,
-            show_bitrate: false,
+            show_type: Col::Type.shown_by_default(),
+            show_size: Col::Size.shown_by_default(),
+            show_extension: Col::Extension.shown_by_default(),
+            show_attributes: Col::Attributes.shown_by_default(),
+            show_link_target: Col::LinkTarget.shown_by_default(),
+            show_dimensions: Col::Dimensions.shown_by_default(),
+            show_length: Col::Length.shown_by_default(),
+            show_bitrate: Col::Bitrate.shown_by_default(),
             column_order: Vec::new(),
             decimal_sizes: false,
             kb_sizes: false,
@@ -1703,7 +1639,7 @@ impl Settings {
     /// Default sort from settings.
     pub(crate) fn default_sort(&self) -> SortSpec {
         SortSpec::by(
-            self.sort_by.column(),
+            self.sort_by,
             !self.sort_descending,
             self.folders == FolderOrder::Mixed,
         )
@@ -1715,11 +1651,7 @@ impl Settings {
     pub(crate) fn default_grouping(&self) -> Grouping {
         Grouping {
             on: self.group_rows,
-            by: self
-                .group_rows
-                .then_some(self.group_by)
-                .flatten()
-                .map(SortBy::column),
+            by: self.group_rows.then_some(self.group_by).flatten(),
             folders_own: self.group_folders_own,
         }
     }
@@ -4762,6 +4694,13 @@ mod tests {
         }))
     }
 
+    /// The Name column sized, and no other.
+    fn name_width(width: u16) -> ColumnWidths {
+        let mut widths = ColumnWidths::default();
+        widths.set(Col::Name, Some(width));
+        widths
+    }
+
     /// The map of a JSON object, as a struct's kept keys hold it.
     fn object(value: serde_json::Value) -> serde_json::Map<String, serde_json::Value> {
         serde_json::from_value(value).unwrap()
@@ -4784,9 +4723,8 @@ mod tests {
             pinned: vec![PathBuf::from(r"D:\work")],
             hidden_sections: vec![SidebarSection::Shelf],
             column_widths: ColumnWidths {
-                name: Some(300),
                 other: object(serde_json::json!({"rating": 80})),
-                ..ColumnWidths::default()
+                ..name_width(300)
             },
             // `material`, `theme`, `update_channel_choice` and `tint`: their defaults.
             other: future_keys(),
@@ -4846,7 +4784,7 @@ mod tests {
         };
         assert_eq!(keys(&loaded.remote_places[0].other), ["port_knock"]);
         assert_eq!(keys(&loaded.column_widths.other), ["rating"]);
-        assert_eq!(loaded.column_widths.name, Some(300));
+        assert_eq!(loaded.column_widths.get(Col::Name), Some(300));
         assert_eq!(keys(&loaded.column_view_widths.other), ["preview"]);
         assert_eq!(keys(&loaded.mft_list[r"C:\"].other), ["method"]);
         assert!(loaded.other.is_empty(), "none of them at the top level");
@@ -4881,10 +4819,7 @@ mod tests {
                 key_file: Some(PathBuf::from(r"C:\k\id_ed25519")),
                 other: serde_json::Map::new(),
             }],
-            column_widths: ColumnWidths {
-                name: Some(300),
-                ..ColumnWidths::default()
-            },
+            column_widths: name_width(300),
             column_view_widths: ColumnViewWidths {
                 parent: Some(200),
                 ..ColumnViewWidths::default()
@@ -4953,13 +4888,11 @@ mod tests {
         std::fs::write(&path, r#"{"show_length": true}"#).unwrap();
         let mut settings = load(&path).expect("an older file reads");
         assert!(!settings.show_bitrate);
-        assert_eq!(settings.column_widths.bitrate, None);
+        assert_eq!(settings.column_widths.get(Col::Bitrate), None);
 
         settings.show_bitrate = true;
-        settings.sort_by = SortBy::Bitrate;
-        settings
-            .column_widths
-            .set(crate::prefs::Col::Bitrate, Some(120));
+        settings.sort_by = SortColumn::Bitrate;
+        settings.column_widths.set(Col::Bitrate, Some(120));
         save(&path, &settings).unwrap();
         assert_eq!(load(&path).expect("what was written reads"), settings);
     }
@@ -5006,7 +4939,7 @@ mod tests {
         let path = dir.path().join("settings.json");
         let settings = Settings {
             group_rows: true,
-            group_by: Some(SortBy::Created),
+            group_by: Some(SortColumn::Created),
             group_folders_own: true,
             ..Settings::default()
         };
@@ -5039,7 +4972,7 @@ mod tests {
         // Not grouped: the switch is off there too, whatever column was left.
         let off = Settings {
             group_rows: false,
-            group_by: Some(SortBy::Created),
+            group_by: Some(SortColumn::Created),
             ..Settings::default()
         };
         save(&path, &off).unwrap();
@@ -5073,7 +5006,6 @@ mod tests {
     /// with the default width.
     #[test]
     fn a_zip_s_column_widths_are_written_once_sized() {
-        use crate::prefs::Col;
         let mut widths = ColumnWidths::default();
         let written = |widths: &ColumnWidths| serde_json::to_value(widths).unwrap();
         for col in Col::OF_ZIP {
@@ -5237,7 +5169,7 @@ mod tests {
             search_default: crate::explorer::scope::Scope::Subfolders,
             status_chip: false,
             start_location: StartLocation::LastSession,
-            sort_by: SortBy::Modified,
+            sort_by: SortColumn::Modified,
             folders: FolderOrder::AlwaysFirst,
             default_view: ViewMode::Columns,
             nav_scope: NavScope::WithinTab,
@@ -5246,10 +5178,7 @@ mod tests {
             pinned: vec![p(r"D:\projects")],
             favorites: Some(vec![p(r"C:\Users\u\Desktop")]),
             net_places_removed: vec![p(r"\\nas\old")],
-            column_widths: ColumnWidths {
-                name: Some(320),
-                ..ColumnWidths::default()
-            },
+            column_widths: name_width(320),
             menu_pin_owners: [("Edit".to_owned(), "verb:Edit".to_owned())].into(),
             ..Settings::default()
         };

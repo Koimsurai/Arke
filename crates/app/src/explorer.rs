@@ -110,7 +110,7 @@ pub(crate) use sort_flyout::{
     sort_heading, surface,
 };
 mod sortopts;
-pub(crate) use sortopts::{GroupPick, SORT_COLUMNS, group_picks};
+pub(crate) use sortopts::{GroupPick, group_picks};
 mod status_chip;
 mod status_total;
 pub(crate) mod tagging;

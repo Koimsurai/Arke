@@ -188,7 +188,7 @@ fn the_background_menu_sorts_the_list(cx: &mut TestAppContext) {
                 t!("col.size").into_owned(),
                 t!("col.created").into_owned(),
                 t!("col.extension").into_owned(),
-                crate::prefs::attributes_title().into_owned(),
+                crate::prefs::Col::Attributes.label().into_owned(),
                 t!("col.dimensions").into_owned(),
                 t!("preview.duration").into_owned(),
                 t!("preview.bitrate").into_owned(),
@@ -380,12 +380,11 @@ fn open_folder(view: &Entity<Explorer>, cx: &mut VisualTestContext, path: &'stat
 #[gpui::test]
 fn the_default_grouping_reaches_every_view(cx: &mut TestAppContext) {
     use crate::explorer::groups::{Grouping, Row};
-    use crate::settings::SortBy;
     let (view, cx) = folder_with_dirs(cx);
     assert!(!view.update(cx, |v, _| v.group_choice().on));
     change_settings(cx, |s| {
         s.group_rows = true;
-        s.group_by = Some(SortBy::Type);
+        s.group_by = Some(SortColumn::Type);
     });
     let by_type = Grouping {
         on: true,
@@ -541,11 +540,10 @@ fn folders_as_their_own_group_is_grey_where_it_does_nothing(cx: &mut TestAppCont
 #[gpui::test]
 fn a_folder_with_its_own_grouping_keeps_it(cx: &mut TestAppContext) {
     use crate::explorer::groups::Grouping;
-    use crate::settings::SortBy;
     let (view, cx) = folder_with_dirs(cx);
     change_settings(cx, |s| {
         s.group_rows = true;
-        s.group_by = Some(SortBy::Type);
+        s.group_by = Some(SortColumn::Type);
     });
     click(cx, "sort-options");
     click(cx, "group-off");
@@ -555,7 +553,7 @@ fn a_folder_with_its_own_grouping_keeps_it(cx: &mut TestAppContext) {
         "its own: none"
     );
 
-    change_settings(cx, |s| s.group_by = Some(SortBy::Size));
+    change_settings(cx, |s| s.group_by = Some(SortColumn::Size));
     assert!(
         !view.update(cx, |v, _| v.group_choice().on),
         "the default changed, its own stays"
@@ -580,10 +578,9 @@ fn a_folder_with_its_own_grouping_keeps_it(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_new_folder_takes_the_default_sort_and_grouping(cx: &mut TestAppContext) {
     use crate::explorer::groups::Grouping;
-    use crate::settings::SortBy;
     let (view, cx) = folder_with_dirs(cx);
     change_settings(cx, |s| {
-        s.sort_by = SortBy::Size;
+        s.sort_by = SortColumn::Size;
         s.group_rows = true;
     });
     open_folder(&view, cx, r"C:\other");

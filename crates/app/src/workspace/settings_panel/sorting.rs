@@ -8,6 +8,7 @@
 use std::borrow::Cow;
 use std::rc::Rc;
 
+use arke_core::SortColumn;
 use gpui::{
     AnyElement, App, ClickEvent, Context, SharedString, WeakEntity, Window, div, prelude::*,
 };
@@ -19,10 +20,10 @@ use super::rows::{
 use super::{Page, SettingsPanel};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
-use crate::explorer::{GroupPick, IconSize, SORT_COLUMNS, ViewMode, group_picks};
+use crate::explorer::{GroupPick, IconSize, ViewMode, group_picks};
 use crate::keynav::KeyStop as _;
-use crate::prefs::Col;
-use crate::settings::{FolderOrder, Settings, SettingsStore, SortBy};
+use crate::prefs::{Col, SORT_COLUMNS};
+use crate::settings::{FolderOrder, Settings, SettingsStore};
 use crate::theme;
 
 /// What a folder can open in, as the default view offers it. The size icons and pictures open at
@@ -181,14 +182,15 @@ fn set_default_size(size: IconSize, cx: &mut App) {
 }
 
 /// The columns a folder can be sorted by.
-pub(super) fn sort_by_options() -> [(SortBy, Cow<'static, str>); 5] {
+pub(super) fn sort_by_options() -> [(SortColumn, Cow<'static, str>); 5] {
     [
-        (SortBy::Name, t!("col.name")),
-        (SortBy::Modified, t!("col.modified")),
-        (SortBy::Type, t!("col.type")),
-        (SortBy::Size, t!("col.size")),
-        (SortBy::Created, t!("col.created")),
+        SortColumn::Name,
+        SortColumn::Modified,
+        SortColumn::Type,
+        SortColumn::Size,
+        SortColumn::Created,
     ]
+    .map(|column| (column, Col::of_sort(column).label()))
 }
 
 /// The sort, with its direction and where folders go on lines under it.
@@ -375,8 +377,7 @@ pub(super) fn group_options() -> Vec<(GroupPick, Cow<'static, str>)> {
 /// another. Stored as `group_rows` (on or off, which an older version reads) and `group_by`.
 pub(in crate::workspace) fn group_pick_of(s: &Settings) -> GroupPick {
     if s.group_rows {
-        s.group_by
-            .map_or(GroupPick::BySort, |by| GroupPick::By(by.column()))
+        s.group_by.map_or(GroupPick::BySort, GroupPick::By)
     } else {
         GroupPick::Off
     }
@@ -393,7 +394,7 @@ pub(in crate::workspace) const fn store_group_pick(s: &mut Settings, pick: Group
         }
         GroupPick::By(column) => {
             s.group_rows = true;
-            s.group_by = Some(SortBy::from_column(column));
+            s.group_by = Some(column);
         }
         GroupPick::FoldersOwn => s.group_folders_own = !s.group_folders_own,
     }
@@ -819,7 +820,6 @@ mod group_tests {
     use super::super::registry;
     use super::*;
     use crate::explorer::groups::Grouping;
-    use arke_core::SortColumn;
 
     /// #1748, #1749: the default grouping offers what the toolbar's "Group by" does: the same
     /// list, with every column a folder can be sorted by, and folders as a group of their own
@@ -864,7 +864,7 @@ mod group_tests {
         store_group_pick(&mut s, GroupPick::By(SortColumn::Size));
         store_group_pick(&mut s, GroupPick::Off);
         assert_eq!(group_pick_of(&s), GroupPick::Off);
-        assert_eq!(s.group_by, Some(SortBy::Size), "the column is kept");
+        assert_eq!(s.group_by, Some(SortColumn::Size), "the column is kept");
         let off = Grouping {
             on: false,
             by: None,
@@ -911,7 +911,7 @@ mod group_tests {
         }
         store_group_pick(&mut s, GroupPick::BySort);
         assert!(folders_own_counts(&s));
-        s.sort_by = SortBy::Size;
+        s.sort_by = SortColumn::Size;
         assert!(
             folders_own_counts(&s),
             "a folder may be sorted by something else"

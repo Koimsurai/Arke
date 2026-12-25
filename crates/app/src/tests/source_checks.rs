@@ -1429,43 +1429,7 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "display preference: set only through its setter, which bumps prefs::Revision",
     ),
     (
-        "prefs.rs SHOW_ATTRIBUTES",
-        "display preference: set only in prefs::apply, which bumps prefs::Revision",
-    ),
-    (
-        "prefs.rs SHOW_CREATED",
-        "display preference: set only in prefs::apply, which bumps prefs::Revision",
-    ),
-    (
-        "prefs.rs SHOW_DIMENSIONS",
-        "display preference: set only in prefs::apply, which bumps prefs::Revision",
-    ),
-    (
-        "prefs.rs SHOW_LENGTH",
-        "display preference: set only in prefs::apply, which bumps prefs::Revision",
-    ),
-    (
-        "prefs.rs SHOW_BITRATE",
-        "display preference: set only in prefs::apply, which bumps prefs::Revision",
-    ),
-    (
-        "prefs.rs SHOW_EXTENSION",
-        "display preference: set only in prefs::apply, which bumps prefs::Revision",
-    ),
-    (
-        "prefs.rs SHOW_LINK_TARGET",
-        "display preference: set only in prefs::apply, which bumps prefs::Revision",
-    ),
-    (
-        "prefs.rs SHOW_MODIFIED",
-        "display preference: set only in prefs::apply, which bumps prefs::Revision",
-    ),
-    (
-        "prefs.rs SHOW_SIZE",
-        "display preference: set only in prefs::apply, which bumps prefs::Revision",
-    ),
-    (
-        "prefs.rs SHOW_TYPE",
+        "prefs.rs SHOWN",
         "display preference: set only in prefs::apply, which bumps prefs::Revision",
     ),
     (

@@ -170,7 +170,7 @@ fn setting_off_keeps_views_per_tab(cx: &mut TestAppContext) {
     // default (Details) follows.
     change_settings(cx, |s| {
         s.default_view = ViewMode::Columns;
-        s.sort_by = crate::settings::SortBy::Modified;
+        s.sort_by = SortColumn::Modified;
     });
     assert_eq!(view_mode(&view, cx), ViewMode::Columns);
     assert_eq!(sort_of(&view, cx), (SortColumn::Size, false));
@@ -205,7 +205,7 @@ fn defaults_reach_folders_without_a_remembered_view(cx: &mut TestAppContext) {
     assert_eq!(sort_of(&view, cx), (SortColumn::Name, true));
     change_settings(cx, |s| {
         s.default_view = ViewMode::Details;
-        s.sort_by = crate::settings::SortBy::Size;
+        s.sort_by = SortColumn::Size;
     });
     assert_eq!(view_mode(&view, cx), ViewMode::Icons, "A keeps its view");
     assert_eq!(sort_of(&view, cx), (SortColumn::Name, true), "and its sort");

@@ -448,12 +448,6 @@ fn group_of(entry: &Entry, column: SortColumn, folders_apart: bool, today: Today
     match column {
         SortColumn::Name => name_group(entry),
         SortColumn::Modified => date_group(entry.modified, today),
-        // By Dimensions, Length and Bitrate too: those arrive in the background, so sections can't
-        // be made from them without regrouping as they come; the sections are the files' types
-        // instead.
-        SortColumn::Type | SortColumn::Dimensions | SortColumn::Length | SortColumn::Bitrate => {
-            arke_core::format::type_label(entry)
-        }
         SortColumn::Size => size_group(entry),
         SortColumn::Created => date_group(entry.created, today),
         SortColumn::Extension => match entry.extension() {
@@ -464,6 +458,10 @@ fn group_of(entry: &Entry, column: SortColumn, folders_apart: bool, today: Today
             "" => t!("group.no_attributes").into_owned(),
             letters => letters.to_owned(),
         },
+        // By type, and by the columns read from the files too (`SortColumn::is_read`): those
+        // arrive in the background, so sections can't be made from them without regrouping as
+        // they come.
+        _ => arke_core::format::type_label(entry),
     }
 }
 
@@ -1352,7 +1350,7 @@ mod tests {
     /// when the order or the sections differ with it on and off.
     #[test]
     fn folders_own_counts_where_it_changes_the_list() {
-        use crate::explorer::SORT_COLUMNS;
+        use crate::prefs::SORT_COLUMNS;
         use crate::settings::FolderOrder;
         rust_i18n::set_locale("en");
         let today = Today {

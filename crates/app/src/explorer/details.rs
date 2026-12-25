@@ -507,7 +507,7 @@ impl Explorer {
                     }))
             })
             // Reordering: drag any header but Name, and those of a zip, onto another.
-            .when(Col::MOVABLE.contains(&col), |d| {
+            .when(col.movable(), |d| {
                 d.on_drag(DraggedHeader(col), move |_, _, _, cx| {
                     cx.new(|_| HeaderGhost(label.clone()))
                 })
@@ -528,12 +528,10 @@ impl Explorer {
             // The label part of the Name header (see `name_header`).
             return cell.flex_1().min_w_0().into_any_element();
         }
-        let cell = cell.w(self.col_width(col)).flex_none();
-        let cell = if matches!(col, Col::Size | Col::Bitrate | Col::Packed | Col::Ratio) {
-            cell.justify_end()
-        } else {
-            cell
-        };
+        let cell = cell
+            .w(self.col_width(col))
+            .flex_none()
+            .when(col.at_right(), gpui::Styled::justify_end);
         self.resizable(cell, col, cx).into_any_element()
     }
 
@@ -738,7 +736,6 @@ impl Explorer {
                 text_w(&text, theme::fs_12())
             }
             Col::Type => text_w(&arke_core::format::type_label(entry), theme::fs_12()),
-            Col::Extension => text_w(&shown_extension(entry), theme::fs_12()),
             // Permissions are always nine letters, in the monospace font: the column's own width.
             Col::Attributes if entry.mode != 0 => theme::col_permissions(),
             Col::Attributes => text_w(entry.attributes_shown(), theme::fs_12()),
@@ -746,13 +743,30 @@ impl Explorer {
                 Some(LinkState::Known(target)) => text_w(target, theme::fs_12()),
                 _ => px(0.),
             },
-            Col::Dimensions => text_w(&self.dimensions_text(entry), theme::fs_12()),
-            Col::Length => text_w(&self.length_text(entry), theme::fs_12()),
-            Col::Bitrate => text_w(&self.bitrate_text(entry), theme::fs_12()),
-            Col::Packed => text_w(&self.packed_text(entry), theme::fs_12()),
-            Col::Ratio => text_w(&self.ratio_text(entry), theme::fs_12()),
             // Only search results have it.
             Col::Location => px(0.),
+            _ => text_w(&self.cell_text(col, entry), theme::fs_12()),
+        }
+    }
+
+    /// What `entry`'s cell in `col` shows, for the columns that are a text and nothing more.
+    pub(super) fn cell_text(&self, col: Col, entry: &Entry) -> SharedString {
+        match col {
+            Col::Extension => shown_extension(entry),
+            Col::Dimensions => self.dimensions_text(entry),
+            Col::Length => self.length_text(entry),
+            Col::Bitrate => self.bitrate_text(entry),
+            Col::Packed => self.packed_text(entry).into(),
+            Col::Ratio => self.ratio_text(entry).into(),
+            // Those have code of their own where they are drawn, measured and read out.
+            Col::Name
+            | Col::Modified
+            | Col::Created
+            | Col::Type
+            | Col::Size
+            | Col::Attributes
+            | Col::LinkTarget
+            | Col::Location => SharedString::default(),
         }
     }
 
@@ -830,7 +844,6 @@ impl Explorer {
                         size_cell(entry, self.folder_size(&entry.name), width).into_any_element()
                     }
                     Col::Type => text_cell(col, width, arke_core::format::type_label(entry)),
-                    Col::Extension => text_cell(col, width, shown_extension(entry)),
                     // In the UI font a dash is narrow, and `rw-------` reads as a short smudge.
                     Col::Attributes if entry.mode != 0 => {
                         text_div(col, width, entry.attributes_shown())
@@ -839,13 +852,9 @@ impl Explorer {
                     }
                     Col::Attributes => text_cell(col, width, entry.attributes_shown()),
                     Col::LinkTarget => self.link_target_cell(entry, width),
-                    Col::Dimensions => text_cell(col, width, self.dimensions_text(entry)),
-                    Col::Length => text_cell(col, width, self.length_text(entry)),
-                    Col::Bitrate => number_cell(col, width, self.bitrate_text(entry)),
-                    Col::Packed => number_cell(col, width, self.packed_text(entry)),
-                    Col::Ratio => number_cell(col, width, self.ratio_text(entry)),
                     // Never listed after Name (Location only exists in search results).
                     Col::Name | Col::Location => div().into_any_element(),
+                    _ => text_cell(col, width, self.cell_text(col, entry)),
                 }
             })
             .collect()
@@ -1063,11 +1072,6 @@ fn text_cell(col: Col, width: Pixels, text: impl Into<SharedString>) -> AnyEleme
     text_div(col, width, text).into_any_element()
 }
 
-/// A cell that reads like the Size column's: numbers, at its right edge.
-fn number_cell(col: Col, width: Pixels, text: impl Into<SharedString>) -> AnyElement {
-    text_div(col, width, text).text_right().into_any_element()
-}
-
 /// [`text_cell`] before it is drawn, for a cell styled further.
 fn text_div(col: Col, width: Pixels, text: impl Into<SharedString>) -> gpui::Div {
     div()
@@ -1077,6 +1081,7 @@ fn text_div(col: Col, width: Pixels, text: impl Into<SharedString>) -> gpui::Div
         .truncate()
         .text_size(theme::fs_12())
         .text_color(theme::text_muted())
+        .when(col.at_right(), gpui::Styled::text_right)
         .child(text.into())
 }
 
@@ -1106,7 +1111,7 @@ pub(crate) fn text_width(
 
 /// The extension as written in the name, with its dot (".JPG"); empty for folders and names
 /// without one.
-pub(super) fn shown_extension(entry: &Entry) -> SharedString {
+fn shown_extension(entry: &Entry) -> SharedString {
     if entry.extension().is_empty() {
         return SharedString::default();
     }

@@ -77,6 +77,7 @@ fn side_rows(
             access,
             icon: menu_glyph(action),
             checked: menu_checked(action),
+            danger: false,
             line_before: line_before(rows, ix),
             shortcut: shortcut(action),
             children: Vec::new(),
@@ -334,17 +335,18 @@ impl Workspace {
         cx.notify();
     }
 
-    /// What the open menu of a place keeps in the window: its keys and what a screen reader is
-    /// told. Forgotten once it closed.
+    /// What the open menu of a place, or of the Recycle Bin page's items, keeps in the window: its
+    /// keys and what a screen reader is told. A place's is forgotten once it closed.
     pub(in crate::workspace) fn render_place_menu(
         &mut self,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let view = self.place_menu.as_ref()?.view.clone();
-        if !view.read(cx).window_menu_open() {
-            self.place_menu = None;
-            return None;
-        }
+        let open = |view: &Entity<Explorer>| view.read(cx).window_menu_open();
+        self.place_menu.take_if(|menu| !open(&menu.view));
+        let view = match &self.place_menu {
+            Some(menu) => menu.view.clone(),
+            None => self.recycle_menu_list(cx)?,
+        };
         view.update(cx, Explorer::render_window_menu)
     }
 

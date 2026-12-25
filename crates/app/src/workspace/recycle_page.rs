@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use super::Workspace;
 use crate::assets::Icon;
+use crate::explorer::Explorer;
 use crate::page_filter::FilterPage as _;
 use crate::recycle_bin::{RecycleBin, RecycleEvent};
 use crate::settings::SettingsStore;
@@ -123,6 +124,11 @@ impl Workspace {
     pub(super) fn recycle_focus(&self, cx: &App) -> Option<gpui::FocusHandle> {
         use gpui::Focusable as _;
         self.pages.recycle.as_ref().map(|p| p.view.focus_handle(cx))
+    }
+
+    /// The list that draws the menu of the page's items.
+    pub(super) fn recycle_menu_list(&self, cx: &App) -> Option<Entity<Explorer>> {
+        self.pages.recycle.as_ref()?.view.read(cx).menu_list()
     }
 
     /// Whether the keyboard is in the command bar of the page the active tab shows (#1042).

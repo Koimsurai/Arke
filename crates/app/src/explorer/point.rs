@@ -43,7 +43,7 @@ pub(crate) trait PointList: Sized + 'static {
     /// Whether the mouse only rests: not while something is renamed or a rectangle is drawn. Not
     /// while the list's menu is open, either: it acts on the selection, which has to stay what was
     /// right-clicked (#935).
-    fn may_point(&self) -> bool;
+    fn may_point(&self, cx: &App) -> bool;
 
     /// The hover time passed on the item `key`, last at `ix`: selects only it and moves the
     /// keyboard cursor there, so Shift+arrows extend from it.
@@ -102,6 +102,6 @@ pub(crate) trait PointList: Sized + 'static {
 fn points<L: PointList>(list: &L, held: Modifiers, cx: &App) -> bool {
     crate::prefs::point_to_select()
         && !(held.control || held.shift || held.alt || held.platform)
-        && list.may_point()
+        && list.may_point(cx)
         && !cx.has_active_drag()
 }

@@ -132,6 +132,9 @@ own items:
 - `explorer/checks.rs`, `hover_info.rs`, `icons.rs` and `point.rs`: `CheckList`, `HoverList`,
   `ZoomList` and `PointList`, the check boxes, the tip on an item, Ctrl+wheel and pointing to
   select.
+- `explorer/menu/side.rs`: `PageMenu`, the menu of a page's items. The page says which rows it has
+  and what they run (`recycle_bin/menu.rs`); the list of the page's tab draws it as its own, with
+  its window, keys and access keys, and what a screen reader is told.
 
 A list too long to sort within a frame is sorted in the background, and the page goes on with the
 one it has (`arke_core::pace::Pace` says which).

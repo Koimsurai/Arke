@@ -1912,6 +1912,49 @@ fn the_bin_menu_has_access_keys(cx: &mut TestAppContext) {
     assert!(shell.undone.lock().is_empty(), "nothing restored");
 }
 
+/// The bin's menu is for the items it was opened on: one that comes in above them while it is open
+/// moves the rows, not what it acts on. It goes with the page.
+#[gpui::test]
+fn the_bin_menu_acts_on_what_it_was_opened_for(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = open_recycle_page(cx, &shell, &["a.txt", "b.txt"]);
+    let page = ws.update(cx, |ws, _| ws.recycle_for_test()).unwrap();
+    let list = cx.debug_bounds("recycle-list").expect("the list is drawn");
+    let second = list.origin + gpui::point(gpui::px(60.), crate::theme::h_row() * 1.5);
+    kit::right_click_at(cx, second);
+    assert_eq!(bin_selected(cx), ["b.txt"]);
+    let rows = super::side_menus::labels(cx).expect("the menu is open");
+
+    let newer = crate::shell::RecycledItem {
+        now: r"C:\$Recycle.Bin\S-1\$Rnew.txt".to_owned(),
+        name: "new.txt".to_owned(),
+        from: PathBuf::from(r"C:\o"),
+        deleted: Some(std::time::UNIX_EPOCH + Duration::from_secs(2000)),
+        size: 1,
+        is_dir: false,
+    };
+    shell.recycled.lock().push(newer);
+    page.update(cx, crate::recycle_bin::RecycleBin::reload);
+    wait_screen(cx, "the new item is listed", |cx| {
+        bin_rows(cx) == ["new.txt", "a.txt", "b.txt"]
+    });
+    assert_eq!(super::side_menus::labels(cx), Some(rows), "still open");
+    super::side_menus::pick(cx, &t!("recycle.restore"));
+    wait_screen(cx, "restored", |cx| bin_rows(cx) == ["new.txt", "a.txt"]);
+    assert_eq!(*shell.undone.lock(), [put_back(&["b.txt"], r"C:\o")]);
+
+    kit::right_click_at(cx, second);
+    assert!(super::side_menus::labels(cx).is_some());
+    page.update(cx, |_, cx| {
+        cx.emit(crate::recycle_bin::RecycleEvent::Close);
+    });
+    drop(page);
+    cx.run_until_parked();
+    assert_eq!(super::side_menus::labels(cx), None, "gone with the page");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    assert!(!view.update(cx, |v, _| v.page_menu_open()));
+}
+
 /// What restoring `names` into `parent` is, as the fake shell records it (items listed from
 /// `open_recycle_page`).
 fn put_back(names: &[&str], parent: &str) -> crate::shell::Undo {
@@ -2327,7 +2370,7 @@ fn the_tip_on_a_bin_item_says_where_it_was(cx: &mut TestAppContext) {
     let was = t!("sel.was_in", folder = r"C:\o").into_owned();
     assert!(said.iter().any(|line| line.contains(&was)), "{said:?}");
     // The menu takes its place.
-    cx.simulate_mouse_down(tile, gpui::MouseButton::Right, gpui::Modifiers::none());
+    kit::right_click_at(cx, tile);
     kit::draw(cx);
     assert!(cx.debug_bounds("hover-tip").is_none());
 }

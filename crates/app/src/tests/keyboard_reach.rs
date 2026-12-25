@@ -555,7 +555,7 @@ const SURFACES: &[Surface] = &[
             open_recycle_page(ws, cx);
             cx.simulate_keystrokes("down shift-f10");
         },
-        sources: &["menu:recycle_bin.rs"],
+        sources: &[],
     },
     Surface {
         name: "sidebar menu",

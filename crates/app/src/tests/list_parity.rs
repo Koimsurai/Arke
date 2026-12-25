@@ -188,6 +188,40 @@ fn shows_items_like_every_list(list: &List, cx: &mut VisualTestContext) {
     kit::change(cx, |s| s.show_extensions = true);
 }
 
+/// The menu of every list's items: the right press picks what it is for, letting go opens it, and
+/// it has the keyboard until it closes.
+fn opens_its_menu_like_every_list(list: &List, cx: &mut VisualTestContext) {
+    let (none, ctrl) = (Modifiers::none(), Modifiers::control());
+    let open = |cx: &mut VisualTestContext| side_menus::labels(cx).is_some();
+
+    cx.simulate_click(list.on(1), none);
+    cx.simulate_click(list.on(2), ctrl);
+    cx.simulate_mouse_down(list.on(3), MouseButton::Right, none);
+    list.expect(cx, &[3], "a right press on another item");
+    assert!(!open(cx), "{}: a menu before the release", list.what);
+    cx.simulate_mouse_up(list.on(3), MouseButton::Right, none);
+    assert!(open(cx), "{}: no menu after the release", list.what);
+
+    // The list's keys are nobody's until it closes (#2428).
+    cx.simulate_keystrokes("ctrl-a shift-down ctrl-space");
+    list.expect(cx, &[3], "the list's keys in its menu");
+    assert!(open(cx), "{}: a key of the list closed its menu", list.what);
+    cx.simulate_keystrokes("escape");
+    assert!(!open(cx), "{}: Esc closes the menu", list.what);
+    cx.simulate_keystrokes("up");
+    list.expect(cx, &[2], "Up, once the list has the keys again");
+
+    // One of several selected: the menu is for them all. A press outside closes it, and is a press
+    // like any other.
+    cx.simulate_click(list.on(1), ctrl);
+    kit::right_click_at(cx, list.on(2));
+    list.expect(cx, &[1, 2], "a right click on one of several");
+    assert!(open(cx), "{}: no menu for several", list.what);
+    cx.simulate_click(list.on(4), none);
+    list.expect(cx, &[4], "a click beside the menu");
+    assert!(!open(cx), "{}: a click beside the menu", list.what);
+}
+
 /// What every list does whose keys aren't a search box's: typing goes to the item named so.
 fn typing_goes_to_a_name(list: &List, shell: &FakeShell, cx: &mut VisualTestContext) {
     let beeps = || shell.beeps.load(Ordering::Relaxed);
@@ -240,6 +274,7 @@ fn a_folder_selects_like_every_list(cx: &mut TestAppContext) {
     let (view, cx) = open_folder(cx, &shell);
     let list = list_of("a folder", &view, px(0.), cx);
     shows_items_like_every_list(&list, cx);
+    opens_its_menu_like_every_list(&list, cx);
     selects_like_every_list(&list, cx);
     typing_goes_to_a_name(&list, &shell, cx);
 }
@@ -258,6 +293,7 @@ fn the_current_column_selects_like_every_list(cx: &mut TestAppContext) {
     let left = parent.right() - all.origin.x;
     let list = list_of("the current column", &view, left, cx);
     shows_items_like_every_list(&list, cx);
+    opens_its_menu_like_every_list(&list, cx);
     selects_like_every_list(&list, cx);
     typing_goes_to_a_name(&list, &shell, cx);
 }
@@ -276,6 +312,7 @@ fn search_results_select_like_every_list(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let list = list_of("search results", &view, px(0.), cx);
     shows_items_like_every_list(&list, cx);
+    opens_its_menu_like_every_list(&list, cx);
     selects_like_every_list(&list, cx);
 }
 
@@ -291,6 +328,7 @@ fn the_recycle_bin_selects_like_every_list(cx: &mut TestAppContext) {
         row: crate::theme::h_row(),
     };
     shows_items_like_every_list(&list, cx);
+    opens_its_menu_like_every_list(&list, cx);
     selects_like_every_list(&list, cx);
     typing_goes_to_a_name(&list, &shell, cx);
 }

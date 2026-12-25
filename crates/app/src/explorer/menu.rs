@@ -91,7 +91,7 @@ pub(crate) use sample::{
     Inside, MenuKind, Owner as MenuOwner, Shown, ShownButton, ShownRow,
     built_layout as menu_built_layout, most_buttons,
 };
-pub(crate) use side::{PlaceMenu, SideMenu, SideRow};
+pub(crate) use side::{PageMenu, PlaceMenu, SideMenu, SideRow};
 #[cfg(test)]
 use windows_menu::entry_pin;
 pub(crate) use windows_menu::pin_is_submenu;
@@ -454,14 +454,17 @@ pub(crate) fn show_keys(entries: &mut [MenuEntry], cx: &App) {
     }
 }
 
-/// Adds icons to Arke's own items; items read from Windows, and the user's commands, bring their own.
+/// Adds icons to Arke's own items; items read from Windows, the user's commands, and the rows of
+/// the window or a page (`side.rs`) bring their own.
 fn decorate(entries: &mut [MenuEntry]) {
     drop_shadowed_button_keys(entries, |_| true);
+    let brings =
+        |item: &MenuItem| item.icon.is_some() || matches!(item.command, MenuCommand::Side(..));
     for entry in submenus::main_rows_mut(entries) {
         match entry {
-            MenuEntry::Item(item) if item.icon.is_none() => item.glyph = glyph_for(item.command),
+            MenuEntry::Item(item) if !brings(item) => item.glyph = glyph_for(item.command),
             MenuEntry::Actions(items) => {
-                for item in items.iter_mut().filter(|item| item.icon.is_none()) {
+                for item in items.iter_mut().filter(|item| !brings(item)) {
                     item.glyph = glyph_for(item.command);
                 }
             }
@@ -488,7 +491,8 @@ pub(crate) struct MenuItem {
     checked: bool,
     /// Default command, drawn bold.
     bold: bool,
-    /// Error message, drawn in the danger color rather than the faint disabled gray.
+    /// Drawn in the danger color: an error message, rather than in the faint disabled gray, or a
+    /// row that can't be undone.
     danger: bool,
     /// Windows menu items: key used to pin it to the main menu (see [`pin_key`]).
     pin: Option<String>,
@@ -949,9 +953,8 @@ pub(crate) struct ContextMenu {
     /// Arke commands whose rows of Windows' are left out although the menu may not have them
     /// itself, as for the ones in `entries` (`side.rs`).
     covers: Vec<MenuCommand>,
-    /// A menu of a place outside the file list (`side.rs`): the window runs its rows and keeps its
-    /// keys, since this pane may be under a page.
-    by_window: bool,
+    /// What runs Arke's rows (`side.rs`).
+    run_by: side::RunBy,
     /// What had the keyboard when such a menu opened: it goes back there.
     back: Option<FocusHandle>,
 }
@@ -1116,7 +1119,7 @@ impl ContextMenu {
             pointer_moved: false,
             side: None,
             covers: Vec::new(),
-            by_window: false,
+            run_by: side::RunBy::List,
             back: None,
         }
     }

@@ -281,8 +281,8 @@ impl RecycleBin {
         (self.cursor == Some(row)).then(|| self.typing.cursor_probe())
     }
 
-    /// The presses and drag of the item `now`'s row or tile, at `row`: a press selects, a right
-    /// press opens the menu, and dragged to a folder the item is moved out of the bin there
+    /// The presses and drag of the item `now`'s row or tile, at `row`: a press selects, letting go
+    /// of the right button opens the menu ([`Self::right_released`]), and dragged to a folder the item is moved out of the bin there
     /// (#739), unless the press was on a row's blank space and draws a rectangle
     /// ([`Self::row_press`]). Told by `now`: the item can be at another row by the time of a
     /// release.
@@ -317,8 +317,8 @@ impl RecycleBin {
         }))
         .on_mouse_down(
             MouseButton::Right,
-            cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                this.row_right_press(&right, row, event.position, cx);
+            cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                this.row_right_press(&right, row, window, cx);
             }),
         )
         .on_mouse_move(
@@ -423,7 +423,7 @@ impl RecycleBin {
 
     /// The box of the item `now`, last drawn at `row`, was pressed.
     fn check(&mut self, now: &str, row: usize, cx: &mut Context<Self>) {
-        if self.ask.is_some() || self.menu.is_some() {
+        if self.ask.is_some() {
             return;
         }
         let keys = self.keys();
@@ -468,7 +468,7 @@ impl HoverList for RecycleBin {
     }
 
     fn may_show_tip(&self, cx: &App) -> bool {
-        self.may_point()
+        self.may_point(cx)
             && !cx.has_active_drag()
             && !crate::platform::sys::pointer_is_touch_or_pen()
     }
@@ -523,8 +523,8 @@ impl PointList for RecycleBin {
         Some(Arc::clone(&self.at_row(row)?.now))
     }
 
-    fn may_point(&self) -> bool {
-        self.ask.is_none() && self.menu.is_none() && self.marquee.is_none()
+    fn may_point(&self, cx: &App) -> bool {
+        self.ask.is_none() && self.marquee.is_none() && !self.menu_open(cx)
     }
 
     fn pick_hovered(&mut self, row: usize, key: &str, cx: &mut Context<Self>) {

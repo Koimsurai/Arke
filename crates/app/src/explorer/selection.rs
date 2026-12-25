@@ -1182,7 +1182,7 @@ impl PointList for Explorer {
             .and_then(|v| v.get(ix).map(|e| Arc::clone(&e.name)))
     }
 
-    fn may_point(&self) -> bool {
+    fn may_point(&self, _: &App) -> bool {
         self.renaming.is_none() && self.marquee.is_none() && self.context_menu.open.is_none()
     }
 

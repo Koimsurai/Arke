@@ -145,11 +145,11 @@ impl MarqueeList for RecycleBin {
         self.on_release = None;
     }
 
-    fn takes_finger(&self, _: Point<Pixels>, axis: Axis, _: &Context<Self>) -> bool {
+    fn takes_finger(&self, _: Point<Pixels>, axis: Axis, cx: &Context<Self>) -> bool {
         // The list scrolls up and down only, once it is longer than what shows.
         let most = self.scroll.0.borrow().base_handle.max_offset().y;
         let scrolls = axis == Axis::Vertical && most > px(0.5);
-        self.ask.is_none() && self.menu.is_none() && !scrolls
+        !scrolls && self.ask.is_none() && !self.menu_open(cx)
     }
 }
 
@@ -168,7 +168,7 @@ impl TypedList for RecycleBin {
     }
 
     fn takes_typing(&self) -> bool {
-        self.row_count() > 0 && self.ask.is_none() && self.menu.is_none()
+        self.row_count() > 0 && self.ask.is_none()
     }
 
     fn typed_among(&mut self) -> Option<(Arc<Vec<Entry>>, Option<usize>)> {
@@ -329,7 +329,7 @@ impl RecycleBin {
         self.after_marquee = false;
         self.on_release = None;
         self.hover_pick.clear();
-        if self.ask.is_some() || self.menu.is_some() {
+        if self.ask.is_some() {
             return;
         }
         let keys = self.keys();
@@ -387,18 +387,39 @@ impl RecycleBin {
         }
     }
 
-    /// A right press at `at` on the item `now`, last drawn at `row`: its menu.
+    /// A right press on the item `now`, last drawn at `row`: what its menu is for is selected now,
+    /// and the menu opens on the release, as in a folder.
     pub(super) fn row_right_press(
         &mut self,
         now: &str,
         row: usize,
-        at: Point<Pixels>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // This press decides what the menu is for; a pending point-to-select must not (#935).
         self.hover_pick.clear();
+        if self.ask.is_some() {
+            return;
+        }
         let keys = self.keys();
         if let Some(row) = position(&keys, now, Some(row)) {
-            self.open_menu(row, at, cx);
+            window.focus(&self.focus, cx);
+            self.select_for_menu(row);
+            self.right_pressed = true;
+            self.notice = None;
+            cx.notify();
+        }
+    }
+
+    /// The right button was let go over the list at `at`: the menu, if an item was pressed.
+    pub(super) fn right_released(
+        &mut self,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if std::mem::take(&mut self.right_pressed) {
+            self.open_menu(at, false, window, cx);
         }
     }
 

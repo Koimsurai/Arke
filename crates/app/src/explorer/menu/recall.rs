@@ -517,7 +517,7 @@ impl ContextMenu {
         let marks = [
             (several, "|several"),
             (self.extended, "|shift"),
-            (self.by_window, "|place"),
+            (self.run_by.is_outside(), "|place"),
         ];
         for (_, mark) in marks.iter().filter(|(on, _)| *on) {
             kind.push_str(mark);

@@ -155,9 +155,11 @@ pub(crate) use menu::{
 };
 // The access keys of those menus, drawn and told as the file list's menu does.
 pub(crate) use menu::{Cues, access_key_text, access_text, assign_access};
-// The menus of folders and files outside the file list, and the submenus of the window's own
-// menus, which are the file list's menu's.
-pub(crate) use menu::{MenuCommand, PlaceMenu, SideMenu, SideRow, glyph_for, submenu_chevron};
+// The menus of folders and files outside the file list and of a page's items, and the submenus of
+// the window's own menus, which are the file list's menu's.
+pub(crate) use menu::{
+    MenuCommand, PageMenu, PlaceMenu, SideMenu, SideRow, glyph_for, submenu_chevron,
+};
 // The menus Settings › Context menu shows the order of (#1431).
 pub(crate) use menu::{
     Inside, MenuKind, MenuOwner, Shown, ShownButton, ShownRow, action_label, action_name,

@@ -105,8 +105,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
 /// Where Ctrl+Z and Ctrl+Y undo and redo file operations.
 pub(crate) const UNDO_CONTEXTS: &[&str] = &["Explorer", "Sidebar", "HomePage", "RecycleBin"];
 
-/// Undo history for file operations, global across windows and tabs like Explorer. Holds up to
-/// `UNDO_MAX`.
+/// Undo history for file operations, global across windows and tabs like Explorer. Holds all of
+/// them until Arke is closed.
 #[derive(Default)]
 pub(crate) struct UndoHistory {
     entries: Vec<UndoEntry>,
@@ -155,8 +155,6 @@ impl UndoEntry {
 
 /// What a change of tags is called in the undo history (locale key).
 const TAGS_VERB: &str = "op.tags";
-
-const UNDO_MAX: usize = 30;
 
 impl Global for UndoHistory {}
 
@@ -243,13 +241,10 @@ impl UndoHistory {
         let id = history.next_id;
         entry.id = id;
         history.entries.push(entry);
-        if history.entries.len() > UNDO_MAX {
-            history.entries.remove(0);
-        }
         id
     }
 
-    /// Whether this operation can still be undone (not undone yet, not dropped as too old).
+    /// Whether this operation can still be undone (not undone yet).
     pub(crate) fn has(cx: &App, id: u64) -> bool {
         cx.try_global::<Self>()
             .is_some_and(|h| h.entries.iter().any(|e| e.id == id && !e.blocked))
@@ -322,9 +317,6 @@ impl RedoStack {
             into_new,
             merged,
         });
-        if stack.entries.len() > UNDO_MAX {
-            stack.entries.remove(0);
-        }
         id
     }
 

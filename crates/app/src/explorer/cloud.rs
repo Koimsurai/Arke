@@ -45,8 +45,6 @@ const RESCAN_GAP: Duration = Duration::from_millis(500);
 const PENDING_POLL: Duration = Duration::from_secs(3);
 /// Folders whose last states are kept for going back.
 const CACHED_FOLDERS: usize = 32;
-/// Sync root folders remembered by this tab.
-const KNOWN_ROOTS: usize = 256;
 
 /// The sync client's states of one folder's items, by name; an item without one is in sync.
 pub(super) type States = Arc<HashMap<Arc<str>, CloudSync>>;
@@ -376,7 +374,8 @@ impl CloudStates {
 
     /// Whether `path` is inside a folder found to be in a sync root.
     pub(crate) fn detected(&self, path: &Path) -> bool {
-        !self.roots.is_empty() && self.roots.iter().any(|root| path.starts_with(root))
+        // Up from the path, so it costs the same however many are known.
+        !self.roots.is_empty() && path.ancestors().any(|dir| self.roots.contains(dir))
     }
 
     fn remember(&mut self, dir: &Path, states: &States) {
@@ -389,13 +388,9 @@ impl CloudStates {
     }
 
     fn note_root(&mut self, dir: &Path) {
-        if self.detected(dir) {
-            return;
+        if !self.detected(dir) {
+            self.roots.insert(dir.to_path_buf());
         }
-        if self.roots.len() >= KNOWN_ROOTS {
-            self.roots.clear();
-        }
-        self.roots.insert(dir.to_path_buf());
     }
 }
 

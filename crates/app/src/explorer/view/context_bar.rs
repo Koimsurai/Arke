@@ -19,6 +19,7 @@ use gpui::{
 
 use super::super::drop_policy::Target as DropTarget;
 use super::super::enter::{into_zip, is_zip};
+use super::super::filters::unread_info;
 use super::super::fold::{self, Info, RowLayout, RowParts, SelectionLayout, SelectionParts};
 use super::super::layout;
 use super::super::ops::DeletePermanently;
@@ -1041,7 +1042,8 @@ impl Explorer {
                 }
                 parts.push(s);
                 if self.searches_tags() {
-                    // Nothing was looked through for them.
+                    // Nothing was looked through for them but the contents of their files.
+                    parts.extend(unread_info(r.unread));
                     return parts;
                 }
                 let scanned = if r.contents {
@@ -1060,6 +1062,7 @@ impl Explorer {
                 if r.errors > 0 {
                     parts.push(tn!("info.unreadable", r.errors as usize).into_owned());
                 }
+                parts.extend(unread_info(r.unread));
             }
             return parts;
         }

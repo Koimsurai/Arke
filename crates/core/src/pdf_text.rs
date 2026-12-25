@@ -8,14 +8,15 @@
 //! its text-showing operators, decoded through the page's fonts (`/ToUnicode` CMaps included,
 //! so CJK text set in Identity-H fonts is found). Text in form XObjects is read too.
 //!
-//! - Files over [`MAX_FILE`] aren't read; only the first [`MAX_PAGES`] pages are searched.
+//! - The file is held in memory while it is searched, its images only until it is parsed: the
+//!   caller sees to it that there is room.
 //! - Every stream is decompressed up to a cap, so a decompression bomb fails instead of
 //!   exhausting memory; images are dropped while loading.
-//! - Files that need a password are skipped. Files encrypted only to restrict printing or
-//!   copying (an empty user password, which any viewer opens without asking) are searched.
-//! - `stop` is polled between pages and while walking a page, so a slow file ends at the
-//!   caller's deadline. Parsing itself can't be interrupted; callers run this on a reader
-//!   thread and catch panics (see [`crate::content`]).
+//! - Files that need a password can't be searched. Files encrypted only to restrict printing or
+//!   copying (an empty user password, which any viewer opens without asking) are.
+//! - `stop` is polled while reading the file, between pages and while walking a page, so a slow
+//!   file ends at the caller's deadline. Parsing itself can't be interrupted; callers run this
+//!   on a reader thread and catch panics (see [`crate::content`]).
 //!
 //! Text lines follow the text's vertical position. Words set apart only by positioning (no space
 //! character, no large gap in a `TJ` array) run together, so a single word is always found but a
@@ -27,10 +28,10 @@ use std::io::Read;
 use lopdf::content::{Content, Operation};
 use lopdf::{Dictionary, Document, Encoding, LoadOptions, Object, ObjectId, Stream};
 
-/// Largest PDF searched.
-pub const MAX_FILE: u64 = 50 * 1024 * 1024;
-/// Pages searched, from the first.
-pub const MAX_PAGES: usize = 300;
+use crate::office::Searched;
+
+/// Bytes of the file read between two polls of the stop check.
+const READ_STEP: u64 = 1024 * 1024;
 /// Bytes any one stream (object stream, font CMap, form) may decompress to.
 const MAX_STREAM: usize = 16 * 1024 * 1024;
 /// Bytes a page's content streams may decompress to together.
@@ -44,45 +45,78 @@ const TJ_SPACE: f32 = 200.0;
 /// Vertical moves smaller than this (text space units) stay on the same line.
 const SAME_LINE: f32 = 0.5;
 
-/// Searches a PDF's text: `found` gets each line until it returns `Some`; `stop` is polled
-/// between pages and while reading a page and ends the search with `None`. Unreadable,
-/// password-protected or oversized files are no match.
+/// When the stop check is polled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum At {
+    /// Another piece of the file is read, or another page done.
+    Step,
+    /// Still on the same page.
+    Within,
+}
+
+/// Searches a PDF's text: `found` gets each line until it returns `Some`; `stop` is polled as
+/// [`At`] says and ends the search.
 pub fn search_text<T>(
-    reader: impl Read,
-    stop: &mut dyn FnMut() -> bool,
+    mut reader: impl Read,
+    stop: &mut dyn FnMut(At) -> bool,
     found: &mut dyn FnMut(&str) -> Option<T>,
-) -> Option<T> {
+) -> Searched<T> {
     let mut bytes = Vec::new();
-    reader.take(MAX_FILE + 1).read_to_end(&mut bytes).ok()?;
-    if bytes.len() as u64 > MAX_FILE || !is_pdf(&bytes) || stop() {
-        return None;
+    loop {
+        match reader.by_ref().take(READ_STEP).read_to_end(&mut bytes) {
+            Ok(n) if (n as u64) < READ_STEP => break,
+            Ok(_) => {}
+            Err(_) => return Searched::Broken,
+        }
+        if stop(At::Step) {
+            return Searched::Cut;
+        }
+    }
+    if !is_pdf(&bytes) {
+        return Searched::Broken;
+    }
+    if stop(At::Step) {
+        return Searched::Cut;
     }
     let options = LoadOptions {
         filter: Some(drop_images),
         max_decompressed_size: Some(MAX_STREAM),
         ..LoadOptions::default()
     };
-    let doc = Document::load_mem_with_options(&bytes, options).ok()?;
+    let Ok(doc) = Document::load_mem_with_options(&bytes, options) else {
+        return Searched::Broken;
+    };
     drop(bytes);
     // Still encrypted after loading: the empty password didn't open it.
     if doc.is_encrypted() {
-        return None;
+        return Searched::Broken;
     }
-    for page in doc.get_pages().into_values().take(MAX_PAGES) {
-        if stop() {
-            return None;
+    let mut broken = false;
+    for page in doc.get_pages().into_values() {
+        if stop(At::Step) {
+            return Searched::Cut;
         }
-        let Some(text) = page_text(&doc, page, stop) else {
-            continue;
+        let mut within = || stop(At::Within);
+        let text = match page_text(&doc, page, &mut within) {
+            PageText::Read(text) => text,
+            PageText::Partly(text) => {
+                broken = true;
+                text
+            }
+            PageText::Stopped => return Searched::Cut,
         };
         if let Some(hit) = text.lines().find_map(|line| {
             let line = line.trim();
             if line.is_empty() { None } else { found(line) }
         }) {
-            return Some(hit);
+            return Searched::Found(hit);
         }
     }
-    None
+    if broken {
+        Searched::Broken
+    } else {
+        Searched::Nothing
+    }
 }
 
 /// A PDF header in the first kilobyte (some writers put junk before it).
@@ -111,8 +145,21 @@ fn drop_images(id: ObjectId, object: &mut Object) -> Option<(ObjectId, Object)> 
     }
 }
 
-/// The text of one page, lines separated by `\n`; `None` if it can't be read or `stop` fired.
-fn page_text(doc: &Document, page: ObjectId, stop: &mut dyn FnMut() -> bool) -> Option<String> {
+/// The text of one page, lines separated by `\n`.
+enum PageText {
+    Read(String),
+    /// Some of it can't be read.
+    Partly(String),
+    /// `stop` fired.
+    Stopped,
+}
+
+fn page_text(doc: &Document, page: ObjectId, stop: &mut dyn FnMut() -> bool) -> PageText {
+    read_page(doc, page, stop).unwrap_or_else(|| PageText::Partly(String::new()))
+}
+
+/// `None` if the page can't be read.
+fn read_page(doc: &Document, page: ObjectId, stop: &mut dyn FnMut() -> bool) -> Option<PageText> {
     let fonts: Fonts = doc
         .get_page_fonts(page)
         .ok()?
@@ -142,9 +189,16 @@ fn page_text(doc: &Document, page: ObjectId, stop: &mut dyn FnMut() -> bool) -> 
         ops: 0,
         stop,
         stopped: false,
+        partly: false,
     };
     walker.walk(&content.operations, &resources, 0);
-    (!walker.stopped).then_some(walker.text)
+    Some(if walker.stopped {
+        PageText::Stopped
+    } else if walker.partly {
+        PageText::Partly(walker.text)
+    } else {
+        PageText::Read(walker.text)
+    })
 }
 
 /// Font encodings by resource name.
@@ -172,6 +226,8 @@ struct Walker<'a, 's> {
     ops: usize,
     stop: &'s mut dyn FnMut() -> bool,
     stopped: bool,
+    /// A form couldn't be read.
+    partly: bool,
 }
 
 impl<'a> Walker<'a, '_> {
@@ -304,10 +360,11 @@ impl<'a> Walker<'a, '_> {
         else {
             return;
         };
-        let Ok(bytes) = stream.decompressed_content_with_limit(MAX_STREAM) else {
-            return;
-        };
-        let Ok(content) = Content::decode(&bytes) else {
+        let content = stream
+            .decompressed_content_with_limit(MAX_STREAM)
+            .and_then(|bytes| Content::decode(&bytes));
+        let Ok(content) = content else {
+            self.partly = true;
             return;
         };
         let own = stream
@@ -548,18 +605,22 @@ mod tests {
 
     fn lines(bytes: &[u8]) -> Vec<String> {
         let mut out = Vec::new();
-        let none: Option<()> = search_text(bytes, &mut || false, &mut |line| {
+        let none = search_text::<()>(bytes, &mut |_| false, &mut |line| {
             out.push(line.to_owned());
             None
         });
-        assert!(none.is_none());
+        assert_eq!(none, Searched::Nothing);
         out
     }
 
-    fn find(bytes: &[u8], needle: &str) -> Option<String> {
-        search_text(bytes, &mut || false, &mut |line| {
+    fn search(bytes: &[u8], needle: &str) -> Searched<String> {
+        search_text(bytes, &mut |_| false, &mut |line| {
             line.contains(needle).then(|| line.to_owned())
         })
+    }
+
+    fn find(bytes: &[u8], needle: &str) -> Option<String> {
+        search(bytes, needle).line()
     }
 
     #[test]
@@ -602,30 +663,44 @@ mod tests {
     }
 
     #[test]
-    fn password_protected_broken_and_non_pdf_files_are_no_match() {
+    fn password_protected_broken_and_non_pdf_files_cant_be_searched() {
         let protected = fixtures::protected_pdf(&[&["secret text"]]);
-        assert_eq!(find(&protected, "secret"), None);
+        assert_eq!(search(&protected, "secret"), Searched::Broken);
         let mut broken = fixtures::pdf(&[&["needle"]], true);
         broken.truncate(broken.len() / 2);
-        let _ = find(&broken, "needle");
-        assert_eq!(find(b"needle in plain text", "needle"), None);
-        assert_eq!(find(b"%PDF-1.7\n garbage needle", "needle"), None);
+        let _ = search(&broken, "needle");
+        for bytes in [
+            &b"needle in plain text"[..],
+            b"%PDF-1.7\n garbage needle",
+            b"",
+        ] {
+            assert_eq!(search(bytes, "needle"), Searched::Broken);
+        }
     }
 
     #[test]
     fn stop_ends_the_search() {
         let bytes = fixtures::pdf(&[&["needle"]], false);
-        let hit: Option<()> = search_text(&bytes[..], &mut || true, &mut |_| Some(()));
-        assert_eq!(hit, None);
+        let hit = search_text(&bytes[..], &mut |_| true, &mut |_| Some(()));
+        assert_eq!(hit, Searched::Cut);
     }
 
     #[test]
-    fn only_the_first_pages_are_searched() {
-        let mut pages: Vec<&[&str]> = vec![&["filler"]; MAX_PAGES];
+    fn every_page_is_searched() {
+        let mut pages: Vec<&[&str]> = vec![&["filler"]; 400];
         pages.push(&["needle"]);
         let bytes = fixtures::pdf(&pages, true);
-        assert_eq!(find(&bytes, "filler").as_deref(), Some("filler"));
-        assert_eq!(find(&bytes, "needle"), None);
+        let mut steps = 0;
+        let hit = search_text(
+            &bytes[..],
+            &mut |at| {
+                steps += usize::from(at == At::Step);
+                false
+            },
+            &mut |line| line.contains("needle").then_some(()),
+        );
+        assert_eq!(hit, Searched::Found(()));
+        assert!(steps > pages.len(), "each page is a step");
     }
 
     #[test]
@@ -683,12 +758,12 @@ mod tests {
             ),
         ] {
             let page = vec![line; 60];
-            let bytes = fixtures::pdf(&vec![page.as_slice(); MAX_PAGES], true);
+            let bytes = fixtures::pdf(&vec![page.as_slice(); 300], true);
             let mut took: Vec<_> = (0..15)
                 .map(|_| {
                     let started = std::time::Instant::now();
-                    let found = search_text(&bytes[..], &mut || false, &mut |_| None::<()>);
-                    assert!(found.is_none());
+                    let found = search_text(&bytes[..], &mut |_| false, &mut |_| None::<()>);
+                    assert_eq!(found, Searched::Nothing);
                     started.elapsed()
                 })
                 .collect();

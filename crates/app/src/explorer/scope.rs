@@ -295,6 +295,7 @@ fn to_results(found: Found, generation: arke_core::service::Gen) -> SearchResult
         truncated: false,
         contents: false,
         read: 0,
+        unread: 0,
         similar,
     }
 }

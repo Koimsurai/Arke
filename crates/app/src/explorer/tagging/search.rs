@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use arke_core::content::{ContentMatcher, worth_reading};
+use arke_core::content::{ContentReader, Outcome, worth_reading};
 use arke_core::filter::{NameHits, filter_by_query};
 use arke_core::index_query::Query;
 use arke_core::search::MAX_HITS;
@@ -133,7 +133,8 @@ impl Looking {
             .paths
             .iter()
             .partition(|path| arke_core::fs::is_network_path(path));
-        let reader = self.query.content_needle().and_then(ContentMatcher::new);
+        let reader = self.query.content_needle().and_then(ContentReader::new);
+        let unread = || reader.as_ref().map_or(0, ContentReader::unread);
         let mut found: Vec<(&Path, Entry, Option<Arc<str>>)> = Vec::new();
         let mut silent: HashSet<Option<&std::ffi::OsStr>> = HashSet::new();
         let mut told = Instant::now();
@@ -146,23 +147,23 @@ impl Looking {
                 continue;
             }
             match self.fs.stat(path) {
-                Ok(entry) => {
-                    let line = match &reader {
-                        None => None,
-                        Some(reader) => {
-                            let alone = std::slice::from_ref(&entry);
-                            let named = find(alone, &self.query, None, true);
-                            if named.entries.is_empty() || !worth_reading(&entry) {
-                                continue;
-                            }
-                            let Some(line) = reader.find_in(&*self.fs, path, &self.cancel) else {
-                                continue;
-                            };
-                            Some(Arc::from(line))
+                Ok(entry) => match &reader {
+                    None => found.push((path, entry, None)),
+                    Some(reader) => {
+                        let alone = std::slice::from_ref(&entry);
+                        let named = find(alone, &self.query, None, true);
+                        if named.entries.is_empty() || !worth_reading(&entry) {
+                            continue;
                         }
-                    };
-                    found.push((path, entry, line));
-                }
+                        let (at, size) = (PathBuf::clone(path), entry.size);
+                        let file = (path.as_path(), entry);
+                        let outcome = reader.read(&*self.fs, at, size, file, &self.cancel);
+                        let Outcome::Match((path, entry), line) = outcome else {
+                            continue;
+                        };
+                        found.push((path, entry, Some(Arc::from(line))));
+                    }
+                },
                 Err(err) if err.kind() == io::ErrorKind::NotFound || at < local.len() => {}
                 Err(_no_answer) => {
                     silent.insert(server);
@@ -170,16 +171,28 @@ impl Looking {
             }
             if at + 1 == local.len() || told.elapsed() >= STREAM_EVERY {
                 told = Instant::now();
-                let _ = tx.send(self.results(&found, true));
+                let _ = tx.send(self.results(&found, unread(), true));
             }
         }
-        let _ = tx.send(self.results(&found, false));
+        // What the reader set aside: the big files, and those that take long.
+        let later = || reader.as_ref()?.read_later(&*self.fs, &self.cancel);
+        while let Some(outcome) = later() {
+            if let Outcome::Match((path, entry), line) = outcome {
+                found.push((path, entry, Some(Arc::from(line))));
+                let _ = tx.send(self.results(&found, unread(), true));
+            }
+        }
+        if self.cancel.load(Ordering::Relaxed) {
+            return;
+        }
+        let _ = tx.send(self.results(&found, unread(), false));
     }
 
     /// The items of `found` that the rest of the query leaves, in the order [`Listed`] says.
     fn results(
         &self,
         found: &[(&Path, Entry, Option<Arc<str>>)],
+        unread: u64,
         searching: bool,
     ) -> SearchResults {
         let entries: Vec<Entry> = found.iter().map(|(_, entry, _)| entry.clone()).collect();
@@ -244,6 +257,7 @@ impl Looking {
             truncated: false,
             contents: self.query.content_needle().is_some(),
             read: found.len() as u64,
+            unread,
         }
     }
 }

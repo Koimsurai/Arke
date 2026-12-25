@@ -2247,6 +2247,42 @@ info.unreadable_other:
   uk: "Не вдалося прочитати папок: %{count}"
   sk: "Nečitateľné priečinky: %{count}"
   cs: "Složky, které se nepodařilo přečíst: %{count}"
+info.unsearched_one:
+  en: "1 file wasn't searched"
+  zh-TW: "有 %{count} 個檔案沒搜尋"
+  zh-CN: "有 %{count} 个文件未搜索"
+  de: 1 Datei wurde nicht durchsucht
+  es: No se buscó en 1 archivo
+  pt-BR: 1 arquivo não foi pesquisado
+  ja: 1 個のファイルは検索できませんでした
+  ru: "Поиск не выполнен в 1 файле"
+  fr: "1 fichier n'a pas été fouillé"
+  ko: "파일 1개는 검색하지 못했습니다"
+  th: "ไม่ได้ค้นหา 1 ไฟล์"
+  vi: "%{count} tệp chưa được tìm kiếm"
+  it: La ricerca non è stata eseguita in 1 file
+  pl: Nie przeszukano 1 pliku
+  uk: Пошук не виконано в 1 файлі
+  sk: 1 súbor sa neprehľadal
+  cs: 1 soubor nebyl prohledán
+info.unsearched_other:
+  en: "%{count} files weren't searched"
+  zh-TW: "有 %{count} 個檔案沒搜尋"
+  zh-CN: "有 %{count} 个文件未搜索"
+  de: "%{count} Dateien wurden nicht durchsucht"
+  es: No se buscó en %{count} archivos
+  pt-BR: "%{count} arquivos não foram pesquisados"
+  ja: "%{count} 個のファイルは検索できませんでした"
+  ru: "Поиск не выполнен в файлах: %{count}"
+  fr: "%{count} fichiers n'ont pas été fouillés"
+  ko: "파일 %{count}개는 검색하지 못했습니다"
+  th: "ไม่ได้ค้นหา %{count} ไฟล์"
+  vi: "%{count} tệp chưa được tìm kiếm"
+  it: "La ricerca non è stata eseguita in %{count} file"
+  pl: "Nieprzeszukane pliki: %{count}"
+  uk: "Пошук не виконано у файлах: %{count}"
+  sk: "Neprehľadané súbory: %{count}"
+  cs: "Neprohledané soubory: %{count}"
 info.filtered:
   en: "%{shown} of %{total} items match"
   zh-TW: 符合 %{shown} 個，共 %{total} 個項目

@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
-use arke_core::tags::{Tag, TagColor, TagId, next_color};
+use arke_core::tags::{Tag, TagColor, TagId};
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, Entity, ExternalPaths, FocusHandle,
     Focusable as _, KeyBinding, MouseButton, MouseDownEvent, Pixels, Point, Render, ScrollHandle,
@@ -34,13 +34,14 @@ use super::super::drop_policy::Target;
 use super::super::ops::UndoHistory;
 use super::super::view::tag_marks::tag_mark;
 use super::colors::{OnPick, Pick, color_row};
+use super::finder::{Finder, Row};
 use super::{Explorer, names_of};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{Button, ButtonVariant, IconButton, IconButtonSize, MenuRow};
 use crate::explorer::DraggedFiles;
 use crate::key_reorder::{self, KeyMove, MoveEarlier, MoveFirst, MoveLast, MoveLater};
-use crate::keynav::{KeyStop as _, step_around};
+use crate::keynav::KeyStop as _;
 use crate::motion::Leaving;
 use crate::settings::SettingsStore;
 use crate::tags::{TagStore, TagUndo};
@@ -125,10 +126,6 @@ pub(in crate::explorer) enum Part {
 
 /// The list of tags, and the box in it.
 #[derive(Default)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "where the pointer is and what is shown, each on its own; not a state machine"
-)]
 pub(super) struct TagList {
     open: Option<Open>,
     /// A tag was dragged out of it and is still held: it is drawn faintly ([`ASIDE`]) and takes
@@ -139,15 +136,11 @@ pub(super) struct TagList {
     on_list: bool,
     /// Opens it, or closes it.
     timer: Option<Task<()>>,
-    find: Option<(Entity<TextInput>, Subscription)>,
+    /// The box and its rows; the strip of hues it shows is the one for the tag edited, too.
+    find: Finder,
     /// All of the list, for Tab.
     scope: Option<FocusHandle>,
     colors: Option<FocusHandle>,
-    /// The row the keyboard is on, once an arrow key was pressed.
-    at: Option<usize>,
-    /// The color picked for the tag about to be made, and whether the strip of hues is shown.
-    color: Option<TagColor>,
-    hues: bool,
     edit: Option<Edit>,
     scroll: ScrollHandle,
     bar: crate::scrollbar::ScrollbarDrag,
@@ -186,44 +179,7 @@ fn counted<K: PartialEq, T: Clone>(
     found
 }
 
-/// A row of the list.
-enum Row {
-    Tag(Tag),
-    /// Makes a tag called this.
-    Make(String),
-}
-
 impl TagList {
-    fn typed(&self, cx: &App) -> String {
-        self.find
-            .as_ref()
-            .map_or_else(String::new, |(find, _)| find.read(cx).query_text())
-    }
-
-    fn rows(&self, cx: &App) -> Vec<Row> {
-        let (tags, make) = crate::tags::find(&self.typed(cx), cx);
-        tags.into_iter()
-            .map(Row::Tag)
-            .chain(make.map(Row::Make))
-            .collect()
-    }
-
-    /// The row Enter takes: the one the arrows are on, else with something typed the tag called
-    /// just that, or the row that makes it.
-    fn current(&self, rows: &[Row], cx: &App) -> Option<usize> {
-        if let Some(at) = self.at {
-            return (!rows.is_empty()).then(|| at.min(rows.len() - 1));
-        }
-        let typed = arke_core::tags::clean_name(&self.typed(cx));
-        if typed.is_empty() {
-            return None;
-        }
-        rows.iter().position(|row| match row {
-            Row::Tag(tag) => arke_core::tags::same_name(&tag.name, &typed),
-            Row::Make(_) => true,
-        })
-    }
-
     fn say(&mut self, text: String) {
         self.said = (self.said.0 + 1, Some(text));
     }
@@ -232,7 +188,7 @@ impl TagList {
     fn input(&self) -> Option<&Entity<TextInput>> {
         match &self.edit {
             Some(edit) => Some(&edit.name),
-            None => self.find.as_ref().map(|(find, _)| find),
+            None => self.find.input(),
         }
     }
 }
@@ -290,7 +246,7 @@ impl Explorer {
 
     /// The box, made when the list is first opened.
     fn tag_box(&mut self, window: &Window, cx: &mut Context<Self>) -> Entity<TextInput> {
-        if let Some((find, _)) = &self.tagging.list.find {
+        if let Some(find) = self.tagging.list.find.input() {
             return find.clone();
         }
         let find = cx.new(|cx| TextInput::new(t!("tag.find"), cx).key_stop());
@@ -301,7 +257,7 @@ impl Explorer {
                 |this, _, event: &InputEvent, window, cx| match event {
                     InputEvent::Changed => {
                         let list = &mut this.tagging.list;
-                        list.at = None;
+                        list.find.at = None;
                         list.scroll.scroll_to_item(0);
                         this.tagging.over = None;
                         this.say_tag_row(cx);
@@ -314,7 +270,7 @@ impl Explorer {
         let list = &mut self.tagging.list;
         list.scope = Some(cx.focus_handle());
         list.colors = Some(cx.focus_handle());
-        list.find = Some((find.clone(), heard));
+        list.find.set_input(find.clone(), vec![heard]);
         find
     }
 
@@ -325,8 +281,8 @@ impl Explorer {
         list.closing = None;
         list.aside = false;
         if list.open.is_none() {
-            list.at = None;
-            list.hues = false;
+            list.find.at = None;
+            list.find.hues = false;
         }
         list.open = Some(open);
         if open == Open::Held {
@@ -352,11 +308,8 @@ impl Explorer {
         }
         list.on_list = false;
         list.edit = None;
-        list.at = None;
-        list.color = None;
-        if let Some((find, _)) = &list.find {
-            find.update(cx, |find, cx| find.set_text("", cx));
-        }
+        list.find.forget_color();
+        list.find.clear(cx);
         self.tagging.over = None;
         Leaving::start(self, (), |this| &mut this.tagging.list.closing, cx);
         if held {
@@ -372,10 +325,9 @@ impl Explorer {
             self.stop_tag_edit(window, cx);
             return;
         }
-        let typed = !self.tagging.list.typed(cx).is_empty();
-        if typed && let Some((find, _)) = &self.tagging.list.find {
-            find.update(cx, |find, cx| find.set_text("", cx));
-            self.tagging.list.at = None;
+        let find = &mut self.tagging.list.find;
+        if !find.typed(cx).is_empty() {
+            find.clear(cx);
             cx.notify();
             return;
         }
@@ -427,12 +379,11 @@ impl Explorer {
             cx.propagate();
             return;
         }
-        let rows = list.rows(cx);
+        let rows = list.find.rows(cx);
         if rows.is_empty() {
             return;
         }
-        let at = step_around(list.current(&rows, cx), rows.len(), forward);
-        list.at = Some(at);
+        let at = list.find.step(&rows, forward, cx);
         list.scroll.scroll_to_item(at);
         // As under the pointer: what has the tag is lit.
         self.tagging.over = match &rows[at] {
@@ -448,9 +399,9 @@ impl Explorer {
         if !crate::a11y::active() {
             return;
         }
-        let list = &self.tagging.list;
-        let rows = list.rows(cx);
-        let Some(row) = list.current(&rows, cx).and_then(|at| rows.get(at)) else {
+        let find = &self.tagging.list.find;
+        let rows = find.rows(cx);
+        let Some(row) = find.current(&rows, cx).and_then(|at| rows.get(at)) else {
             return;
         };
         let text = match row {
@@ -493,9 +444,9 @@ impl Explorer {
 
     /// Enter, or a click on row `at`: the tag is pinned or let go of, or made.
     fn take_tag_row(&mut self, at: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
-        let list = &self.tagging.list;
-        let rows = list.rows(cx);
-        let Some(row) = at.or_else(|| list.current(&rows, cx)) else {
+        let find = &self.tagging.list.find;
+        let rows = find.rows(cx);
+        let Some(row) = at.or_else(|| find.current(&rows, cx)) else {
             return;
         };
         match rows.into_iter().nth(row) {
@@ -511,17 +462,11 @@ impl Explorer {
                 }
             }
             Some(Row::Make(name)) => {
-                let color = self.tagging.list.color.take();
-                let store = TagStore::global(cx);
-                store.update(cx, |store, cx| store.make_tag(&name, color, cx));
                 let list = &mut self.tagging.list;
-                list.hues = false;
+                list.find.make(&name, cx);
                 list.say(t!("tag.made", name = name).into_owned());
-                if let Some((find, _)) = &list.find {
-                    find.update(cx, |find, cx| find.set_text("", cx));
-                }
+                list.find.clear(cx);
                 // The new one is the last: in sight.
-                list.at = None;
                 list.scroll.scroll_to_bottom();
                 self.refocus_tag_list(window, cx);
             }
@@ -544,11 +489,11 @@ impl Explorer {
     /// Shift+Alt with the arrows: the tag the keyboard is on moves in the list.
     fn move_tag_row(&mut self, to: KeyMove, cx: &mut Context<Self>) {
         let list = &self.tagging.list;
-        if list.edit.is_some() || !list.typed(cx).is_empty() {
+        if list.edit.is_some() || !list.find.typed(cx).is_empty() {
             return;
         }
-        let rows = list.rows(cx);
-        let Some(at) = list.current(&rows, cx) else {
+        let rows = list.find.rows(cx);
+        let Some(at) = list.find.current(&rows, cx) else {
             return;
         };
         let (Some(Row::Tag(tag)), Some(to)) =
@@ -559,7 +504,7 @@ impl Explorer {
         let id = tag.id;
         TagStore::global(cx).update(cx, |_, cx| TagStore::move_tag(id, to, cx));
         let list = &mut self.tagging.list;
-        list.at = Some(to);
+        list.find.at = Some(to);
         list.scroll.scroll_to_item(to);
         list.say(key_reorder::position_text(to, rows.len()));
         cx.notify();
@@ -598,7 +543,7 @@ impl Explorer {
             );
         let focus = name.focus_handle(cx);
         let list = &mut self.tagging.list;
-        list.hues = matches!(known.color, TagColor::Custom(_));
+        list.find.hues = matches!(known.color, TagColor::Custom(_));
         list.edit = Some(Edit {
             tag,
             name,
@@ -649,8 +594,8 @@ impl Explorer {
     /// Back to the list.
     fn stop_tag_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.tagging.list.edit = None;
-        self.tagging.list.hues = false;
-        if let Some((find, _)) = &self.tagging.list.find {
+        self.tagging.list.find.hues = false;
+        if let Some(find) = self.tagging.list.find.input() {
             let find = find.focus_handle(cx);
             window.focus(&find, cx);
         }
@@ -970,9 +915,10 @@ impl Explorer {
             .on_action(cx.listener(|this, _: &TagDown, _, cx| this.step_tag_row(true, cx)))
             .on_action(cx.listener(|this, _: &TagEdit, window, cx| {
                 let list = &this.tagging.list;
-                let rows = list.rows(cx);
+                let rows = list.find.rows(cx);
+                let current = list.find.current(&rows, cx);
                 if list.edit.is_none()
-                    && let Some(Row::Tag(tag)) = list.current(&rows, cx).and_then(|at| rows.get(at))
+                    && let Some(Row::Tag(tag)) = current.and_then(|at| rows.get(at))
                 {
                     this.edit_tag(tag.id, window, cx);
                 }
@@ -1025,8 +971,8 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let list = &self.tagging.list;
-        let rows = list.rows(cx);
-        let current = list.current(&rows, cx);
+        let rows = list.find.rows(cx);
+        let current = list.find.current(&rows, cx);
         let counts = self.tag_counts(cx);
         let making = matches!(rows.last(), Some(Row::Make(_)));
         let count = rows.len();
@@ -1048,7 +994,7 @@ impl Explorer {
                 self.render_tag_row(ix, tag, count, current == Some(ix), cx)
             }
             Row::Make(name) => {
-                let color = list.color.unwrap_or_else(|| next_color(tags));
+                let color = list.find.new_color(tags);
                 Self::render_make_row(ix, &name, color, current == Some(ix), cx)
             }
         });
@@ -1063,10 +1009,9 @@ impl Explorer {
             .children(drawn);
         let names = SettingsStore::try_global(cx).is_some_and(|s| s.read(cx).settings.tag_names);
         let colors = making.then(|| {
-            let picked = list.color.unwrap_or_else(|| next_color(tags));
             div().px(theme::s_12()).pt(theme::s_4()).child(color_row(
-                picked,
-                list.hues,
+                list.find.new_color(tags),
+                list.find.hues,
                 list.colors.as_ref(),
                 window,
                 &Self::on_new_color(cx),
@@ -1075,7 +1020,7 @@ impl Explorer {
         div()
             .flex()
             .flex_col()
-            .children(list.find.as_ref().map(|(find, _)| {
+            .children(list.find.input().map(|find| {
                 div()
                     .px(theme::s_8())
                     .pb(theme::s_4())
@@ -1241,11 +1186,7 @@ impl Explorer {
         let this = cx.entity().downgrade();
         Rc::new(move |pick, window, cx| {
             let _ = this.update(cx, |this, cx| {
-                let list = &mut this.tagging.list;
-                match pick {
-                    Pick::Color(color) => list.color = Some(color),
-                    Pick::Hues => list.hues = !list.hues,
-                }
+                this.tagging.list.find.pick(pick);
                 this.keep_tag_keys(window, cx);
                 cx.notify();
             });
@@ -1260,7 +1201,7 @@ impl Explorer {
                     Pick::Color(color) => {
                         this.name_tag(Some(color), cx);
                     }
-                    Pick::Hues => this.tagging.list.hues = !this.tagging.list.hues,
+                    Pick::Hues => this.tagging.list.find.pick(pick),
                 }
                 this.keep_tag_keys(window, cx);
                 cx.notify();
@@ -1323,7 +1264,7 @@ impl Explorer {
             })
             .child(div().px(theme::s_4()).child(color_row(
                 tag.color,
-                self.tagging.list.hues,
+                self.tagging.list.find.hues,
                 self.tagging.list.colors.as_ref(),
                 window,
                 &Self::on_edit_color(cx),

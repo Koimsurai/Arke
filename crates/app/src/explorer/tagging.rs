@@ -13,12 +13,14 @@
 //! - Several can be pinned; any of them is enough to be lit.
 
 mod colors;
+mod finder;
 mod list;
 mod places;
 mod search;
 mod sticking;
 
 pub(crate) use colors::{OnPick, Pick, color_row};
+pub(super) use finder::{Finder, Row};
 pub(super) use list::{TagDrag, bind_keys, tag_over};
 pub(super) use search::{Among, Listed, TagSearch, find};
 pub(super) use sticking::carried;

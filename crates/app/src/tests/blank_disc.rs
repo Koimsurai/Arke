@@ -38,11 +38,9 @@ fn a_blank_disc_shows_a_note_and_burns_in_file_explorer(cx: &mut TestAppContext)
         v.blank_disc.as_deref() == Some(Path::new(DISC))
     });
     view.update(cx, |v, _| v.burn_in_file_explorer());
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while shell.revealed.lock().is_empty() {
-        assert!(Instant::now() < deadline, "File Explorer was not asked");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_shell("File Explorer was not asked", || {
+        !shell.revealed.lock().is_empty()
+    });
     assert_eq!(
         *shell.revealed.lock(),
         [(PathBuf::from(DISC), false)],

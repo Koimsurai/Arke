@@ -8,6 +8,7 @@
 
 use std::sync::Arc;
 
+use super::kit::{change, refresh};
 use super::*;
 use crate::settings::SettingsStore;
 use crate::shell::{Place, PlaceKind};
@@ -17,11 +18,6 @@ const SHARE: &str = r"\\nas\docs";
 /// The names the sidebar gives their rows by default.
 const DRIVE_ROW: &str = r"docs (\\nas) (Z:)";
 const SHARE_ROW: &str = "docs (nas)";
-
-fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut crate::settings::Settings) + 'static) {
-    cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
-    cx.run_until_parked();
-}
 
 /// "Remove from the list" on the share, as the sidebar's menu does.
 fn forget(cx: &mut VisualTestContext, share: &str) {
@@ -97,13 +93,6 @@ fn window_on(
     (ws, cx)
 }
 
-fn refresh(cx: &mut VisualTestContext) {
-    for _ in 0..3 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
-}
-
 /// The sidebar draws a row with this label.
 fn sidebar_shows(cx: &mut VisualTestContext, label: &str) -> bool {
     refresh(cx);
@@ -141,11 +130,9 @@ fn rename_from_menu(cx: &mut VisualTestContext, row: &str) {
 /// Opens This PC's drive `C:` with its chevron, so its folders have rows.
 fn open_drive_c(cx: &mut VisualTestContext) {
     click_drawn(cx, r"chev-0-C:\");
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !sidebar_shows(cx, "a") {
-        assert!(Instant::now() < deadline, "C: never listed its folders");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(cx, "C: never listed its folders", |cx| {
+        sidebar_shows(cx, "a")
+    });
 }
 
 /// Starts renaming the place at `path` from the menu of its sidebar row (named `row`), types

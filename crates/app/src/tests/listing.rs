@@ -378,11 +378,7 @@ fn watcher_changes_update_list_incrementally(cx: &mut TestAppContext) {
     fs.insert_dir(dir_path, vec![file("a.txt", 1), file("c.txt", 1)]);
     let (view, cx) = setup(cx, Arc::clone(&fs), Arc::default(), r"C:\w");
     wait_until(cx, &view, "load", loaded(r"C:\w"));
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while fs.watcher_count(dir_path) == 0 {
-        assert!(Instant::now() < deadline, "watcher did not start");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_watcher(&fs, dir_path);
     let reads_before = fs.read_dir_calls();
 
     fs.add_file(dir_path, "b.txt", 1);
@@ -408,11 +404,7 @@ fn lost_watch_changes_relist_the_folder(cx: &mut TestAppContext) {
     let (view, cx) = setup(cx, Arc::clone(&fs), Arc::default(), r"C:\x");
     wait_until(cx, &view, "load", loaded(r"C:\x"));
     let watching = |fs: &FakeFs| {
-        let deadline = Instant::now() + Duration::from_secs(20);
-        while fs.watcher_count(dir_path) == 0 {
-            assert!(Instant::now() < deadline, "watcher did not start");
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        wait_watcher(fs, dir_path);
     };
     watching(&fs);
     for i in 0..5000 {
@@ -437,11 +429,7 @@ fn many_changes_in_a_large_folder_merge_without_relisting(cx: &mut TestAppContex
     fs.insert_many(big, 100_000);
     let (view, cx) = setup(cx, Arc::clone(&fs), Arc::default(), r"C:\big");
     wait_until(cx, &view, "load", loaded(r"C:\big"));
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while fs.watcher_count(big) == 0 {
-        assert!(Instant::now() < deadline, "watcher did not start");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_watcher(&fs, big);
     let reads_before = fs.read_dir_calls();
     let added: Vec<String> = (0..60).map(|i| format!("a-new-{i:02}.txt")).collect();
     for name in &added {
@@ -501,11 +489,7 @@ fn failed_navigation_keeps_current_directory(cx: &mut TestAppContext) {
         );
     });
     // The watcher should restart.
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while fs.watcher_count(Path::new(r"C:\home")) == 0 {
-        assert!(Instant::now() < deadline, "watcher did not restart");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_watcher(&fs, Path::new(r"C:\home"));
 }
 
 #[gpui::test]
@@ -519,11 +503,7 @@ fn opening_files_and_loading_places_run_off_ui_thread(cx: &mut TestAppContext) {
     wait_until(cx, &view, "sidebar", |v| !v.places.is_empty());
 
     cx.simulate_keystrokes("down enter");
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while shell.opened.lock().is_empty() {
-        assert!(Instant::now() < deadline, "file was not opened");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_shell("file was not opened", || !shell.opened.lock().is_empty());
     assert_eq!(
         shell.opened.lock().as_slice(),
         [PathBuf::from(r"C:\home\readme.md")]
@@ -645,11 +625,7 @@ fn multi_select_survives_sort_and_watcher(cx: &mut TestAppContext) {
     );
 
     // Deleted items leave the selection.
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while fs.watcher_count(dir_path) == 0 {
-        assert!(Instant::now() < deadline, "watcher did not start");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_watcher(&fs, dir_path);
     fs.remove(dir_path, "a.txt");
     fs.emit_changed(dir_path, &["a.txt"]);
     wait_until(cx, &view, "update after delete", |v| names(v).len() == 3);

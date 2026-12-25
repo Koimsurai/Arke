@@ -7,15 +7,11 @@
 
 use gpui::Modifiers;
 
+pub(super) use super::kit::change;
 use super::*;
 use crate::build_info::Channel;
 use crate::settings::SettingsStore;
 use crate::update::{Release, Stopped, UpdateState};
-
-pub(super) fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut crate::settings::Settings)) {
-    cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
-    cx.run_until_parked();
-}
 
 /// Starts over as a release build of `version` (what a restart after an update does), with the
 /// settings the previous version left.
@@ -1158,18 +1154,12 @@ fn an_installer_that_stops_early_leaves_arke_open(cx: &mut TestAppContext) {
         .spawn()
         .unwrap();
     cx.update(|_, cx| crate::update::watch_setup(child, None, cx));
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !matches!(
-        cx.update(|_, cx| UpdateState::get(cx)),
-        UpdateState::Failed(_)
-    ) {
-        assert!(
-            Instant::now() < deadline,
-            "timed out waiting for the installer to exit"
-        );
-        std::thread::sleep(Duration::from_millis(5));
-        cx.run_until_parked();
-    }
+    wait(cx, "the installer to exit", |cx| {
+        matches!(
+            cx.update(|_, cx| UpdateState::get(cx)),
+            UpdateState::Failed(_)
+        )
+    });
     match cx.update(|_, cx| UpdateState::get(cx)) {
         UpdateState::Failed(message) => assert!(message.contains("installer"), "{message}"),
         other => panic!("{other:?}"),
@@ -1195,18 +1185,12 @@ fn a_declined_installer_keeps_the_notice_with_a_retry(cx: &mut TestAppContext) {
         .spawn()
         .unwrap();
     cx.update(|_, cx| crate::update::watch_setup(child, None, cx));
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !matches!(
-        cx.update(|_, cx| UpdateState::get(cx)),
-        UpdateState::Canceled(..)
-    ) {
-        assert!(
-            Instant::now() < deadline,
-            "timed out waiting for the installer"
-        );
-        std::thread::sleep(Duration::from_millis(5));
-        cx.run_until_parked();
-    }
+    wait(cx, "the installer", |cx| {
+        matches!(
+            cx.update(|_, cx| UpdateState::get(cx)),
+            UpdateState::Canceled(..)
+        )
+    });
     match cx.update(|_, cx| UpdateState::get(cx)) {
         UpdateState::Canceled(r, exe, why) => {
             assert_eq!((r.version.as_str(), exe), ("0.4.0", installer));

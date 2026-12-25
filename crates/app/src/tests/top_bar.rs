@@ -10,20 +10,14 @@
 
 use std::sync::Arc;
 
-use gpui::{Bounds, Focusable as _, Modifiers, MouseButton, Pixels, Point, point, px, size};
+use gpui::{Bounds, Modifiers, MouseButton, Pixels, Point, point, px, size};
 
+use super::kit::{bounds, click_at_and_settle as press, searching, settle};
 use super::*;
 use crate::theme;
 
 const DEEP: &str = r"C:\top1\projects\clients\acme\reports";
 const OTHER: &str = r"C:\other";
-
-fn settle(cx: &mut VisualTestContext) {
-    for _ in 0..4 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
-}
 
 /// The title row has Windows' shield only while Arke runs as administrator on its own (#955).
 #[gpui::test]
@@ -145,30 +139,8 @@ fn split(
     right
 }
 
-fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> {
-    cx.debug_bounds(selector)
-        .unwrap_or_else(|| panic!("{selector} drawn"))
-}
-
 fn near(a: Pixels, b: Pixels, within: f32) -> bool {
     (a - b).abs() <= px(within)
-}
-
-/// Whether `view`'s search box has keyboard focus.
-fn searching(cx: &mut VisualTestContext, view: &Entity<Explorer>) -> bool {
-    cx.update(|window, cx| {
-        view.read(cx)
-            .filter_input_for_test()
-            .read(cx)
-            .focus_handle(cx)
-            .is_focused(window)
-    })
-}
-
-fn press(cx: &mut VisualTestContext, at: Point<Pixels>) {
-    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
-    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
-    settle(cx);
 }
 
 const LONG_QUERY: &str = "quarterly budget review summary for the acme corporation account \

@@ -8,6 +8,8 @@
 use arke_core::compare::Mark;
 use std::sync::Arc;
 
+// `settle` here: a few frames, so the workspace has noticed a page that closed.
+use super::kit::{change, folders, open_tabs, p, refresh as settle};
 use super::*;
 use crate::saved_workspaces::WorkspaceStore;
 use crate::workspace::{CompareFolders, SelectDifferences, ToggleSyncBrowsing};
@@ -19,22 +21,6 @@ fn active(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> usize {
 fn sorted(mut names: Vec<String>) -> Vec<String> {
     names.sort();
     names
-}
-
-fn p(path: &str) -> PathBuf {
-    PathBuf::from(path)
-}
-
-/// Opens tabs on `paths` after the first one and waits for each to list.
-fn open_tabs(ws: &Entity<Workspace>, cx: &mut VisualTestContext, paths: &[&str]) {
-    for path in paths {
-        ws.update_in(cx, |ws, window, cx| {
-            let at = ws.tab_views().count();
-            ws.open_tab(p(path), at, true, window, cx);
-        });
-        let view = ws.update(cx, |ws, _| ws.active_view().clone());
-        wait_until(cx, &view, path, loaded(path));
-    }
 }
 
 /// Splits the active tab and sends the right pane to `right`; returns both panes.
@@ -1374,15 +1360,9 @@ fn a_folder_shortcut_opens_its_target_in_a_new_tab(cx: &mut TestAppContext) {
     wait_until(cx, &first, "load", loaded(r"C:\a"));
     cx.run_until_parked();
     let wait_for_tabs = |cx: &mut VisualTestContext, count: usize| {
-        let deadline = Instant::now() + Duration::from_secs(20);
-        while tab_count(&ws, cx) != count {
-            cx.run_until_parked();
-            assert!(
-                Instant::now() < deadline,
-                "timed out waiting for {count} tabs"
-            );
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        wait(cx, &format!("{count} tabs"), |cx| {
+            tab_count(&ws, cx) == count
+        });
     };
 
     // The menu: the row is there, and the target opens behind this tab.
@@ -1991,14 +1971,6 @@ fn toolbar_back_and_forward_step_through_home(cx: &mut TestAppContext) {
     assert_eq!(page(cx), None);
 }
 
-/// A few frames, so the workspace has noticed a page that closed.
-fn settle(cx: &mut VisualTestContext) {
-    for _ in 0..3 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
-}
-
 /// #490: closing Home (its button, Esc, Settings) over the folder it was opened from is a step
 /// back: Forward opens it again, and Back from there is the folder.
 #[gpui::test]
@@ -2520,13 +2492,6 @@ fn ctrl_b_slides_the_sidebar(cx: &mut TestAppContext) {
     crate::motion::force_for_test(false);
 }
 
-fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut crate::settings::Settings) + 'static) {
-    cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx));
-    });
-    cx.run_until_parked();
-}
-
 /// #122: collapsed, the column also has the pinned folders, the Recycle Bin, the Shelf and the
 /// drives (as their letters).
 #[gpui::test]
@@ -2776,11 +2741,7 @@ fn background_tab_is_current_when_switched_back(cx: &mut TestAppContext) {
     open_tabs(&ws, cx, &[r"C:\b"]);
     assert_eq!(active(&ws, cx), 1);
     let a = Path::new(r"C:\a");
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while fs.watcher_count(a) == 0 {
-        assert!(Instant::now() < deadline, "watcher did not start");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_watcher(&fs, a);
     let reads = fs.read_dir_calls();
     fs.add_file(a, "while-away.txt", 1);
     fs.remove(a, "file_000000.txt");
@@ -3610,14 +3571,6 @@ fn go(view: &Entity<Explorer>, cx: &mut VisualTestContext, path: &str) {
     wait_until(cx, view, path, loaded(path));
 }
 
-fn folders(paths: &[&str]) -> Arc<FakeFs> {
-    let fs = FakeFs::new();
-    for path in paths {
-        fs.insert_many(*path, 1);
-    }
-    fs
-}
-
 /// A row chosen after the pane's history moved under the open menu (a slow folder finished
 /// loading) still goes to the folder it named; one whose folder left that side does nothing.
 /// Rows tell two folders of the same name apart by where they are.
@@ -3806,17 +3759,11 @@ fn a_history_jump_on_the_other_side_of_a_split(cx: &mut TestAppContext) {
     assert_eq!(at(&right, cx), Some(p(r"C:\c")));
 
     // The keys go to the pane the jump focused; a busy machine may take a moment to get there.
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !cx.update(|window, cx| {
-        gpui::Focusable::focus_handle(left.read(cx), cx).contains_focused(window, cx)
-    }) {
-        assert!(
-            Instant::now() < deadline,
-            "the jump left the focus on the pane"
-        );
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(cx, "the jump left the focus on the pane", |cx| {
+        cx.update(|window, cx| {
+            gpui::Focusable::focus_handle(left.read(cx), cx).contains_focused(window, cx)
+        })
+    });
     // The steps stay in line: forward on the left comes back after the right's own step. Back
     // and forward go through the workspace as the keys' handler does (the keys themselves are
     // covered by the tests above): a key reaches it through the window's last drawn frame and
@@ -4017,12 +3964,7 @@ fn a_file_typed_in_a_pinned_tab_opens_without_a_duplicate_tab(cx: &mut TestAppCo
     cx.simulate_input(r"C:\q\y.txt");
     cx.simulate_keystrokes("enter");
     wait_shell_in(cx, "opened", || shell.opened.lock().len() == 2);
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while tab_count(&ws, cx) < 2 {
-        assert!(Instant::now() < deadline, "no tab opened");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(cx, "no tab opened", |cx| tab_count(&ws, cx) >= 2);
     let q = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &q, "q with y selected", |e| {
         loaded(r"C:\q")(e) && selected_name(e).as_deref() == Some("y.txt")

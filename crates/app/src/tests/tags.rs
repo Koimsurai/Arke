@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 use arke_core::tags::{TagColor, TagId, merged};
 use gpui::{Focusable as _, Modifiers, MouseButton, point, px};
 
+use super::kit::change as change_settings;
 use super::tab_drag::{move_to, release_at, start_row_drag};
 use super::*;
 use crate::explorer::{FocusSearch, ViewMode, drawn};
@@ -227,11 +228,6 @@ fn button(cx: &mut VisualTestContext, name: &str) -> bool {
     screen::connect(cx);
     let labels = screen::Screen::read(cx).labels("Button");
     labels.iter().any(|label| label == name)
-}
-
-fn change_settings(cx: &mut VisualTestContext, f: impl FnOnce(&mut crate::settings::Settings)) {
-    cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
-    cx.run_until_parked();
 }
 
 fn notice(cx: &mut VisualTestContext, view: &Entity<Explorer>) -> Option<String> {

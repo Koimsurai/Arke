@@ -8,6 +8,8 @@
 use arke_core::format::format_size;
 use gpui::Modifiers;
 
+pub(super) use super::click_drawn as click;
+use super::kit::single_click as set_single_click;
 use super::screen::Screen;
 use super::*;
 use crate::properties::{Properties, Tri};
@@ -63,15 +65,7 @@ pub(super) fn wait_for(
     what: &str,
     pred: impl Fn(&Properties) -> bool,
 ) {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        cx.run_until_parked();
-        if view.update(cx, |v, _| pred(v)) {
-            return;
-        }
-        assert!(Instant::now() < deadline, "timed out waiting for: {what}");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(cx, what, |cx| view.update(cx, |v, _| pred(v)));
 }
 
 pub(super) fn ready(cx: &mut VisualTestContext, view: &Entity<Properties>) {
@@ -81,14 +75,6 @@ pub(super) fn ready(cx: &mut VisualTestContext, view: &Entity<Properties>) {
         "the items to be read",
         Properties::is_loaded_for_test,
     );
-}
-
-pub(super) fn click(cx: &mut VisualTestContext, id: &'static str) {
-    let bounds = cx
-        .debug_bounds(id)
-        .unwrap_or_else(|| panic!("{id} should be drawn"));
-    cx.simulate_click(bounds.center(), Modifiers::none());
-    cx.run_until_parked();
 }
 
 /// The window as a screen reader reads it.
@@ -1009,18 +995,6 @@ fn properties_windows(cx: &mut VisualTestContext) -> Vec<gpui::WindowHandle<Prop
         .into_iter()
         .filter_map(|w| w.downcast::<Properties>())
         .collect()
-}
-
-fn set_single_click(on: bool, cx: &TestAppContext) {
-    cx.update(|cx| {
-        crate::prefs::apply(
-            &crate::settings::Settings {
-                single_click: on,
-                ..crate::settings::Settings::default()
-            },
-            cx,
-        );
-    });
 }
 
 /// #493: with "Open items with a single click", Alt+click opens the Properties window for the

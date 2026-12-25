@@ -6,6 +6,7 @@
 //! time ("↺", its menu), by page or all at once, with a confirmation and "Undo"
 //! (`workspace/settings_panel/reset.rs`).
 
+use super::kit::press;
 use super::*;
 use crate::settings::{Settings, SettingsStore, SortBy, ThemeMode};
 
@@ -54,12 +55,6 @@ fn focused(cx: &mut VisualTestContext) -> (String, String) {
     let screen = screen::Screen::read(cx);
     let node = screen.focused().expect("something has the keyboard");
     (node.role().to_owned(), node.label().to_owned())
-}
-
-/// Presses and releases `key`: a control is pressed on the release of Space or Enter.
-fn press(cx: &mut VisualTestContext, key: &'static str) {
-    cx.simulate_keystrokes(key);
-    super::dialog_keys::release(cx, key);
 }
 
 /// The open confirmation's title, if one is shown.

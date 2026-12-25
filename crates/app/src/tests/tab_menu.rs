@@ -8,20 +8,9 @@
 
 use gpui::{Modifiers, MouseButton, point, px, size};
 
+use super::kit::{folders, p, refresh as settle};
 use super::*;
 use crate::settings::{Session, SessionTab, SettingsStore, TabLayout};
-
-fn p(path: &str) -> PathBuf {
-    PathBuf::from(path)
-}
-
-fn folders(paths: &[&str]) -> Arc<FakeFs> {
-    let fs = FakeFs::new();
-    for path in paths {
-        fs.insert_many(*path, 1);
-    }
-    fs
-}
 
 /// A window on `dirs[0]` with a tab on each of the other folders after it, the last one shown.
 /// Folders may be spelled differently from each other (`C:\Work`, `c:\work`): each is its own
@@ -329,13 +318,6 @@ fn tab_width(cx: &mut VisualTestContext, ix: usize) -> gpui::Pixels {
         .unwrap_or_else(|| panic!("tab {ix} should be drawn"))
         .size
         .width
-}
-
-fn settle(cx: &mut VisualTestContext) {
-    for _ in 0..3 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
 }
 
 /// Closing tabs in a row with the mouse on the horizontal strip: the tabs left keep their widths

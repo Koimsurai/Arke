@@ -4,6 +4,7 @@
 
 //! GPUI tests for PDF and Office previews, cloud sync states and the shelf.
 
+use super::kit::show_preview_pane;
 use super::*;
 use crate::explorer::drop_policy::{Role, Target};
 use crate::explorer::{PreviewBody, ShelfDrag};
@@ -619,12 +620,9 @@ fn shelf_collects_items_and_copies_or_moves_them(cx: &mut TestAppContext) {
     view.update(cx, |v, cx| whole_shelf_to_here(v, true, cx));
     wait_shell("move", || shell.ops().len() == 3);
     assert!(matches!(shell.ops()[2], FileOp::Move { .. }));
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !shelf_paths(cx).is_empty() {
-        assert!(Instant::now() < deadline, "moved items still on the shelf");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(cx, "moved items still on the shelf", |cx| {
+        shelf_paths(cx).is_empty()
+    });
 }
 
 /// #2203: the shelf's buttons as commands, for the keyboard: "Show shelf" opens it with the
@@ -739,12 +737,9 @@ fn missing_shelf_items_are_marked_and_skipped(cx: &mut TestAppContext) {
         let fs: Arc<dyn arke_core::Fs> = Arc::clone(&v.services.fs);
         ShelfStore::global(cx).update(cx, |s, cx| s.recheck(fs, cx));
     });
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !shelf_paths(cx).iter().any(|(_, _, missing)| *missing) {
-        assert!(Instant::now() < deadline, "not marked missing");
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(cx, "not marked missing", |cx| {
+        shelf_paths(cx).iter().any(|(_, _, missing)| *missing)
+    });
     assert_eq!(
         shelf_paths(cx),
         [
@@ -1069,17 +1064,6 @@ fn quick_look_previews_office_files(cx: &mut TestAppContext) {
             Some(("e.doc", PreviewBody::Nothing))
         )
     });
-}
-
-/// Turns the preview pane on (through settings, like the toolbar button) in a window wide enough
-/// for it.
-fn show_preview_pane(cx: &mut VisualTestContext) {
-    cx.simulate_resize(gpui::size(gpui::px(1500.), gpui::px(800.)));
-    cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx)
-            .update(cx, |s, cx| s.update(|st| st.preview_pane = true, cx));
-    });
-    cx.run_until_parked();
 }
 
 /// The preview pane scrolls through every page of a PDF, not just the first: pages render as

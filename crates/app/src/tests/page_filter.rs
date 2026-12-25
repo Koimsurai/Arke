@@ -523,13 +523,7 @@ fn a_page_of_its_own_filters_long_lists_in_the_background(cx: &mut TestAppContex
     });
     cx.run_until_parked();
     cx.simulate_input("x_03999");
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        cx.run_until_parked();
-        if page.update(cx, |p, _| p.shown_names()) == ["x_03999"] {
-            break;
-        }
-        assert!(Instant::now() < deadline, "background filter never landed");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(cx, "background filter never landed", |cx| {
+        page.update(cx, |p, _| p.shown_names()) == ["x_03999"]
+    });
 }

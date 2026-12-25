@@ -7,6 +7,7 @@
 
 use std::fmt::Write as _;
 
+use super::kit::show_preview_pane;
 use super::*;
 use crate::explorer::{PreviewBody, take_built_rows_for_test};
 use gpui::{point, px};
@@ -14,15 +15,6 @@ use gpui::{point, px};
 /// Most line rows a frame of the pane may build: the lines on screen and a few around them. The
 /// head alone holds thousands of these lines; all of them were laid out before.
 const ON_SCREEN_MAX: usize = 120;
-
-fn show_preview_pane(cx: &mut VisualTestContext) {
-    cx.simulate_resize(gpui::size(px(1500.), px(800.)));
-    cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx)
-            .update(cx, |s, cx| s.update(|st| st.preview_pane = true, cx));
-    });
-    cx.run_until_parked();
-}
 
 /// `count` lines `line 0000000` up, joined by line breaks (no break after the last).
 fn numbered(count: usize) -> String {

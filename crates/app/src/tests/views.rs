@@ -8,15 +8,12 @@
 use gpui::{Modifiers, ScrollDelta, ScrollEvent, point, px};
 use std::sync::Arc;
 
+use super::kit::sep;
 use super::*;
 use crate::explorer::{IconSize, ViewMode};
 use crate::folder_views::FolderViewStore;
 use crate::media::MediaKey;
 use crate::settings::SettingsStore;
-
-fn sep(parts: &[&str]) -> String {
-    parts.join(&arke_core::tree::SEP.to_string())
-}
 
 fn icons_of(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> (ViewMode, IconSize) {
     view.update(cx, |v, _| (v.view_mode, v.icons.size))
@@ -564,15 +561,9 @@ fn tree_rows_rename_and_setting_off(cx: &mut TestAppContext) {
     cx.simulate_input("renamed.txt");
     cx.simulate_keystrokes("enter");
     // The rename is handed to the shell asynchronously; slow CI runners need a moment.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while shell.ops().is_empty() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "rename never reached the shell"
-        );
-        cx.run_until_parked();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    wait(cx, "rename never reached the shell", |_| {
+        !shell.ops().is_empty()
+    });
     assert_eq!(
         shell.ops(),
         [FileOp::Rename {
@@ -1186,15 +1177,9 @@ fn the_rename_box_under_an_icon_wraps_and_grows(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input(&long.replace("draft", "final"));
     cx.simulate_keystrokes("enter");
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while shell.ops().is_empty() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "rename never reached the shell"
-        );
-        cx.run_until_parked();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    wait(cx, "rename never reached the shell", |_| {
+        !shell.ops().is_empty()
+    });
     assert_eq!(
         shell.ops(),
         [FileOp::Rename {

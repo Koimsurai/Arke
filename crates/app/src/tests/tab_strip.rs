@@ -8,20 +8,14 @@
 
 use std::sync::Arc;
 
-use gpui::{Bounds, Modifiers, MouseButton, Pixels, Point, px, size};
+use gpui::{Modifiers, Pixels, Point, px, size};
 
+use super::kit::{bounds, click_at_and_settle as press, settle};
 use super::*;
 use crate::theme;
 
 /// Every tab shows this folder name, the title measured in #533.
 const NAME: &str = "Quarterly Reports 2026";
-
-fn settle(cx: &mut VisualTestContext) {
-    for _ in 0..4 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
-}
 
 fn folder_named(name: &str, ix: usize) -> String {
     format!(r"C:\q{ix}\{name}")
@@ -29,11 +23,6 @@ fn folder_named(name: &str, ix: usize) -> String {
 
 fn folder(ix: usize) -> String {
     folder_named(NAME, ix)
-}
-
-fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> {
-    cx.debug_bounds(selector)
-        .unwrap_or_else(|| panic!("{selector} drawn"))
 }
 
 /// `debug_bounds` takes static names.
@@ -147,12 +136,6 @@ fn title_start(cx: &mut VisualTestContext, chars: usize) -> Pixels {
 
 fn offset(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> Pixels {
     ws.update(cx, |ws, _| ws.strip_offset_for_test())
-}
-
-fn press(cx: &mut VisualTestContext, at: Point<Pixels>) {
-    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
-    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
-    settle(cx);
 }
 
 /// #533: twelve tabs in a 1200 px window used to shrink to "Qu…". They now stop at the minimum

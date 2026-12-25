@@ -7,9 +7,10 @@
 //! space (after a short name, the empty part of the right-aligned Size cell) it draws a marquee,
 //! unless the row was selected already: a selected row drags from anywhere (#973).
 
+use super::kit::bounds as drawn;
 use super::*;
 use crate::prefs::Col;
-use gpui::{Bounds, Modifiers, MouseButton, Pixels, Point, point, px};
+use gpui::{Modifiers, MouseButton, Pixels, Point, point, px};
 
 const NAMES: [&str; 5] = ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt"];
 
@@ -30,11 +31,6 @@ fn open_rows(cx: &mut TestAppContext) -> (Entity<Explorer>, &mut VisualTestConte
     cx.simulate_resize(gpui::size(px(1400.), px(800.)));
     cx.run_until_parked();
     (view, cx)
-}
-
-fn drawn(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> {
-    cx.debug_bounds(selector)
-        .unwrap_or_else(|| panic!("{selector} not drawn"))
 }
 
 /// The middle of list row `row` (counted from 0) at `x`.

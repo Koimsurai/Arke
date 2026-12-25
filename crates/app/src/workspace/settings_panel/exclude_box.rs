@@ -149,14 +149,12 @@ impl SettingsPanel {
         let shell = Arc::clone(&self.shell);
         let index = crate::global_search::GlobalSearch::local_service(cx);
         let settings = SettingsStore::global(cx).read(cx).settings.clone();
-        let (tx, rx) = flume::bounded(1);
-        crate::explorer::spawn_thread("find-to-exclude", move || {
+        let found = crate::ask::on_thread("find-to-exclude", move || {
             let typed = shell.expand_env(&typed);
-            // Ignored: more was typed, and nobody waits for this answer.
-            let _ = tx.send(find(&typed, fs.as_ref(), index.as_deref(), &settings));
+            find(&typed, fs.as_ref(), index.as_deref(), &settings)
         });
         self.exclude_box.lookup = Some(cx.spawn(async move |this, cx| {
-            let Ok(found) = rx.recv_async().await else {
+            let Some(found) = found.await else {
                 return;
             };
             let _ = this.update(cx, |this, cx| {

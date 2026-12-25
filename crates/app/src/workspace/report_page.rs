@@ -616,12 +616,11 @@ fn start_prepare(generation: u64, with_log: bool, mask: bool, cx: &mut App) {
         ..window_facts(cx)
     };
     let settings = SettingsStore::global(cx).read(cx).settings.clone();
-    let (tx, rx) = flume::bounded::<String>(1);
-    crate::explorer::spawn_thread("report-prepare", move || {
-        let _ = tx.send(prepare(&settings, with_log, mask, window));
+    let prepared = crate::ask::on_thread("report-prepare", move || {
+        prepare(&settings, with_log, mask, window)
     });
     cx.spawn(async move |cx| {
-        if let Ok(text) = rx.recv_async().await {
+        if let Some(text) = prepared.await {
             cx.update(|cx| {
                 let mut d = draft(cx);
                 if d.generation == generation {
@@ -671,8 +670,7 @@ impl Workspace {
         let settings = SettingsStore::global(cx).read(cx).settings.clone();
         let shell = Arc::clone(&self.active_view().read(cx).services.shell);
         let (shown, with_log, mask) = text_to_send(cx);
-        let (tx, rx) = flume::bounded::<(Result<String, ReportError>, Option<String>)>(1);
-        crate::explorer::spawn_thread("report-copy", move || {
+        let copied = crate::ask::on_thread("report-copy", move || {
             let text =
                 shown.unwrap_or_else(|| prepare(&settings, with_log, mask, WindowFacts::default()));
             let text = to_paste(&text, MAX_PASTE);
@@ -681,10 +679,10 @@ impl Workspace {
                 .map(|()| t!("report.copied").into_owned())
                 .map_err(ReportError::from);
             let url = repo.map(|repo| issue_url(repo, &text));
-            let _ = tx.send((result, url));
+            (result, url)
         });
         cx.spawn(async move |_, cx| {
-            if let Ok((result, url)) = rx.recv_async().await {
+            if let Some((result, url)) = copied.await {
                 cx.update(|cx| {
                     let ok = result.is_ok();
                     cx.set_global(ReportNote(Some(result.map_err(|e| e.to_string()))));
@@ -700,16 +698,14 @@ impl Workspace {
     /// Copies [`SUPPORT_EMAIL`] to the clipboard.
     fn copy_support_email(&mut self, cx: &mut Context<Self>) {
         let shell = Arc::clone(&self.active_view().read(cx).services.shell);
-        let (tx, rx) = flume::bounded::<Result<String, ReportError>>(1);
-        crate::explorer::spawn_thread("report-email", move || {
-            let result = shell
+        let copied = crate::ask::on_thread("report-email", move || {
+            shell
                 .set_clipboard_text(SUPPORT_EMAIL)
                 .map(|()| t!("report.email_copied").into_owned())
-                .map_err(ReportError::from);
-            let _ = tx.send(result);
+                .map_err(ReportError::from)
         });
         cx.spawn(async move |_, cx| {
-            if let Ok(result) = rx.recv_async().await {
+            if let Some(result) = copied.await {
                 cx.update(|cx| {
                     cx.set_global(ReportNote(Some(result.map_err(|e| e.to_string()))));
                 });
@@ -735,9 +731,8 @@ impl Workspace {
             })
             .map(|p| p.path.clone());
         let (shown, with_log, mask) = text_to_send(cx);
-        let (tx, rx) = flume::bounded::<Result<PathBuf, ReportError>>(1);
-        crate::explorer::spawn_thread("report-save", move || {
-            let result = (|| {
+        let saved =
+            crate::ask::on_thread("report-save", move || -> Result<PathBuf, ReportError> {
                 let folder = folder.ok_or(ReportError::NoFolder)?;
                 let stamp = shell
                     .local_parts(std::time::SystemTime::now())
@@ -749,11 +744,9 @@ impl Workspace {
                     .unwrap_or_else(|| prepare(&settings, with_log, mask, WindowFacts::default()));
                 std::fs::write(&path, text).map_err(ReportError::Write)?;
                 Ok(path)
-            })();
-            let _ = tx.send(result);
-        });
+            });
         cx.spawn(async move |this, cx| {
-            if let Ok(result) = rx.recv_async().await {
+            if let Some(result) = saved.await {
                 cx.update(|cx| {
                     // The saved report is waiting, selected, in the active tab once Settings
                     // closes; the note says where it went meanwhile.

@@ -1008,12 +1008,11 @@ impl Workspace {
             Arc::clone(&self.services.fs),
         );
         let svg = cx.svg_renderer();
-        let (tell, told) = flume::bounded(1);
-        crate::explorer::spawn_thread("workspace-icon", move || {
-            let _ = tell.send(workspace_icon::from_file(&*fs, &*shell, &svg, &file));
+        let made = crate::ask::on_thread("workspace-icon", move || {
+            workspace_icon::from_file(&*fs, &*shell, &svg, &file)
         });
         cx.spawn(async move |this, cx| {
-            let icon = told.recv_async().await.ok().flatten();
+            let icon = made.await.flatten();
             let _ = this.update(cx, |this, cx| {
                 if let Some(icon) = icon {
                     then(this, icon, cx);

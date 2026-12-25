@@ -24,7 +24,7 @@ use gpui::{
 use super::drop_policy::Role;
 use super::fold::RowLayout;
 use super::layout;
-use super::{ColumnList as _, DropPlace, TakesDrops as _};
+use super::{ColumnList as _, DropPlace, HoverList as _, TakesDrops as _};
 use super::{Explorer, ExplorerEvent, FocusOtherPane, GoBack, GoForward, ViewMode};
 use crate::a11y::A11yExt as _;
 use crate::theme::{self, UiFont as _};
@@ -38,6 +38,7 @@ pub(super) mod list;
 mod name_text;
 mod photo_scrubber;
 mod photos;
+pub(super) mod shells;
 pub(super) mod tag_marks;
 pub(super) mod toasts;
 

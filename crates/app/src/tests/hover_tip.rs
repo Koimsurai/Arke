@@ -11,7 +11,7 @@ use gpui::{Modifiers, MouseButton, Pixels, Point, ScrollDelta, ScrollEvent, poin
 use super::kit::{bounds, settle};
 use super::status_chip::status_rows;
 use super::*;
-use crate::explorer::ViewMode;
+use crate::explorer::{HoverList as _, ViewMode};
 use crate::tags::TagStore;
 
 const DIR: &str = r"C:\hover";

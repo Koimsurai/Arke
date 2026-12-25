@@ -43,7 +43,7 @@ use arke_core::{DeltaOutcome, DirModel, DirService, Entry, IoEvent, NavKind, ser
 use gpui::{
     AnyElement, ClickEvent, Context, Div, ElementId, Entity, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, ScrollHandle, ScrollStrategy, SharedString, Stateful,
-    UniformListScrollHandle, Window, div, point, prelude::*, px, svg, uniform_list,
+    UniformListScrollHandle, Window, div, point, prelude::*, px, svg,
 };
 
 use super::drop_policy::Role;
@@ -52,8 +52,8 @@ use super::hover_info::Spot;
 use super::view::cells::{RenamePlace, name_cell, rename_box_h};
 use super::view::decor::{Decoration, Marks};
 use super::{
-    AppEvent, DragPreview, DraggedFiles, DropPlace, Explorer, Look, TakesDrops as _, ViewMode,
-    layout,
+    AppEvent, DragPreview, DraggedFiles, DropPlace, Explorer, HoverList as _, Look,
+    TakesDrops as _, ViewMode, layout,
 };
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -541,7 +541,7 @@ impl Explorer {
             return;
         }
         window.focus(&self.list_focus, cx);
-        self.press.hover_pick = None;
+        self.press.hover_pick.clear();
         self.pick_in_level(dir, name);
         self.note_right_press(event.position, cx);
         self.make_early_menu(event.modifiers.shift, cx);
@@ -1190,20 +1190,18 @@ impl Explorer {
         column
             .aria_size_of_set(len)
             .child(
-                uniform_list(
+                // Sideways moves the strip, not this list.
+                super::item_list(
                     ("parent-column", level),
                     rows,
+                    &shown.scroll,
                     cx.processor(move |this, range: Range<usize>, window, cx| {
                         this.render_level_rows(level, range, window, cx)
                     }),
                 )
-                .track_scroll(&shown.scroll)
-                // Sideways moves the strip, not this list.
-                .map(super::view::list::sideways_is_not_down)
                 // The left margin of the current column's rows on both sides: the blank strip right of
                 // those is there to start a marquee on, which there is none of here.
-                .px(theme::list_inset())
-                .flex_1(),
+                .px(theme::list_inset()),
             )
             // A drag resting near its top or bottom scrolls it, as it does the current column.
             .children(super::dnd::edge_scroller(

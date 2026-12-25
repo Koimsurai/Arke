@@ -34,10 +34,9 @@
 
 use std::borrow::Cow;
 use std::cell::Cell;
-use std::cmp::Reverse;
+use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -45,39 +44,38 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 
 use gpui::{
-    AnimationExt, AnyElement, App, ClickEvent, Context, DispatchPhase, Entity, EventEmitter,
-    FocusHandle, Focusable, KeyBinding, KeyDownEvent, MouseButton, MouseDownEvent, PinchEvent,
-    Pixels, Point, ScrollEvent, ScrollStrategy, SharedString, Subscription, TouchPhase,
-    UniformListScrollHandle, WeakEntity, Window, actions, canvas, deferred, div, point, prelude::*,
-    px, svg, uniform_list,
+    AnimationExt, AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle,
+    Focusable, KeyBinding, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point,
+    ScrollStrategy, SharedString, Subscription, UniformListScrollHandle, WeakEntity, Window,
+    actions, deferred, div, point, prelude::*, px, svg,
 };
 
 use arke_core::filetype::{FileKind, kind_for_extension};
 use arke_core::filter::FieldMatch;
 use arke_core::format::{format_count, format_size};
 use arke_core::fs::{Fs, WatchEvent};
-use arke_core::sort::{MAX_SORT_KEYS, NameKey, SortColumn};
-use arke_core::{Entry, EntryKind, Selection};
+use arke_core::sort::{MAX_SORT_KEYS, SortColumn};
+use arke_core::{Entry, Selection};
 
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::click_away;
 use crate::explorer::restore_undo::Restoring;
 use crate::explorer::{
-    ColumnList as _, ConfirmButton, ConfirmKeys, Cues, DragPreview, DraggedFiles, Explorer,
-    IconSize, InvertSelection, Landing, Lines, ListBounds, ListTyping, Marquee, MarqueeList as _,
-    MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight, MenuUp, OnRelease,
-    PINCH_PER_STEP, RecycledDrag, Resizing, SelectAll, Step, ToggleCursor, ToolbarKeys,
-    ToolbarStop as _, TypedList as _, ViewDetails, ViewIcons, ViewIconsExtraLarge, ViewIconsMedium,
-    ViewIconsSmall, ViewMode, ZoomTarget, access_key_text, access_text, assign_access, bind_steps,
-    confirm_keys, drawn_height, entry_visual, grid_columns, icon_zoom, lines_per_notch, on_steps,
-    spawn_thread, take_steps, typed_text, vertical_divider, view_segment, wheel_notches,
+    ColumnList as _, ConfirmButton, ConfirmKeys, Cues, Explorer, HoverInfo, HoverList as _,
+    HoverPick, IconSize, InvertSelection, Landing, Lines, ListBounds, ListTyping, Marquee,
+    MarqueeList as _, MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight,
+    MenuUp, OnRelease, Resizing, SelectAll, Step, ToggleCursor, ToolbarKeys, ToolbarStop as _,
+    TypedList as _, ViewDetails, ViewIcons, ViewIconsExtraLarge, ViewIconsMedium, ViewIconsSmall,
+    ViewMode, ZoomList as _, access_key_text, access_text, assign_access, bind_steps, confirm_keys,
+    drawn_height, grid_columns, item_list, on_steps, scrolled, shown_name, spawn_thread,
+    typed_text, vertical_divider, view_segment,
 };
 use crate::folder_views::{FolderView, FolderViewStore, Picked};
 use crate::keynav::step_around;
-use crate::media::{ItemPicture, MediaKey};
 use crate::op_center::OpCenter;
 use crate::page_filter::{FilterItems, FilterPage, FilterTarget, ItemFilter, SearchBox};
+use crate::redraw::Stores;
 use crate::scrollbar::ScrollbarDrag;
 use crate::shell::WindowRef;
 use crate::shell::{Access, ItemFailure, OpOutcome, OpProgress, RecycledItem, Shell, ShellError};
@@ -86,11 +84,14 @@ use crate::theme::{self, UiFont as _};
 mod admin;
 mod columns;
 mod held;
+mod order;
+mod rows;
 mod select;
 mod sort;
 
-use columns::from_width;
 pub(crate) use held::{BinHeld, bin_icon, follow_bin_held};
+use order::{Change, Reordering};
+use rows::{Display, row_entry};
 use select::BinItem;
 
 /// Permanent delete's name in the operation center and its toast (locale key)
@@ -310,7 +311,10 @@ pub(crate) struct RecycleBin {
     shell: Arc<dyn Shell>,
     focus: FocusHandle,
     owner: Option<WindowRef>,
-    items: Vec<BinItem>,
+    /// Shared with the sort that runs, which makes the next list from it (`order.rs`).
+    items: Arc<Vec<BinItem>>,
+    /// What isn't in `items` yet.
+    reordering: Reordering,
     /// The rows as the selection tells them apart, once asked for ([`Self::keys`]).
     keys: Option<Arc<Vec<Entry>>>,
     /// A listing has finished (don't say "empty" before that)
@@ -403,8 +407,8 @@ pub(crate) struct RecycleBin {
     /// Also: lists the bin again when a paste took items out of it, and gives up what an input
     /// method composes when the list loses the keyboard.
     _subscriptions: [Subscription; 5],
-    /// Redraws when the Modified and Size columns' widths, the dates or the size units change,
-    /// and when a thumbnail has loaded.
+    /// Redraws when the Modified and Size columns' widths, the dates or the size units change, or
+    /// a setting ([`Display`]), and when a thumbnail has loaded.
     _redraw: Vec<Subscription>,
     /// The shared cache the rows' thumbnails and icons come from, when there is one.
     media: Option<Entity<crate::media::MediaStore>>,
@@ -421,6 +425,12 @@ pub(crate) struct RecycleBin {
     recenter: bool,
     /// Ctrl+wheel movement not yet worth a whole step (touchpads send small amounts).
     wheel: f32,
+    /// How the settings say items are shown, as of the last frame.
+    display: Display,
+    /// The tip on the item the pointer rests on.
+    hover_info: HoverInfo,
+    /// The item pointing at would select (single-click mode).
+    hover_pick: HoverPick,
     /// How the page hears of changes to the bins that others made; `None` for a page that only
     /// asks.
     outside: Option<Outside>,
@@ -527,6 +537,24 @@ pub(crate) struct BinCut {
     /// The clipboard's sequence number after they were cut.
     pub(crate) seq: u32,
     pub(crate) items: Arc<Vec<RecycledItem>>,
+    /// Where they are in the bin, for a row to look itself up.
+    places: Arc<HashSet<String>>,
+}
+
+impl BinCut {
+    pub(crate) fn new(seq: u32, items: Arc<Vec<RecycledItem>>) -> Self {
+        let places = items.iter().map(|item| item.now.clone()).collect();
+        Self {
+            seq,
+            items,
+            places: Arc::new(places),
+        }
+    }
+
+    /// Whether the item at `now` is one of them.
+    fn has(&self, now: &str) -> bool {
+        self.places.contains(now)
+    }
 }
 
 impl gpui::Global for BinCut {}
@@ -687,17 +715,9 @@ impl RecycleBin {
             }
             cx.notify();
         });
-        let changed = cx.observe_global::<BinChanged>(|this: &mut Self, cx| {
-            if !this.only_asks {
-                // What it said last ("Restored 1 item") may be undone now.
-                this.notice = None;
-                // Not `refresh`: a listing still running began before the change and would
-                // miss it (or never end), so it is replaced.
-                this.reload(cx);
-            }
-        });
+        let changed = cx.observe_global::<BinChanged>(Self::changed_elsewhere);
         let media = crate::media::MediaStore::existing(cx);
-        let mut redraw = crate::redraw::follow(crate::redraw::Stores::PREFS, cx);
+        let mut redraw = crate::redraw::follow(Stores::PREFS | Stores::SETTINGS, cx);
         if let Some(media) = &media {
             redraw.push(cx.observe(media, |_, _, cx| cx.notify()));
         }
@@ -709,7 +729,8 @@ impl RecycleBin {
             shell,
             focus,
             owner: Explorer::owner_from(window),
-            items: Vec::new(),
+            items: Arc::default(),
+            reordering: Reordering::default(),
             keys: None,
             loaded: false,
             complete: false,
@@ -768,6 +789,9 @@ impl RecycleBin {
             grid: (1, px(0.), px(0.)),
             recenter: false,
             wheel: 0.,
+            display: Display::now(cx),
+            hover_info: HoverInfo::default(),
+            hover_pick: HoverPick::default(),
             outside,
             read_at: 0,
         };
@@ -810,28 +834,7 @@ impl RecycleBin {
 
     /// How tall a line of the list (a row, or a row of tiles) is really drawn.
     fn line_h(&self) -> Pixels {
-        let computed = if self.view == ViewMode::Icons {
-            self.icons.tile().h
-        } else {
-            theme::h_row()
-        };
-        drawn_height(&self.scroll, self.laid_lines, computed)
-    }
-
-    /// Ctrl+wheel notches or a pinch over the list (positive: larger): the icon size's steps, from
-    /// Details on to the largest icons, as in a folder. Returns whether the event was used.
-    fn zoom_by(&mut self, notches: f32, cx: &mut Context<Self>) -> bool {
-        let steps = take_steps(&mut self.wheel, notches);
-        if steps == 0 {
-            return true;
-        }
-        // The bin has no List view: the order skips it.
-        match icon_zoom(self.view, self.icons, steps, false) {
-            Some(ZoomTarget::Icons(size)) => self.show_view(ViewMode::Icons, Some(size), cx),
-            Some(ZoomTarget::Details) => self.show_view(ViewMode::Details, None, cx),
-            Some(ZoomTarget::List | ZoomTarget::Photos(_)) | None => {}
-        }
-        true
+        drawn_height(&self.scroll, self.laid_lines, self.laid_line_h())
     }
 
     /// The restore or permanent delete running now, from this page or an earlier one.
@@ -852,6 +855,17 @@ impl RecycleBin {
     /// activation kept a big bin from ever being shown (#660).
     pub(crate) fn refresh(&mut self, cx: &mut Context<Self>) {
         if self.listing.is_none() {
+            self.reload(cx);
+        }
+    }
+
+    /// Arke itself took items out of the bin without the page ([`BinChanged`]).
+    fn changed_elsewhere(&mut self, cx: &mut Context<Self>) {
+        if !self.only_asks {
+            // What it said last ("Restored 1 item") may be undone now.
+            self.notice = None;
+            // Not `refresh`: a listing still running began before the change and would miss it (or
+            // never end), so it is replaced.
             self.reload(cx);
         }
     }
@@ -881,7 +895,7 @@ impl RecycleBin {
         self.serial = self.serial.wrapping_add(1);
         let serial = self.serial;
         let stop = Arc::new(AtomicBool::new(false));
-        let into_view = self.items.is_empty();
+        let into_view = self.items.is_empty() && !self.reordering.brings();
         if into_view {
             self.complete = false;
         }
@@ -957,7 +971,7 @@ impl RecycleBin {
         if let Some(items) = into_view.filter(|items| !items.is_empty()) {
             // Items to show: an earlier listing's error no longer stands in for them.
             self.error = None;
-            self.relist(|all| all.extend(items), cx);
+            self.relist(Change::more(items), cx);
         }
         let Some(result) = done else {
             cx.notify();
@@ -970,21 +984,14 @@ impl RecycleBin {
             .outside
             .as_ref()
             .is_some_and(|o| o.heard.load(Ordering::Relaxed) != self.read_at);
-        self.loaded = true;
         match result {
             Ok(unreadable) => {
                 self.error = None;
                 self.unreadable = unreadable;
-                if let Some(items) = pending {
-                    self.relist(|all| *all = items, cx);
-                }
-                self.complete = true;
-                // Empty or Restore all asked for from the sidebar while the bin was listing.
-                if let Some(job) = self.queued_ask.take() {
-                    self.ask_all(job, cx);
-                }
+                self.relist(Change::whole(pending), cx);
             }
             Err(why) => {
+                self.loaded = true;
                 self.queued_ask = None;
                 // No reply (the thread died) is an error without text.
                 let why: SharedString = if why.is_empty() {
@@ -996,7 +1003,7 @@ impl RecycleBin {
                 // error shows in its place.
                 if self.only_asks {
                     cx.emit(RecycleEvent::Asked(Err(why)));
-                } else if self.items.is_empty() {
+                } else if self.items.is_empty() && !self.reordering.brings() {
                     self.error = Some(why);
                 } else {
                     self.failure = Some(why);
@@ -1014,41 +1021,13 @@ impl RecycleBin {
     /// listing after that (window activation) keeps "empty" or the error up until it has more to
     /// show, rather than flashing "Loading".
     fn shows_loading(&self) -> bool {
-        self.items.is_empty() && self.error.is_none() && !self.loaded
+        self.items.is_empty() && self.error.is_none() && (!self.loaded || self.reordering.brings())
     }
 
     /// Restore all and Empty are offered: nothing else runs, and the list is the whole bin (they
     /// act on all of it, as their confirmations say).
     fn whole_bin_offered(&self, cx: &App) -> bool {
         Self::busy(cx).is_none() && self.complete && !self.items.is_empty()
-    }
-
-    /// Changes the items with `change`, then sorts them by the current order, keeping selections
-    /// that still exist. While filtered, the rows shown follow their items into the new list until
-    /// the filter has matched it (at once for a short list), so a row never stands for another
-    /// item. A batch added to a sorted list costs about one pass over it (the sort finds the
-    /// sorted part as a run).
-    fn relist(&mut self, change: impl FnOnce(&mut Vec<BinItem>), cx: &mut Context<Self>) {
-        let shown: Option<std::collections::HashSet<Arc<str>>> = self.shown.as_ref().map(|rows| {
-            rows.iter()
-                .filter_map(|&ix| self.items.get(ix).map(|item| Arc::clone(&item.now)))
-                .collect()
-        });
-        change(&mut self.items);
-        self.sort_items();
-        self.revision = self.revision.wrapping_add(1);
-        self.shown = shown.map(|shown| {
-            self.items
-                .iter()
-                .enumerate()
-                .filter(|(_, item)| shown.contains(&item.now))
-                .map(|(ix, _)| ix)
-                .collect()
-        });
-        self.rows_changed();
-        if self.filter.is_active() {
-            ItemFilter::refilter(self, cx);
-        }
     }
 
     /// Rows in the list: every item, or the ones the filter shows.
@@ -1072,35 +1051,6 @@ impl RecycleBin {
         (0..self.row_count()).filter_map(|row| self.item_at(row))
     }
 
-    fn sort_items(&mut self) {
-        let (column, ascending) = self.sort;
-        if column == Column::Name {
-            // The file list's order, with each name's key made once.
-            let key = |i: &BinItem| (NameKey::new(&i.name), Arc::clone(&i.name));
-            if ascending {
-                self.items.sort_by_cached_key(key);
-            } else {
-                self.items.sort_by_cached_key(|i| {
-                    let (place, name) = key(i);
-                    (Reverse(place), name)
-                });
-            }
-            return;
-        }
-        self.items.sort_by(|a, b| {
-            let order = match column {
-                // Sorted above.
-                Column::Name => std::cmp::Ordering::Equal,
-                Column::From => a.from.cmp(&b.from),
-                Column::Deleted => a.deleted.cmp(&b.deleted),
-                Column::Size => a.size.cmp(&b.size),
-            };
-            let order = if ascending { order } else { order.reverse() };
-            // Ties by name so the order is stable.
-            order.then_with(|| a.name.cmp(&b.name))
-        });
-    }
-
     fn set_sort(&mut self, column: Column, cx: &mut Context<Self>) {
         let ascending = if self.sort.0 == column {
             !self.sort.1
@@ -1114,8 +1064,7 @@ impl RecycleBin {
     /// Sorts by a column, ascending (`true`) or descending.
     fn sort_as(&mut self, sort: (Column, bool), cx: &mut Context<Self>) {
         self.sort = sort;
-        // Keep the same items selected after re-sorting.
-        self.relist(|_| {}, cx);
+        self.relist(Change::sorts(), cx);
         cx.notify();
     }
 
@@ -1443,16 +1392,11 @@ impl RecycleBin {
             cx.notify();
             return;
         }
-        let names = items
-            .iter()
-            .map(|item| item.name.as_str())
-            .collect::<Vec<_>>()
-            .join("\r\n");
-        let items = Arc::new(items);
         let shell = Arc::clone(&self.shell);
         let written = crate::ask::on_thread("recycle-cut", move || {
-            let set = shell.set_clipboard_text(&names);
-            set.map(|()| shell.clipboard_seq())
+            let names: Vec<&str> = items.iter().map(|item| item.name.as_str()).collect();
+            let set = shell.set_clipboard_text(&names.join("\r\n"));
+            set.map(|()| BinCut::new(shell.clipboard_seq(), Arc::new(items)))
         });
         cx.spawn(async move |this, cx| {
             let Some(set) = written.await else {
@@ -1460,7 +1404,7 @@ impl RecycleBin {
             };
             let _ = this.update(cx, |this, cx| {
                 match set {
-                    Ok(seq) => cx.set_global(BinCut { seq, items }),
+                    Ok(cut) => cx.set_global(cut),
                     Err(error) => {
                         this.failure_keys.take = true;
                         this.failure = Some(t!("clip.failed", error = error).into_owned().into());
@@ -1759,6 +1703,7 @@ impl Render for RecycleBin {
 impl RecycleBin {
     fn render_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.scale = window.scale_factor();
+        self.display = Display::now(cx);
         // What the rows ask of the media cache this frame replaces what they asked before.
         if let Some(media) = &self.media {
             let (window_id, view) = (window.window_handle().window_id(), cx.entity_id());
@@ -1769,7 +1714,7 @@ impl RecycleBin {
         self.sync_failure_keys(window, cx);
         // The original location column shows while the list leaves Name its minimum beside it,
         // however wide the window is: a sidebar or a dragged column takes room too (#1948).
-        let from = from_width(self.list_width(window));
+        let from = self.origin_width(self.list_width(window));
         if self.view == ViewMode::Icons {
             self.lay_out_grid(window);
         }
@@ -1813,7 +1758,7 @@ impl RecycleBin {
     /// The Icons view's grid across the list as it was laid out last (before the first layout,
     /// across the window), as a folder's grid is laid out.
     fn lay_out_grid(&mut self, window: &Window) {
-        self.grid = grid_columns(self.list_width(window), self.icons.tile().w);
+        self.grid = grid_columns(self.list_width(window), self.tile().w);
     }
 
     /// The list's width as it was laid out last (before the first layout, the window's).
@@ -1858,26 +1803,22 @@ impl RecycleBin {
         let tiles = self.view == ViewMode::Icons;
         let lines = self.row_count().div_ceil(self.per_line());
         self.laid_lines = lines;
-        let list = uniform_list(
+        // The menu has the keyboard while it is open, but acts on what is selected here.
+        let focused_look = focused || self.menu.is_some();
+        let list = item_list(
             "recycle-rows",
             lines,
+            &self.scroll,
             cx.processor(move |this, range: Range<usize>, _, cx| {
                 if tiles {
-                    this.render_tiles(range, cx)
+                    this.render_tiles(range, focused_look, cx)
                 } else {
-                    this.render_rows(range, from, cx)
+                    this.render_rows(range, from, focused_look, cx)
                 }
             }),
         )
-        .track_scroll(&self.scroll)
-        .pt(theme::s_4())
-        .flex_1();
-        div()
-            .relative()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
+        .pt(theme::s_4());
+        scrolled(list, &self.scroll, &self.scrollbar_drag)
             .debug_selector(|| "recycle-list".to_owned())
             .on_mouse_down(
                 MouseButton::Left,
@@ -1885,59 +1826,11 @@ impl RecycleBin {
                     this.list_pressed(event, cx);
                 }),
             )
-            .child(list)
             .children(self.render_marquee(cx))
             .children(self.render_typing(focused, cx))
-            .child(Self::zoom_capture(cx))
-            .child(crate::scrollbar::scrollbar(
-                self.scroll.0.borrow().base_handle.clone(),
-                Rc::clone(&self.scrollbar_drag),
-            ))
+            .child(Self::render_zoom_capture(cx))
+            .child(self.render_hover_tip(cx))
             .into_any_element()
-    }
-
-    /// Ctrl+wheel and a touchpad pinch over the list step the icon size, as over a folder's
-    /// (#1042): taken before the list scrolls.
-    fn zoom_capture(cx: &mut Context<Self>) -> AnyElement {
-        let this = cx.entity();
-        canvas(
-            |bounds, _, _| bounds,
-            move |_, bounds, window, _| {
-                let pinched = this.clone();
-                window.on_mouse_event(move |e: &PinchEvent, phase, _, cx| {
-                    if phase != DispatchPhase::Capture || !bounds.contains(&e.position) {
-                        return;
-                    }
-                    let used = pinched.update(cx, |this, cx| {
-                        if e.phase == TouchPhase::Started {
-                            // A gesture starts from nothing, whatever a wheel left over.
-                            this.wheel = 0.;
-                        }
-                        this.zoom_by(e.delta / PINCH_PER_STEP, cx)
-                    });
-                    if used {
-                        cx.stop_propagation();
-                    }
-                });
-                window.on_mouse_event(move |e: &ScrollEvent, phase, _, cx| {
-                    if phase != DispatchPhase::Capture
-                        || !e.modifiers.control
-                        || e.modifiers.alt
-                        || e.modifiers.shift
-                        || !bounds.contains(&e.position)
-                    {
-                        return;
-                    }
-                    let notches = wheel_notches(e.delta, lines_per_notch());
-                    if this.update(cx, |this, cx| this.zoom_by(notches, cx)) {
-                        cx.stop_propagation();
-                    }
-                });
-            },
-        )
-        .absolute()
-        .size_full()
-        .into_any_element()
     }
 
     /// The page's keys: those of its list and a folder's view keys.
@@ -1993,7 +1886,10 @@ impl RecycleBin {
             .into_owned()
             .into(),
             // The first items of a big bin show while the rest is read.
-            (None, None) if self.listing.as_ref().is_some_and(|l| l.pending.is_none()) => {
+            (None, None)
+                if self.reordering.brings()
+                    || self.listing.as_ref().is_some_and(|l| l.pending.is_none()) =>
+            {
                 tn!("recycle.listing", self.items.len()).into_owned().into()
             }
             (None, None) => tn!(
@@ -2256,11 +2152,9 @@ impl RecycleBin {
             ))
     }
 
-    /// Cut items are drawn faded while the clipboard still holds them, like the file list's.
-    fn cut_items(&self, cx: &App) -> Option<Arc<Vec<RecycledItem>>> {
-        cx.try_global::<BinCut>()
-            .filter(|cut| cut.seq == self.shell.clipboard_seq())
-            .map(|cut| Arc::clone(&cut.items))
+    /// `item`'s name as shown: without its extension while those are hidden, as in a folder.
+    fn name_of(&self, item: &BinItem) -> SharedString {
+        shown_name(&row_entry(item), self.display.extensions)
     }
 
     /// When `item` was deleted, as dates are shown: in full, or short.
@@ -2272,298 +2166,6 @@ impl RecycleBin {
                 self.shell.format_time_short(time)
             }
         })
-    }
-
-    /// The presses and drag of the item `now`'s row or tile, at `row`: a press selects, a right
-    /// press opens the menu, and dragged to a folder the item is moved out of the bin there
-    /// (#739), unless the press was on a row's blank space and draws a rectangle
-    /// ([`Self::row_press`]). Told by `now`: the item can be at another row by the time of a
-    /// release.
-    fn item_events(
-        &self,
-        el: gpui::Stateful<gpui::Div>,
-        row: usize,
-        now: &Arc<str>,
-        cx: &mut Context<Self>,
-    ) -> gpui::Stateful<gpui::Div> {
-        let page = cx.weak_entity();
-        let drags = !self.marquee.as_ref().is_some_and(|m| m.is_from(now));
-        let drag = self.runner.clone().filter(|_| drags).map(|source| {
-            let item = Arc::clone(now);
-            DraggedFiles::from_recycled(source, RecycledDrag { page, item })
-        });
-        let [pressed, released, right] = [(); 3].map(|()| Arc::clone(now));
-        el.when_some(drag, |d, dragged| {
-            d.on_drag(dragged, |dragged, grab, _, cx| {
-                let preview = DragPreview::start(dragged, grab, cx);
-                cx.new(|_| preview)
-            })
-        })
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                this.row_press(&pressed, row, event, window, cx);
-            }),
-        )
-        .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
-            this.row_released(&released, row, event, cx);
-        }))
-        .on_mouse_down(
-            MouseButton::Right,
-            cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                this.row_right_press(&right, row, event.position, cx);
-            }),
-        )
-    }
-
-    fn render_rows(
-        &mut self,
-        range: Range<usize>,
-        from: Option<Pixels>,
-        cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
-        let full_dates = crate::prefs::full_dates();
-        let images = self.row_images(&range, theme::icon(), theme::icon(), cx);
-        let cut_items = self.cut_items(cx);
-        let cut: std::collections::HashSet<&str> =
-            cut_items.as_deref().map_or_else(Default::default, |items| {
-                items.iter().map(|item| item.now.as_str()).collect()
-            });
-        let first = range.start;
-        range
-            .filter_map(|row| {
-                let ix = self.item_at(row)?;
-                let item = self.items.get(ix)?;
-                let selected = self.selection.contains(&item.now);
-                let faded = cut.contains(&*item.now);
-                let image = images.get(row - first).cloned().flatten();
-                let deleted = self.deleted_text(item, full_dates);
-                let size = size_text(item);
-                // The outer box fills the list width with side margins; the inner one is the row
-                // (columns aligned with the header).
-                let label = || item_a11y_label(item, &deleted, &size);
-                let el = div()
-                    // The item's own, not the row's: a press goes on with the item when the
-                    // rows move under it.
-                    .id(SharedString::from(Arc::clone(&item.now)))
-                    .a11y_item(row, selected, self.cursor == Some(row), label)
-                    .relative()
-                    .w_full()
-                    .h(theme::h_row())
-                    .px(theme::s_12())
-                    .gap(theme::s_12())
-                    .flex()
-                    .items_center()
-                    .rounded(theme::r_8())
-                    .when(selected, |d| d.bg(theme::selection()))
-                    .when(!selected, |d| d.hover(|s| s.bg(theme::wash())))
-                    .when(faded, |d| d.opacity(0.5))
-                    .children(self.cursor_probe(row))
-                    .child(entry_visual(
-                        &row_entry(item),
-                        image,
-                        theme::icon(),
-                        theme::icon(),
-                        self.scale,
-                    ))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .child(SharedString::from(Arc::clone(&item.name))),
-                    )
-                    .when_some(from, |d, width| {
-                        d.child(
-                            // A long path loses its middle, as search results' Location does
-                            // (#625): the drive stays, and so does the folder it was in (#1218).
-                            crate::explorer::location_box(width)
-                                .debug_selector(move || format!("recycle-from-{ix}"))
-                                .child(SharedString::from(item.from.display().to_string())),
-                        )
-                    })
-                    .child(
-                        // The file list's date cell: one line, ending in "…" when the column is
-                        // narrower than the date (#1304: it wrapped to two lines).
-                        crate::explorer::date_cell(deleted.into(), crate::prefs::modified_width())
-                            .debug_selector(move || format!("recycle-deleted-{ix}")),
-                    )
-                    .child(
-                        crate::explorer::size_box(crate::prefs::size_width())
-                            .debug_selector(move || format!("recycle-size-{ix}"))
-                            .child(size),
-                    );
-                Some(
-                    div()
-                        .w_full()
-                        .px(theme::s_8())
-                        .child(self.item_events(el, row, &item.now, cx))
-                        .into_any_element(),
-                )
-            })
-            .collect()
-    }
-
-    /// The Icons view (#1042): each line of the list is a row of tiles, laid out as a folder's
-    /// grid. Only the tiles on screen ask for their pictures.
-    fn render_tiles(&mut self, lines: Range<usize>, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let across = self.per_line();
-        let rows = self.row_count();
-        let start = (lines.start * across).min(rows);
-        let end = (lines.end * across).min(rows);
-        let tile = self.icons.tile();
-        let images = self.row_images(&(start..end), tile.image, tile.icon, cx);
-        let cut_items = self.cut_items(cx);
-        let cut: std::collections::HashSet<&str> =
-            cut_items.as_deref().map_or_else(Default::default, |items| {
-                items.iter().map(|item| item.now.as_str()).collect()
-            });
-        let (_, left, gap) = self.grid;
-        let mut out = Vec::with_capacity(lines.len());
-        for line in lines {
-            let mut tiles = Vec::with_capacity(across);
-            for row in (line * across).min(rows)..((line + 1) * across).min(rows) {
-                let Some(ix) = self.item_at(row) else {
-                    continue;
-                };
-                let Some(item) = self.items.get(ix) else {
-                    continue;
-                };
-                let image = images.get(row - start).cloned().flatten();
-                let faded = cut.contains(&*item.now);
-                tiles.push(self.render_tile(row, ix, item, image, faded, cx));
-            }
-            out.push(
-                div()
-                    .flex()
-                    .pl(left)
-                    .gap(gap)
-                    .children(tiles)
-                    .into_any_element(),
-            );
-        }
-        out
-    }
-
-    /// One tile of the Icons view: item `ix`, at `row` of the list. Its picture or icon at the
-    /// icon size and its name under it, as a folder's tile; where it was deleted from and when in
-    /// its tooltip, which Details has in its columns.
-    fn render_tile(
-        &self,
-        row: usize,
-        ix: usize,
-        item: &BinItem,
-        image: Option<ItemPicture>,
-        faded: bool,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let tile = self.icons.tile();
-        let selected = self.selection.contains(&item.now);
-        let deleted = self.deleted_text(item, crate::prefs::full_dates());
-        let size = size_text(item);
-        let tip = format!("{}\n{deleted}", item.from.display());
-        let label = || item_a11y_label(item, &deleted, &size);
-        let el = div()
-            .id(SharedString::from(Arc::clone(&item.now)))
-            .debug_selector(move || format!("recycle-tile-{ix}"))
-            .a11y_item(row, selected, self.cursor == Some(row), label)
-            .relative()
-            .w(tile.w)
-            .h(tile.h)
-            .flex_none()
-            .flex()
-            .flex_col()
-            .items_center()
-            .pt(theme::s_4())
-            .px(theme::s_4())
-            .gap(theme::s_4())
-            .rounded(theme::r_8())
-            .when(selected, |d| d.bg(theme::selection()))
-            .when(!selected, |d| d.hover(|s| s.bg(theme::wash())))
-            .when(faded, |d| d.opacity(0.5))
-            .tooltip(crate::workspace::tooltip(tip))
-            .children(self.cursor_probe(row))
-            .child(
-                div()
-                    .size(tile.image)
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(entry_visual(
-                        &row_entry(item),
-                        image,
-                        tile.image,
-                        tile.icon,
-                        self.scale,
-                    )),
-            )
-            .child(
-                // Two lines at most, as a folder's tile.
-                div()
-                    .w_full()
-                    .text_center()
-                    .line_clamp(2)
-                    .text_ellipsis()
-                    .text_size(theme::fs_12())
-                    .child(SharedString::from(Arc::clone(&item.name))),
-            );
-        self.item_events(el, row, &item.now, cx).into_any_element()
-    }
-
-    /// The thumbnails and icons of the items at `range` of the list (once loaded; `None` where one
-    /// has only its kind icon), asked of the shared media cache like a file list's visible items:
-    /// thumbnails and files' own icons `image` wide (a row's icon, or a tile's picture, #1042),
-    /// other system icons `icon` wide. The `$R` file is what is read, in the background and only on a local disk, so
-    /// nothing waits on it (#372); nothing is written into the bin.
-    fn row_images(
-        &self,
-        range: &Range<usize>,
-        image: Pixels,
-        icon: Pixels,
-        cx: &mut Context<Self>,
-    ) -> Vec<Option<ItemPicture>> {
-        let Some(media) = self.media.clone() else {
-            return Vec::new();
-        };
-        let thumbnails = crate::settings::SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .show_thumbnails;
-        let edge = f32::from(image);
-        let icon_px = crate::media::icon_source_px(f32::from(icon), self.scale);
-        let own_px = crate::media::icon_source_px(edge, self.scale);
-        let thumb_px = thumbnails.then(|| arke_core::thumbs::source_size(edge, self.scale.max(1.)));
-        let keys: Vec<Option<MediaKey>> = range
-            .clone()
-            .map(|row| {
-                let item = self.items.get(self.item_at(row)?)?;
-                let path = PathBuf::from(&*item.now);
-                // Only on a local disk: the first look at a drive is answered in the background,
-                // and the page is drawn again then.
-                let local = media.update(cx, |m, _| m.media_allowed(&path));
-                let entry = row_entry(item);
-                let key = if local {
-                    MediaKey::at(path, &entry, thumb_px)
-                } else {
-                    MediaKey::type_icon(&entry)
-                };
-                key.map(|key| key.with_icon_sizes(icon_px, own_px))
-            })
-            .collect();
-        let view = cx.entity_id();
-        let wanted: Vec<MediaKey> = keys.iter().flatten().cloned().collect();
-        media.update(cx, |m, cx| m.want(view, wanted, cx));
-        let media = media.read(cx);
-        keys.iter()
-            .map(|key| key.as_ref().and_then(|key| media.picture(key)))
-            .collect()
-    }
-
-    /// On the cursor's row: notes where it is drawn, for the menu the keyboard opens there and
-    /// what an input method composes.
-    fn cursor_probe(&self, row: usize) -> Option<AnyElement> {
-        (self.cursor == Some(row)).then(|| self.typing.cursor_probe())
     }
 
     /// Context menu: restore, open original location (single selection), delete permanently. It
@@ -2766,7 +2368,7 @@ impl FilterItems for RecycleBin {
         cx: &mut Context<Self>,
     ) {
         self.shown = shown;
-        self.rows_changed();
+        self.rows_changed(None);
         if new_query {
             self.typing.reset();
             self.scroll.scroll_to_item(0, ScrollStrategy::Top);
@@ -2790,18 +2392,6 @@ impl FilterItems for RecycleBin {
     }
 }
 
-/// Screen reader name of a row: name, original location, date deleted and size.
-/// The listing entry the media cache is asked about for a bin item: named as it was (its type
-/// decides the thumbnail), its time the deletion's, so a thumbnail never outlives the item.
-fn row_entry(item: &BinItem) -> Entry {
-    let kind = if item.is_dir {
-        EntryKind::Dir
-    } else {
-        EntryKind::File
-    };
-    Entry::new(Arc::clone(&item.name), kind, item.size, item.deleted, 0)
-}
-
 /// An item's size as its row tells it: none for a folder whose size isn't known.
 fn size_text(item: &BinItem) -> String {
     if item.is_dir && item.size == 0 {
@@ -2809,11 +2399,6 @@ fn size_text(item: &BinItem) -> String {
     } else {
         format_size(item.size)
     }
-}
-
-fn item_a11y_label(item: &BinItem, deleted: &str, size: &str) -> String {
-    let from = item.from.display().to_string();
-    crate::a11y::item_label(&item.name, &[from.as_str(), deleted, size])
 }
 
 /// Centered message (loading, empty, unreadable).

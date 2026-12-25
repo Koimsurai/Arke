@@ -13,13 +13,12 @@ use gpui::{App, Context, KeyDownEvent, MouseDownEvent, Pixels, ScrollStrategy, W
 
 use super::enter::{EnterIn, as_folder, folder_shortcut_target, is_shortcut_file, opens_here};
 use super::{
-    AppEvent, Escape, Explorer, ExplorerEvent, GoUp, InvertSelection, Landing, Lines,
-    MarqueeList as _, OpenInNewTab, OpenInSplit, OpenLocation, OpenSelected, SelectAll,
+    AppEvent, Escape, Explorer, ExplorerEvent, GoUp, HoverPick, InvertSelection, Landing, Lines,
+    MarqueeList as _, OpenInNewTab, OpenInSplit, OpenLocation, OpenSelected, PointList, SelectAll,
     ShowProperties, SpacePreview, Step, ToggleCursor, TypedList as _, ViewColumns, ViewDetails,
-    ViewMode, preview, spawn_thread, typed_text,
+    ViewMode, preview, spawn_thread, stays_picked, typed_text,
 };
 use crate::press_guard::is_double_click;
-use crate::settings::Density;
 use crate::theme;
 
 /// What letting go of a press on a selected item does to the selection, unless it was dragged.
@@ -319,15 +318,9 @@ impl Explorer {
         theme::h_bar() + theme::h_ctx() + theme::h_header() + theme::paper_gap() + theme::s_8()
     }
 
-    /// Split panes are half width, so outside compact density their rows are tighter than the
-    /// density's.
+    /// How tall the list's rows are.
     pub(crate) fn row_height(&self) -> Pixels {
-        match self.display.density {
-            Density::Compact => theme::h_row_compact(),
-            _ if self.pane.split => theme::h_row_tight(),
-            Density::Standard => theme::h_row(),
-            Density::Comfortable => theme::h_row_comfortable(),
-        }
+        super::row_height(self.display.density, self.pane.split)
     }
 
     pub(super) fn page_rows(&self, window: &Window) -> usize {
@@ -935,7 +928,7 @@ impl Explorer {
         window.focus(&self.list_focus, cx);
         self.press.row = true;
         // A press decides the selection; a pending point-to-select must not undo it.
-        self.press.hover_pick = None;
+        self.press.hover_pick.clear();
         let m = event.modifiers;
         self.press.rename_wait = None;
         self.press.rename = None;
@@ -1042,140 +1035,6 @@ impl Explorer {
             &self.selection
         };
         selection.len() == 1 && selection.contains(name)
-    }
-
-    /// Single-click mode (point to select, as in File Explorer): the pointer moved over item `ix`.
-    /// Starts the hover timer unless the item already waits for it or the move is a drag, a
-    /// press, a modifier chord, or a finger or pen (#46). Not while the list's menu is open,
-    /// either: it acts on the selection, which has to stay what was right-clicked (#935).
-    pub(super) fn on_row_pointer_move(
-        &mut self,
-        ix: usize,
-        event: &gpui::MouseMoveEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let m = event.modifiers;
-        if !crate::prefs::point_to_select()
-            || event.pressed_button.is_some()
-            || m.control
-            || m.shift
-            || m.alt
-            || m.platform
-            || self.renaming.is_some()
-            || self.marquee.is_some()
-            || self.context_menu.open.is_some()
-            || cx.has_active_drag()
-            || crate::platform::sys::pointer_is_touch_or_pen()
-        {
-            // Not a resting pointer: whatever was pending is off.
-            self.press.hover_pick = None;
-            return;
-        }
-        let Some(name) = self.hover_key(ix) else {
-            return;
-        };
-        if self
-            .press
-            .hover_pick
-            .as_ref()
-            .is_some_and(|(pending, n, _)| *pending == ix && *n == name)
-        {
-            return;
-        }
-        let wait = crate::platform::sys::mouse_hover_time();
-        let task = cx.spawn_in(window, {
-            let name = Arc::clone(&name);
-            async move |this, cx| {
-                cx.background_executor().timer(wait).await;
-                let _ = this.update_in(cx, |this, window, cx| {
-                    this.press.hover_pick = None;
-                    this.pick_hovered(ix, &name, window, cx);
-                });
-            }
-        });
-        self.press.hover_pick = Some((ix, name, task));
-    }
-
-    /// What names item `ix` for the hover timer: its name in a folder's list, the hit's path below
-    /// the search root (`rel`) in search results, where names repeat across folders (#1275).
-    fn hover_key(&self, ix: usize) -> Option<Arc<str>> {
-        if self.search.mode {
-            return self.search_hit(Some(ix)).map(|hit| Arc::clone(&hit.rel));
-        }
-        self.view()
-            .and_then(|v| v.get(ix).map(|e| Arc::clone(&e.name)))
-    }
-
-    /// The pointer left item `ix`: its pending selection is off.
-    pub(super) fn on_row_pointer_left(&mut self, ix: usize) {
-        if self
-            .press
-            .hover_pick
-            .as_ref()
-            .is_some_and(|(p, _, _)| *p == ix)
-        {
-            self.press.hover_pick = None;
-        }
-    }
-
-    /// The hover time passed on item `ix` (still `name`): selects only it and moves the keyboard
-    /// cursor there, so Shift+arrows extend from it. Checked again here because the buttons, keys
-    /// and list can change while the timer runs.
-    fn pick_hovered(&mut self, ix: usize, name: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let m = window.modifiers();
-        if !crate::prefs::point_to_select()
-            || m.control
-            || m.shift
-            || m.alt
-            || m.platform
-            || self.renaming.is_some()
-            || self.marquee.is_some()
-            || self.context_menu.open.is_some()
-            || cx.has_active_drag()
-        {
-            return;
-        }
-        if self.search.mode {
-            // Search results: the same pick, on the hits' own selection.
-            if self.hover_key(ix).is_none_or(|key| &*key != name) {
-                return;
-            }
-            if self.search_pick.picked
-                && self.search_pick.selection.len() == 1
-                && self.search_pick.selection.contains(name)
-                && self.search.cursor == Some(ix)
-            {
-                return;
-            }
-            // Resting on one of several selected hits keeps them, so they can be dragged (#1949).
-            if self.search_pick.picked
-                && self.search_pick.selection.len() > 1
-                && self.search_pick.selection.contains(name)
-            {
-                return;
-            }
-            self.search_select_only(ix);
-            self.press.on_release = None;
-            cx.notify();
-            return;
-        }
-        let Some(view) = self.view() else { return };
-        if view.get(ix).is_none_or(|e| &*e.name != name) {
-            return;
-        }
-        if self.selection.len() == 1 && self.selection.contains(name) && self.cursor == Some(ix) {
-            return;
-        }
-        // Resting on one of several selected items keeps them, so the user can press on it and
-        // drag them all (#1949).
-        if self.selection.len() > 1 && self.selection.contains(name) {
-            return;
-        }
-        self.selection.select_only(&view, ix);
-        self.cursor = Some(ix);
-        self.press.on_release = None;
-        cx.notify();
     }
 
     /// Records a press on an item's name; the item's own press handler runs next.
@@ -1305,5 +1164,49 @@ impl Explorer {
             return;
         }
         self.key_typed(text, event.is_held, cx);
+    }
+}
+
+impl PointList for Explorer {
+    fn hover_pick(&mut self) -> &mut HoverPick {
+        &mut self.press.hover_pick
+    }
+
+    /// An item's name in a folder's list, a hit's path below the search root (`rel`) in search
+    /// results, where names repeat across folders (#1275).
+    fn hover_key(&self, ix: usize) -> Option<Arc<str>> {
+        if self.search.mode {
+            return self.search_hit(Some(ix)).map(|hit| Arc::clone(&hit.rel));
+        }
+        self.view()
+            .and_then(|v| v.get(ix).map(|e| Arc::clone(&e.name)))
+    }
+
+    fn may_point(&self) -> bool {
+        self.renaming.is_none() && self.marquee.is_none() && self.context_menu.open.is_none()
+    }
+
+    fn pick_hovered(&mut self, ix: usize, key: &str, cx: &mut Context<Self>) {
+        if self.hover_key(ix).is_none_or(|now| &*now != key) {
+            return;
+        }
+        if self.search.mode {
+            // Search results: the same pick, on the hits' own selection.
+            let at_cursor = self.search.cursor == Some(ix);
+            if self.search_pick.picked && stays_picked(&self.search_pick.selection, key, at_cursor)
+            {
+                return;
+            }
+            self.search_select_only(ix);
+        } else {
+            let Some(view) = self.view() else { return };
+            if stays_picked(&self.selection, key, self.cursor == Some(ix)) {
+                return;
+            }
+            self.selection.select_only(&view, ix);
+            self.cursor = Some(ix);
+        }
+        self.press.on_release = None;
+        cx.notify();
     }
 }

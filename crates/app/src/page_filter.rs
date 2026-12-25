@@ -19,6 +19,7 @@
 use std::sync::Arc;
 
 use arke_core::filter::{FieldMatch, filter_fields};
+use arke_core::name_words::NameWords;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, EventEmitter, Focusable as _, KeyBinding,
     SharedString, Subscription, Task, WeakEntity, Window, actions, div, prelude::*, svg,
@@ -438,6 +439,12 @@ impl ItemFilter {
     /// Whether the box holds a query (the page shows only what matches).
     pub(crate) fn is_active(&self) -> bool {
         !self.query.trim().is_empty()
+    }
+
+    /// The words typed, to mark in the names they are found in. All of it is words: a page's box
+    /// has none of a folder's filters.
+    pub(crate) fn words(&self) -> Option<NameWords> {
+        NameWords::of(&self.query)
     }
 
     /// The page's subscription to its box: what the box's events do on every such page.

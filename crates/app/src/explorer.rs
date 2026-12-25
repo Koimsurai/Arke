@@ -67,6 +67,7 @@ pub(crate) mod groups;
 mod header;
 mod held_up;
 mod hover_info;
+pub(crate) use hover_info::{Facts, HoverInfo, HoverList, Spot};
 mod icons;
 mod kept_search;
 mod late_files;
@@ -83,6 +84,8 @@ mod paste_data;
 mod path_bar;
 mod path_edit;
 pub(crate) mod photos;
+mod point;
+pub(crate) use point::{HoverPick, PointList, stays_picked};
 mod preview;
 mod program_marks;
 mod reads;
@@ -141,10 +144,8 @@ pub(crate) use dnd::{
 pub(crate) use facts::fixed_by_path;
 pub(crate) use icons::IconSize;
 // The icon sizes' Ctrl+wheel and pinch steps, which the Recycle Bin's views take too (#1042).
-pub(crate) use icons::{
-    PINCH_PER_STEP, ZoomTarget, lines_per_notch, take_steps, wheel_notches, zoom as icon_zoom,
-};
-pub(crate) use layout::{SharedPreview, shared_preview};
+pub(crate) use icons::{ZoomList, ZoomTarget, zoom as icon_zoom};
+pub(crate) use layout::{SharedPreview, col_gap, shared_preview};
 #[cfg(any(windows, test))]
 pub(crate) use menu::learn_warmed_menu;
 pub(crate) use menu::{Pack, app_name, open_in_file_manager_label};
@@ -203,15 +204,21 @@ pub(crate) use view::buttons::{
 pub(crate) use view::cells::RENAME_MAX_LINES;
 pub(crate) use view::cells::date_cell;
 pub(crate) use view::cells::location_box;
-pub(crate) use view::cells::shown_file_name;
 pub(crate) use view::cells::size_box;
 pub(crate) use view::cells::{
-    arke_icon, entry_icon, entry_visual, file_icon, kind_icon, known_folder_icon, path_icon,
-    system_icon, typed_icon,
+    arke_icon, entry_icon, file_icon, kind_icon, known_folder_icon, path_icon, system_icon,
+    typed_icon,
 };
+pub(crate) use view::cells::{row_wash, shown_file_name, shown_name};
 #[cfg(test)]
 pub(crate) use view::decor::drawn;
+pub(crate) use view::decor::{Decoration, Marks};
 pub(crate) use view::list::grid_columns;
+// What every list of items is built from.
+pub(crate) use view::shells::{
+    has_ring, item_list, row_height, row_shell, scrolled, tile_line, tile_name, tile_shell,
+    tile_visual,
+};
 pub(crate) use view::toasts::{error_toast_keyed, toast_width};
 
 use crate::bench::Bench;
@@ -1424,9 +1431,8 @@ struct Press {
     /// renames once the double-click time has passed, like Explorer.
     rename: Option<Arc<str>>,
     rename_wait: Option<Task<()>>,
-    /// Single-click mode, point to select: the item the pointer rests on (row, name) and the
-    /// timer that selects it when the system hover time has passed (#46).
-    hover_pick: Option<(usize, Arc<str>, Task<()>)>,
+    /// Single-click mode, point to select: the item the pointer rests on (#46).
+    hover_pick: HoverPick,
 }
 
 impl Press {

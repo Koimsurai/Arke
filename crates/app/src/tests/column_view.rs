@@ -10,6 +10,7 @@ use gpui::{Modifiers, MouseButton, Pixels, Point, ScrollDelta, ScrollEvent, poin
 
 use super::kit::{double_click_at as double_click, draw as redraw, mouse_up_at as release};
 use super::*;
+use crate::explorer::HoverList as _;
 use crate::prefs::ViewColumn;
 use crate::settings::{ColumnViewWidths, SettingsStore};
 

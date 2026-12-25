@@ -1905,6 +1905,42 @@ sel.created:
   uk: Створено %{date}
   sk: "Vytvorené: %{date}"
   cs: "Vytvořeno: %{date}"
+sel.deleted:
+  en: "Deleted %{date}"
+  zh-TW: 刪除於 %{date}
+  zh-CN: 删除于 %{date}
+  de: "Gelöscht %{date}"
+  es: "Eliminado %{date}"
+  pt-BR: "Excluído %{date}"
+  ja: "削除 %{date}"
+  ru: "Удалён: %{date}"
+  fr: "Supprimé %{date}"
+  ko: "삭제 %{date}"
+  th: "ลบเมื่อ %{date}"
+  vi: Đã xóa %{date}
+  it: Eliminato il %{date}
+  pl: "Usunięto: %{date}"
+  uk: Видалено %{date}
+  sk: "Odstránené: %{date}"
+  cs: "Odstraněno: %{date}"
+sel.was_in:
+  en: "Original location: %{folder}"
+  zh-TW: 原來的位置：%{folder}
+  zh-CN: 原位置：%{folder}
+  de: "Ursprünglicher Ort: %{folder}"
+  es: "Ubicación original: %{folder}"
+  pt-BR: "Local original: %{folder}"
+  ja: "元の場所: %{folder}"
+  ru: "Исходное расположение: %{folder}"
+  fr: "Emplacement d'origine : %{folder}"
+  ko: "원래 위치: %{folder}"
+  th: "ตำแหน่งเดิม: %{folder}"
+  vi: "Vị trí ban đầu: %{folder}"
+  it: "Percorso originale: %{folder}"
+  pl: "Oryginalna lokalizacja: %{folder}"
+  uk: "Початкове розташування: %{folder}"
+  sk: "Pôvodné umiestnenie: %{folder}"
+  cs: "Původní umístění: %{folder}"
 sel.copy_to:
   en: Copy to %{name}
   zh-TW: 複製到 %{name}

@@ -4,8 +4,8 @@
 
 //! The same presses, keys and rectangles do the same in every list of items: a folder's rows, the
 //! column view's current column, search results and the Recycle Bin (docs/architecture.md, "Lists
-//! of items"). What is selected is read as a screen reader does. A list that comes to select in a
-//! way of its own fails here.
+//! of items"), and the settings about items change them all. What is selected is read as a screen
+//! reader does. A list that comes to do any of it in a way of its own fails here.
 
 use gpui::{Modifiers, MouseButton, Pixels, Point, TouchPhase, point, px};
 
@@ -13,6 +13,7 @@ use super::screen::{self, Screen};
 use super::touch::{swipe, touch};
 use super::*;
 use crate::explorer::{InvertSelection, ViewMode};
+use crate::settings::Density;
 
 const NAMES: [&str; 5] = ["f0_x.txt", "f1_x.txt", "f2_x.txt", "f3_x.txt", "f4_x.txt"];
 
@@ -123,6 +124,70 @@ fn selects_like_every_list(list: &List, cx: &mut VisualTestContext) {
     list.expect(cx, &[1, 2, 3], "a finger's rectangle");
 }
 
+/// What the settings and the resting mouse do in every list, whose first rows are [`NAMES`]: check
+/// boxes, the row density, names without their extension, the tip on an item, and pointing to
+/// select.
+fn shows_items_like_every_list(list: &List, cx: &mut VisualTestContext) {
+    let none = Modifiers::none();
+    let away = |cx: &mut VisualTestContext| {
+        cx.simulate_click(list.blank(), none);
+        list.expect(cx, &[], "a click beside the items");
+    };
+    let rest_on = |cx: &mut VisualTestContext, at: Point<Pixels>| {
+        cx.simulate_mouse_move(at, None, none);
+        cx.executor().advance_clock(Duration::from_secs(1));
+        kit::draw(cx);
+    };
+
+    // The tip, where the mouse rests; it selects nothing while a click doesn't open.
+    away(cx);
+    rest_on(cx, list.on(2));
+    assert!(cx.debug_bounds("hover-tip").is_some(), "{}", list.what);
+    list.expect(cx, &[], "the mouse resting on an item");
+    rest_on(cx, list.blank());
+    assert!(cx.debug_bounds("hover-tip").is_none(), "{}", list.what);
+
+    // Check boxes pick one after another without a key, in rows of the density chosen.
+    kit::change(cx, |s| {
+        s.show_checkboxes = true;
+        s.density = Density::Compact;
+    });
+    kit::draw(cx);
+    let boxes = ["item-check-0", "item-check-1", "item-check-3"];
+    let boxes = boxes.map(|selector| kit::bounds(cx, selector).center());
+    let row = boxes[1].y - boxes[0].y;
+    assert_eq!(row, crate::theme::h_row_compact(), "{}", list.what);
+    cx.simulate_click(boxes[1], none);
+    cx.simulate_click(boxes[2], none);
+    list.expect(cx, &[1, 3], "two check boxes");
+    cx.simulate_click(boxes[1], none);
+    list.expect(cx, &[3], "one of them again");
+    cx.simulate_keystrokes("shift-down");
+    list.expect(cx, &[1, 2], "Shift+Down from the box last pressed");
+    kit::change(cx, |s| {
+        s.show_checkboxes = false;
+        s.density = Density::Standard;
+    });
+
+    // Resting on an item selects it while a click opens.
+    away(cx);
+    kit::change(cx, |s| s.single_click = true);
+    rest_on(cx, list.on(3));
+    list.expect(cx, &[3], "the mouse resting while a click opens");
+    kit::change(cx, |s| s.single_click = false);
+
+    let extensions = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        let screen = Screen::read(cx);
+        let mut items = screen.with_role("ListBoxOption");
+        items.any(|item| item.label().starts_with(NAMES[0]))
+    };
+    assert!(extensions(cx), "{}", list.what);
+    kit::change(cx, |s| s.show_extensions = false);
+    assert!(!extensions(cx), "{}", list.what);
+    kit::change(cx, |s| s.show_extensions = true);
+}
+
 /// What every list does whose keys aren't a search box's: typing goes to the item named so.
 fn typing_goes_to_a_name(list: &List, shell: &FakeShell, cx: &mut VisualTestContext) {
     let beeps = || shell.beeps.load(Ordering::Relaxed);
@@ -174,6 +239,7 @@ fn a_folder_selects_like_every_list(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     let (view, cx) = open_folder(cx, &shell);
     let list = list_of("a folder", &view, px(0.), cx);
+    shows_items_like_every_list(&list, cx);
     selects_like_every_list(&list, cx);
     typing_goes_to_a_name(&list, &shell, cx);
 }
@@ -191,6 +257,7 @@ fn the_current_column_selects_like_every_list(cx: &mut TestAppContext) {
     let parent = wait_drawn(cx, "parent-column");
     let left = parent.right() - all.origin.x;
     let list = list_of("the current column", &view, left, cx);
+    shows_items_like_every_list(&list, cx);
     selects_like_every_list(&list, cx);
     typing_goes_to_a_name(&list, &shell, cx);
 }
@@ -208,6 +275,7 @@ fn search_results_select_like_every_list(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     let list = list_of("search results", &view, px(0.), cx);
+    shows_items_like_every_list(&list, cx);
     selects_like_every_list(&list, cx);
 }
 
@@ -222,6 +290,7 @@ fn the_recycle_bin_selects_like_every_list(cx: &mut TestAppContext) {
         origin: bounds.origin,
         row: crate::theme::h_row(),
     };
+    shows_items_like_every_list(&list, cx);
     selects_like_every_list(&list, cx);
     typing_goes_to_a_name(&list, &shell, cx);
 }

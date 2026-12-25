@@ -16,6 +16,7 @@ use gpui::{
 
 use super::select::BinItem;
 use super::{Column, RecycleBin, size_text};
+use crate::explorer::checks::CheckList as _;
 use crate::explorer::{
     ColumnList, Divider, Measure, Resizing, SortedBy, ViewMode, beside_text, label_cell,
     lines_on_screen, text_width,
@@ -28,33 +29,50 @@ fn name_min() -> Pixels {
     theme::scaled_px(200.)
 }
 
-/// What a list row needs besides the Name column: the margins and padding, the icon and the
-/// columns after Name with their gaps. `skip` is a column counted as empty (the one being sized),
-/// and the original location column counts as wide as it is drawn, `None` when it isn't.
-fn rows_fixed(from: Option<Pixels>, skip: Option<Col>) -> Pixels {
-    let width = |col: Col, w: Pixels| if skip == Some(col) { px(0.) } else { w };
-    let gap = theme::s_12();
-    let mut fixed = theme::s_8() * 2.
-        + theme::s_12() * 2.
-        + theme::icon()
-        + gap
-        + gap * 2.
-        + width(Col::Modified, crate::prefs::modified_width())
-        + width(Col::Size, crate::prefs::size_width());
-    if let Some(from) = from {
-        fixed += gap + width(Col::Location, from);
-    }
-    fixed
+/// Between two things in a row.
+fn gap() -> Pixels {
+    crate::explorer::col_gap()
 }
 
-/// How wide the original location column is drawn in a `list` this wide, `None` when Name needs
-/// its room (#1948). A width dragged beyond what the list has is cut to what is left, so the
-/// column and its divider stay where they can be dragged back (#2669); only a list too narrow
-/// for the column at its default width does without it.
-pub(super) fn from_width(list: Pixels) -> Option<Pixels> {
-    let wanted = crate::prefs::width(Col::Location);
-    let room = list - name_min() - rows_fixed(Some(px(0.)), None);
-    (room >= wanted.min(Col::Location.default_width())).then(|| wanted.min(room))
+impl RecycleBin {
+    /// What a row has before its name: the check box, when there are any, and the icon, each with
+    /// the gap after it.
+    fn lead(&self) -> Pixels {
+        let icon = theme::icon() + gap();
+        if self.display.checkboxes {
+            theme::icon() + gap() + icon
+        } else {
+            icon
+        }
+    }
+
+    /// What a list row needs besides the Name column: the margins and padding, what is before the
+    /// name and the columns after it with their gaps. `skip` is a column counted as empty (the one
+    /// being sized), and the original location column counts as wide as it is drawn, `None` when
+    /// it isn't.
+    fn rows_fixed(&self, from: Option<Pixels>, skip: Option<Col>) -> Pixels {
+        let width = |col: Col, w: Pixels| if skip == Some(col) { px(0.) } else { w };
+        let mut fixed = theme::s_8() * 2.
+            + theme::s_12() * 2.
+            + self.lead()
+            + gap() * 2.
+            + width(Col::Modified, crate::prefs::modified_width())
+            + width(Col::Size, crate::prefs::size_width());
+        if let Some(from) = from {
+            fixed += gap() + width(Col::Location, from);
+        }
+        fixed
+    }
+
+    /// How wide the original location column is drawn in a `list` this wide, `None` when Name
+    /// needs its room (#1948). A width dragged beyond what the list has is cut to what is left, so
+    /// the column and its divider stay where they can be dragged back (#2669); only a list too
+    /// narrow for the column at its default width does without it.
+    pub(super) fn origin_width(&self, list: Pixels) -> Option<Pixels> {
+        let wanted = crate::prefs::width(Col::Location);
+        let room = list - name_min() - self.rows_fixed(Some(px(0.)), None);
+        (room >= wanted.min(Col::Location.default_width())).then(|| wanted.min(room))
+    }
 }
 
 impl Column {
@@ -93,7 +111,8 @@ impl ColumnList for RecycleBin {
     fn sized_columns(&self, window: &Window) -> Option<Vec<Col>> {
         let header = self.view == ViewMode::Details && !self.items.is_empty();
         header.then(|| {
-            let from = from_width(self.list_width(window)).map(|_| Col::Location);
+            let from = self.origin_width(self.list_width(window));
+            let from = from.map(|_| Col::Location);
             [Col::Modified, Col::Size].into_iter().chain(from).collect()
         })
     }
@@ -101,7 +120,7 @@ impl ColumnList for RecycleBin {
     /// The original location can be narrower than the width it was given.
     fn drawn_width(&self, col: Col, window: &Window) -> Pixels {
         (col == Col::Location)
-            .then(|| from_width(self.list_width(window)))
+            .then(|| self.origin_width(self.list_width(window)))
             .flatten()
             .unwrap_or_else(|| crate::prefs::width(col))
     }
@@ -110,7 +129,7 @@ impl ColumnList for RecycleBin {
     fn widest(&self, col: Col, window: &Window) -> Option<Pixels> {
         let list = self.list_width(window);
         // Whole pixels, as widths are kept: rounded up, a column would take more than that.
-        Some((list - name_min() - rows_fixed(from_width(list), Some(col))).floor())
+        Some((list - name_min() - self.rows_fixed(self.origin_width(list), Some(col))).floor())
     }
 
     fn give_width(&mut self, col: Col, width: Option<Pixels>, cx: &mut Context<Self>) {
@@ -126,7 +145,7 @@ impl ColumnList for RecycleBin {
         let tall = self.list_bounds.get().size.height;
         let rows = lines_on_screen(&self.scroll, tall, self.line_h());
         let widths = rows.map_while(|row| {
-            let (text, size) = self.cell_text(column, self.items.get(self.item_at(row)?)?);
+            let (text, size) = self.cell_text(column, self.at_row(row)?);
             Some(measure(&text, size))
         });
         Some(widths.collect())
@@ -137,7 +156,7 @@ impl RecycleBin {
     /// What `item`'s cell in `column` says, and how large.
     fn cell_text(&self, column: Column, item: &BinItem) -> (String, Pixels) {
         match column {
-            Column::Name => (item.name.to_string(), theme::fs_14()),
+            Column::Name => (self.name_of(item).to_string(), theme::fs_14()),
             Column::From => (item.from.display().to_string(), theme::fs_12()),
             Column::Deleted => (
                 self.deleted_text(item, crate::prefs::full_dates()),
@@ -147,19 +166,15 @@ impl RecycleBin {
         }
     }
 
-    /// Whether a press at `position` on `row` is on its blank space, rather than on its icon or
-    /// the text of one of its columns, by the rule of a folder's rows. A tile has none.
+    /// Whether a press at `position` on `row` is on its blank space, rather than on its box, its
+    /// icon or the text of one of its columns, by the rule of a folder's rows. A tile has none.
     pub(super) fn press_on_blank(
         &self,
         row: usize,
         position: Point<Pixels>,
         window: &Window,
     ) -> bool {
-        let Some(item) = self
-            .item_at(row)
-            .and_then(|ix| self.items.get(ix))
-            .filter(|_| self.view == ViewMode::Details)
-        else {
+        let Some(item) = self.at_row(row).filter(|_| self.view == ViewMode::Details) else {
             return false;
         };
         let list = self.list_bounds.get();
@@ -167,13 +182,12 @@ impl RecycleBin {
         if x < px(0.) {
             return true;
         }
-        // The icon and the gap after it are the item's.
-        let gap = theme::s_12();
-        if x < theme::icon() + gap {
+        // The box, the icon and the gap after them are the item's.
+        if x < self.lead() {
             return false;
         }
-        let from = from_width(list.size.width);
-        let name = list.size.width - rows_fixed(from, None);
+        let from = self.origin_width(list.size.width);
+        let name = list.size.width - self.rows_fixed(from, None);
         let columns = [
             Some((Column::Name, name, false)),
             from.map(|width| (Column::From, width, false)),
@@ -181,7 +195,8 @@ impl RecycleBin {
             Some((Column::Size, crate::prefs::size_width(), true)),
         ];
         let cells = columns.into_iter().flatten();
-        beside_text(x - theme::icon(), gap, cells, |column| {
+        // Each column comes after a gap, Name too.
+        beside_text(x - self.lead() + gap(), gap(), cells, |column| {
             let (text, size) = self.cell_text(column, item);
             text_width(window, &text, size, FontWeight::NORMAL)
         })
@@ -199,11 +214,12 @@ impl RecycleBin {
             .h(theme::h_header())
             .mx(theme::s_8())
             .px(theme::s_12())
-            .gap(theme::s_12())
+            .gap(gap())
             .border_b_1()
             .border_color(theme::line())
             .text_size(theme::fs_12())
             .text_color(theme::text_muted())
+            .children(self.display.checkboxes.then(|| self.header_checkbox(cx)))
             .child(div().w(theme::icon()).flex_none())
             .child(self.header_cell(Column::Name, None, cx))
             .children(from.map(|width| self.header_cell(Column::From, Some(width), cx)))

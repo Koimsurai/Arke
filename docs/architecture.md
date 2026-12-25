@@ -125,6 +125,16 @@ own items:
 - `explorer/header.rs`: `label_cell`, a column's header, and `ColumnList`, the dividers that size
   the columns and fit them to their content. How the columns lie is each list's own: a folder's run
   on from the left, the bin's lie against the right edge (`recycle_bin/columns.rs`).
+- `explorer/view/shells.rs`: `item_list` and `scrolled`, the list itself, and the row and the tile an
+  item is drawn in, with their sizes and washes. What is in them is each list's own.
+- `explorer/view/decor.rs`: `Decoration`, everything an item is marked with: its icon or picture,
+  its name with the words searched for, faded when it is cut.
+- `explorer/checks.rs`, `hover_info.rs`, `icons.rs` and `point.rs`: `CheckList`, `HoverList`,
+  `ZoomList` and `PointList`, the check boxes, the tip on an item, Ctrl+wheel and pointing to
+  select.
+
+A list too long to sort within a frame is sorted in the background, and the page goes on with the
+one it has (`arke_core::pace::Pace` says which).
 
 A page keeps what is its own: where its items come from, its buttons and dialogs. A new list uses
 these; a part that another file must draw for itself is listed with its reason in `LIST_PARTS`

@@ -32,6 +32,7 @@ use gpui::{
     SharedString, Window, div, prelude::*, px, svg,
 };
 
+use super::checks::CheckList as _;
 use super::header::{ColumnList, Divider, Measure, Resizing, SortedBy, label_cell};
 use super::marquee::lines_on_screen;
 use super::view::cells::{date_cell, size_cell};

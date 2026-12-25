@@ -2202,6 +2202,144 @@ fn the_sidebars_recycle_bin_menu_empties_and_restores_all_after_asking(cx: &mut 
     }
 }
 
+/// A bin too long to sort within a frame is sorted in the background, and the page goes on with
+/// the list it has: what is pressed meanwhile is that list's item, and stays the one selected and
+/// deleted once the new list is there with another item in its row. So it does when the bin is
+/// listed again while it sorts, and what a filter shows stays the items it found.
+#[gpui::test]
+fn a_big_bin_sorts_in_the_background_without_mixing_up_items(cx: &mut TestAppContext) {
+    use gpui::{MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput, Point, point, px};
+    const TOTAL: u64 = 3_000;
+    /// A press and its release at `at`, with nothing in the background done after them.
+    fn press_now(cx: &mut VisualTestContext, at: Point<gpui::Pixels>) {
+        cx.update(|window, cx| {
+            let down = MouseDownEvent {
+                button: MouseButton::Left,
+                position: at,
+                click_count: 1,
+                ..MouseDownEvent::default()
+            };
+            let up = MouseUpEvent {
+                button: MouseButton::Left,
+                position: at,
+                click_count: 1,
+                ..MouseUpEvent::default()
+            };
+            window.dispatch_event(PlatformInput::MouseDown(down), cx);
+            window.dispatch_event(PlatformInput::MouseUp(up), cx);
+        });
+    }
+    let shell = Arc::new(FakeShell::default());
+    // Named the other way round than they were deleted.
+    *shell.recycled.lock() = (0..TOTAL)
+        .map(|id| bin_item('C', &format!("{:04}.txt", TOTAL - id), id + 1))
+        .collect();
+    let (page, cx) = open_bin_page(cx, &shell);
+    wait_screen(cx, "the whole bin", offers_whole_bin);
+    assert_eq!(bin_rows(cx)[..3], ["0001.txt", "0002.txt", "0003.txt"]);
+    let list = kit::bounds(cx, "recycle-list");
+    let row = |ix: usize| {
+        let y = crate::theme::h_row() * (ix as f32 + 0.5) + crate::theme::s_4();
+        list.origin + point(px(24.), y)
+    };
+    let by_size = kit::bounds(cx, "recycle-header-Size").center();
+    let by_name = kit::bounds(cx, "recycle-header-Name").center();
+
+    // The other way round, the first rows are other items.
+    cx.simulate_click(by_name, gpui::Modifiers::none());
+    assert_eq!(bin_rows(cx)[0], "0001.txt", "ascending");
+    press_now(cx, by_name);
+    press_now(cx, row(1));
+    page.update(cx, crate::recycle_bin::RecycleBin::reload);
+    cx.run_until_parked();
+    wait_screen(cx, "listed again", |cx| bin_rows(cx)[0] == "3000.txt");
+    wait_screen(cx, "the whole bin again", offers_whole_bin);
+    assert!(bin_selected(cx).is_empty(), "far down the list now");
+    assert!(!asking(cx));
+    cx.simulate_keystrokes("delete");
+    assert!(asking(cx), "it is still selected");
+    answer(cx, true);
+    wait_shell_in(cx, "deleted", || !shell.purged.lock().is_empty());
+    assert_eq!(*shell.purged.lock(), ["0002.txt"]);
+    wait_screen(cx, "gone", |cx| bin_count(cx) == TOTAL - 1);
+    wait_screen(cx, "the bin without it", offers_whole_bin);
+
+    // Filtered: 0001, 0010 to 0019, 1001 and 2001, the last name first.
+    cx.simulate_keystrokes("ctrl-f");
+    cx.simulate_input("'001");
+    wait_screen(cx, "filtered", |cx| bin_count(cx) == 13);
+    let found = bin_rows(cx);
+    press_now(cx, by_size);
+    press_now(cx, by_name);
+    press_now(cx, row(0));
+    cx.run_until_parked();
+    wait_screen(cx, "sorted by name", |cx| bin_rows(cx)[0] == "0001.txt");
+    let mut turned = bin_rows(cx);
+    turned.reverse();
+    assert_eq!(turned, found, "the same items");
+    assert_eq!(bin_selected(cx), [found[0].as_str()]);
+}
+
+/// The words in the search box are marked in the names they are found in, as in a folder, and an
+/// item cut is drawn faded in either view.
+#[gpui::test]
+fn the_bin_marks_what_is_searched_for_and_what_is_cut(cx: &mut TestAppContext) {
+    use crate::explorer::drawn;
+    let shell = Arc::new(FakeShell::default());
+    let (_ws, cx) = open_recycle_page(cx, &shell, &["plan a.txt", "plan b.txt", "notes.txt"]);
+    let frame = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        drawn::take();
+        kit::draw(cx);
+        drawn::take()
+    };
+    let with = |marks: &drawn::Drawn, mark: &str| -> Vec<String> {
+        let items = marks.iter().filter(|(_, drawn)| drawn.contains(mark));
+        items.map(|(item, _)| item.clone()).collect()
+    };
+    click_row(cx, "notes.txt");
+    cx.simulate_keystrokes("ctrl-x");
+    for view in ["ctrl-shift-2", "ctrl-shift-6"] {
+        cx.simulate_keystrokes(view);
+        wait_screen(cx, view, |cx| with(&frame(cx), "cut") == ["notes.txt"]);
+    }
+    cx.simulate_keystrokes("ctrl-f");
+    cx.simulate_input("plan");
+    wait_screen(cx, "filtered", |cx| bin_count(cx) == 2);
+    let marks = frame(cx);
+    assert_eq!(with(&marks, "found: plan"), ["plan a.txt", "plan b.txt"]);
+}
+
+/// The tip on an item says what the view leaves out: where it was and when it was deleted.
+#[gpui::test]
+fn the_tip_on_a_bin_item_says_where_it_was(cx: &mut TestAppContext) {
+    use crate::explorer::HoverList as _;
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = open_recycle_page(cx, &shell, &["a.txt", "b.txt"]);
+    let page = ws.update(cx, |ws, _| ws.recycle_for_test()).unwrap();
+    cx.simulate_keystrokes("ctrl-shift-2");
+    let tile = wait_tile(cx);
+    cx.simulate_mouse_move(tile, None, gpui::Modifiers::none());
+    cx.executor().advance_clock(Duration::from_secs(1));
+    kit::draw(cx);
+    assert!(cx.debug_bounds("hover-tip").is_some());
+    let said = page.update(cx, |page, _| page.hover_info_lines()).unwrap();
+    let was = t!("sel.was_in", folder = r"C:\o").into_owned();
+    assert!(said.iter().any(|line| line.contains(&was)), "{said:?}");
+    // The menu takes its place.
+    cx.simulate_mouse_down(tile, gpui::MouseButton::Right, gpui::Modifiers::none());
+    kit::draw(cx);
+    assert!(cx.debug_bounds("hover-tip").is_none());
+}
+
+/// The middle of the second tile, once it is drawn.
+fn wait_tile(cx: &mut VisualTestContext) -> gpui::Point<gpui::Pixels> {
+    wait_screen(cx, "tiles", |cx| {
+        cx.debug_bounds("recycle-tile-1").is_some()
+    });
+    kit::bounds(cx, "recycle-tile-1").center()
+}
+
 /// #372: the bin's rows ask the shared media cache for the item's thumbnail or icon, as a file
 /// list's rows do, in the background: a type with its own registered icon gets it.
 #[gpui::test]

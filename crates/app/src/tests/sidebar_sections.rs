@@ -16,7 +16,7 @@ use super::kit::{
 };
 use super::side_menus::labels;
 use super::*;
-use crate::settings::SidebarSection;
+use crate::settings::{SettingsStore, SidebarSection};
 use crate::theme::Density;
 
 fn click(cx: &mut VisualTestContext, at: gpui::Point<Pixels>) {

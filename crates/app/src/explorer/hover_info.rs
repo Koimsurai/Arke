@@ -236,16 +236,15 @@ impl Explorer {
             Arc::clone(&self.services.fs),
             Arc::clone(&self.services.shell),
         );
-        let (tx, rx) = flume::bounded(1);
-        super::spawn_thread("hover-info", move || {
+        let done = crate::ask::on_thread("hover-info", move || {
             let read = read_more(fs.as_ref(), shell.as_ref(), &path, &entry);
-            let _ = tx.send((path, read));
+            (path, read)
         });
         cx.spawn(async move |this, cx| {
-            let done = rx.recv_async().await;
+            let done = done.await;
             let _ = this.update(cx, |this, cx| {
                 this.hover_info.reading = false;
-                let Ok((path, read)) = done else { return };
+                let Some((path, read)) = done else { return };
                 match this.hover_info.item.as_mut() {
                     Some(item) if item.path == path => {
                         item.read = Some(read);

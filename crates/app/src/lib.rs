@@ -611,6 +611,7 @@ fn app_main(mut args: Args) {
         }
         start_type_names(cx);
         platform::sys::sync_ui_settings(cx);
+        prefs::follow_region(cx);
         // Dialogs follow Windows' "move the pointer to the default button" setting.
         components::set_snap_to_default(
             cx,

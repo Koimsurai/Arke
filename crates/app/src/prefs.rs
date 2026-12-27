@@ -958,7 +958,16 @@ pub(crate) fn apply(settings: &Settings, cx: &mut App) {
     }
 }
 
-/// Show full date-times for Modified (instead of short forms like "Today 07:49").
+/// Numbers are written as Windows' regional settings say, as dates are (#3114). Asked at launch and
+/// when a window comes to the front, after a visit to those settings.
+pub(crate) fn follow_region(cx: &mut App) {
+    if arke_core::format::set_number_style(crate::platform::sys::number_style()) {
+        // They show wherever sizes do.
+        theme::touch();
+        note_change(cx);
+    }
+}
+
 /// The name of the short (`full` false) or full date format, with the time now written that way
 /// as the file list writes it on this PC (D#620: a fixed example didn't match the regional
 /// format).
@@ -975,6 +984,7 @@ pub(crate) fn dates_label(full: bool) -> std::borrow::Cow<'static, str> {
     }
 }
 
+/// Show full date-times for Modified (instead of short forms like "Today 07:49").
 pub(crate) fn full_dates() -> bool {
     FULL_DATES.load(Ordering::Relaxed)
 }

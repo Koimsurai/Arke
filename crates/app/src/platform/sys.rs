@@ -82,8 +82,13 @@ pub(crate) use super::windows::text::ansi_encoding;
 pub(crate) use super::port::sys::{
     system_display_locale, text_locale, ui_locale, user_locale_name,
 };
+// How the regional settings write numbers (Windows only so far)
+#[cfg(not(windows))]
+pub(crate) use super::unported::sys::number_style;
 #[cfg(windows)]
-pub(crate) use super::windows::{system_display_locale, text_locale, ui_locale, user_locale_name};
+pub(crate) use super::windows::{
+    number_style, system_display_locale, text_locale, ui_locale, user_locale_name,
+};
 
 // System UI preferences
 #[cfg(not(windows))]

@@ -153,6 +153,11 @@ pub(crate) fn user_locale_name() -> String {
     "en-US".to_owned()
 }
 
+/// How numbers are written: a neutral default, the system's isn't read here.
+pub(crate) fn number_style() -> arke_core::format::NumberStyle {
+    arke_core::format::NumberStyle::default()
+}
+
 /// The language the system shows its own texts in: not known here.
 #[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
 pub(crate) fn system_display_locale() -> Option<&'static str> {

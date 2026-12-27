@@ -538,8 +538,8 @@ pub(super) fn downloading_text(version: &str, got: u64, total: u64) -> String {
     t!(
         "update.downloading",
         version = version,
-        got = format!("{:.1}", mb(got)),
-        total = format!("{:.1}", mb(total))
+        got = arke_core::format::format_decimals(mb(got), 1),
+        total = arke_core::format::format_decimals(mb(total), 1)
     )
     .into_owned()
 }

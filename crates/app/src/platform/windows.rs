@@ -3372,6 +3372,22 @@ fn regional_time(local: &SYSTEMTIME) -> Option<String> {
     Some(String::from_utf16_lossy(&buf[..n - 1]))
 }
 
+/// How the user's regional settings write numbers.
+pub(crate) fn number_style() -> arke_core::format::NumberStyle {
+    use windows::Win32::Globalization::{
+        GetLocaleInfoEx, LOCALE_SDECIMAL, LOCALE_SGROUPING, LOCALE_STHOUSAND,
+    };
+    let [decimal, group, sizes] =
+        [LOCALE_SDECIMAL, LOCALE_STHOUSAND, LOCALE_SGROUPING].map(|what| {
+            let mut buf = [0u16; 16];
+            // SAFETY: a null locale name is the user's locale; `buf` is a valid out buffer.
+            let n = unsafe { GetLocaleInfoEx(PCWSTR::null(), what, Some(&mut buf)) };
+            let n = usize::try_from(n).unwrap_or(0).saturating_sub(1);
+            String::from_utf16_lossy(&buf[..n])
+        });
+    arke_core::format::NumberStyle::of_region(&decimal, &group, &sizes)
+}
+
 fn local_time(time: SystemTime) -> Option<SYSTEMTIME> {
     let ticks = unix_filetime(time)?;
     let ft = FILETIME {

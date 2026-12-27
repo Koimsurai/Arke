@@ -88,7 +88,50 @@ fn a_server_with_only_an_rsa_host_key_is_signed_in_to() {
     assert_eq!(hub.list(&url).unwrap().len(), 1);
 }
 
-/// ... and one that signs with it in SHA-1 only is connected to once the user allowed that for the
+/// #1169: a server without Curve25519, as those written in Java are on a phone, is connected to
+/// with the NIST curves it has, as OpenSSH does. Left with a group exchange it gave a prime of
+/// 1024 bits, which is refused: "Key exchange init failed".
+#[test]
+fn a_server_with_the_nist_curves_alone_is_connected_to() {
+    use russh::kex;
+    for (small, kex) in [
+        (
+            true,
+            &[
+                kex::ECDH_SHA2_NISTP521,
+                kex::ECDH_SHA2_NISTP384,
+                kex::ECDH_SHA2_NISTP256,
+                kex::DH_GEX_SHA256,
+            ][..],
+        ),
+        (true, &[kex::ECDH_SHA2_NISTP384]),
+        // The least OpenSSH takes too, and no weaker than `DH_G14_SHA256`.
+        (false, &[kex::DH_GEX_SHA256]),
+    ] {
+        let (root, _root) = temp_dir("kex-root");
+        let (cache, _cache) = temp_dir("kex-cache");
+        let port = crate::testing::serve_sftp_kex(root, kex, small);
+        let url =
+            RemoteUrl::from_path(Path::new(&format!("sftp://{USER}@127.0.0.1:{port}/"))).unwrap();
+        let first = remotes(&cache).list(&url);
+        assert!(
+            matches!(first, Err(RemoteError::HostKeyUnknown(_))),
+            "{kex:?}: {first:?}"
+        );
+    }
+    // A prime that small is still refused.
+    let (root, _root) = temp_dir("kex-root");
+    let (cache, _cache) = temp_dir("kex-cache");
+    let port = crate::testing::serve_sftp_kex(root, &[kex::DH_GEX_SHA256], true);
+    let url = RemoteUrl::from_path(Path::new(&format!("sftp://{USER}@127.0.0.1:{port}/"))).unwrap();
+    let refused = remotes(&cache).list(&url);
+    assert!(
+        matches!(refused, Err(RemoteError::Server(_))),
+        "{refused:?}"
+    );
+}
+
+/// A server that signs with its RSA key in SHA-1 only is connected to once the user allowed that for the
 /// location, and not again after they took it back.
 #[test]
 fn a_sha1_signature_is_taken_only_where_the_user_allowed_it() {

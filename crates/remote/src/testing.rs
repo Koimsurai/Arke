@@ -18,6 +18,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::remote::RemoteUrl;
+use russh::client::GexParams;
+use russh::kex::dh::groups::{DH_GROUP1, DH_GROUP14, DH_GROUP16, DhGroup};
 use russh::keys::PrivateKey;
 use russh::server::{Auth, ChannelOpenHandle, Msg, Session};
 use russh::{Channel, ChannelId};
@@ -33,10 +35,28 @@ pub const PASSWORD: &str = "correct horse";
 struct Ssh {
     root: PathBuf,
     channels: HashMap<ChannelId, Channel<Msg>>,
+    /// The only prime it has for a group exchange; russh's own choice when there is none.
+    group: Option<DhGroup>,
 }
 
 impl russh::server::Handler for Ssh {
     type Error = russh::Error;
+
+    async fn lookup_dh_gex_group(
+        &mut self,
+        asked: &GexParams,
+    ) -> Result<Option<DhGroup>, Self::Error> {
+        let fits = |group: &&DhGroup| {
+            (asked.min_group_size()..=asked.max_group_size()).contains(&group.bit_size())
+        };
+        Ok(Some(self.group.clone().unwrap_or_else(|| {
+            [&DH_GROUP14, &DH_GROUP16]
+                .into_iter()
+                .find(fits)
+                .unwrap_or(&DH_GROUP14)
+                .clone()
+        })))
+    }
 
     async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
         Ok(if user == USER && password == PASSWORD {
@@ -305,7 +325,20 @@ impl russh_sftp::server::Handler for Sftp {
 /// host key comes from `seed`.
 pub fn serve_sftp(root: PathBuf, seed: u8) -> u16 {
     let key = russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&[seed; 32]);
-    serve_with(root, key.into(), russh::Preferred::DEFAULT)
+    serve_with(root, key.into(), russh::Preferred::DEFAULT, None)
+}
+
+/// [`serve_sftp`] with the key exchanges `kex` alone, in its order. In a "group exchange", where
+/// the server picks the prime, it has just the one of 1024 bits (`small`) or 2048, whatever is
+/// asked for.
+pub fn serve_sftp_kex(root: PathBuf, kex: &'static [russh::kex::Name], small: bool) -> u16 {
+    let key = russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&[8; 32]);
+    let offered = russh::Preferred {
+        kex: kex.into(),
+        ..russh::Preferred::DEFAULT
+    };
+    let group = if small { DH_GROUP1 } else { DH_GROUP14 };
+    serve_with(root, key.into(), offered, Some(group))
 }
 
 /// [`serve_sftp`] with an RSA host key alone, made for the test; with `sha1`, one it signs with in
@@ -317,10 +350,15 @@ pub fn serve_sftp_rsa(root: PathBuf, sha1: bool) -> u16 {
     if sha1 {
         offered.key = vec![rsa(None)].into();
     }
-    serve_with(root, key, offered)
+    serve_with(root, key, offered, None)
 }
 
-fn serve_with(root: PathBuf, key: PrivateKey, preferred: russh::Preferred) -> u16 {
+fn serve_with(
+    root: PathBuf,
+    key: PrivateKey,
+    preferred: russh::Preferred,
+    group: Option<DhGroup>,
+) -> u16 {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let rt = tokio::runtime::Runtime::new().unwrap();
@@ -339,6 +377,7 @@ fn serve_with(root: PathBuf, key: PrivateKey, preferred: russh::Preferred) -> u1
                 let handler = Ssh {
                     root: root.clone(),
                     channels: HashMap::new(),
+                    group: group.clone(),
                 };
                 let config = Arc::clone(&config);
                 tokio::spawn(async move {

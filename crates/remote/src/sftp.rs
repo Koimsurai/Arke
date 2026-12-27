@@ -14,6 +14,7 @@ use arke_core::remote::RemoteUrl;
 use arke_core::{Entry, EntryKind};
 use parking_lot::Mutex;
 use russh::client::{self, Handle};
+use russh::kex;
 use russh::keys::{Algorithm, HashAlg, PrivateKeyWithHashAlg, PublicKey, PublicKeyOrCertificate};
 use russh_sftp::client::SftpSession;
 use russh_sftp::client::error::Error as SftpError;
@@ -68,10 +69,31 @@ pub(crate) fn host_key(pattern: &str, key: &PublicKey) -> HostKey {
 /// An RSA host key signed with SHA-1, as SSH names it.
 const SHA1_RSA: Algorithm = Algorithm::Rsa { hash: None };
 
-/// What to offer the server: as russh has it, with the SHA-1 signature (its last choice) only
-/// where the user allowed that.
+/// The key exchanges on the NIST curves, which russh knows but doesn't offer by itself. Some
+/// servers have no other curve, such as older ones written in Java (#1169).
+const NIST_CURVES: [kex::Name; 3] = [
+    kex::ECDH_SHA2_NISTP256,
+    kex::ECDH_SHA2_NISTP384,
+    kex::ECDH_SHA2_NISTP521,
+];
+
+/// The sizes of prime asked for where the server picks it: from what OpenSSH takes at least, no
+/// weaker than the fixed prime of 2048 bits russh offers.
+fn primes() -> client::GexParams {
+    client::GexParams::new(2048, 8192, 8192).unwrap_or_default()
+}
+
+/// What to offer the server: as russh has it, with the NIST curves where OpenSSH has them, before
+/// the first exchange without a curve, and the SHA-1 signature (its last choice) only where the
+/// user allowed that.
 fn offered(allow_sha1: bool) -> russh::Preferred {
     let mut offered = russh::Preferred::DEFAULT;
+    let exchanges = offered.kex.to_mut();
+    let curveless = exchanges
+        .iter()
+        .position(|name| *name == kex::DH_GEX_SHA256)
+        .unwrap_or(0);
+    exchanges.splice(curveless..curveless, NIST_CURVES);
     if !allow_sha1 {
         offered.key.to_mut().retain(|key| *key != SHA1_RSA);
     }
@@ -187,6 +209,7 @@ pub(crate) async fn connect(
         keepalive_interval: Some(Duration::from_secs(30)),
         keepalive_max: 3,
         preferred: offered(auth.allow_sha1),
+        gex: primes(),
         ..client::Config::default()
     });
     timed(HANDSHAKE_TIMEOUT, async {

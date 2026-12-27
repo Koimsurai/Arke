@@ -1216,16 +1216,47 @@ enum Format {
         time: bool,
         seconds: bool,
     },
+    /// A length of time in all ("[h]:mm": 26:30), where a time of day starts over at midnight:
+    /// from the largest unit, with at least this many digits, to the smallest
+    Elapsed {
+        largest: Unit,
+        digits: usize,
+        smallest: Unit,
+    },
     /// Fixed decimals, thousands separators and text around the number; the second section,
     /// when the code has one, shows negative numbers (without their minus sign)
     Number(Box<(NumberFormat, Option<NumberFormat>)>),
 }
 
+/// A part of a length of time, largest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Unit {
+    Hours,
+    Minutes,
+    Seconds,
+}
+
+impl Unit {
+    const ALL: [Self; 3] = [Self::Hours, Self::Minutes, Self::Seconds];
+
+    const fn seconds(self) -> i64 {
+        match self {
+            Self::Hours => 3600,
+            Self::Minutes => 60,
+            Self::Seconds => 1,
+        }
+    }
+}
+
 /// One section of a number format ("#,##0.00", "\"¥\"0.0", "(#,##0)").
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct NumberFormat {
+    /// Digits before the decimal point at least ("00000": 00712)
+    whole: u8,
     /// Digits after the decimal point
     decimals: u8,
+    /// How many of `decimals` are left out where they are zeros at the end ("0.0#")
+    optional: u8,
     /// Thousands separators in the whole part
     thousands: bool,
     /// Commas after the last digit, each dividing by 1000
@@ -1235,9 +1266,13 @@ struct NumberFormat {
     suffix: String,
 }
 
+/// Most digits a format puts before the point, so a corrupt one can't ask for endless zeros.
+const MOST_DIGITS: u8 = 30;
+
 /// A number format without text around it.
 fn plain_number(decimals: u8, thousands: bool, parens: bool) -> Format {
     let number = NumberFormat {
+        whole: 1,
         decimals,
         thousands,
         ..NumberFormat::default()
@@ -1278,10 +1313,16 @@ fn builtin_format(id: u32) -> Format {
             time: true,
             seconds: false,
         },
-        19 | 21 | 34 | 35 | 45..=47 => Format::Date {
+        19 | 21 | 34 | 35 | 45 | 47 => Format::Date {
             date: false,
             time: true,
             seconds: true,
+        },
+        // [h]:mm:ss
+        46 => Format::Elapsed {
+            largest: Unit::Hours,
+            digits: 1,
+            smallest: Unit::Seconds,
         },
         _ => Format::General,
     }
@@ -1291,6 +1332,8 @@ fn builtin_format(id: u32) -> Format {
 fn classify_format(code: &str) -> Format {
     // First section only; drop quoted text, escapes, fills and [color]/[$-locale] brackets.
     let mut plain = String::new();
+    // The unit an elapsed time counts in all ("[h]:mm"), and its digits.
+    let mut largest: Option<(Unit, usize)> = None;
     let mut chars = code.chars();
     while let Some(c) = chars.next() {
         match c {
@@ -1307,13 +1350,15 @@ fn classify_format(code: &str) -> Format {
             }
             '[' => {
                 let inner: String = chars.by_ref().take_while(|&b| b != ']').collect();
-                // Elapsed time ([h]:mm) keeps its letter.
-                if inner
-                    .chars()
-                    .all(|c| matches!(c.to_ascii_lowercase(), 'h' | 'm' | 's'))
-                {
-                    plain.push_str(&inner);
-                }
+                let inner = inner.to_ascii_lowercase();
+                let unit = match inner.trim_start_matches(inner.chars().next().unwrap_or(' ')) {
+                    "" if inner.starts_with('h') => Unit::Hours,
+                    "" if inner.starts_with('m') => Unit::Minutes,
+                    "" if inner.starts_with('s') => Unit::Seconds,
+                    _ => continue,
+                };
+                let digits = inner.len().min(usize::from(MOST_DIGITS));
+                largest = largest.or(Some((unit, digits)));
             }
             c => plain.push(c.to_ascii_lowercase()),
         }
@@ -1322,6 +1367,18 @@ fn classify_format(code: &str) -> Format {
         return Format::General;
     }
     let has = |c: char| plain.contains(c);
+    if let Some((largest, digits)) = largest.filter(|_| !has('y') && !has('d')) {
+        let smallest = match (has('m'), has('s')) {
+            (_, true) => Unit::Seconds,
+            (true, false) => Unit::Minutes,
+            (false, false) => largest,
+        };
+        return Format::Elapsed {
+            largest,
+            digits,
+            smallest: smallest.max(largest),
+        };
+    }
     let digits = has('0') || has('#') || has('?');
     let date = has('y') || has('d') || (has('m') && !has('h') && !has('s') && !digits);
     let time = has('h') || has('s');
@@ -1397,7 +1454,14 @@ fn number_section(section: &str) -> Option<NumberFormat> {
                 }
                 commas = 0;
                 if after_point {
-                    out.decimals = (out.decimals + 1).min(15);
+                    if out.decimals < 15 {
+                        out.decimals += 1;
+                        // A `0` after it is always shown, and so is what comes before that.
+                        out.optional = if c == '0' { 0 } else { out.optional + 1 };
+                    }
+                } else if c == '0' || out.whole > 0 {
+                    // From the first `0` on, a digit is always there ("0#" too).
+                    out.whole = (out.whole + 1).min(MOST_DIGITS);
                 }
             }
             '.' if !after_point => {
@@ -1435,17 +1499,26 @@ fn number_section(section: &str) -> Option<NumberFormat> {
 /// A number shown with one section of its format; `signed` puts a minus sign before a negative
 /// one (the first section; a negative section has its own text instead).
 fn show_number(value: f64, format: &NumberFormat, signed: bool) -> String {
-    let scaled = value / 1000_f64.powi(i32::from(format.scale));
-    let decimals = usize::from(format.decimals);
-    let digits = format!("{:.decimals$}", scaled.abs());
+    let digits = rounded(
+        value,
+        -3 * i32::from(format.scale),
+        usize::from(format.decimals),
+    );
     let (whole, fraction) = digits.split_once('.').unwrap_or((digits.as_str(), ""));
     let zero = digits.bytes().all(|b| matches!(b, b'0' | b'.'));
     let mut out =
         String::with_capacity(digits.len() + format.prefix.len() + format.suffix.len() + 8);
-    if signed && scaled < 0. && !zero {
+    if signed && value < 0. && !zero {
         out.push('-');
     }
     out.push_str(&format.prefix);
+    let whole = format!(
+        "{:0>1$}",
+        whole.trim_start_matches('0'),
+        usize::from(format.whole)
+    );
+    let always = usize::from(format.decimals - format.optional);
+    let shown = fraction.trim_end_matches('0').len().max(always);
     if format.thousands {
         let len = whole.len();
         for (i, digit) in whole.chars().enumerate() {
@@ -1455,13 +1528,50 @@ fn show_number(value: f64, format: &NumberFormat, signed: bool) -> String {
             out.push(digit);
         }
     } else {
-        out.push_str(whole);
+        out.push_str(&whole);
     }
     if !fraction.is_empty() {
+        // Shown without digits after it too, as in Excel ("0.#": 12.).
         out.push('.');
-        out.push_str(fraction);
+        out.push_str(&fraction[..shown]);
     }
     out.push_str(&format.suffix);
+    out
+}
+
+/// `value` without its sign, times ten to the `shift`, with this many decimals. A half is rounded
+/// up, and a number counts with its first 15 digits, both as in Excel: 0.075 is a half of a
+/// hundredth there, though the number stored is slightly less.
+fn rounded(value: f64, shift: i32, decimals: usize) -> String {
+    let text = format!("{:.14e}", value.abs());
+    let (mantissa, exponent) = text.split_once('e').unwrap_or((text.as_str(), "0"));
+    let mut digits: Vec<u8> = mantissa.bytes().filter(u8::is_ascii_digit).collect();
+    // How many of the digits come before the point; zero has no place to shift.
+    let shift = if value == 0. { 0 } else { shift };
+    let power = exponent.parse().unwrap_or(0) + shift;
+    let mut whole = usize::try_from(power).unwrap_or(0) + 1;
+    let zeros = usize::try_from(-power).unwrap_or(0);
+    digits.splice(0..0, std::iter::repeat_n(b'0', zeros));
+    let shown = whole + decimals;
+    let up = digits.get(shown).is_some_and(|&d| d >= b'5');
+    digits.resize(shown, b'0');
+    if up {
+        let nines = digits.iter().rev().take_while(|&&d| d == b'9').count();
+        let kept = shown - nines;
+        digits[kept..].fill(b'0');
+        if let Some(last) = digits[..kept].last_mut() {
+            *last += 1;
+        } else {
+            digits.insert(0, b'1');
+            whole += 1;
+        }
+    }
+    let mut out = String::with_capacity(digits.len() + 1);
+    out.extend(digits[..whole].iter().map(|&d| char::from(d)));
+    if decimals > 0 {
+        out.push('.');
+        out.extend(digits[whole..].iter().map(|&d| char::from(d)));
+    }
     out
 }
 
@@ -2064,13 +2174,56 @@ fn format_date(
     Some(out)
 }
 
+/// A serial as a length of time ("26:30"), counting its days in. Negative ones are only shown with
+/// the 1904 date system, as in Excel.
+fn format_elapsed(
+    value: f64,
+    date1904: bool,
+    (largest, digits, smallest): (Unit, usize, Unit),
+) -> Option<String> {
+    if !value.is_finite() || value.abs() >= 2_958_466.0 || (value < 0. && !date1904) {
+        return None;
+    }
+    let mut left = (value.abs() * 86_400.0).round() as i64;
+    let mut out = String::new();
+    let mut nothing = true;
+    for unit in Unit::ALL {
+        if unit < largest || unit > smallest {
+            continue;
+        }
+        let count = left / unit.seconds();
+        left %= unit.seconds();
+        nothing &= count == 0;
+        let _ = if unit == largest {
+            write!(out, "{count:0digits$}")
+        } else {
+            write!(out, ":{count:02}")
+        };
+    }
+    if value < 0. && !nothing {
+        out.insert(0, '-');
+    }
+    Some(out)
+}
+
 /// A stored number shown with its cell's format.
 fn format_number(raw: &str, format: &Format, date1904: bool) -> String {
     let Ok(value) = raw.trim().parse::<f64>() else {
         return raw.to_owned();
     };
     match format {
-        Format::Percent(decimals) => format!("{:.*}%", *decimals, value * 100.0),
+        Format::Percent(decimals) if value.is_finite() => {
+            let digits = rounded(value, 2, *decimals);
+            let zero = digits.bytes().all(|b| matches!(b, b'0' | b'.'));
+            let sign = if value < 0. && !zero { "-" } else { "" };
+            format!("{sign}{digits}%")
+        }
+        Format::Elapsed {
+            largest,
+            digits,
+            smallest,
+        } => format_elapsed(value, date1904, (*largest, *digits, *smallest))
+            .unwrap_or_else(|| raw.to_owned()),
         Format::Date {
             date,
             time,
@@ -2082,7 +2235,7 @@ fn format_number(raw: &str, format: &Format, date1904: bool) -> String {
             (_, Some(negative)) if value < 0. => show_number(-value, negative, false),
             (positive, _) => show_number(value, positive, true),
         },
-        Format::General | Format::Number(_) => raw.to_owned(),
+        Format::General | Format::Number(_) | Format::Percent(_) => raw.to_owned(),
     }
 }
 
@@ -3789,6 +3942,76 @@ mod tests {
         assert_eq!(number("@", "12"), "12");
     }
 
+    /// #3107: a length of time counts its days in; a time of day starts over at midnight.
+    #[test]
+    fn elapsed_time_counts_whole_days() {
+        let show = |code: &str, hours: f64| {
+            format_number(&(hours / 24.).to_string(), &classify_format(code), false)
+        };
+        assert_eq!(show("[h]:mm", 26.5), "26:30");
+        assert_eq!(show("[h]:mm", 168.5), "168:30");
+        assert_eq!(show("[h]:mm;@", 26.5), "26:30");
+        assert_eq!(show("[$-407][h]:mm", 26.5), "26:30");
+        assert_eq!(show("[h]:mm", 2.5), "2:30");
+        assert_eq!(show("[HH]:MM", 2.5), "02:30");
+        assert_eq!(show("[h]:mm:ss", 26.502_5), "26:30:09");
+        assert_eq!(show("[mm]:ss", 1.502_5), "90:09");
+        assert_eq!(show("[h]", 26.5), "26");
+        assert_eq!(show("[m]", 1.5), "90");
+        assert_eq!(show("[s]", 1.), "3600");
+        assert_eq!(show("h:mm", 26.5), "02:30");
+        assert_eq!(show("[Red]0.0", 24.), "1.0");
+        assert_eq!(
+            format_number("1.10416666666667", &builtin_format(46), false),
+            "26:30:00"
+        );
+        // Below zero: only the 1904 date system shows it.
+        let below = |date1904| format_number("-1.5", &classify_format("[h]:mm"), date1904);
+        assert_eq!(below(true), "-36:00");
+        assert_eq!(below(false), "-1.5");
+    }
+
+    /// #3108: `0` stands for a digit that is always there, `#` and `?` for one only as needed.
+    #[test]
+    fn zeros_in_a_format_are_always_shown() {
+        let number = |code: &str, value: &str| format_number(value, &classify_format(code), false);
+        assert_eq!(number("00000", "712"), "00712");
+        assert_eq!(number("00000", "-712"), "-00712");
+        assert_eq!(number("00000", "1234567"), "1234567");
+        assert_eq!(number("0,000", "12"), "0,012");
+        assert_eq!(number("00.0", "3.14"), "03.1");
+        assert_eq!(number("0", "0"), "0");
+        assert_eq!(number("#,##0", "0"), "0");
+        assert_eq!(number("#.00", "0.5"), ".50");
+        assert_eq!(number("#", "0"), "");
+        assert_eq!(number("0.0#", "1.5"), "1.5");
+        assert_eq!(number("0.0#", "1.25"), "1.25");
+    }
+
+    /// #3108: halves round up, by the digits a person sees.
+    #[test]
+    fn halves_round_as_in_excel() {
+        let number = |code: &str, value: &str| format_number(value, &classify_format(code), false);
+        assert_eq!(number("0.00", "0.075"), "0.08");
+        assert_eq!(number("0.00", "0.0749999999999"), "0.07");
+        assert_eq!(number("0", "2.5"), "3");
+        assert_eq!(number("0", "-2.5"), "-3");
+        assert_eq!(number("0", "0.5"), "1");
+        assert_eq!(number("0", "0.4"), "0");
+        assert_eq!(number("0.00", "1.005"), "1.01");
+        assert_eq!(number("0.0", "9.95"), "10.0");
+        assert_eq!(number("0.00", "0.004"), "0.00");
+        assert_eq!(number("0.00", "0.005"), "0.01");
+        assert_eq!(number("0.00", "1e-9"), "0.00");
+        assert_eq!(number("0", "1e20"), "100000000000000000000");
+        assert_eq!(number("0,", "2500"), "3");
+        assert_eq!(number("0%", "0.285"), "29%");
+        assert_eq!(number("0%", "-0.285"), "-29%");
+        assert_eq!(number("0.0%", "0.12345"), "12.3%");
+        assert_eq!(number("0%", "-0.001"), "0%");
+        assert_eq!(number("0%", "0"), "0%");
+    }
+
     /// #1402: an empty cell with a border or a fill is kept (a form's empty box), one with only
     /// a font isn't, and the sheet's rows reach the last kept cell.
     #[test]
@@ -3897,6 +4120,7 @@ mod tests {
         assert_eq!(classify_format("[Red]0%;-0%"), Format::Percent(0));
         assert_eq!(classify_format("0.00E+00"), Format::General);
         let days = NumberFormat {
+            whole: 1,
             prefix: "days ".into(),
             ..NumberFormat::default()
         };

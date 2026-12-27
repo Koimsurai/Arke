@@ -17,14 +17,15 @@ use nucleo::Utf32Str;
 use nucleo::pattern::{AtomKind, CaseMatching, Normalization, Pattern};
 
 use crate::entry::Entry;
-use crate::index_query::{Query, exact_text, fuzzy_text, has_similar};
+use crate::index_query::{Query, exact_text, fuzzy_text, has_similar, plain_text, plain_words};
 
 /// Matching entries in input order. `None` for a blank query, meaning "no filter".
 pub fn filter_entries(entries: &[Entry], query: &str) -> Option<Vec<Entry>> {
     if query.trim().is_empty() {
         return None;
     }
-    let pattern = Pattern::parse(query, CaseMatching::Ignore, Normalization::Smart);
+    let query = plain_text(query);
+    let pattern = Pattern::parse(&query, CaseMatching::Ignore, Normalization::Smart);
     let mut matcher = Matcher::default();
     let mut buf = Vec::new();
     Some(
@@ -160,9 +161,13 @@ where
     if query.trim().is_empty() {
         return None;
     }
-    let fuzzy = Pattern::parse(query, CaseMatching::Ignore, Normalization::Smart);
+    let fuzzy = Pattern::parse(
+        &plain_text(query),
+        CaseMatching::Ignore,
+        Normalization::Smart,
+    );
     let words = Pattern::new(
-        query,
+        &plain_words(query),
         CaseMatching::Ignore,
         Normalization::Smart,
         AtomKind::Substring,
@@ -209,7 +214,8 @@ pub fn rank_paths(candidates: &[String], query: &str) -> Vec<PathMatch> {
             })
             .collect();
     }
-    let pattern = Pattern::parse(query, CaseMatching::Ignore, Normalization::Smart);
+    let query = plain_text(query);
+    let pattern = Pattern::parse(&query, CaseMatching::Ignore, Normalization::Smart);
     let mut matcher = Matcher::new(nucleo::Config::DEFAULT.match_paths());
     let mut buf = Vec::new();
     let mut indices = Vec::new();

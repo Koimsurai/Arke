@@ -4,14 +4,15 @@ Type in the search box (Ctrl+F). The panel below it picks the scope (this folder
 whole computer) and the filters; Tab moves into it. Each lists the names that contain the words as
 typed; names that only have their letters in order (`rprt` for `report`) wait under "Similar results"
 until it is opened, and show right away when nothing matches as typed. Start with `'` (`'report`) for
-exact matches only. Filters can also be typed and combined:
+exact matches only. Put words in quotes to find them together, as they are typed
+(`"annual report"`). Filters can also be typed and combined:
 
 | Filter | Example | Meaning |
 | --- | --- | --- |
 | `type:` | `type:image;video`, `type:folder` | Kind of file: folder, document, image, audio, video, archive, code, app |
 | `ext:` or `*.` | `ext:pdf;docx`, `*.png` | File extension |
 | `size:` | `size:>10mb`, `size:1mb..10mb`, `size:large` | File size (`empty`, `tiny`, `small`, `medium`, `large`, `huge`, `gigantic` as in Everything) |
-| `dm:` | `dm:today`, `dm:7d`, `dm:2026-11`, `dm:>2026-01-01` | Date modified: a keyword, the last N hours/days/weeks, or a date range |
+| `dm:` | `dm:today`, `dm:7d`, `dm:2026-11`, `dm:24.12.2026`, `dm:>2026-01-01` | Date modified: a keyword, the last N hours/days/weeks, or a date range |
 | `tag:` | `tag:work`, `tag:work,later`, `tag:"to do"` | Has any of these tags; `tag:work tag:later` has both |
 | `file:` / `folder:` | `folder: photos` | Only files or only folders |
 | `folder\name` | `docs\report` | Name inside a folder whose name matches `docs` |

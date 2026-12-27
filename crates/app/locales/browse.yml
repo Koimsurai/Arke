@@ -5988,7 +5988,7 @@ search.syntax:
   en: "ext:pdf  size:>10mb  dm:today"
   zh-TW: "ext:pdf  size:>10mb  dm:今天"
   zh-CN: "ext:pdf  size:>10mb  dm:今天"
-  de: ext:pdf  size:>10mb  dm:today
+  de: ext:pdf  size:>10mb  dm:heute
   es: ext:pdf  size:>10mb  dm:today
   pt-BR: ext:pdf  size:>10mb  dm:today
   ja: ext:pdf  size:>10mb  dm:today

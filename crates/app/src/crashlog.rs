@@ -274,7 +274,7 @@ pub(crate) fn init() {
         env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"));
     builder.format(|buf, record| {
         let line = format_line(
-            log_time(SystemTime::now(), crate::platform::sys::clock().utc_offset),
+            log_time(SystemTime::now(), crate::platform::sys::clock().zone.now()),
             record.level(),
             record.target(),
             record.file(),

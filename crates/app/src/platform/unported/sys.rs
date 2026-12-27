@@ -325,7 +325,10 @@ pub(crate) fn clock() -> arke_core::index_query::Clock {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
-    arke_core::index_query::Clock { now, utc_offset: 0 }
+    arke_core::index_query::Clock {
+        now,
+        zone: arke_core::time::Zone::fixed(0),
+    }
 }
 
 /// Lowers this thread's I/O priority: left as it is here.

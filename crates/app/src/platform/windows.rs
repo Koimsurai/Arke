@@ -20,7 +20,7 @@ mod remote_drop;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use arke_core::wide;
 use windows::Win32::Foundation::{FILETIME, HINSTANCE, SYSTEMTIME};
@@ -32,7 +32,8 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
 use windows::Win32::System::Time::{
-    FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTime,
+    FileTimeToSystemTime, GetTimeZoneInformation, SystemTimeToFileTime,
+    SystemTimeToTzSpecificLocalTime, TIME_ZONE_INFORMATION,
 };
 use windows::Win32::UI::Shell::{
     FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures,
@@ -2224,6 +2225,10 @@ impl Shell for WinShell {
         Some([t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond])
     }
 
+    fn zone(&self) -> arke_core::time::Zone {
+        local_zone(SystemTime::now())
+    }
+
     fn recent_files_enabled(&self) -> bool {
         use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
         const EXPLORER: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer";
@@ -3168,7 +3173,7 @@ fn unix_filetime(time: SystemTime) -> Option<u64> {
     arke_core::time::filetime_from_system_time(time)
 }
 
-/// Current time and UTC offset, for date filters like `dm:today` in global search.
+/// Current time and time zone, for date filters like `dm:today` in global search.
 pub(crate) fn clock() -> arke_core::index_query::Clock {
     let now = SystemTime::now();
     let secs = now
@@ -3176,8 +3181,74 @@ pub(crate) fn clock() -> arke_core::index_query::Clock {
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
     arke_core::index_query::Clock {
         now: secs,
-        utc_offset: utc_offset(now).unwrap_or(0),
+        zone: local_zone(now),
     }
+}
+
+/// When this PC's clocks change with the season, and the zone that was read for. Read when a date
+/// is first asked about, and again after the PC was given another zone.
+static ZONE_CHANGES: parking_lot::Mutex<
+    Option<(TIME_ZONE_INFORMATION, arke_core::time::ZoneChanges)>,
+> = parking_lot::Mutex::new(None);
+
+/// The zone Windows is set to, its seasons included.
+fn system_zone() -> TIME_ZONE_INFORMATION {
+    let mut zone = TIME_ZONE_INFORMATION::default();
+    // SAFETY: `zone` is a valid place to write. Cached by the system; no I/O. What it returns only
+    // says which season it is.
+    unsafe { GetTimeZoneInformation(&raw mut zone) };
+    zone
+}
+
+/// The changes of `zone`'s clocks through the next year: later dates are few, and are asked for
+/// one by one.
+fn zone_changes(
+    zone: TIME_ZONE_INFORMATION,
+) -> (TIME_ZONE_INFORMATION, arke_core::time::ZoneChanges) {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
+    let (year, ..) = arke_core::time::civil_from_days(now.div_euclid(86_400));
+    let until = arke_core::time::days_from_civil(year + 2, 1, 1) * 86_400;
+    let changes = arke_core::time::ZoneChanges::read(until, ask_offset);
+    (zone, changes)
+}
+
+/// The local time zone as it is now.
+fn local_zone(now: SystemTime) -> arke_core::time::Zone {
+    use arke_core::time::Zone;
+    let offset = utc_offset(now).unwrap_or(0);
+    let zone = system_zone();
+    ZONE_CHANGES.lock().take_if(|(of, _)| *of != zone);
+    let changes = ZONE_CHANGES
+        .lock()
+        .get_or_insert_with(|| zone_changes(zone))
+        .1
+        .any();
+    if changes {
+        Zone::local(offset, offset_at)
+    } else {
+        Zone::fixed(offset)
+    }
+}
+
+/// How far local time is ahead of UTC at `secs` (Unix seconds).
+fn offset_at(secs: i64) -> i64 {
+    let known = ZONE_CHANGES
+        .lock()
+        .get_or_insert_with(|| zone_changes(system_zone()))
+        .1
+        .at(secs);
+    known.unwrap_or_else(|| ask_offset(secs))
+}
+
+/// [`offset_at`], asked of Windows.
+fn ask_offset(secs: i64) -> i64 {
+    u64::try_from(secs)
+        .ok()
+        .and_then(|secs| UNIX_EPOCH.checked_add(Duration::from_secs(secs)))
+        .and_then(utc_offset)
+        .unwrap_or(0)
 }
 
 /// Local offset from UTC in seconds, including DST.
@@ -3835,11 +3906,28 @@ mod tests {
     #[test]
     fn clock_has_a_sane_offset() {
         let c = clock();
+        let offset = c.zone.now();
         assert!(c.now > 1_700_000_000);
-        assert!(
-            c.utc_offset.abs() <= 14 * 3600 && c.utc_offset % 60 == 0,
-            "{c:?}"
-        );
+        assert!(offset.abs() <= 14 * 3600 && offset % 60 == 0, "{c:?}");
+        assert_eq!(c.zone.at(c.now), offset);
+    }
+
+    /// #3110: the day a date is sorted under is the one the date column shows, in every season.
+    #[test]
+    fn a_dates_day_is_the_one_shown() {
+        let zone = local_zone(SystemTime::now());
+        for hours in 0..20_000_u64 {
+            let secs = 1_600_000_000 + hours * 13 * 3600;
+            let shown = local_time(UNIX_EPOCH + Duration::from_secs(secs)).unwrap();
+            let (y, m, d) = arke_core::time::civil_from_days(zone.day_of(secs.cast_signed()));
+            assert_eq!(
+                (y, m, d),
+                (shown.wYear.into(), shown.wMonth.into(), shown.wDay.into()),
+                "{secs}"
+            );
+            let direct = ask_offset(secs.cast_signed());
+            assert_eq!(zone.at(secs.cast_signed()), direct, "{secs}");
+        }
     }
 
     #[test]

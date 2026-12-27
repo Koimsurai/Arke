@@ -1628,7 +1628,7 @@ query.dm.today:
   en: today
   zh-TW: 今天
   zh-CN: 今天
-  de: today
+  de: heute
   es: hoy
   pt-BR: hoje
   ja: 今日
@@ -1646,7 +1646,7 @@ query.dm.yesterday:
   en: yesterday
   zh-TW: 昨天
   zh-CN: 昨天
-  de: yesterday
+  de: gestern
   es: ayer
   pt-BR: ontem
   ja: 昨日
@@ -1664,7 +1664,7 @@ query.dm.thisweek:
   en: thisweek
   zh-TW: 本週,這週
   zh-CN: 本周,这周
-  de: thisweek
+  de: diesewoche
   es: estasemana
   pt-BR: estasemana
   ja: 今週
@@ -1682,7 +1682,7 @@ query.dm.thismonth:
   en: thismonth
   zh-TW: 本月,這個月
   zh-CN: 本月,这个月
-  de: thismonth
+  de: diesenmonat,diesermonat
   es: estemes
   pt-BR: estemes
   ja: 今月
@@ -1700,7 +1700,7 @@ query.dm.thisyear:
   en: thisyear
   zh-TW: 今年
   zh-CN: 今年
-  de: thisyear
+  de: diesesjahr
   es: esteaño
   pt-BR: esteano
   ja: 今年

@@ -69,7 +69,7 @@ pub(super) struct Narrows {
 /// previous results.
 pub(super) fn can_narrow(input: &str) -> bool {
     !input.trim().is_empty()
-        && !input.contains(['!', '^', '$', '\'', '\\', '/', ':', '*', '?', '|'])
+        && !input.contains(['!', '^', '$', '\'', '"', '\\', '/', ':', '*', '?', '|'])
 }
 
 /// Whether results can be kept for narrowing: every alphanumeric term has at least 3 chars

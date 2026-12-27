@@ -53,7 +53,7 @@ use crate::entry::{Entry, EntryKind};
 use crate::filter::entry_accepted;
 use crate::fs::Fs;
 use crate::index::{IndexedTree, ItemSink, TreeItem};
-use crate::index_query::{Clock, NameMatch, Query, exact_text, fuzzy_text};
+use crate::index_query::{Clock, NameMatch, Query, exact_text, fuzzy_text, plain_text};
 use crate::service::Gen;
 use found::{Found, Kept};
 
@@ -483,8 +483,8 @@ impl Coordinator {
                         let append = !old.is_empty()
                             && a.query.names == query.names
                             && new.starts_with(&*old)
-                            && is_path_query(&new) == is_path_query(&old);
-                        reparse(nucleo, &new, append);
+                            && is_path_query(&query.text) == is_path_query(&a.query.text);
+                        reparse(nucleo, &query, append);
                     }
                     a.query = query;
                     a.generation = generation;
@@ -524,7 +524,7 @@ impl Coordinator {
             Nucleo::new(Config::DEFAULT.match_paths(), notify, None, COLUMNS)
         });
         nucleo.restart(true);
-        reparse(nucleo, &pattern_text(&query), false);
+        reparse(nucleo, &query, false);
         let found = Arc::new(Found::new(Arc::clone(&self.footprint)));
         let walk = spawn_walk(
             Arc::clone(&self.fs),
@@ -589,7 +589,7 @@ fn is_path_query(query: &str) -> bool {
 /// What nucleo matches for the query's name text, as [`Query::names`] says.
 fn pattern_text(query: &Query) -> Cow<'_, str> {
     match query.names {
-        NameMatch::Any => Cow::Borrowed(&query.text),
+        NameMatch::Any => plain_text(&query.text),
         NameMatch::Exact => Cow::Owned(exact_text(&query.text)),
         NameMatch::Similar => Cow::Owned(fuzzy_text(&query.text)),
     }
@@ -621,8 +621,9 @@ fn exact_first(hits: Vec<Arc<SearchHit>>, text: &str) -> (Vec<Arc<SearchHit>>, u
     (exact, count)
 }
 
-fn reparse(nucleo: &mut Nucleo<Kept>, query: &str, append: bool) {
-    let (active, inactive) = if is_path_query(query) {
+/// `append`: the text of the query before is the start of this one's.
+fn reparse(nucleo: &mut Nucleo<Kept>, query: &Query, append: bool) {
+    let (active, inactive) = if is_path_query(&query.text) {
         (COL_PATH, COL_NAME)
     } else {
         (COL_NAME, COL_PATH)
@@ -630,7 +631,7 @@ fn reparse(nucleo: &mut Nucleo<Kept>, query: &str, append: bool) {
     let pattern = &mut nucleo.pattern;
     pattern.reparse(
         active,
-        query,
+        &pattern_text(query),
         CaseMatching::Ignore,
         Normalization::Smart,
         append,
@@ -951,7 +952,7 @@ fn walk_tree(
     let name_pattern = (!spec.query.text.trim().is_empty() && !is_path_query(&spec.query.text))
         .then(|| {
             nucleo::pattern::Pattern::parse(
-                &spec.query.text,
+                &plain_text(&spec.query.text),
                 CaseMatching::Ignore,
                 Normalization::Smart,
             )

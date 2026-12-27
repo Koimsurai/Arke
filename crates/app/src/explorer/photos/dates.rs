@@ -24,13 +24,13 @@ pub(crate) struct Day {
 }
 
 impl Day {
-    /// The local day of `time`, `offset` seconds from UTC.
-    pub(crate) fn of(time: SystemTime, offset: i64) -> Option<Self> {
+    /// The day of `time` in `zone`.
+    pub(crate) fn of(time: SystemTime, zone: arke_core::time::Zone) -> Option<Self> {
         let secs = match time.duration_since(SystemTime::UNIX_EPOCH) {
             Ok(d) => i64::try_from(d.as_secs()).ok()?,
             Err(e) => -i64::try_from(e.duration().as_secs()).ok()?,
         };
-        let (y, m, d) = arke_core::time::civil_from_days((secs + offset).div_euclid(86_400));
+        let (y, m, d) = arke_core::time::civil_from_days(zone.day_of(secs));
         Some(Self {
             year: u16::try_from(y).ok()?,
             month: u8::try_from(m).ok()?,
@@ -315,13 +315,14 @@ mod tests {
                     + 1800,
             );
         assert_eq!(
-            Day::of(t, 8 * 3600),
+            Day::of(t, arke_core::time::Zone::fixed(8 * 3600)),
             Some(Day {
                 year: 2026,
                 month: 12,
                 day: 7
             })
         );
-        assert_eq!(Day::of(t, 0).map(|d| d.day), Some(6));
+        let utc = arke_core::time::Zone::fixed(0);
+        assert_eq!(Day::of(t, utc).map(|d| d.day), Some(6));
     }
 }

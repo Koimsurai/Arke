@@ -124,7 +124,7 @@ fn change(fs: &FakeFs, journal: &FakeJournal) {
 fn hits(svc: &IndexService, query: &str) -> Vec<(i64, String)> {
     let clock = Clock {
         now: NOW,
-        utc_offset: 0,
+        zone: crate::time::Zone::fixed(0),
     };
     let found = svc.search(query, clock, 1000, false);
     let scores: Vec<i64> = found.iter().map(|h| i64::from(h.score())).collect();

@@ -17,7 +17,7 @@ use super::storage::{NAME_CHUNK, PoolEntry, name_entry, node_entry, pool_entry};
 use super::{
     Delta, FLAG_DIR, FLAG_HIDDEN, Index, IndexHit, NO_PARENT, is_cloud_file, to_system_time,
 };
-use crate::index_query::{BestBy, NameMatch, Query, exact_text, fuzzy_text};
+use crate::index_query::{BestBy, NameMatch, Query, exact_text, fuzzy_text, plain_text, terms};
 
 /// Items taken per chunk when querying.
 const CHUNK: usize = 16 * 1024;
@@ -376,13 +376,7 @@ impl Index {
         if let Some(forced) = FORCE_FIRST_PASS.get() {
             return forced;
         }
-        let short = name_part.split_whitespace().all(|term| {
-            term.trim_start_matches(['!', '^', '\''])
-                .trim_end_matches('$')
-                .chars()
-                .count()
-                <= SHORT_TERM
-        });
+        let short = terms(name_part).all(|term| term.text.chars().count() <= SHORT_TERM);
         let Some(needle) = needle.filter(|_| short) else {
             return true;
         };
@@ -808,9 +802,8 @@ impl Needle {
     pub(super) fn new(name_part: &str) -> Self {
         let mut need = 0;
         let mut non_ascii = false;
-        for atom in name_part.split_whitespace().filter(|a| !a.starts_with('!')) {
-            let atom = atom.trim_start_matches(['^', '\'']).trim_end_matches('$');
-            for c in atom.chars() {
+        for term in terms(name_part).filter(|term| !term.excludes()) {
+            for c in term.text.chars() {
                 if c.is_ascii() {
                     need |= char_bit(c as u8);
                 } else if !c.is_lowercase() && !c.is_uppercase() {
@@ -849,7 +842,8 @@ pub(super) fn dir_pattern(dir_part: &str, names: NameMatch) -> Pattern {
             Normalization::Smart,
         ),
         NameMatch::Any | NameMatch::Similar => {
-            Pattern::parse(dir_part, CaseMatching::Ignore, Normalization::Smart)
+            let text = plain_text(dir_part);
+            Pattern::parse(&text, CaseMatching::Ignore, Normalization::Smart)
         }
     }
 }

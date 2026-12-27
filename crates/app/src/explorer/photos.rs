@@ -718,7 +718,7 @@ impl Explorer {
     /// The timeline of `list`: pictures and videos by the day they were taken (EXIF), else last
     /// modified.
     fn photo_timeline(&self, list: &[Entry]) -> Option<Timeline> {
-        let offset = super::groups::day_buckets(self.services.shell.as_ref()).offset;
+        let zone = self.services.shell.zone();
         let marks: Vec<Mark> = list
             .iter()
             .map(|entry| {
@@ -733,7 +733,7 @@ impl Explorer {
                     day: t.day,
                 });
                 taken
-                    .or_else(|| entry.modified.and_then(|t| Day::of(t, offset)))
+                    .or_else(|| entry.modified.and_then(|t| Day::of(t, zone)))
                     .map_or(Mark::Undated, Mark::On)
             })
             .collect();

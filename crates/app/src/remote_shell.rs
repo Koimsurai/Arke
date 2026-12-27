@@ -2615,6 +2615,9 @@ impl Shell for RemoteShell {
     fn local_parts(&self, time: SystemTime) -> Option<[u16; 6]> {
         self.inner.local_parts(time)
     }
+    fn zone(&self) -> arke_core::time::Zone {
+        self.inner.zone()
+    }
     fn decode_ansi(&self, bytes: &[u8]) -> String {
         self.inner.decode_ansi(bytes)
     }

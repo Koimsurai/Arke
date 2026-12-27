@@ -2236,6 +2236,10 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = time;
         None
     }
+    /// The local time zone, for the day a file's date falls on. Pure.
+    fn zone(&self) -> arke_core::time::Zone {
+        arke_core::time::Zone::fixed(0)
+    }
     /// Decodes non-UTF-8 archive entry names with the system ANSI code page (Big5 on Traditional Chinese Windows). Pure.
     fn decode_ansi(&self, bytes: &[u8]) -> String;
     /// The local drive holding `path` is solid state, where reading or writing many files at once

@@ -538,6 +538,10 @@ impl Shell for SystemShell {
         ])
     }
 
+    fn zone(&self) -> arke_core::time::Zone {
+        super::sys::clock().zone
+    }
+
     fn load_places(&self) -> Vec<Place> {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),

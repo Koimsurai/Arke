@@ -1377,6 +1377,11 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "the UI thread's handle for the stall log's CPU reading; set once, never drawn",
     ),
     (
+        "platform/windows.rs ZONE_CHANGES",
+        "when the clocks change, read again after the PC's zone does; lists are grouped by it only \
+         when they are made",
+    ),
+    (
         "platform/windows/folder_com.rs LAST_CALL_MS",
         "COM server idle timer; never drawn",
     ),

@@ -28,7 +28,7 @@ use std::time::SystemTime;
 
 use crate::frecency::FrecencySnapshot;
 use crate::index::{IndexHit, PathMatcher, split_query};
-use crate::index_query::{BestBy, Query};
+use crate::index_query::{BestBy, Query, terms};
 use crate::path::key as path_key;
 
 /// How well a name matches the typed text, best last (so `Ord` sorts by quality).
@@ -48,15 +48,9 @@ pub enum MatchClass {
 /// letter case ignored).
 #[must_use]
 pub fn match_class(name: &str, name_query: &str) -> MatchClass {
-    let atoms: Vec<String> = name_query
-        .split_whitespace()
-        .filter(|a| !a.starts_with('!'))
-        .map(|a| {
-            a.trim_start_matches(['^', '\''])
-                .trim_end_matches('$')
-                .to_lowercase()
-        })
-        .filter(|a| !a.is_empty())
+    let atoms: Vec<String> = terms(name_query)
+        .filter(|term| !term.excludes() && !term.text.is_empty())
+        .map(|term| term.text.to_lowercase())
         .collect();
     let Some(first) = atoms.first() else {
         return MatchClass::Fuzzy;

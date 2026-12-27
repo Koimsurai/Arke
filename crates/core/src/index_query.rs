@@ -13,7 +13,7 @@
 //! | `size:>10mb`, `size:<1kb`, `size:1mb..10mb`, `size:large` | size (files only); `empty` `tiny` `small` `medium` `large` `huge` `gigantic` as in Everything |
 //! | `dm:today`, `dm:yesterday`, `dm:thisweek`, `dm:thismonth`, `dm:thisyear` | modified date (local time; UI-language words also work, see `locales/core.yml`) |
 //! | `dm:7d`, `dm:24h`, `dm:2w` | last N days / hours / weeks |
-//! | `dm:2026`, `dm:2026-11`, `dm:2026-11-08`, `dm:>2026-01-01`, `dm:2026-01..2026-03` | date range |
+//! | `dm:2026`, `dm:2026-11`, `dm:2026-11-08`, `dm:8.11.2026`, `dm:>2026-01-01`, `dm:2026-01..2026-03` | date range |
 //! | `*.*`, `report*`, `a*b`, `??.txt` | name patterns as in File Explorer: `*` any run of characters, `?` one character, the whole name ([`Wildcard`]) |
 //! | `file:`, `folder:` | files only / folders only |
 //! | `type:image`, `type:document;video` | file type ([`TypeFilter`]; `type:folder` is folders only) |
@@ -21,15 +21,17 @@
 //! | `tag:work`, `tag:work,"to do"` | any of these tags ([`crate::tags`]); two terms: both. The word for it in any language Arke has works too (`query.tag`) |
 //!
 //! Unknown `xxx:` is treated as part of the name. With filters but no name, results are
-//! listed newest first. Quotes keep spaces inside one term. Pure computation, no file system
-//! access.
+//! listed newest first. Quotes keep spaces inside one term, which the name then has as it is
+//! typed (`"annual report"`). Pure computation, no file system access.
 //!
 //! The search box's filter chips edit the text through [`set_facet`] and read it back with
 //! [`type_state`] and friends, so the typed syntax and the chips are always one model.
 
 use crate::filetype::{EXT_MAX, FileKind, ext_lowercase, kind_for_extension};
 use crate::sort::{SearchColumn, SearchSort};
-use crate::time::{civil_from_days, days_from_civil};
+use std::borrow::Cow;
+
+use crate::time::{Zone, civil_from_days, days_from_civil};
 use crate::wildcard::{Wildcard, has_wildcard};
 
 /// Clock for date parsing: current time and time zone (from the system in the app, fixed in tests).
@@ -37,8 +39,8 @@ use crate::wildcard::{Wildcard, has_wildcard};
 pub struct Clock {
     /// Unix seconds.
     pub now: i64,
-    /// Seconds local time is ahead of UTC (+28800 for UTC+8).
-    pub utc_offset: i64,
+    /// The local time zone.
+    pub zone: Zone,
 }
 
 /// Item type restriction from `file:` / `folder:`.
@@ -295,12 +297,14 @@ impl Query {
     /// Parses `input`; unrecognized `xxx:` tokens stay part of the name text.
     pub fn parse(input: &str, clock: Clock) -> Self {
         let mut q = Self::default();
-        let mut text: Vec<&str> = Vec::new();
+        let mut text: Vec<Cow<'_, str>> = Vec::new();
         for (_, token) in tokens(input) {
             if !q.apply_filter(token, clock) {
-                text.push(token);
+                text.push(name_term(token));
             }
         }
+        // Only quotes, with nothing in them yet.
+        text.retain(|term| !term.is_empty());
         q.text = text.join(" ");
         // Size only makes sense for files (folder sizes are not in the listing).
         if q.size.is_some() && q.kind.is_none() {
@@ -557,6 +561,138 @@ fn tokens(input: &str) -> Vec<(usize, &str)> {
     out
 }
 
+/// `token` as [`Query::text`] has it: quotes closed, none around nothing, and none around a path
+/// separator, so that a path in quotes has folders and a name like any other
+/// (`"docs\my report"` is `"docs"\"my report"`).
+fn name_term(token: &str) -> Cow<'_, str> {
+    if !token.contains('"') {
+        return Cow::Borrowed(token);
+    }
+    let mut out = String::with_capacity(token.len() + 2);
+    let mut quoted = false;
+    for (nth, part) in token.split('"').enumerate() {
+        if nth > 0 {
+            quoted = !quoted;
+        }
+        if !quoted {
+            out.push_str(part);
+            continue;
+        }
+        for piece in part.split_inclusive(['\\', '/']) {
+            let text = piece.trim_end_matches(['\\', '/']);
+            if !text.is_empty() {
+                out.push('"');
+                out.push_str(text);
+                out.push('"');
+            }
+            out.push_str(&piece[text.len()..]);
+        }
+    }
+    Cow::Owned(out)
+}
+
+/// One term of a name text ([`Query::text`]).
+pub(crate) struct Term<'a> {
+    /// As it is in the text.
+    raw: &'a str,
+    /// The `!`, `^` and `'` before it.
+    marks: &'a str,
+    /// What the name is to have, without the marks and quotes around it.
+    pub(crate) text: Cow<'a, str>,
+    /// `$` after it: at the end of the name.
+    at_end: bool,
+    /// Has quotes: what is in them is taken as it is (#3111).
+    quoted: bool,
+}
+
+impl<'a> Term<'a> {
+    fn of(raw: &'a str) -> Self {
+        let bare = raw.trim_start_matches(['!', '^', '\'']);
+        let (marks, _) = raw.split_at(raw.len() - bare.len());
+        let text = bare.trim_end_matches('$');
+        let quoted = raw.contains('"');
+        Self {
+            raw,
+            marks,
+            text: if quoted {
+                Cow::Owned(text.replace('"', ""))
+            } else {
+                Cow::Borrowed(text)
+            },
+            at_end: text.len() < bare.len(),
+            quoted,
+        }
+    }
+
+    /// Names with it are left out.
+    pub(crate) fn excludes(&self) -> bool {
+        self.marks.starts_with('!')
+    }
+
+    /// The term as the matcher reads it. In quotes: a part of the name as typed, with its spaces,
+    /// and with marks of its own that mean themselves.
+    fn pattern(&self) -> Cow<'a, str> {
+        if !self.quoted {
+            return Cow::Borrowed(self.raw);
+        }
+        let mut out = String::from(self.marks);
+        let text = self.text.replace(' ', "\\ ");
+        if self.at_end {
+            if text.starts_with(['!', '^', '\'']) {
+                out.push('\\');
+            }
+            out.push_str(&text);
+            out.push('$');
+            return Cow::Owned(out);
+        }
+        if !self.marks.contains(['^', '\'']) {
+            out.push('\'');
+        }
+        match text.strip_suffix('$') {
+            Some(text) => {
+                out.push_str(text);
+                out.push_str("\\$");
+            }
+            None => out.push_str(&text),
+        }
+        Cow::Owned(out)
+    }
+}
+
+/// The terms of a name text: split at spaces, but not at those in quotes.
+pub(crate) fn terms(text: &str) -> impl Iterator<Item = Term<'_>> {
+    tokens(text)
+        .into_iter()
+        .map(|(_, token)| Term::of(token))
+        .filter(|term| !term.text.is_empty() || !term.quoted)
+}
+
+/// Name text as the matcher reads it, for matching all of it as it says itself. Quotes mean
+/// nothing to the matcher.
+pub(crate) fn plain_text(text: &str) -> Cow<'_, str> {
+    if text.contains('"') {
+        Cow::Owned(join(terms(text).map(|term| term.pattern())))
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
+/// Name text as words to be found anywhere, for a matcher that knows no marks.
+pub(crate) fn plain_words(text: &str) -> Cow<'_, str> {
+    if text.contains('"') {
+        Cow::Owned(join(
+            terms(text).map(|term| Cow::Owned(term.text.replace(' ', "\\ "))),
+        ))
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
+fn join<'a>(terms: impl Iterator<Item = Cow<'a, str>>) -> String {
+    let terms: Vec<Cow<'_, str>> = terms.collect();
+    terms.join(" ")
+}
+
 /// Which chip a term belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Facet {
@@ -769,6 +905,8 @@ pub fn set_content_search(input: &str, on: bool) -> String {
                 }
             }
             Some(_) => out.push(token.to_string()),
+            // The content text is in quotes of its own, and has no way to hold others.
+            None if on => words.push(token.replace('"', "")),
             None => words.push(token.to_string()),
         }
     }
@@ -842,10 +980,18 @@ pub fn without_content(input: &str) -> String {
 fn parse_size(s: &str) -> Option<u64> {
     let s = s.trim().to_ascii_lowercase();
     let digits_end = s
-        .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .find(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | ',')))
         .unwrap_or(s.len());
     let (num, unit) = s.split_at(digits_end);
-    let num: f64 = num.parse().ok()?;
+    // A decimal comma (#3112). With three digits after it, it may as well set off thousands, so
+    // that says nothing certain.
+    if num
+        .split_once(',')
+        .is_some_and(|(_, after)| after.len() == 3)
+    {
+        return None;
+    }
+    let num: f64 = num.replace(',', ".").parse().ok()?;
     let mult = match unit {
         "" | "b" => 1,
         "k" | "kb" => KB,
@@ -909,9 +1055,9 @@ fn date_word(s: &str) -> String {
 
 /// One date term -> [start, end) in Unix seconds.
 fn parse_date_span(s: &str, clock: Clock) -> Option<(i64, i64)> {
-    let local_day = (clock.now + clock.utc_offset).div_euclid(DAY);
-    // Unix seconds at local midnight of a day.
-    let start = |day: i64| day * DAY - clock.utc_offset;
+    let local_day = clock.zone.day_of(clock.now);
+    // Unix seconds at local midnight of a day, by the clocks of that day.
+    let start = |day: i64| clock.zone.start_of(day);
     let (y, m, _) = civil_from_days(local_day);
     let word = date_word(&s.to_lowercase());
     let span = match word.as_str() {
@@ -942,33 +1088,46 @@ fn parse_date_span(s: &str, clock: Clock) -> Option<(i64, i64)> {
                 _ => return parse_calendar(other, start),
             };
             let n: i64 = other[..other.len() - 1].parse().ok()?;
-            (clock.now - n * unit, i64::MAX)
+            (clock.now.saturating_sub(n.saturating_mul(unit)), i64::MAX)
         }
     };
     Some(span)
 }
 
-/// 2026, 2026-11, 2026-11-08 (`/` and `.` also accepted).
+/// 2026, 2026-11, 2026-11-08 (`/` and `.` also accepted), and the day first where dots are
+/// between: 8.11.2026, 08.11.26, 11.2026 (#3112). A date that isn't in the calendar is none.
 fn parse_calendar(s: &str, start: impl Fn(i64) -> i64) -> Option<(i64, i64)> {
-    let parts: Vec<i64> = s
+    // Files have no dates before 1970, and the calendar's years have four digits.
+    let is_year = |y: i64| (1970..=9999).contains(&y);
+    let mut parts: Vec<i64> = s
         .split(['-', '/', '.'])
         .map(|p| p.parse().ok())
         .collect::<Option<_>>()?;
-    match parts.as_slice() {
-        [y] if *y >= 1970 => Some((
-            start(days_from_civil(*y, 1, 1)),
+    let day_first = parts.len() > 1 && !is_year(parts[0]) && !s.contains(['-', '/']);
+    if day_first {
+        parts.reverse();
+        if parts.len() == 3 && s.rsplit('.').next().is_some_and(|y| y.len() == 2) {
+            parts[0] += if parts[0] < 70 { 2000 } else { 1900 };
+        }
+    }
+    if !is_year(parts[0]) || !parts.get(1).is_none_or(|m| (1..=12).contains(m)) {
+        return None;
+    }
+    match *parts.as_slice() {
+        [y] => Some((
+            start(days_from_civil(y, 1, 1)),
             start(days_from_civil(y + 1, 1, 1)),
         )),
-        [y, m] if (1..=12).contains(m) => {
-            let (ny, nm) = if *m == 12 { (y + 1, 1) } else { (*y, m + 1) };
+        [y, m] => {
+            let (ny, nm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
             Some((
-                start(days_from_civil(*y, *m, 1)),
+                start(days_from_civil(y, m, 1)),
                 start(days_from_civil(ny, nm, 1)),
             ))
         }
-        [y, m, d] if (1..=12).contains(m) && (1..=31).contains(d) => {
-            let day = days_from_civil(*y, *m, *d);
-            Some((start(day), start(day + 1)))
+        [y, m, d] if (1..=31).contains(&d) => {
+            let day = days_from_civil(y, m, d);
+            (civil_from_days(day) == (y, m, d)).then(|| (start(day), start(day + 1)))
         }
         _ => None,
     }
@@ -1004,17 +1163,14 @@ fn is_plain(term: &str) -> bool {
 /// Name text for [`NameMatch::Exact`]: every plain term becomes a substring term (`'term`), so a
 /// name matches only when it contains each term as typed. Marked terms keep their meaning.
 pub fn exact_text(text: &str) -> String {
-    let terms: Vec<String> = text
-        .split_whitespace()
-        .map(|term| {
-            if is_plain(term) {
-                format!("'{term}")
-            } else {
-                term.to_string()
-            }
-        })
-        .collect();
-    terms.join(" ")
+    join(terms(text).map(|term| {
+        let term = term.pattern();
+        if is_plain(&term) {
+            Cow::Owned(format!("'{term}"))
+        } else {
+            term
+        }
+    }))
 }
 
 /// Name text for fuzzy matching ([`NameMatch::Any`] and [`NameMatch::Similar`]): plain ASCII
@@ -1022,17 +1178,14 @@ pub fn exact_text(text: &str) -> String {
 /// almost every name (`ca` matches anything with c then a, over a million names on C:), which is
 /// useless and slow. Two CJK chars are already specific, so those stay fuzzy.
 pub fn fuzzy_text(text: &str) -> String {
-    let terms: Vec<String> = text
-        .split_whitespace()
-        .map(|term| {
-            if is_plain(term) && term.is_ascii() && term.len() <= 2 {
-                format!("'{term}")
-            } else {
-                term.to_string()
-            }
-        })
-        .collect();
-    terms.join(" ")
+    join(terms(text).map(|term| {
+        let term = term.pattern();
+        if is_plain(&term) && term.is_ascii() && term.len() <= 2 {
+            Cow::Owned(format!("'{term}"))
+        } else {
+            term
+        }
+    }))
 }
 
 /// Whether similar results can add anything to the exact ones for this name text
@@ -1041,9 +1194,10 @@ pub fn fuzzy_text(text: &str) -> String {
 pub fn has_similar(text: &str) -> bool {
     let text = text.trim_start();
     !text.starts_with('\'')
-        && text
-            .split_whitespace()
-            .any(|term| is_plain(term) && (!term.is_ascii() || term.len() > 2))
+        && terms(text).any(|term| {
+            let term = term.pattern();
+            is_plain(&term) && (!term.is_ascii() || term.len() > 2)
+        })
 }
 
 /// Looks like filter syntax (Ctrl+T uses it to tell it's not a path).
@@ -1061,7 +1215,7 @@ mod tests {
     fn tw() -> Clock {
         Clock {
             now: local(2026, 11, 8) + 20 * 3600,
-            utc_offset: OFFSET,
+            zone: Zone::fixed(OFFSET),
         }
     }
 
@@ -1150,10 +1304,7 @@ mod tests {
         assert_eq!(civil_from_days(days_from_civil(2026, 11, 8)), (2026, 11, 8));
         assert_eq!(civil_from_days(days_from_civil(2024, 2, 29)), (2024, 2, 29));
         // Local date of tw().now is 2026-11-08.
-        assert_eq!(
-            civil_from_days((tw().now + tw().utc_offset).div_euclid(DAY)),
-            (2026, 11, 8)
-        );
+        assert_eq!(civil_from_days(tw().zone.day_of(tw().now)), (2026, 11, 8));
     }
 
     /// #1254: File Explorer wildcards are name filters, not fuzzy text.
@@ -1258,6 +1409,136 @@ mod tests {
             Some((local(2026, 1, 1), local(2026, 4, 1)))
         );
         assert_eq!(dm("13/40"), None);
+    }
+
+    /// #3112: sizes with a decimal comma and dates with the day first, as written in German.
+    #[test]
+    fn sizes_and_dates_as_written_with_commas_and_dots() {
+        let size = |v| Query::parse(&format!("size:{v}"), tw()).size;
+        assert_eq!(size("1,5kb"), size("1.5kb"));
+        assert!(size("1,5kb").is_some());
+        assert_eq!(size(">0,5mb"), size(">0.5mb"));
+        assert_eq!(size("1,5..2,5mb"), size("1.5..2.5mb"));
+        assert_eq!(size("1,024"), None, "thousands or a part of one: not said");
+        assert_eq!(size("1,5,0"), None);
+
+        let dm = |v: &str| Query::parse(&format!("dm:{v}"), tw()).modified;
+        let day = Some((local(2026, 2, 1), local(2026, 2, 2)));
+        for written in ["1.2.2026", "01.02.2026", "01.02.26", "2026.2.1"] {
+            assert_eq!(dm(written), day, "{written}");
+        }
+        assert_eq!(dm("2.2026"), dm("2026-02"));
+        assert_eq!(
+            dm("1.2.2026..3.2.2026"),
+            Some((local(2026, 2, 1), local(2026, 2, 4)))
+        );
+        assert_eq!(dm("1.2.99"), dm("1999-02-01"));
+        // No such day, month or year: a name like any other.
+        for wrong in [
+            "2026-02-31",
+            "31.02.2026",
+            "1.13.2026",
+            "13.2026",
+            "1.2",
+            "1.2.3",
+        ] {
+            assert_eq!(dm(wrong), None, "{wrong}");
+        }
+    }
+
+    /// #3109: the date words of the language in use, and the English ones still.
+    #[test]
+    fn german_date_words() {
+        rust_i18n::set_locale("de");
+        let dm = |v: &str| Query::parse(&format!("dm:{v}"), tw()).modified;
+        for (german, english) in [
+            ("heute", "today"),
+            ("Gestern", "yesterday"),
+            ("dieseWoche", "thisweek"),
+            ("diesenMonat", "thismonth"),
+            ("diesesJahr", "thisyear"),
+        ] {
+            assert!(dm(english).is_some());
+            assert_eq!(dm(german), dm(english), "{german}");
+        }
+    }
+
+    /// #3110: a day named in winter is that day by the summer's clocks.
+    #[test]
+    fn a_summer_day_named_in_winter() {
+        let december = Clock {
+            now: days_from_civil(2026, 12, 27) * DAY,
+            zone: Zone::local(3600, crate::time::tests::vienna),
+        };
+        let span = Query::parse("dm:2026-07-01", december).modified;
+        let start = days_from_civil(2026, 7, 1) * DAY - 7200;
+        assert_eq!(span, Some((start, start + DAY)));
+    }
+
+    /// #3111: what is in quotes is one term, taken as it is; the quotes are not part of the name.
+    #[test]
+    fn quotes_in_name_text() {
+        let text = |input: &str| Query::parse(input, tw()).text;
+        assert_eq!(text(r#""offene Rechnung" mai"#), r#""offene Rechnung" mai"#);
+        assert_eq!(text(r#""offene Rech"#), r#""offene Rech""#, "still typed");
+        assert_eq!(text(r#"a "" b"#), "a b");
+        assert_eq!(text("\""), "");
+        assert_eq!(text(r#""docs\my report""#), r#""docs"\"my report""#);
+        assert_eq!(text(r#""my docs"\report"#), r#""my docs"\report"#);
+
+        for (written, pattern) in [
+            (r#""offene Rechnung""#, r"'offene\ Rechnung"),
+            (r#""offene Rechnung" mai"#, r"'offene\ Rechnung mai"),
+            (r#"!"offene Rechnung""#, r"!'offene\ Rechnung"),
+            (r#"^"offene Rechnung""#, r"^offene\ Rechnung"),
+            (r#""neue Rechnung.txt"$"#, r"neue\ Rechnung.txt$"),
+            (r#""US$""#, r"'US\$"),
+            (r#""!wichtig""#, "'!wichtig"),
+        ] {
+            assert_eq!(plain_text(written), pattern, "{written}");
+        }
+        assert_eq!(exact_text(r#""a b" mai"#), r"'a\ b 'mai");
+        assert_eq!(fuzzy_text(r#""a b" mai"#), r"'a\ b mai");
+        assert_eq!(plain_words(r#""a b" c"#), r"a\ b c");
+        assert!(!has_similar(r#""offene Rechnung""#), "only as typed");
+        assert!(has_similar(r#""offene Rechnung" mai"#));
+        // The content filter has quotes of its own.
+        assert_eq!(
+            set_content_search(r#""due date" x"#, true),
+            r#"content:"due date x""#
+        );
+        assert_eq!(set_content_search(r#""due date""#, false), r#""due date""#);
+    }
+
+    /// #3111: the names a phrase finds.
+    #[test]
+    fn a_phrase_finds_names_with_it() {
+        use nucleo::pattern::{CaseMatching, Normalization, Pattern};
+        let mut matcher = nucleo::Matcher::default();
+        let mut buf = Vec::new();
+        let mut finds = |text: &str, name: &str| {
+            let text = Query::parse(text, tw()).text;
+            [
+                plain_text(&text).into_owned(),
+                exact_text(&text),
+                fuzzy_text(&text),
+            ]
+            .map(|text| {
+                Pattern::parse(&text, CaseMatching::Ignore, Normalization::Smart)
+                    .score(nucleo::Utf32Str::new(name, &mut buf), &mut matcher)
+                    .is_some()
+            })
+        };
+        let (phrase, apart) = ("offene Rechnung Mai.txt", "Rechnung offene Posten.txt");
+        assert_eq!(finds(r#""offene Rechnung""#, phrase), [true; 3]);
+        assert_eq!(finds(r#""offene Rechnung""#, apart), [false; 3]);
+        assert_eq!(finds("offene Rechnung", apart), [true; 3]);
+        assert_eq!(finds(r#"!"offene Rechnung" txt"#, phrase), [false; 3]);
+        assert_eq!(finds(r#"!"offene Rechnung" txt"#, apart), [true; 3]);
+        assert_eq!(finds(r#"^"offene R""#, phrase), [true; 3]);
+        assert_eq!(finds(r#""Mai.txt"$"#, phrase), [true; 3]);
+        assert_eq!(finds(r#""100 US$""#, "100 US$ bar.pdf"), [true; 3]);
+        assert_eq!(finds(r#""100 US$""#, "100 US.pdf"), [false; 3]);
     }
 
     #[test]

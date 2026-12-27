@@ -32,7 +32,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use arke_core::time::days_from_civil;
 use arke_core::{Entry, SortColumn, SortSpec};
 use gpui::{AnyElement, ClickEvent, Context, SharedString, div, prelude::*, px, svg};
 
@@ -369,27 +368,20 @@ impl Groups {
     }
 }
 
-/// "Today" for date sections: local day number and the local offset from UTC in seconds.
+/// "Today" for date sections: local day number and the local time zone.
 pub(crate) type Today = arke_core::DayBuckets;
 
-/// Today's day and the local offset, for date sections.
+/// Today's day and the local time zone, for date sections.
 pub(crate) fn day_buckets(shell: &dyn crate::shell::Shell) -> Today {
     let now = SystemTime::now();
     let utc = match now.duration_since(SystemTime::UNIX_EPOCH) {
         Ok(d) => i64::try_from(d.as_secs()).unwrap_or(i64::MAX),
         Err(_) => 0,
     };
-    let offset = shell.local_parts(now).map_or(0, |[y, m, d, h, mi, s]| {
-        let local = days_from_civil(i64::from(y), i64::from(m), i64::from(d)) * 86_400
-            + i64::from(h) * 3600
-            + i64::from(mi) * 60
-            + i64::from(s);
-        // Round to whole minutes.
-        ((local - utc) as f64 / 60.).round() as i64 * 60
-    });
+    let zone = shell.zone();
     Today {
-        day: (utc + offset).div_euclid(86_400),
-        offset,
+        day: zone.day_of(utc),
+        zone,
     }
 }
 
@@ -1191,7 +1183,7 @@ mod tests {
         rust_i18n::set_locale("en");
         let today = Today {
             day: 20_000,
-            offset: 0,
+            zone: Zone::fixed(0),
         };
         let mut entries = vec![Entry::new("docs", EntryKind::Dir, 0, None, 0)];
         for name in ["a1", "a2", "a3", "a4", "a5", "b1", "b2"] {
@@ -1228,10 +1220,11 @@ mod tests {
         assert_eq!(hit[0], 1..4);
     }
     use arke_core::EntryKind;
+    use arke_core::time::{Zone, days_from_civil};
     use std::time::Duration;
 
     fn at(today: Today, days_ago: i64) -> SystemTime {
-        let secs = today.day * 86_400 - today.offset + 12 * 3600 - days_ago * 86_400;
+        let secs = today.zone.start_of(today.day - days_ago) + 12 * 3600;
         SystemTime::UNIX_EPOCH + Duration::from_secs(u64::try_from(secs).unwrap())
     }
 
@@ -1241,7 +1234,7 @@ mod tests {
         // 2026-11-10 is a Tuesday.
         let today = Today {
             day: days_from_civil(2026, 11, 10),
-            offset: 8 * 3600,
+            zone: Zone::fixed(8 * 3600),
         };
         let g = |ago| date_group(Some(at(today, ago)), today);
         assert_eq!(g(0), t!("group.today"));
@@ -1258,7 +1251,7 @@ mod tests {
         rust_i18n::set_locale("en");
         let today = Today {
             day: 20_000,
-            offset: 0,
+            zone: Zone::fixed(0),
         };
         let entries = vec![
             Entry::new("docs", EntryKind::Dir, 0, None, 0),
@@ -1308,7 +1301,7 @@ mod tests {
         rust_i18n::set_locale("en");
         let today = Today {
             day: days_from_civil(2026, 11, 10),
-            offset: 0,
+            zone: Zone::fixed(0),
         };
         let spec = arke_core::SortSpec::by(SortColumn::Modified, false, true);
         let with_date = |name: &str, kind, ago| Entry::new(name, kind, 1, Some(at(today, ago)), 0);
@@ -1354,7 +1347,7 @@ mod tests {
         rust_i18n::set_locale("en");
         let today = Today {
             day: days_from_civil(2026, 11, 10),
-            offset: 0,
+            zone: Zone::fixed(0),
         };
         // Folders before, between and after the files in every column's order, and one file that
         // ties with them on size and extension.
@@ -1425,7 +1418,7 @@ mod tests {
         rust_i18n::set_locale("en");
         let today = Today {
             day: 20_000,
-            offset: 0,
+            zone: Zone::fixed(0),
         };
         let entries = vec![
             Entry::new("small-dir", EntryKind::Dir, 10, None, 0),
@@ -1461,7 +1454,7 @@ mod tests {
         rust_i18n::set_locale("en");
         let today = Today {
             day: 20_000,
-            offset: 0,
+            zone: Zone::fixed(0),
         };
         let entries = vec![
             Entry::new("docs", EntryKind::Dir, 0, None, 0),
@@ -1492,7 +1485,7 @@ mod tests {
         rust_i18n::set_locale("en");
         let today = Today {
             day: 20_000,
-            offset: 0,
+            zone: Zone::fixed(0),
         };
         let mut entries = vec![Entry::new("docs", EntryKind::Dir, 0, None, 0)];
         for name in ["a1", "a2", "a3", "b1"] {

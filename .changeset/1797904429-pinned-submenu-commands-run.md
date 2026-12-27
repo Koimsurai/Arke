@@ -1,7 +1,7 @@
 ---
 default: patch
 area: menu
-issues: [2921, 2951]
+issues: [2921, 2951, 3096]
 ---
 
 Fix the commands of a submenu pinned from another program, such as Bandizip, failing to run

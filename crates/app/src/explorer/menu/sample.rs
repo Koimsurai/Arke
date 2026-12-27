@@ -580,7 +580,8 @@ fn row(command: MenuCommand) -> MenuEntry {
 /// "Open", whose key is always Enter.
 fn open_row() -> MenuEntry {
     let command = MenuCommand::Open;
-    item(label_of(command), Some("Enter"), command)
+    let key = crate::commands::fixed_key("Enter");
+    item(label_of(command), Some(key), command)
 }
 
 /// The icon row as built.

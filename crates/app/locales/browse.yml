@@ -2913,6 +2913,26 @@ key.with:
   uk: "%{label} (%{shortcut})"
   sk: "%{label} (%{shortcut})"
   cs: "%{label} (%{shortcut})"
+# The keys whose name on this language's keyboards (and in Windows) isn't the English one, as
+# english=name, separated by commas. A language that uses the English names has ctrl=Ctrl alone.
+key.names:
+  en: ctrl=Ctrl
+  zh-TW: ctrl=Ctrl
+  zh-CN: ctrl=Ctrl
+  de: ctrl=Strg,shift=Umschalt,enter=Eingabe,space=Leertaste,backspace=Rücktaste,delete=Entf,insert=Einfg,escape=Esc,home=Pos1,end=Ende,pageup=Bild auf,pagedown=Bild ab,pgup=Bild auf,pgdn=Bild ab,left=Nach links,right=Nach rechts,up=Nach oben,down=Nach unten
+  es: shift=Mayús,enter=Intro,space=Espacio,backspace=Retroceso,delete=Supr,escape=Esc,home=Inicio,end=Fin,pageup=Re Pág,pagedown=Av Pág,pgup=Re Pág,pgdn=Av Pág,left=Izquierda,right=Derecha,up=Arriba,down=Abajo
+  pt-BR: ctrl=Ctrl
+  ja: ctrl=Ctrl
+  ru: ctrl=Ctrl
+  fr: ctrl=Ctrl
+  ko: ctrl=Ctrl
+  th: ctrl=Ctrl
+  vi: ctrl=Ctrl
+  it: shift=Maiusc,enter=Invio,space=Spazio,delete=Canc,insert=Ins,escape=Esc,end=Fine,pageup=Pag su,pagedown=Pag giù,pgup=Pag su,pgdn=Pag giù,left=Sinistra,right=Destra,up=Su,down=Giù
+  pl: ctrl=Ctrl
+  uk: ctrl=Ctrl
+  sk: ctrl=Ctrl
+  cs: ctrl=Ctrl
 info.hidden:
   en: "%{count} hidden (%{shortcut} to show)"
   zh-TW: 另有 %{count} 個隱藏（%{shortcut} 顯示）

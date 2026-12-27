@@ -503,7 +503,7 @@ impl PreviewPane {
                             "ql-open-with",
                             crate::assets::Icon::OpenWith,
                             true,
-                            format!("{} (Ctrl+Shift+Enter)", t!("menu.choose_app")),
+                            t!("menu.choose_app"),
                             "Ctrl+Shift+Enter",
                             cx.listener(|this, _: &ClickEvent, _, cx| {
                                 if let Some(path) = this.preview.as_ref().map(|p| p.path.clone()) {
@@ -539,7 +539,7 @@ impl PreviewPane {
                         "quick-look-close",
                         crate::assets::Icon::Close,
                         true,
-                        format!("{} (Esc)", t!("toast.close")),
+                        t!("toast.close"),
                         "Esc",
                         cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(PreviewEvent::CloseLook)),
                     )),
@@ -627,7 +627,10 @@ impl PreviewPane {
                 .flex_none()
                 .items_center()
                 .gap(theme::s_4())
-                .children(keys.iter().copied().map(crate::components::Keycap::new))
+                .children(
+                    keys.iter()
+                        .map(|key| crate::components::Keycap::new(crate::commands::localized(key))),
+                )
                 .child(div().ml(theme::s_2()).child(label))
         };
         let up = -std::f32::consts::FRAC_PI_2;
@@ -1378,7 +1381,7 @@ pub(super) fn open_button(
     // Enter does the same (`look_open`'s key), which a screen reader is told with the button.
     button
         .into_div()
-        .aria_keyshortcuts("Enter")
+        .aria_keyshortcuts(crate::commands::localized("Enter"))
         .on_click(on_click)
 }
 

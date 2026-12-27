@@ -91,14 +91,15 @@ impl LayoutAction {
             return None;
         };
         let across = item.region().across();
-        Some(SharedString::from(match (to, across) {
+        let keys = match (to, across) {
             (KeyMove::Earlier | KeyMove::Above, true) => "Shift+Alt+←",
             (KeyMove::Later | KeyMove::Below, true) => "Shift+Alt+→",
             (KeyMove::Earlier | KeyMove::Above, false) => "Shift+Alt+↑",
             (KeyMove::Later | KeyMove::Below, false) => "Shift+Alt+↓",
             (KeyMove::First, _) => "Shift+Alt+Home",
             (KeyMove::Last, _) => "Shift+Alt+End",
-        }))
+        };
+        Some(crate::commands::localized(keys).into())
     }
 
     /// Its row opens a submenu (`sidebar/submenu.rs`).

@@ -631,7 +631,9 @@ impl Explorer {
             .a11y_open_close(open, cx.entity().downgrade(), move |this, window, cx| {
                 this.toggle_filter_menu(facet, true, window, cx);
             })
-            .when(set, |d| d.aria_keyshortcuts("Delete"))
+            .when(set, |d| {
+                d.aria_keyshortcuts(crate::commands::localized("Delete"))
+            })
             .when(
                 at && !open,
                 gpui::StatefulInteractiveElement::aria_active_descendant,

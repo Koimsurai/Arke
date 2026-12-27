@@ -813,7 +813,8 @@ impl Explorer {
         let new_in = single && *is_dir && arke_core::net::bare_server(path).is_none();
         // One folder or several, without a file among them: what opens each on its own.
         let all_folders = targets.iter().all(|(_, dir)| *dir);
-        let mut entries = vec![item(lab("open", t!("menu.open")), Some("Enter"), C::Open)];
+        let enter = crate::commands::fixed_key("Enter");
+        let mut entries = vec![item(lab("open", t!("menu.open")), Some(enter), C::Open)];
         // Open may hand them to a program; this always goes in.
         if targets
             .iter()
@@ -1138,7 +1139,7 @@ impl Explorer {
             item_if(
                 selected,
                 lab("copy", t!("menu.copy")),
-                Some("Ctrl+C"),
+                Some(crate::commands::fixed_key("Ctrl+C")),
                 C::CopyText,
             ),
             item(

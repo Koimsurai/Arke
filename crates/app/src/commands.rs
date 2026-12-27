@@ -729,23 +729,28 @@ pub(crate) fn key_now(id: &str, cx: &App) -> Option<String> {
     }
 }
 
-/// [`key_now`] as a text that lives for good, for the rows of a menu (their shortcut column holds
-/// `&'static str`). Each distinct key is kept once, so what leaks is the few keys a user ever gave.
+/// [`key_now`] for the rows of a menu ([`kept`]).
 pub(crate) fn key_static(id: &str, cx: &App) -> Option<&'static str> {
+    key_now(id, cx).map(|shown| kept(&shown))
+}
+
+/// [`localized`] for the rows of a menu, for a key that is always the same.
+pub(crate) fn fixed_key(keys: &str) -> &'static str {
+    kept(&localized(keys))
+}
+
+/// `text` for as long as Arke runs: the shortcut column of a menu holds `&'static str`. Each
+/// distinct key is kept once, so what leaks is the few keys a user ever gave.
+pub(crate) fn kept(text: &str) -> &'static str {
     static KEPT: parking_lot::Mutex<std::collections::BTreeSet<&'static str>> =
         parking_lot::Mutex::new(std::collections::BTreeSet::new());
-    let shown = key_now(id, cx)?;
-    let text = {
-        let mut kept = KEPT.lock();
-        if let Some(text) = kept.get(shown.as_str()) {
-            *text
-        } else {
-            let text: &'static str = Box::leak(shown.into_boxed_str());
-            kept.insert(text);
-            text
-        }
-    };
-    Some(text)
+    let mut kept = KEPT.lock();
+    if let Some(have) = kept.get(text) {
+        return have;
+    }
+    let new: &'static str = Box::leak(text.to_owned().into_boxed_str());
+    kept.insert(new);
+    new
 }
 
 /// `label` followed by the key command `id` has now, in the brackets the language uses ("Back
@@ -780,9 +785,28 @@ pub(crate) fn with_key_in(
 /// pressed, `Ctrl+Shift+-`, using the current keyboard layout (#883).
 pub(crate) fn display(chord: &str, cx: &App) -> String {
     let mapper = cx.keyboard_mapper();
-    display_with(chord, |key| {
+    localized(&display_with(chord, |key| {
         KeybindingKeystroke::new_with_mapper(key, false, mapper.as_ref())
-    })
+    }))
+}
+
+/// `keys` ("Ctrl+Shift+Enter") with the names the keys have in Arke's language, as its keyboards
+/// have them and Windows writes them ("Strg+Umschalt+Eingabe", #3114). A key without a name of its
+/// own there keeps the English one.
+pub(crate) fn localized(keys: &str) -> String {
+    let names = t!("key.names");
+    let name = |key: &str| {
+        names
+            .split(',')
+            .filter_map(|one| one.split_once('='))
+            .find(|(english, _)| english.eq_ignore_ascii_case(key))
+            .map(|(_, name)| name)
+    };
+    let parts: Vec<&str> = keys
+        .split('+')
+        .map(|key| name(key).unwrap_or(key))
+        .collect();
+    parts.join("+")
 }
 
 /// [`display`] with `map` standing for the keyboard layout.
@@ -1267,5 +1291,27 @@ mod shifted_symbol_tests {
         assert_eq!(shown("ctrl--"), "Ctrl+-");
         assert_eq!(shown("ctrl-2"), "Ctrl+2");
         assert_eq!(shown("f5"), "F5");
+    }
+
+    /// #3114: keys have the names of the language, and a key already named so keeps it.
+    #[test]
+    fn keys_have_the_names_of_the_language() {
+        rust_i18n::set_locale("en");
+        assert_eq!(localized("Ctrl+Shift+Delete"), "Ctrl+Shift+Delete");
+        rust_i18n::set_locale("de");
+        for (english, german) in [
+            ("Ctrl+Shift+N", "Strg+Umschalt+N"),
+            ("Alt+Enter", "Alt+Eingabe"),
+            ("Delete", "Entf"),
+            ("Alt+Left", "Alt+Nach links"),
+            ("Ctrl+Pageup", "Strg+Bild auf"),
+            ("Ctrl++", "Strg++"),
+            ("Ctrl+=", "Strg+="),
+            ("F5", "F5"),
+            ("", ""),
+        ] {
+            assert_eq!(localized(english), german);
+            assert_eq!(localized(german), german);
+        }
     }
 }

@@ -68,7 +68,7 @@ pub(crate) fn ghost_button(
     ghost_button_turned(id, icon, 0., enabled, tip, on_click)
 }
 
-/// [`ghost_button`] that tells the key doing the same (`keys`, as UI Automation's
+/// [`ghost_button`] that tells the key doing the same (`keys`, in the tip and as UI Automation's
 /// AcceleratorKey), for a button Quick Look's keys also reach (#795).
 pub(crate) fn ghost_button_keyed(
     id: &'static str,
@@ -78,7 +78,8 @@ pub(crate) fn ghost_button_keyed(
     keys: &'static str,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    let tip = SharedString::from(tip.to_string());
+    let keys = crate::commands::localized(keys);
+    let tip = SharedString::from(format!("{tip} ({keys})"));
     crate::components::IconButton::new(id, icon, tip.clone())
         .disabled(!enabled)
         .into_div()

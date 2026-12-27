@@ -1422,7 +1422,7 @@ impl Explorer {
             .turn(std::f32::consts::FRAC_PI_2)
             .into_div()
             .debug_selector(|| "path-recent".to_owned())
-            .aria_keyshortcuts("Alt+Down")
+            .aria_keyshortcuts(crate::commands::localized("Alt+Down"))
             .a11y_on_expand(crumb_recent(cx.entity().downgrade()))
             .on_click(cx.listener(|this, e: &ClickEvent, window, cx| {
                 // Not a click on the bar, which would start editing the path.

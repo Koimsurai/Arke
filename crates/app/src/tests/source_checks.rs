@@ -1238,11 +1238,6 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "the longest wait logged so far; never drawn",
     ),
     (
-        "explorer/menu/side.rs KEPT",
-        "each distinct shortcut text kept once for the menu rows; it only grows, and a menu reads \
-         it as it is built",
-    ),
-    (
         "thumb_host.rs CLOUD_STATE",
         "the host process for online-only files; pictures reach the views through the media store",
     ),

@@ -145,6 +145,13 @@ impl Workspace {
         self.pages.homes.iter().find(|p| self.shows(&p.owner))
     }
 
+    /// The Home pages on screen: with two sides, both can show one (#3106).
+    fn homes_shown(&self) -> impl Iterator<Item = &HomeView> {
+        self.shown()
+            .spots()
+            .filter_map(|spot| self.home_of(self.view_at(spot).entity_id()))
+    }
+
     /// Whether the active tab is showing Home.
     pub(super) fn home_open(&self) -> bool {
         self.home_here().is_some()
@@ -632,7 +639,8 @@ impl Workspace {
     }
 
     /// Called before paint: closes each Home once its tab is gone or has navigated elsewhere.
-    /// Also follows drive changes of the one shown (the others catch up when their tab shows).
+    /// Also follows drive changes on those shown, one on each side at most (the others catch up
+    /// when their tab shows).
     pub(super) fn home_follow_navigation(&mut self, cx: &mut App) {
         let off = !home_on(cx);
         if off != std::mem::replace(&mut self.pages.home_off, off) && off {
@@ -653,38 +661,46 @@ impl Workspace {
                 .filter(|p| self.owner_alive(&p.owner, cx))
                 .collect();
         }
-        let Some(page) = self.home_here() else {
+        let mut homes = self.homes_shown().peekable();
+        if homes.peek().is_none() {
             return;
-        };
+        }
         let places = Arc::clone(&self.active_view().read(cx).places);
-        let rename = self
-            .sidebar
-            .read(cx)
-            .place_rename
-            .as_ref()
-            .map(|r| (r.path.clone(), r.input.clone()));
         let favorites = sidebar_favorites(&places, cx);
-        // This runs on every frame Home is shown: the settings are lent, not copied.
-        page.view.update(cx, |home, cx| {
-            let store = SettingsStore::global(cx).read(cx);
-            home.set_locations(places, &store.state.get().net_places);
-            home.set_favorites(favorites);
-            home.set_names(&store.settings.place_names, rename);
-        });
+        for page in homes {
+            // The name is typed in one place: with Home on both sides, in the one in use.
+            let rename = self
+                .sidebar
+                .read(cx)
+                .place_rename
+                .as_ref()
+                .filter(|_| self.shows(&page.owner))
+                .map(|r| (r.path.clone(), r.input.clone()));
+            // This runs on every frame Home is shown: the settings are lent, not copied.
+            page.view.update(cx, |home, cx| {
+                let store = SettingsStore::global(cx).read(cx);
+                home.set_locations(Arc::clone(&places), &store.state.get().net_places);
+                home.set_favorites(favorites.clone());
+                home.set_names(&store.settings.place_names, rename);
+            });
+        }
     }
 
-    /// Gives the Home page shown the custom icons of the favorites that have one (#274), at the
+    /// Gives each Home page shown the custom icons of the favorites that have one (#274), at the
     /// size its cards draw them, asked of the media cache each frame it is drawn (so it keeps
     /// them) as the sidebar's tiles ask for theirs. None while the favorites are hidden.
     pub(super) fn home_sync_favorite_images(&self, window: &Window, cx: &mut Context<Self>) {
-        let Some(page) = self.home_here() else {
+        let mut homes = self.homes_shown().peekable();
+        if homes.peek().is_none() {
             return;
-        };
+        }
         let places = Arc::clone(&self.active_view().read(cx).places);
         let favorites = sidebar_favorites(&places, cx);
         let images = self.home_favorite_images(&favorites, window.scale_factor(), cx);
-        page.view
-            .update(cx, |home, cx| home.set_favorite_images(images, cx));
+        for page in homes {
+            page.view
+                .update(cx, |home, cx| home.set_favorite_images(images.clone(), cx));
+        }
     }
 
     fn home_favorite_images(
@@ -714,16 +730,38 @@ impl Workspace {
             .collect()
     }
 
-    /// "Remove from recent files" (#696): the row goes at once, the shortcut after it.
+    /// "Remove from recent files" (#696): the row goes at once from every Home, and the file's
+    /// shortcut in the Recent folder in the background; the list is read again after, to bring in
+    /// the next file.
     pub(in crate::workspace) fn remove_recent_on_home(
         &self,
         path: &std::path::Path,
         cx: &mut Context<Self>,
     ) {
-        if let Some(page) = self.home_here() {
+        for page in &self.pages.homes {
             page.view
-                .update(cx, |home, cx| home.remove_recent(path, cx));
+                .update(cx, |home, cx| home.forget_recent(path, cx));
         }
+        let shell = Arc::clone(&self.services.shell);
+        let path = path.to_path_buf();
+        let removed = crate::ask::on_thread("home-recent-remove", move || {
+            if let Err(err) = shell.remove_recent_file(&path) {
+                log::info!(
+                    "cannot remove {} from the recent files: {err}",
+                    path.display()
+                );
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            if removed.await.is_some() {
+                let _ = this.update(cx, |this, cx| {
+                    for page in &this.pages.homes {
+                        page.view.update(cx, HomePage::reload);
+                    }
+                });
+            }
+        })
+        .detach();
     }
 
     /// On window activation: the recent files are read again where they changed since the page

@@ -836,9 +836,9 @@ impl HomePage {
         .detach();
     }
 
-    /// "Remove from recent files" (#696): the row goes at once, and its shortcut in the Recent
-    /// folder in the background; the list is read again after, to bring in the next file.
-    pub(crate) fn remove_recent(&mut self, path: &Path, cx: &mut Context<Self>) {
+    /// Takes the row of `path` off the recent files: it is being removed from Windows' list
+    /// (`remove_recent_on_home`).
+    pub(crate) fn forget_recent(&mut self, path: &Path, cx: &mut Context<Self>) {
         if let Some(recent) = &mut self.recent {
             recent.retain(|r| r.path != path);
         }
@@ -846,22 +846,6 @@ impl HomePage {
             self.selected_recent = None;
         }
         cx.notify();
-        let shell = Arc::clone(&self.shell);
-        let path = path.to_path_buf();
-        let removed = crate::ask::on_thread("home-recent-remove", move || {
-            if let Err(err) = shell.remove_recent_file(&path) {
-                log::info!(
-                    "cannot remove {} from the recent files: {err}",
-                    path.display()
-                );
-            }
-        });
-        cx.spawn(async move |this, cx| {
-            if removed.await.is_some() {
-                let _ = this.update(cx, Self::reload);
-            }
-        })
-        .detach();
     }
 
     /// Drives or network locations changed (plugged, connected): swap in the new list.

@@ -6,6 +6,7 @@
 //! sidebar tiles, following edits made there.
 
 use super::kit::{change, in_w as p, refresh};
+use super::tabs::split_to;
 use super::*;
 use crate::settings::{Settings, SettingsStore};
 
@@ -72,6 +73,41 @@ fn home_lists_the_sidebar_favorites(cx: &mut TestAppContext) {
     change(cx, |st| st.favorites = Some(Vec::new()));
     refresh(cx);
     assert!(listed(&ws, cx).is_empty(), "no favorites, no cards");
+}
+
+/// With Home on both sides, both follow the favorites, not only the side in use (#3106).
+#[gpui::test]
+fn home_on_both_sides_follows_the_favorites(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let names = ["a", "b"];
+    fs.insert_dir(r"C:\w", names.iter().map(|n| dir(n)).collect());
+    for name in names {
+        fs.insert_dir(p(name), Vec::new());
+    }
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\w");
+    cx.simulate_resize(gpui::size(gpui::px(1700.), gpui::px(900.)));
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\w"));
+    change(cx, |st| st.favorites = Some(vec![p("a")]));
+    let (left, right) = split_to(&ws, cx, r"C:\w\b");
+    for side in [&left, &right] {
+        side.update(cx, |_, cx| cx.emit(ExplorerEvent::Activated));
+        cx.run_until_parked();
+        open_home(cx, false);
+        cx.run_until_parked();
+    }
+    refresh(cx);
+    let a = (p("a"), "a".to_owned());
+    assert_eq!(listed(&ws, cx), [a.clone(), a], "Home on both sides");
+
+    for (side, favorite) in [(&left, "b"), (&right, "a")] {
+        side.update(cx, |_, cx| cx.emit(ExplorerEvent::Activated));
+        cx.run_until_parked();
+        change(cx, |st| st.favorites = Some(vec![p(favorite)]));
+        refresh(cx);
+        let card = (p(favorite), favorite.to_owned());
+        assert_eq!(listed(&ws, cx), [card.clone(), card]);
+    }
 }
 
 /// "Show all as list" in the sidebar leaves Home's cards as they were (#1602), files of the list

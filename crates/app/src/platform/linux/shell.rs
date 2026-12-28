@@ -501,6 +501,17 @@ fn shell_entries(
         .collect()
 }
 
+impl SystemShell {
+    /// Runs the program at `path`, which was opened, unless the user is asked first.
+    fn run_opened(&self, path: &Path) -> Result<(), ShellError> {
+        if apps::asks_to_run(path) {
+            return Err(ShellError::AsksToRun);
+        }
+        log::info!("opened {}: it is a program", path.display());
+        self.run_with_files(path, &[])
+    }
+}
+
 impl Shell for SystemShell {
     fn font_weights(&self, family: &str, _locale: &str) -> Vec<(u16, String)> {
         debug_assert!(!arke_core::fs::is_ui_thread());
@@ -639,8 +650,7 @@ impl Shell for SystemShell {
         let db = MimeDb::system();
         let mime = db.type_of(path);
         if apps::runs(db, path, &mime) {
-            log::info!("opened {}: it is a program", path.display());
-            return self.run_with_files(path, &[]);
+            return self.run_opened(path);
         }
         let entry = apps::default_for(db, &mime).ok_or_else(no_app)?;
         let found = started.elapsed();
@@ -681,7 +691,7 @@ impl Shell for SystemShell {
             let mime = db.type_of(path);
             // Programs run each on its own.
             if apps::runs(db, path, &mime) {
-                if let Err(err) = self.run_with_files(path, &[]) {
+                if let Err(err) = self.run_opened(path) {
                     failed.push((path.clone(), err));
                 }
                 continue;

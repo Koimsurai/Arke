@@ -11,6 +11,7 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use super::mime::{MimeDb, OCTET_STREAM};
+use super::mounts;
 
 /// An installed application.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -60,6 +61,14 @@ pub fn default_for(db: &MimeDb, mime: &str) -> Option<DesktopEntry> {
         .iter()
         .filter(|m| *m != OCTET_STREAM)
         .find_map(|m| lists.candidates(m).into_iter().find_map(|id| find(&id)))
+}
+
+/// Whether the user is asked before the program at `path` runs: it is somewhere every file is
+/// marked as a program ([`mounts::Mount::keeps_permissions`]), a stick somebody else wrote for
+/// one, so the mark doesn't say that anyone meant it to run.
+pub fn asks_to_run(path: &Path) -> bool {
+    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    !mounts::mount_of(&mounts::mounts(), &real).is_some_and(mounts::Mount::keeps_permissions)
 }
 
 /// Whether opening the file at `path`, whose type is `mime`, runs it: it is a program

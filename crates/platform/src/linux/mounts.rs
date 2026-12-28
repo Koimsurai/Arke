@@ -66,6 +66,23 @@ impl Mount {
         is_network_type(&self.fs_type)
     }
 
+    /// Whether each file here has permissions of its own, so one marked as a program was made one.
+    /// The disks of other systems (exFAT, NTFS) have none, and every file on them is marked so; what
+    /// a server or a user's program (FUSE) says of its files need not be true.
+    pub fn keeps_permissions(&self) -> bool {
+        const KEEP: &[&str] = &[
+            "ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs", "bcachefs", "zfs", "jfs", "reiserfs",
+            "nilfs2", "tmpfs", "ramfs", "overlay", "squashfs", "erofs", "nfs", "nfs4",
+        ];
+        KEEP.contains(&self.fs_type.as_str())
+    }
+
+    /// Whether UDisks mounted it because a user asked, and not the system by itself: only then may
+    /// the user want it unmounted. It notes so for `umount`.
+    pub fn is_by_udisks(&self) -> bool {
+        self.options.iter().any(|o| o == "uhelper=udisks2")
+    }
+
     /// Whether a file manager lists it beside the places, as GVfs decides for GNOME: the root;
     /// disks the system mounts for the user (`/media`, `/run/media`) and those mounted in `/mnt`
     /// or the home folder; any mount marked `x-gvfs-show`. Never the system's own (`/proc`, a
@@ -260,6 +277,20 @@ mod tests {
 30 22 0:52 / /home/me/.cache/doc rw shared:43 - fuse.portal portal rw
 31 22 8:49 / /mnt/.hidden rw shared:44 - ext4 /dev/sde1 rw
 ";
+
+    /// Where every file is marked as a program, the mark says nothing.
+    #[test]
+    fn disks_of_other_systems_and_shares_keep_no_permissions() {
+        let mounts = parse(MOUNTINFO.as_bytes());
+        let keeps = |path: &str| {
+            mount_of(&mounts, Path::new(path))
+                .unwrap()
+                .keeps_permissions()
+        };
+        assert!(keeps("/home/me/program") && keeps("/srv/data/a") && keeps("/home/me/nas/a"));
+        assert!(!keeps("/media/me/My Stick/program"));
+        assert!(!keeps("/home/me/.cache/doc/program"));
+    }
 
     #[test]
     fn mountinfo_lines_give_their_mount() {

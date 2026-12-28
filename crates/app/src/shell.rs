@@ -350,6 +350,14 @@ pub(crate) enum ShellError {
     /// The file's type opens with Arke itself, so opening it would only come back here (#913).
     #[error("{}", t!("error.opens_with_arke"))]
     OpensWithArke,
+    /// The file is a program that doesn't run before the user said so: it is on a disk that marks
+    /// every file as one.
+    #[error("{}", t!("error.asks_to_run"))]
+    #[cfg_attr(
+        not(any(target_os = "linux", test)),
+        expect(dead_code, reason = "Windows asks about programs itself")
+    )]
+    AsksToRun,
     /// A remote server sent the file on to another server (`https://host:port`) the user hasn't
     /// allowed for the location: they are asked (#381, #1404).
     #[error("{}", arke_remote::RemoteError::Elsewhere(.0.clone()))]

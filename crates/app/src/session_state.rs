@@ -30,8 +30,8 @@ use serde::de::DeserializeOwned;
 
 use crate::json_store::{self, Parsed};
 use crate::settings::{
-    NET_PLACES_MAX, PropertiesPlace, RECENT_MAX, RESTORED_WINDOWS_MAX, Session, SessionTab,
-    SessionWindow, SettingsStore, WindowPlace,
+    PropertiesPlace, RECENT_MAX, RESTORED_WINDOWS_MAX, Session, SessionTab, SessionWindow,
+    SettingsStore, WindowPlace,
 };
 
 /// The keys versions before 0.14.2 kept this state under in `settings.json`. Dropped from the
@@ -65,9 +65,9 @@ pub(crate) const SHELF_HINTS_MAX: u8 = 3;
 pub(crate) struct SessionState {
     /// Folders visited, newest first (the path bar's list, Ctrl+T, the palette, the jump list).
     pub(crate) recent: Vec<PathBuf>,
-    /// Network shares opened (`\\server\share`), the one used last first, at most
-    /// [`NET_PLACES_MAX`]: the sidebar's Network section, Home's network cards, and what global
-    /// search's auto mode indexes. The ones the user took out of the list are a setting
+    /// Network shares opened (`\\server\share`), the one used last first, until the user takes
+    /// one out: the sidebar's Network section, Home's network cards, and what global search's
+    /// auto mode indexes, so one dropped for a newer one left the search too (#3135). The ones the user took out of the list are a setting
     /// (`Settings::net_places_removed`).
     pub(crate) net_places: Vec<PathBuf>,
     /// Every window open when Arke last quit, the one used last first, for "New windows open to:
@@ -224,9 +224,8 @@ impl SessionState {
 
     /// Puts the share root of a network location that was opened first in the network list,
     /// unless remembering folders is off (`on`) or the user took the share out of the list
-    /// (`removed`). The one used least recently goes when the list is full. Only real SMB
-    /// servers: WSL distros and localhost already have their own place under This PC. Returns
-    /// whether that changed the list.
+    /// (`removed`). Only real SMB servers: WSL distros and localhost already have their own place
+    /// under This PC. Returns whether that changed the list.
     pub(crate) fn remember_share(&mut self, path: &Path, on: bool, removed: &[PathBuf]) -> bool {
         if !on || arke_core::net::server_of(path).is_none() {
             return false;
@@ -242,7 +241,6 @@ impl SessionState {
         self.net_places
             .retain(|p| !arke_core::path::same(p, &share));
         self.net_places.insert(0, share);
-        self.net_places.truncate(NET_PLACES_MAX);
         true
     }
 
@@ -1016,8 +1014,8 @@ mod tests {
         assert!(!keeper.change_if(|st| st.tidy_shares(&removed)), "once");
     }
 
-    /// Opening a share puts it first; one opened again moves to the front, and when the list is
-    /// full the one used least recently goes. Local and WSL paths aren't remembered, nor a share
+    /// Opening a share puts it first; one opened again moves to the front, and none goes for
+    /// another (#3135). Local and WSL paths aren't remembered, nor a share
     /// the user removed, nor anything while remembering folders is off.
     #[test]
     #[cfg_attr(not(windows), ignore = "UNC paths")]
@@ -1045,21 +1043,17 @@ mod tests {
             [p(r"\\NAS\DOCS"), p(r"\\nas\media")],
             "the share itself, case-insensitive, used last first"
         );
-        for i in 0..NET_PLACES_MAX {
+        for i in 0..20 {
             s.remember_share(&p(&format!(r"\\server{i}\share")), true, &none);
         }
         s.remember_share(Path::new(r"\\server0\share"), true, &none);
         s.remember_share(Path::new(r"\\extra\share"), true, &none);
-        assert_eq!(s.net_places.len(), NET_PLACES_MAX);
-        assert_eq!(s.net_places[0], p(r"\\extra\share"));
-        assert!(
-            s.net_places.contains(&p(r"\\server0\share")),
-            "used again, so kept"
+        assert_eq!(s.net_places.len(), 23, "all of them");
+        assert_eq!(
+            s.net_places[..2],
+            [p(r"\\extra\share"), p(r"\\server0\share")]
         );
-        assert!(
-            !s.net_places.contains(&p(r"\\server1\share")),
-            "used least recently, so gone"
-        );
+        assert_eq!(s.net_places.last(), Some(&p(r"\\nas\media")));
         assert!(s.forget_share(Path::new(r"\\EXTRA\share")));
         assert!(!s.net_places.contains(&p(r"\\extra\share")));
         let removed = [p(r"\\nas\docs")];

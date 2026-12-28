@@ -1678,8 +1678,6 @@ impl Default for Settings {
     }
 }
 
-/// Max entries in the sidebar Network section.
-pub(crate) const NET_PLACES_MAX: usize = 6;
 /// Most removed shares remembered; the oldest removal is forgotten first.
 const NET_PLACES_REMOVED_MAX: usize = 100;
 

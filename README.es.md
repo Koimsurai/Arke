@@ -83,21 +83,24 @@ Si Arke le resulta útil, una ⭐ en GitHub ayuda a que otras personas lo encuen
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/quick-look-dark.webp"><img src=".github/assets/quick-look.webp" alt="La vista rápida mostrando un archivo Markdown"></picture><br><b>Vista rápida</b><br>Con la barra espaciadora se ve una vista previa de imágenes, archivos raw de cámara, PDF, Office, Markdown, código, archivos comprimidos, vídeos y audio.</td>
   </tr>
   <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/tags-dark.webp"><img src=".github/assets/tags.webp" alt="Al apuntar a una etiqueta, destacan los archivos que la tienen"></picture><br><b>Etiquetas</b><br>Tantas como quiera en un archivo o una carpeta, arrastrándolas o desde el menú. Apunte a una etiqueta para ver qué elementos la tienen, o búsquelos por ella.</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/search-dark.webp"><img src=".github/assets/search.webp" alt="Resultados de todo el equipo mientras se escribe un nombre"></picture><br><b>Búsqueda</b><br>Mientras escribe, en una carpeta o en todo el equipo, con filtros por tipo, tamaño y fecha, y dentro de los archivos (<a href="docs/search.md">sintaxis de búsqueda</a>, en inglés).</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/shelf-dark.webp"><img src=".github/assets/shelf.webp" alt="Copiando dos archivos de la bandeja a la carpeta abierta"></picture><br><b>Bandeja</b><br>Reúna archivos de varias carpetas y suéltelos todos juntos en su destino.</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/workspaces-dark.webp"><img src=".github/assets/workspaces.webp" alt="Cambiando de espacio de trabajo en la parte inferior de la barra lateral"></picture><br><b>Espacios de trabajo</b><br>Un grupo de pestañas guardado como un icono. Un clic cambia a otro grupo.</td>
+  </tr>
+  <tr>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/context-menu-dark.webp"><img src=".github/assets/context-menu.webp" alt="El menú contextual de Arke"></picture><br><b>Un menú contextual rápido</b><br>En el orden que usted elija y con sus propios programas y scripts. El menú completo de Windows está a un clic.</td>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/themes-dark.webp"><img src=".github/assets/themes.webp" alt="Configuración del tema y del color de énfasis, claro y oscuro"></picture><br><b>Sus colores</b><br>Temas claro, oscuro, gris oscuro y negro, colores de énfasis y un tinte o una imagen de fondo.</td>
   </tr>
 </table>
 
-- **Etiquetas**: tantas como quiera en un archivo o una carpeta, arrastrándolas o desde el menú. Apunte
-  a una etiqueta para ver qué elementos la tienen, o búsquelos por ella.
-- **Barra lateral**: favoritos en grupos y espacios de trabajo que recuerdan cada uno sus propias
-  pestañas.
-- **Búsqueda**: mientras escribe, en una carpeta o en todo el equipo, con filtros por tipo, tamaño y
-  fecha, y dentro de los archivos ([sintaxis de búsqueda](docs/search.md), en inglés).
+- **Barra lateral**: favoritos en grupos y sus pestañas, ahí o en la parte superior.
 - **Vistas**: Detalles, Lista, iconos, columnas y Fotos. Cada carpeta recuerda su vista, su orden, sus
   grupos y sus columnas.
-- **Archivos**: tareas que se pueden pausar una por una, deshacer y rehacer, cambio de nombre por lotes
-  y una bandeja para reunir archivos de distintas carpetas.
+- **Archivos**: tareas que se pueden pausar una por una, deshacer y rehacer, y cambio de nombre por
+  lotes.
 - **Lugares**: recursos de red que fallan rápido cuando están sin conexión y reciben muchos archivos
   pequeños a la vez, estado de OneDrive, teléfonos, SFTP, WebDAV y FTP (experimental), y archivos zip, 7z, tar y RAR.
 - **Windows**: opcionalmente abre las carpetas en lugar del Explorador de archivos, y los scripts y

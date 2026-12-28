@@ -84,20 +84,24 @@
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/quick-look-dark.webp"><img src=".github/assets/quick-look.webp" alt="Быстрый просмотр показывает файл Markdown"></picture><br><b>Быстрый просмотр</b><br>Пробел показывает изображения, файлы RAW с камер, PDF, Office, Markdown, код, архивы, видео и аудио.</td>
   </tr>
   <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/tags-dark.webp"><img src=".github/assets/tags.webp" alt="Указатель наведен на тег, и отмеченные им файлы выделяются"></picture><br><b>Теги</b><br>Сколько угодно на файле или папке, перетаскиванием или из меню. Наведите указатель на тег, чтобы увидеть, что им отмечено, или ищите по нему.</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/search-dark.webp"><img src=".github/assets/search.webp" alt="Результаты со всего компьютера во время ввода имени"></picture><br><b>Поиск</b><br>Прямо по мере ввода, в папке или на всем компьютере, с фильтрами по типу, размеру и дате и поиском внутри файлов (<a href="docs/search.md">синтаксис поиска</a>, на английском).</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/shelf-dark.webp"><img src=".github/assets/shelf.webp" alt="Два файла с полки копируются в открытую папку"></picture><br><b>Полка</b><br>Соберите файлы из разных папок и положите их все сразу в нужное место.</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/workspaces-dark.webp"><img src=".github/assets/workspaces.webp" alt="Переключение рабочих областей внизу боковой панели"></picture><br><b>Рабочие области</b><br>Набор вкладок под одним значком. Щелчок переключает на другой набор.</td>
+  </tr>
+  <tr>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/context-menu-dark.webp"><img src=".github/assets/context-menu.webp" alt="Контекстное меню Arke"></picture><br><b>Быстрое контекстное меню</b><br>Порядок пунктов задаете вы, и туда можно добавить свои программы и скрипты. Полное меню Windows — в один щелчок.</td>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/themes-dark.webp"><img src=".github/assets/themes.webp" alt="Параметры темы и цвета выделения, светлая и темная"></picture><br><b>Ваши цвета</b><br>Светлая, темная, темно-серая и черная темы, цвета выделения, а также оттенок или изображение фона.</td>
   </tr>
 </table>
 
-- **Теги**: сколько угодно на файле или папке, перетаскиванием или из меню. Наведите указатель на тег,
-  чтобы увидеть, что им отмечено, или ищите по нему.
-- **Боковая панель**: избранное по группам и рабочие области, каждая из которых помнит свои вкладки.
-- **Поиск**: прямо по мере ввода, в папке или на всем компьютере, с фильтрами по типу, размеру и
-  дате и поиском внутри файлов ([синтаксис поиска](docs/search.md), на английском).
+- **Боковая панель**: избранное по группам и ваши вкладки, здесь или сверху окна.
 - **Представления**: таблица, список, значки, столбцы и фотографии. Каждая папка помнит свое
   представление, сортировку, группировку и столбцы.
-- **Файлы**: операции, которые можно приостанавливать по одной, отмена и повтор действий, пакетное
-  переименование и полка для сбора файлов из разных папок.
+- **Файлы**: операции, которые можно приостанавливать по одной, отмена и повтор действий и
+  пакетное переименование.
 - **Расположения**: сетевые папки, которые быстро выдают ошибку, если сервер не в сети, и принимают
   много мелких файлов одновременно, состояние OneDrive, телефоны, SFTP, WebDAV и FTP (экспериментально), а также архивы zip, 7z, tar и RAR.
 - **Windows**: по желанию открывает папки вместо Проводника, а сценарии и лаунчеры могут

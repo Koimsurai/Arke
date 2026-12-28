@@ -83,20 +83,23 @@ If Arke is useful to you, a ⭐ on GitHub helps other people find it.
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/quick-look-dark.webp"><img src=".github/assets/quick-look.webp" alt="Quick Look showing a Markdown file"></picture><br><b>Quick Look</b><br>Space previews images, camera raw files, PDF, Office, Markdown, code, archives, videos and audio.</td>
   </tr>
   <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/tags-dark.webp"><img src=".github/assets/tags.webp" alt="Pointing at a tag, and the files that have it stand out"></picture><br><b>Tags</b><br>Any number on a file or folder, by dragging or from the menu. Point at a tag to see what has it, or search for it.</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/search-dark.webp"><img src=".github/assets/search.webp" alt="Results from the whole computer while typing a name"></picture><br><b>Search</b><br>As you type, in a folder or the whole computer, with filters for type, size and date, and inside files (<a href="docs/search.md">search syntax</a>).</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/shelf-dark.webp"><img src=".github/assets/shelf.webp" alt="Copying two files from the Shelf into the open folder"></picture><br><b>Shelf</b><br>Collect files from different folders, then drop them all where they belong.</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/workspaces-dark.webp"><img src=".github/assets/workspaces.webp" alt="Switching between workspaces at the bottom of the sidebar"></picture><br><b>Workspaces</b><br>A set of tabs kept as one icon. Click to switch to another set.</td>
+  </tr>
+  <tr>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/context-menu-dark.webp"><img src=".github/assets/context-menu.webp" alt="Arke's context menu"></picture><br><b>A fast context menu</b><br>In your order, with your own programs and scripts in it. The full Windows menu is one click away.</td>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/themes-dark.webp"><img src=".github/assets/themes.webp" alt="Theme and accent color settings, light and dark"></picture><br><b>Your colors</b><br>Light, dark, dark gray and black themes, accent colors, and a background tint or image.</td>
   </tr>
 </table>
 
-- **Tags**: any number on a file or folder, by dragging or from the menu. Point at a tag to see what has
-  it, or search for it.
-- **Sidebar**: favorites in groups, and workspaces that each remember their own tabs.
-- **Search**: as you type, in a folder or the whole computer, with filters for type, size and date, and
-  inside files ([search syntax](docs/search.md)).
+- **Sidebar**: favorites in groups, and your tabs, there or along the top.
 - **Views**: Details, List, icons, columns and Photos. Each folder remembers its view, sorting, grouping
   and columns.
-- **Files**: jobs you can pause one by one, undo and redo, batch rename, and a Shelf for collecting
-  files from different folders.
+- **Files**: jobs you can pause one by one, undo and redo, and batch rename.
 - **Places**: network shares that fail fast when offline and take many small files at once, OneDrive
   status, phones, SFTP, WebDAV and FTP (experimental), and zip, 7z, tar and RAR archives.
 - **Windows**: optionally opens folders instead of File Explorer, and scripts and launchers can talk to

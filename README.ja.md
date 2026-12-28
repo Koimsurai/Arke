@@ -76,16 +76,22 @@ Arke が役に立ったら、GitHub で ⭐ を付けていただけると、ほ
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/quick-look-dark.webp"><img src=".github/assets/quick-look.webp" alt="Markdown ファイルを表示しているクイックルック"></picture><br><b>クイックルック</b><br>スペース キーで、画像、カメラの RAW ファイル、PDF、Office、Markdown、コード、アーカイブ、動画、音声をプレビューできます。</td>
   </tr>
   <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/tags-dark.webp"><img src=".github/assets/tags.webp" alt="タグにポインターを合わせると、そのタグが付いたファイルが目立つ様子"></picture><br><b>タグ</b><br>ファイルやフォルダーに、ドラッグまたはメニューからいくつでも付けられます。タグにポインターを合わせると、そのタグが付いた項目がわかります。タグで検索することもできます。</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/search-dark.webp"><img src=".github/assets/search.webp" alt="名前の入力中に PC 全体の結果が表示されている様子"></picture><br><b>検索</b><br>入力に合わせて、フォルダーまたは PC 全体を検索します。種類、サイズ、日付でのフィルターや、ファイルの中身の検索にも対応します（<a href="docs/search.md">検索構文</a>、英語）。</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/shelf-dark.webp"><img src=".github/assets/shelf.webp" alt="シェルフの 2 つのファイルを、開いているフォルダーにコピーしている様子"></picture><br><b>シェルフ</b><br>あちこちのフォルダーからファイルを集めて、移動先でまとめて置けます。</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/workspaces-dark.webp"><img src=".github/assets/workspaces.webp" alt="サイドバーの下部でワークスペースを切り替えている様子"></picture><br><b>ワークスペース</b><br>タブの組をアイコン 1 つに保存。クリックで別の組に切り替わります。</td>
+  </tr>
+  <tr>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/context-menu-dark.webp"><img src=".github/assets/context-menu.webp" alt="Arke のコンテキスト メニュー"></picture><br><b>高速なコンテキスト メニュー</b><br>項目を好きな順に並べ、自分のプログラムやスクリプトも追加できます。Windows の完全なメニューもワンクリックで開けます。</td>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/themes-dark.webp"><img src=".github/assets/themes.webp" alt="ライトとダークのテーマとアクセント カラーの設定"></picture><br><b>好みの配色</b><br>ライト、ダーク、ダーク グレー、純黒のテーマ、アクセント カラー、背景の色合いや画像。</td>
   </tr>
 </table>
 
-- **タグ**：ファイルやフォルダーに、ドラッグまたはメニューからいくつでも付けられます。タグにポインターを合わせると、そのタグが付いた項目がわかります。タグで検索することもできます。
-- **サイドバー**：グループに分けられるお気に入りと、それぞれのタブを覚えているワークスペース。
-- **検索**：入力に合わせて、フォルダーまたは PC 全体を検索します。種類、サイズ、日付でのフィルターや、ファイルの中身の検索にも対応します（[検索構文](docs/search.md)、英語）。
+- **サイドバー**：グループに分けられるお気に入り。タブはここか、ウィンドウの上部に置けます。
 - **表示**：詳細、一覧、アイコン、カラム、写真。フォルダーごとに表示、並べ替え、グループ化、列を覚えます。
-- **ファイル**：1 つずつ一時停止できるジョブ、元に戻すとやり直し、一括名前変更、別々のフォルダーのファイルを集めておくシェルフ。
+- **ファイル**：1 つずつ一時停止できるジョブ、元に戻すとやり直し、一括名前変更。
 - **場所**：オフライン時にすぐ失敗し、多数の小さなファイルを同時に転送するネットワーク共有、OneDrive の状態、スマートフォン、SFTP、WebDAV、FTP（試験的）、zip、7z、tar、RAR のアーカイブ。
 - **Windows**：エクスプローラーの代わりにフォルダーを開く設定（オプション）。ランチャーやスクリプトとも連携できます（[連携](docs/integration.md)、英語）。
 - **キーボードとスクリーン リーダー**：すべての操作をキーボードで行え、ショートカットはすべて変更できます（[キーボード ガイド](docs/keyboard.md)、英語）。スクリーン リーダーにも対応しています（NVDA で確認済み）。

@@ -83,19 +83,22 @@ Arke가 도움이 되었다면 GitHub에서 ⭐를 눌러 다른 사람들이 �
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/quick-look-dark.webp"><img src=".github/assets/quick-look.webp" alt="Markdown 파일을 표시하는 빠른 미리 보기"></picture><br><b>빠른 미리 보기</b><br>Space 키로 이미지, 카메라 RAW 파일, PDF, Office, Markdown, 코드, 압축 파일, 동영상, 오디오를 미리 봅니다.</td>
   </tr>
   <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/tags-dark.webp"><img src=".github/assets/tags.webp" alt="태그에 포인터를 올리면 그 태그가 붙은 파일이 두드러지는 모습"></picture><br><b>태그</b><br>파일이나 폴더에 끌어다 놓거나 메뉴에서 몇 개든 붙일 수 있습니다. 태그에 포인터를 올리면 어떤 항목에 붙어 있는지 보이고, 태그로 검색할 수도 있습니다.</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/search-dark.webp"><img src=".github/assets/search.webp" alt="이름을 입력하는 동안 컴퓨터 전체의 결과가 표시되는 모습"></picture><br><b>검색</b><br>입력하는 대로 폴더 또는 컴퓨터 전체를 검색하며, 종류, 크기, 날짜 필터와 파일 내용 검색을 지원합니다(<a href="docs/search.md">검색 구문</a>, 영어).</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/shelf-dark.webp"><img src=".github/assets/shelf.webp" alt="임시 보관함의 파일 두 개를 열려 있는 폴더로 복사하는 모습"></picture><br><b>임시 보관함</b><br>여러 폴더의 파일을 모아 두었다가 목적지에 한꺼번에 놓으세요.</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/workspaces-dark.webp"><img src=".github/assets/workspaces.webp" alt="사이드바 아래쪽에서 작업 영역을 전환하는 모습"></picture><br><b>작업 영역</b><br>탭 묶음을 아이콘 하나로 저장합니다. 클릭하면 다른 묶음으로 바뀝니다.</td>
+  </tr>
+  <tr>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/context-menu-dark.webp"><img src=".github/assets/context-menu.webp" alt="Arke의 바로 가기 메뉴"></picture><br><b>빠른 바로 가기 메뉴</b><br>항목 순서를 직접 정하고, 내 프로그램과 스크립트도 넣을 수 있습니다. Windows의 전체 메뉴도 한 번의 클릭으로 열 수 있습니다.</td>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/themes-dark.webp"><img src=".github/assets/themes.webp" alt="밝은 테마와 어두운 테마, 강조 색 설정"></picture><br><b>원하는 색</b><br>밝은 테마, 어두운 테마, 어두운 회색 테마, 순수 검정 테마, 강조 색, 배경 색조 또는 이미지.</td>
   </tr>
 </table>
 
-- **태그**: 파일이나 폴더에 끌어다 놓거나 메뉴에서 몇 개든 붙일 수 있습니다. 태그에 포인터를 올리면
-  어떤 항목에 붙어 있는지 보이고, 태그로 검색할 수도 있습니다.
-- **사이드바**: 그룹으로 나누는 즐겨찾기, 그리고 저마다 자기 탭을 기억하는 작업 영역.
-- **검색**: 입력하는 대로 폴더 또는 컴퓨터 전체를 검색하며, 종류, 크기, 날짜 필터와 파일 내용
-  검색을 지원합니다([검색 구문](docs/search.md), 영어).
+- **사이드바**: 그룹으로 나누는 즐겨찾기. 탭은 여기나 창 위쪽에 둘 수 있습니다.
 - **보기**: 자세히, 목록, 아이콘, 열, 사진. 폴더마다 보기, 정렬, 그룹, 열을 기억합니다.
-- **파일**: 하나씩 일시 중지할 수 있는 작업, 실행 취소와 다시 실행, 일괄 이름 바꾸기, 여러
-  폴더의 파일을 모아 두는 임시 보관함.
+- **파일**: 하나씩 일시 중지할 수 있는 작업, 실행 취소와 다시 실행, 일괄 이름 바꾸기.
 - **위치**: 오프라인일 때 즉시 실패하고 작은 파일 여러 개를 동시에 전송하는 네트워크 공유, OneDrive
   상태, 휴대폰, SFTP, WebDAV 및 FTP(실험적), zip, 7z, tar, RAR 압축 파일.
 - **Windows**: 원하면 파일 탐색기 대신 폴더를 열고, 스크립트와 런처가 Arke와 연동할 수 있습니다

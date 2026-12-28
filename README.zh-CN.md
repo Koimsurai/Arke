@@ -76,16 +76,22 @@ GPU 渲染，用 Rust 写成，只有一个小小的 exe。</p>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/quick-look-dark.webp"><img src=".github/assets/quick-look.webp" alt="快速预览 Markdown 文件"></picture><br><b>快速预览</b><br>按空格键就能查看图片、相机 RAW 文件、PDF、Office、Markdown、代码、压缩包、视频和音频。</td>
   </tr>
   <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/tags-dark.webp"><img src=".github/assets/tags.webp" alt="鼠标停在标签上，有这个标签的文件就变得醒目"></picture><br><b>标签</b><br>一个文件或文件夹可以贴任意多个标签，拖上去或从右键菜单添加都行。鼠标停在标签上，就能看出哪些文件有它；也能用标签搜索。</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/search-dark.webp"><img src=".github/assets/search.webp" alt="输入文件名时列出整台电脑的结果"></picture><br><b>搜索</b><br>边打边找，范围可以是文件夹或整台电脑，能按类型、大小、日期筛选，也能搜索文件内容（<a href="docs/search.md">搜索语法</a>，英文）。</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/shelf-dark.webp"><img src=".github/assets/shelf.webp" alt="把暂存架上的两个文件复制到打开的文件夹"></picture><br><b>暂存架</b><br>从不同文件夹收集文件，到了目的地一次放下。</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/workspaces-dark.webp"><img src=".github/assets/workspaces.webp" alt="在侧边栏底部切换工作区"></picture><br><b>工作区</b><br>一组标签页存成一个图标，点一下就换一组。</td>
+  </tr>
+  <tr>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/context-menu-dark.webp"><img src=".github/assets/context-menu.webp" alt="Arke 的右键菜单"></picture><br><b>快速的右键菜单</b><br>顺序自己排，也能加入自己的程序和脚本。完整的 Windows 菜单再点一下就有。</td>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/themes-dark.webp"><img src=".github/assets/themes.webp" alt="浅色与深色的主题和强调色设置"></picture><br><b>自己的配色</b><br>浅色、深色、深灰、纯黑四种主题，可以换强调色、背景色调或背景图片。</td>
   </tr>
 </table>
 
-- **标签**：一个文件或文件夹可以贴任意多个标签，拖上去或从右键菜单添加都行。鼠标停在标签上，就能看出哪些文件有它；也能用标签搜索。
-- **侧边栏**：收藏夹可以分组；每个工作区都记得自己的标签页。
-- **搜索**：边打边找，范围可以是文件夹或整台电脑，能按类型、大小、日期筛选，也能搜索文件内容（[搜索语法](docs/search.md)，英文）。
+- **侧边栏**：收藏夹可以分组；标签页放在这里，或放在窗口顶部。
 - **视图**：详细信息、列表、图标、分栏和照片；每个文件夹会记住自己的视图、排序、分组和列。
-- **文件操作**：每个任务都能单独暂停，能撤销和重做；批量重命名；用暂存架收集不同文件夹里的文件。
+- **文件操作**：每个任务都能单独暂停，能撤销和重做；批量重命名。
 - **位置**：网络共享离线时马上告诉你，大量小文件会同时传输；也支持 OneDrive 状态、手机、SFTP、WebDAV 和 FTP（实验性），以及 zip、7z、tar、RAR 压缩包。
 - **Windows 集成**：可以选择让文件夹改用 Arke 打开；启动器和脚本也能跟它交互（[集成说明](docs/integration.md)，英文）。
 - **键盘与屏幕阅读器**：所有操作都能用键盘完成，快捷键都能更改（[键盘指南](docs/keyboard.md)，英文）；支持屏幕阅读器，已用 NVDA 检查过。

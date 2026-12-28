@@ -83,20 +83,23 @@ Se o Arke é útil para você, uma ⭐ no GitHub ajuda outras pessoas a encontr�
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/quick-look-dark.webp"><img src=".github/assets/quick-look.webp" alt="Visualização rápida exibindo um arquivo Markdown"></picture><br><b>Visualização rápida</b><br>O Espaço mostra uma prévia de imagens, arquivos raw de câmera, PDF, Office, Markdown, código, arquivos compactados, vídeos e áudio.</td>
   </tr>
   <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/tags-dark.webp"><img src=".github/assets/tags.webp" alt="Ao apontar para uma etiqueta, os arquivos que a têm se destacam"></picture><br><b>Etiquetas</b><br>Quantas você quiser em um arquivo ou pasta, arrastando ou pelo menu. Aponte para uma etiqueta para ver quais itens a têm, ou pesquise por ela.</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/search-dark.webp"><img src=".github/assets/search.webp" alt="Resultados de todo o computador enquanto um nome é digitado"></picture><br><b>Pesquisa</b><br>Enquanto você digita, em uma pasta ou em todo o computador, com filtros de tipo, tamanho e data, e dentro de arquivos (<a href="docs/search.md">sintaxe de pesquisa</a>, em inglês).</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/shelf-dark.webp"><img src=".github/assets/shelf.webp" alt="Copiando dois arquivos da prateleira para a pasta aberta"></picture><br><b>Prateleira</b><br>Junte arquivos de pastas diferentes e solte todos de uma vez no destino.</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/workspaces-dark.webp"><img src=".github/assets/workspaces.webp" alt="Alternando entre espaços de trabalho na parte inferior da barra lateral"></picture><br><b>Espaços de trabalho</b><br>Um grupo de guias guardado como um ícone. Um clique troca de grupo.</td>
+  </tr>
+  <tr>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/context-menu-dark.webp"><img src=".github/assets/context-menu.webp" alt="Menu de contexto do Arke"></picture><br><b>Um menu de contexto rápido</b><br>Na ordem que você quiser, com seus próprios programas e scripts. O menu completo do Windows fica a um clique de distância.</td>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/themes-dark.webp"><img src=".github/assets/themes.webp" alt="Configurações de tema e cor de destaque, claro e escuro"></picture><br><b>Suas cores</b><br>Temas claro, escuro, cinza escuro e preto, cores de destaque e um matiz ou imagem de fundo.</td>
   </tr>
 </table>
 
-- **Etiquetas**: quantas você quiser em um arquivo ou pasta, arrastando ou pelo menu. Aponte para uma
-  etiqueta para ver quais itens a têm, ou pesquise por ela.
-- **Barra lateral**: favoritos em grupos e espaços de trabalho que lembram, cada um, as próprias guias.
-- **Pesquisa**: enquanto você digita, em uma pasta ou em todo o computador, com filtros de tipo,
-  tamanho e data, e dentro de arquivos ([sintaxe de pesquisa](docs/search.md), em inglês).
+- **Barra lateral**: favoritos em grupos e suas guias, ali ou na parte superior.
 - **Exibições**: Detalhes, Lista, ícones, colunas e Fotos. Cada pasta lembra a própria exibição,
   classificação, agrupamento e colunas.
-- **Arquivos**: tarefas que você pode pausar uma a uma, desfazer e refazer, renomeação em lote e uma
-  prateleira para reunir arquivos de pastas diferentes.
+- **Arquivos**: tarefas que você pode pausar uma a uma, desfazer e refazer, e renomeação em lote.
 - **Locais**: compartilhamentos de rede que falham rápido quando estão offline e recebem muitos
   arquivos pequenos ao mesmo tempo, status do OneDrive, celulares, SFTP, WebDAV e FTP (experimental), e arquivos zip, 7z, tar e RAR.
 - **Windows**: opcionalmente abre as pastas no lugar do Explorador de Arquivos, e scripts e

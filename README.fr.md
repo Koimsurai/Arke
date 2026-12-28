@@ -85,22 +85,24 @@ Si Arke vous est utile, une ⭐ sur GitHub aide d'autres personnes à le trouver
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/quick-look-dark.webp"><img src=".github/assets/quick-look.webp" alt="L'aperçu rapide affichant un fichier Markdown"></picture><br><b>Aperçu rapide</b><br>La barre d'espace affiche un aperçu des images, des fichiers raw d'appareils photo, des PDF, des fichiers Office, du Markdown, du code, des archives, des vidéos et de l'audio.</td>
   </tr>
   <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/tags-dark.webp"><img src=".github/assets/tags.webp" alt="Le pointeur sur une étiquette fait ressortir les fichiers qui la portent"></picture><br><b>Étiquettes</b><br>Autant que vous voulez sur un fichier ou un dossier, par glisser-déposer ou depuis le menu. Pointez une étiquette pour voir ce qui la porte, ou faites une recherche avec elle.</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/search-dark.webp"><img src=".github/assets/search.webp" alt="Résultats de tout l'ordinateur pendant la saisie d'un nom"></picture><br><b>Recherche</b><br>Pendant la saisie, dans un dossier ou sur tout l'ordinateur, avec des filtres de type, de taille et de date, et aussi dans les fichiers (<a href="docs/search.md">syntaxe de recherche</a>, en anglais).</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/shelf-dark.webp"><img src=".github/assets/shelf.webp" alt="Copie de deux fichiers de l'étagère dans le dossier ouvert"></picture><br><b>Étagère</b><br>Réunissez des fichiers de plusieurs dossiers, puis déposez-les tous d'un coup à destination.</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/workspaces-dark.webp"><img src=".github/assets/workspaces.webp" alt="Passage d'un espace de travail à l'autre en bas de la barre latérale"></picture><br><b>Espaces de travail</b><br>Un groupe d'onglets sous une seule icône. Un clic passe à un autre groupe.</td>
+  </tr>
+  <tr>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/context-menu-dark.webp"><img src=".github/assets/context-menu.webp" alt="Le menu contextuel d'Arke"></picture><br><b>Un menu contextuel rapide</b><br>Dans l'ordre de votre choix, avec vos propres programmes et scripts. Le menu Windows complet est à un clic.</td>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/themes-dark.webp"><img src=".github/assets/themes.webp" alt="Paramètres du thème et de la couleur d'accentuation, clair et sombre"></picture><br><b>Vos couleurs</b><br>Thèmes clair, sombre, gris foncé et noir, couleurs d'accentuation, et une teinte ou une image d'arrière-plan.</td>
   </tr>
 </table>
 
-- **Étiquettes** : autant que vous voulez sur un fichier ou un dossier, par glisser-déposer ou depuis le
-  menu. Pointez une étiquette pour voir ce qui la porte, ou faites une recherche avec elle.
-- **Barre latérale** : des favoris en groupes, et des espaces de travail qui retiennent chacun leurs
-  propres onglets.
-- **Recherche** : pendant la saisie, dans un dossier ou sur tout l'ordinateur, avec des filtres de
-  type, de taille et de date, et aussi dans les fichiers ([syntaxe de recherche](docs/search.md), en
-  anglais).
+- **Barre latérale** : des favoris en groupes, et vos onglets, là ou en haut de la fenêtre.
 - **Affichages** : Détails, Liste, icônes, colonnes et Photos. Chaque dossier retient son affichage, son
   tri, ses groupes et ses colonnes.
-- **Fichiers** : des opérations que vous pouvez suspendre une par une, annuler et rétablir, le renommage
-  par lots, et une étagère pour rassembler des fichiers de différents dossiers.
+- **Fichiers** : des opérations que vous pouvez suspendre une par une, annuler et rétablir, et le
+  renommage par lots.
 - **Emplacements** : des partages réseau qui échouent vite quand ils sont hors ligne et reçoivent
   beaucoup de petits fichiers à la fois, l'état de
   OneDrive, les téléphones, SFTP, WebDAV et FTP (expérimental), et les archives zip, 7z, tar et RAR.

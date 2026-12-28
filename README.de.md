@@ -84,21 +84,24 @@ Wenn Arke Ihnen nützt, hilft ein ⭐ auf GitHub anderen, es zu finden.
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/quick-look-dark.webp"><img src=".github/assets/quick-look.webp" alt="Die Schnellansicht zeigt eine Markdown-Datei"></picture><br><b>Schnellansicht</b><br>Die Leertaste zeigt eine Vorschau von Bildern, Kamera-Rohdateien, PDF, Office, Markdown, Code, Archiven, Videos und Audio.</td>
   </tr>
   <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/tags-dark.webp"><img src=".github/assets/tags.webp" alt="Der Mauszeiger auf einem Tag hebt die Dateien hervor, die es tragen"></picture><br><b>Tags</b><br>Beliebig viele an einer Datei oder einem Ordner, durch Ziehen oder über das Menü. Zeigen Sie auf ein Tag, um zu sehen, was es trägt, oder suchen Sie danach.</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/search-dark.webp"><img src=".github/assets/search.webp" alt="Ergebnisse vom ganzen Computer während der Eingabe eines Namens"></picture><br><b>Suche</b><br>Schon während der Eingabe, in einem Ordner oder auf dem ganzen Computer, mit Filtern für Typ, Größe und Datum und auch in Dateien (<a href="docs/search.md">Suchsyntax</a>, auf Englisch).</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/shelf-dark.webp"><img src=".github/assets/shelf.webp" alt="Zwei Dateien werden aus der Ablage in den geöffneten Ordner kopiert"></picture><br><b>Ablage</b><br>Sammeln Sie Dateien aus verschiedenen Ordnern und legen Sie sie am Ziel auf einmal ab.</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/workspaces-dark.webp"><img src=".github/assets/workspaces.webp" alt="Wechseln zwischen Arbeitsbereichen unten in der Seitenleiste"></picture><br><b>Arbeitsbereiche</b><br>Mehrere Registerkarten als ein Symbol. Ein Klick wechselt zur nächsten Gruppe.</td>
+  </tr>
+  <tr>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/context-menu-dark.webp"><img src=".github/assets/context-menu.webp" alt="Das Kontextmenü von Arke"></picture><br><b>Ein schnelles Kontextmenü</b><br>In Ihrer Reihenfolge und mit Ihren eigenen Programmen und Skripten. Das vollständige Windows-Menü ist einen Klick entfernt.</td>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/themes-dark.webp"><img src=".github/assets/themes.webp" alt="Einstellungen für Design und Akzentfarbe, hell und dunkel"></picture><br><b>Ihre Farben</b><br>Helles, dunkles, dunkelgraues und schwarzes Design, Akzentfarben sowie eine Hintergrundtönung oder ein Hintergrundbild.</td>
   </tr>
 </table>
 
-- **Tags**: beliebig viele an einer Datei oder einem Ordner, durch Ziehen oder über das Menü. Zeigen
-  Sie auf ein Tag, um zu sehen, was es trägt, oder suchen Sie danach.
-- **Seitenleiste**: Favoriten in Gruppen und Arbeitsbereiche, die sich jeweils ihre eigenen
-  Registerkarten merken.
-- **Suche**: schon während der Eingabe, in einem Ordner oder auf dem ganzen Computer, mit Filtern für
-  Typ, Größe und Datum und auch in Dateien ([Suchsyntax](docs/search.md), auf Englisch).
+- **Seitenleiste**: Favoriten in Gruppen und Ihre Registerkarten, dort oder am oberen Rand.
 - **Ansichten**: Details, Liste, Symbole, Spalten und Fotos. Jeder Ordner merkt sich Ansicht,
   Sortierung, Gruppierung und Spalten.
-- **Dateien**: Vorgänge, die sich einzeln anhalten lassen, Rückgängig und Wiederholen,
-  Stapelumbenennung und eine Ablage zum Sammeln von Dateien aus verschiedenen Ordnern.
+- **Dateien**: Vorgänge, die sich einzeln anhalten lassen, Rückgängig und Wiederholen
+  und Stapelumbenennung.
 - **Orte**: Netzwerkfreigaben, die schnell fehlschlagen, wenn sie offline sind, und viele kleine
   Dateien gleichzeitig annehmen, OneDrive-Status, Smartphones, SFTP, WebDAV und FTP (experimentell) sowie zip-, 7z-, tar- und RAR-Archive.
 - **Windows**: öffnet auf Wunsch Ordner statt des Datei-Explorers, und Skripte und Launcher können mit

@@ -1,7 +1,7 @@
 ---
 default: patch
 area: network
-issues: [1169]
+issues: [1169, 3125]
 ---
 
 Fix SFTP not connecting to some servers, such as SSH server apps on a phone, with "Key exchange init failed"

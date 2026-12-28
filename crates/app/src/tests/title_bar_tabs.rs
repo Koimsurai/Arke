@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The 12-05 top layout: the tab strip in the title bar (tabs on top) and the navigation group
 //! at the title bar's start (`workspace/title_bar.rs`). With the tabs there the title row holds
 //! them, the strip's own row goes, and the search moves into each pane's path box
@@ -5,8 +9,9 @@
 
 use std::sync::Arc;
 
-use gpui::{Bounds, Modifiers, MouseButton, Pixels, Point, px, size};
+use gpui::{Modifiers, MouseButton, Pixels, Point, px, size};
 
+use super::kit::{bounds, drawn, searching, settle};
 use super::*;
 use crate::settings::{NavPlace, TabLayout, TabStripPlace};
 use crate::theme;
@@ -14,22 +19,6 @@ use gpui::Focusable as _;
 
 const DEEP: &str = r"C:\top1\projects\clients\acme\reports";
 const OTHER: &str = r"C:\other";
-
-fn settle(cx: &mut VisualTestContext) {
-    for _ in 0..4 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
-}
-
-fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> {
-    cx.debug_bounds(selector)
-        .unwrap_or_else(|| panic!("{selector} drawn"))
-}
-
-fn drawn(cx: &mut VisualTestContext, selector: &'static str) -> bool {
-    cx.debug_bounds(selector).is_some()
-}
 
 fn near(a: Pixels, b: Pixels, within: f32) -> bool {
     (a - b).abs() <= px(within)
@@ -88,17 +77,6 @@ fn open_in_title(
     (ws, view, cx)
 }
 
-/// Whether `view`'s search box has the keyboard.
-fn searching(cx: &mut VisualTestContext, view: &Entity<Explorer>) -> bool {
-    cx.update(|window, cx| {
-        view.read(cx)
-            .filter_input_for_test()
-            .read(cx)
-            .focus_handle(cx)
-            .is_focused(window)
-    })
-}
-
 /// Whether `view`'s path box is being typed in.
 fn editing_path(cx: &mut VisualTestContext, view: &Entity<Explorer>) -> bool {
     cx.update(|window, cx| {
@@ -131,9 +109,10 @@ fn open_tabs(ws: &Entity<Workspace>, cx: &mut VisualTestContext, count: usize) {
 
 // ───────────────────────── The rows of each layout ─────────────────────────
 
-/// Mockup Ⓐ: the title row holds the Workspaces button, the tabs, "+" right after them, the drag
-/// area and the window buttons; the pane row comes right under it, its path box ending in a
-/// magnifier; no search box in the title row and no row of its own for the strip.
+/// Mockup Ⓐ: the title row holds the tabs, "+" right after them, the drag area and the window
+/// buttons; the pane row comes right under it, its path box ending in a magnifier; no search box
+/// in the title row and no row of its own for the strip. The workspaces are in the sidebar's
+/// bottom row.
 #[gpui::test]
 fn tabs_in_the_title_bar_share_its_row(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open_in_title(cx, 1500., NavPlace::SidebarTop);
@@ -144,11 +123,7 @@ fn tabs_in_the_title_bar_share_its_row(cx: &mut TestAppContext) {
         strip.top() >= title.top() - px(0.5) && strip.bottom() <= title.bottom() + px(0.5),
         "the tabs are in the title row: {strip:?} in {title:?}"
     );
-    let workspaces = bounds(cx, "open-workspaces");
-    assert!(
-        workspaces.right() <= strip.left() + px(0.5),
-        "the Workspaces button is left of the tabs"
-    );
+    assert!(!drawn(cx, "open-workspaces") && drawn(cx, "foot-save-workspace"));
     let tab = bounds(cx, "tab-0");
     let plus = bounds(cx, "strip-new-tab");
     assert!(
@@ -477,6 +452,89 @@ fn the_pages_search_where_the_folders_search_is(cx: &mut TestAppContext) {
     check(cx, "page-search", "Home");
 }
 
+/// A press at the middle of what `selector` draws, a move by `by` with the button down, and the
+/// release.
+fn drag_by(cx: &mut VisualTestContext, selector: &'static str, by: f32) {
+    cx.set_drag_threshold(size(px(4.), px(4.)));
+    let at = bounds(cx, selector).center();
+    let to = at + gpui::point(px(by), px(0.));
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+    settle(cx);
+}
+
+/// Whether the keyboard is in a search box, as a screen reader tells it: on a text box named
+/// "Search…".
+fn page_searching(cx: &mut VisualTestContext) -> bool {
+    super::screen::connect(cx);
+    super::screen::Screen::read(cx)
+        .focused()
+        .is_some_and(|n| n.label().starts_with("Search"))
+}
+
+/// Home's search box in the window's title row moves the window when dragged, as a folder's
+/// does there; a small move is still a click into it.
+#[gpui::test]
+fn dragging_homes_search_box_moves_the_window(cx: &mut TestAppContext) {
+    let (_ws, _view, cx) = open(cx, 1500.);
+    open_home(cx, false);
+    settle(cx);
+    drag_by(cx, "page-search", 20.);
+    assert_eq!(cx.window_moves(), 1);
+    assert!(!page_searching(cx), "the drag doesn't enter the search");
+    drag_by(cx, "page-search", 3.);
+    assert_eq!(cx.window_moves(), 1, "a small move is a click");
+    assert!(page_searching(cx), "the click enters the search");
+}
+
+/// Settings' search box in the window's title row moves the window when dragged too; once it is
+/// being typed in, a drag there doesn't.
+#[gpui::test]
+fn dragging_settings_search_box_moves_the_window(cx: &mut TestAppContext) {
+    let (_ws, _view, cx) = open(cx, 1500.);
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    settle(cx);
+    drag_by(cx, "settings-search", 20.);
+    assert_eq!(cx.window_moves(), 1);
+    drag_by(cx, "settings-search", 3.);
+    cx.simulate_input("theme");
+    settle(cx);
+    drag_by(cx, "settings-search", -20.);
+    assert_eq!(cx.window_moves(), 1, "typing, a drag selects text");
+}
+
+/// With the tabs in the title bar the pages' search box is in the paper, not the window's title
+/// row: a drag on it doesn't move the window.
+#[gpui::test]
+fn a_page_search_box_under_the_title_row_does_not_move_the_window(cx: &mut TestAppContext) {
+    let (_ws, _view, cx) = open_in_title(cx, 1500., NavPlace::SidebarTop);
+    open_home(cx, false);
+    settle(cx);
+    drag_by(cx, "page-search", 20.);
+    assert_eq!(cx.window_moves(), 0);
+}
+
+/// A window resized on Home (maximized there) keeps Home's search box where a folder's is at the
+/// new size, centered as before, not where the folder's was before the resize.
+#[gpui::test]
+fn a_page_search_box_follows_the_window_resized_on_the_page(cx: &mut TestAppContext) {
+    let (_ws, _view, cx) = open(cx, 1200.);
+    settle(cx);
+    open_home(cx, false);
+    settle(cx);
+    cx.simulate_resize(size(px(1800.), px(900.)));
+    settle(cx);
+    let home = bounds(cx, "page-search");
+    cx.simulate_keystrokes("alt-left");
+    settle(cx);
+    let folder = bounds(cx, "filter-box");
+    assert!(
+        near(home.left(), folder.left(), 2.) && near(home.size.width, folder.size.width, 2.),
+        "Home's {home:?}, the folder's {folder:?}"
+    );
+}
+
 /// Outside the title bar the pages keep their search box in their own title row.
 #[gpui::test]
 fn the_pages_keep_their_search_in_the_title_row_otherwise(cx: &mut TestAppContext) {
@@ -520,6 +578,7 @@ fn the_tabs_take_their_width_before_the_drag_area_does(cx: &mut TestAppContext) 
 /// its minimum and the window buttons stay at the end. With the navigation group there too, what
 /// the row can't hold goes into that list.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_narrow_window_keeps_the_drag_area(cx: &mut TestAppContext) {
     let (ws, _view, cx) = open_in_title(cx, 720., NavPlace::SidebarTop);
     open_tabs(&ws, cx, 7);
@@ -541,7 +600,6 @@ fn a_narrow_window_keeps_the_drag_area(cx: &mut TestAppContext) {
         "the tabs shrank first: {tab:?}"
     );
 
-    let workspaces_shown = drawn(cx, "open-workspaces");
     let at = bounds(cx, "all-tabs").center();
     click(cx, at);
     let labels = super::side_menus::labels(cx).expect("the list opens");
@@ -551,12 +609,7 @@ fn a_narrow_window_keeps_the_drag_area(cx: &mut TestAppContext) {
         "every tab is listed: {labels:?}"
     );
     assert!(labels.iter().any(|l| l == "reports"), "{labels:?}");
-    let workspaces = t!("workspaces.title").into_owned();
-    assert_eq!(
-        labels.iter().any(|l| l.starts_with(&workspaces)),
-        !workspaces_shown,
-        "the Workspaces button is in the row or in the list: {labels:?}"
-    );
+
     // A tab picked in the list becomes the active one.
     let pick = labels
         .iter()
@@ -597,6 +650,7 @@ fn the_empty_title_bar_is_left_to_the_system(cx: &mut TestAppContext) {
 /// The switch between the path and the search is said, and the search box is read as where it
 /// searches.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn screen_readers_hear_the_switch(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open_in_title(cx, 1500., NavPlace::SidebarTop);
     screen::connect(cx);
@@ -663,12 +717,14 @@ fn the_plus_follows_the_new_tab_setting(cx: &mut TestAppContext) {
 /// #873: a pinned tab is drawn narrow, so hovering it shows a tooltip, and a screen reader reads
 /// its full title and that it is pinned. Checked on the strip in its own row and in the title bar.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_pinned_tab_shows_its_full_name_on_hover_in_its_own_row(cx: &mut TestAppContext) {
     pinned_tab_names(cx, TabStripPlace::OwnRow);
 }
 
 /// [`a_pinned_tab_shows_its_full_name_on_hover_in_its_own_row`], with the strip in the title bar.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_pinned_tab_shows_its_full_name_on_hover_in_the_title_bar(cx: &mut TestAppContext) {
     pinned_tab_names(cx, TabStripPlace::TitleBar);
 }

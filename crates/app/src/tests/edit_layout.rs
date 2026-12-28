@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The layout editor on the real window (`workspace/edit_layout.rs`, R-1 D): it opens from the
 //! pen, the pane bar's menu and the command palette over the window as it is drawn, which takes
 //! no clicks or keys meanwhile; its handles sit over the window's own buttons and headings, and
@@ -7,54 +11,23 @@
 //! the keyboard, and screen readers hear what moved; a split tab shows both panes, the other
 //! faded; and the tip shows the first time only.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use gpui::{Bounds, Modifiers, MouseButton, Pixels, point, px, size};
 
+use super::kit::{
+    bounds, change_and_settle as change, click_and_settle as click, current, drawn, settle,
+};
 use super::*;
 use crate::layout::{EditLayout, Item};
-use crate::settings::{
-    NavPlace, Settings, SettingsStore, SidebarSection, TabLayout, TabStripPlace,
-};
+use crate::settings::{NavPlace, SidebarSection, TabLayout, TabStripPlace};
 
 const HERE: &str = r"C:\w";
-
-fn settle(cx: &mut VisualTestContext) {
-    for _ in 0..4 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
-}
-
-fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut Settings) + 'static) {
-    cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
-    settle(cx);
-}
-
-fn current(cx: &mut VisualTestContext) -> Settings {
-    cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.clone())
-}
-
-fn drawn(cx: &mut VisualTestContext, selector: &str) -> bool {
-    let id: &'static str = selector.to_owned().leak();
-    cx.debug_bounds(id).is_some()
-}
-
-fn bounds(cx: &mut VisualTestContext, selector: &str) -> Bounds<Pixels> {
-    let id: &'static str = selector.to_owned().leak();
-    cx.debug_bounds(id)
-        .unwrap_or_else(|| panic!("{selector} is drawn"))
-}
 
 /// Whether the editor's handle `piece` sits over the window's own `real` control.
 fn over(cx: &mut VisualTestContext, piece: &str, real: &str) -> bool {
     bounds(cx, piece).contains(&bounds(cx, real).center())
-}
-
-fn click(cx: &mut VisualTestContext, selector: &str) {
-    let at = bounds(cx, selector).center();
-    cx.simulate_click(at, Modifiers::none());
-    settle(cx);
 }
 
 /// Whether a screen reader was told `text` (a status line read as it changes).
@@ -216,6 +189,122 @@ fn done_keeps_the_changes_and_esc_puts_them_back(cx: &mut TestAppContext) {
     assert_eq!(actions(cx)[3], "cut", "kept");
 }
 
+/// The Shelf is a section of its own (#1028): picked up in the editor, it goes where it is let go.
+/// It used to follow the pointer and then stay where it was (#1027).
+#[gpui::test]
+fn the_shelf_goes_where_it_is_let_go(cx: &mut TestAppContext) {
+    let (_ws, _view, cx) = open(cx);
+    edit(cx);
+    assert!(drawn(cx, "layout-piece-shelf"), "the Shelf has its handle");
+    hold(cx, "layout-piece-shelf", "layout-piece-this_pc");
+    assert!(cx.update(|_, cx| cx.has_active_drag()), "it is picked up");
+    let at = bounds(cx, "layout-piece-this_pc").center();
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    settle(cx);
+    click(cx, "layout-done");
+    let order = crate::layout::sections(&current(cx));
+    let place = |item: Item| order.iter().position(|i| *i == item);
+    let (shelf, this_pc) = (place(Item::Shelf), place(Item::ThisPc));
+    assert!(
+        shelf.zip(this_pc).is_some_and(|(s, p)| s.abs_diff(p) == 1),
+        "it went next to This PC: {order:?}"
+    );
+    assert_eq!(crate::layout::foot(&current(cx)), [Item::RecycleBin]);
+
+    // Let go on the bottom row, it is back in it.
+    edit(cx);
+    hold(cx, "layout-piece-shelf", "layout-piece-recycle_bin");
+    let at = bounds(cx, "layout-piece-recycle_bin").center();
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    settle(cx);
+    click(cx, "layout-done");
+    assert_eq!(
+        crate::layout::foot(&current(cx)),
+        [Item::Shelf, Item::RecycleBin]
+    );
+}
+
+/// #1262, #1258: the drives under This PC are arranged here too, by dragging or with Shift+Alt
+/// and the arrows, and hidden or shown again; a folded This PC is open meanwhile. Cancel puts
+/// them back.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_drives_are_arranged_and_hidden(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(HERE, vec![file("f0.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    shell
+        .extra_places
+        .lock()
+        .extend(["C", "D", "E"].map(|letter| crate::shell::Place {
+            label: format!("Disk {letter}"),
+            path: PathBuf::from(format!(r"{letter}:\")),
+            kind: crate::shell::PlaceKind::Drive {
+                remote: false,
+                space: None,
+            },
+        }));
+    let (ws, cx) = setup_workspace_with(cx, fs, shell, HERE);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", |v| {
+        loaded(HERE)(v) && v.places.len() >= 3
+    });
+    cx.simulate_resize(size(px(1600.), px(900.)));
+    change(cx, |st| {
+        st.layout_tip_seen = true;
+        st.toggle_collapsed(SidebarSection::ThisPc);
+    });
+    assert!(!drawn(cx, "sidebar Disk C"), "folded");
+    let order = |cx: &mut VisualTestContext| {
+        let mut rows: Vec<(Pixels, &str)> = Vec::new();
+        for letter in ["C", "D", "E"] {
+            let row = format!("sidebar Disk {letter}");
+            if drawn(cx, &row) {
+                rows.push((bounds(cx, &row).top(), letter));
+            }
+        }
+        rows.sort_by(|a, b| f32::from(a.0).total_cmp(&f32::from(b.0)));
+        rows.into_iter().map(|(_, l)| l).collect::<String>()
+    };
+
+    edit(cx);
+    assert_eq!(order(cx), "CDE");
+    drag(cx, r"layout-place-E:\", r"layout-place-C:\");
+    assert_eq!(order(cx), "ECD");
+    let said = t!(
+        "layout.moved",
+        name = "Disk E",
+        position = crate::key_reorder::position_text(0, 3)
+    );
+    assert!(told(cx, &said), "{said}");
+
+    tab_to(cx, "Disk C");
+    cx.simulate_keystrokes("alt-shift-down");
+    settle(cx);
+    assert_eq!(order(cx), "EDC");
+    assert_eq!(
+        focused(cx).as_deref(),
+        Some("Disk C"),
+        "the keyboard stays on it"
+    );
+    // Hidden it keeps its place here, and is gone once the editor is done.
+    cx.simulate_keystrokes("delete");
+    settle(cx);
+    assert_eq!(order(cx), "EDC");
+    drag(cx, r"layout-place-D:\", "layout-tray");
+    click(cx, r"layout-place-C:\");
+    click(cx, "layout-done");
+    change(cx, |st| st.toggle_collapsed(SidebarSection::ThisPc));
+    assert_eq!(order(cx), "EC");
+
+    edit(cx);
+    drag(cx, r"layout-place-C:\", r"layout-place-E:\");
+    click(cx, r"layout-place-D:\");
+    assert_eq!(order(cx), "CED");
+    click(cx, "layout-cancel");
+    assert_eq!(order(cx), "EC", "Cancel puts them back");
+}
+
 /// While the editor is open the window under it shows but doesn't act: a click on a file
 /// doesn't select it, and the list's keys don't move in it.
 #[gpui::test]
@@ -300,21 +389,20 @@ fn every_pane_bar_button_is_on_the_editors_bar(cx: &mut TestAppContext) {
     assert_eq!(actions(cx)[..3], ["paste", "cut", "new_folder"]);
 }
 
-/// With the tabs on top, the dock offers the tab strip's two places as pictures: the title bar
-/// takes it at once, its own row takes it back, from the mouse or the keyboard; screen readers
-/// hear where it went. With the tabs in the sidebar there is no such choice.
+/// The dock offers the tabs' three places as pictures, with the tabs in the sidebar too (#388):
+/// the title bar takes them from the sidebar at once, their own row takes them back, and the
+/// sidebar again, from the mouse or the keyboard; screen readers hear where they went.
 #[gpui::test]
 fn the_tab_strip_goes_to_the_title_bar_and_back(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx);
     edit(cx);
-    assert!(
-        !drawn(cx, "layout-strip-title"),
-        "not with the tabs in the sidebar"
-    );
-    click(cx, "layout-done");
-    change(cx, |st| st.tab_layout = TabLayout::Horizontal);
-    edit(cx);
+    assert_eq!(current(cx).tab_layout, TabLayout::Vertical);
     click(cx, "layout-strip-title");
+    assert_eq!(
+        current(cx).tab_layout,
+        TabLayout::Horizontal,
+        "moved on top"
+    );
     assert_eq!(current(cx).tab_strip_place, TabStripPlace::TitleBar);
     assert!(
         drawn(cx, "title-drag"),
@@ -335,11 +423,19 @@ fn the_tab_strip_goes_to_the_title_bar_and_back(cx: &mut TestAppContext) {
     // has the drag area.
     assert!(!drawn(cx, "title-drag"), "the tabs stay in their own row");
     assert!(drawn(cx, "tab-strip"));
+
+    // And back to the sidebar, without leaving the editor for the sidebar's own button.
+    edit(cx);
+    click(cx, "layout-tabs-side");
+    assert_eq!(current(cx).tab_layout, TabLayout::Vertical);
+    assert!(told(cx, &said("settings.tabs_side")));
+    click(cx, "layout-done");
+    assert!(!drawn(cx, "tab-strip"), "the tabs are in the sidebar");
 }
 
 /// Dragged to the bin, a button or a section is hidden: the window stops drawing it, but in
-/// the editor it keeps its place, faded; a click there shows it again. Back, Forward and the
-/// tabs can't be hidden: let go on the bin, they stay and it says why. Done keeps what is still
+/// the editor it keeps its place, faded; a click there shows it again. The tabs can't be hidden:
+/// let go on the bin, they stay and it says why. Back can (#948). Done keeps what is still
 /// hidden, and once closed the faded places are gone.
 #[gpui::test]
 fn the_bin_hides_and_a_click_shows(cx: &mut TestAppContext) {
@@ -355,12 +451,20 @@ fn the_bin_hides_and_a_click_shows(cx: &mut TestAppContext) {
     assert!(drawn(cx, "hidden-section-network"), "faded where it was");
     assert!(over(cx, "layout-piece-network", "hidden-section-network"));
 
-    let refused = t!("layout.cant_hide", name = t!("layout.back")).into_owned();
-    let at = hold(cx, "layout-piece-back", "layout-tray");
+    let refused = t!("layout.cant_hide", name = t!("sidebar.tabs")).into_owned();
+    let at = hold(cx, "layout-piece-tabs", "layout-tray");
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     settle(cx);
-    assert!(current(cx).nav_hidden.is_empty(), "Back stays");
+    assert_eq!(
+        current(cx).hidden_sections,
+        [SidebarSection::Network],
+        "the tabs stay"
+    );
     assert!(told(cx, &refused));
+    drag(cx, "layout-piece-back", "layout-tray");
+    assert_eq!(current(cx).nav_hidden, ["back"]);
+    click(cx, "layout-piece-back");
+    assert!(current(cx).nav_hidden.is_empty());
 
     click(cx, "layout-piece-sort");
     assert!(current(cx).pane_bar_hidden.is_empty());
@@ -368,6 +472,37 @@ fn the_bin_hides_and_a_click_shows(cx: &mut TestAppContext) {
     click(cx, "layout-done");
     assert_eq!(current(cx).hidden_sections, [SidebarSection::Network]);
     assert!(!drawn(cx, "hidden-section-network"));
+}
+
+/// A button dragged from the bar down to the bin passes the end of the file list: the list
+/// stays where it is, unlike under a dragged file.
+#[gpui::test]
+fn a_dragged_button_does_not_scroll_the_files_under_it(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let files = (0..80).map(|i| file(&format!("f{i:02}.txt"), 1)).collect();
+    fs.insert_dir(HERE, files);
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), HERE);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(HERE));
+    cx.simulate_resize(size(px(1600.), px(900.)));
+    change(cx, |st| st.layout_tip_seen = true);
+    edit(cx);
+    let first = bounds(cx, "row-0");
+    let tray = bounds(cx, "layout-tray");
+
+    hold(cx, "layout-piece-sort", "row-0");
+    let mut at = first.center();
+    while at.y < tray.top() {
+        at.y += px(6.);
+        cx.simulate_mouse_move(at, Some(MouseButton::Left), Modifiers::none());
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(20));
+        cx.run_until_parked();
+    }
+    assert!(cx.update(|_, cx| cx.has_active_drag()), "still dragged");
+    settle(cx);
+    assert!(drawn(cx, "row-0"));
+    assert_eq!(bounds(cx, "row-0").top(), first.top());
 }
 
 /// From the command palette's entry, without the mouse: Shift+Alt moves Back among the
@@ -436,6 +571,111 @@ fn the_editor_works_from_the_keyboard(cx: &mut TestAppContext) {
     assert!(!drawn(cx, "pane-nav"));
 }
 
+/// #1690: wherever the editor opens, the keyboard is on something it shows, at once and all the way
+/// round: over Home, which has no pane bar to arrange and closes by the sidebar's Back, and with
+/// the sidebar collapsed, which has neither Back nor headings. It used to start on Back, drawn or
+/// not, and then nothing was read and no ring showed.
+#[gpui::test]
+fn the_keyboard_is_always_on_something_the_editor_shows(cx: &mut TestAppContext) {
+    /// What is read as focused, which is an item or a button of the editor: the editor itself, a
+    /// group, says nothing of where the keyboard is.
+    fn on(cx: &mut VisualTestContext, when: &str) -> String {
+        screen::connect(cx);
+        let screen = screen::Screen::read(cx);
+        let at = screen.focused().expect("something has the keyboard");
+        assert_ne!(at.role(), "Group", "{when}: on no item: {}", at.label());
+        at.label().to_owned()
+    }
+    let (_ws, _view, cx) = open(cx);
+    let walk = |cx: &mut VisualTestContext, place: &str| {
+        cx.dispatch_action(EditLayout);
+        settle(cx);
+        assert!(drawn(cx, "layout-editor"), "{place}");
+        let mut walked = vec![on(cx, place)];
+        loop {
+            cx.simulate_keystrokes("tab");
+            settle(cx);
+            let at = on(cx, &format!("{place}, after {walked:?}"));
+            if at == walked[0] {
+                break;
+            }
+            walked.push(at);
+            assert!(walked.len() < 60, "{place}: never round: {walked:?}");
+        }
+        cx.simulate_keystrokes("escape");
+        settle(cx);
+        walked
+    };
+    let sidebar = t!("sidebar.network").into_owned();
+    let bar = t!("layout.split").into_owned();
+    let buttons = [t!("confirm.cancel"), t!("layout.done")].map(Cow::into_owned);
+    let has = |walked: &[String], name: &str| walked.iter().any(|w| w == name);
+
+    let walked = walk(cx, "a folder");
+    assert!(has(&walked, &sidebar) && has(&walked, &bar), "{walked:?}");
+
+    change(cx, |st| st.sidebar_collapsed = true);
+    let walked = walk(cx, "the sidebar collapsed");
+    assert!(!has(&walked, &sidebar) && has(&walked, &bar), "{walked:?}");
+    assert!(buttons.iter().all(|b| has(&walked, b)), "{walked:?}");
+    change(cx, |st| st.sidebar_collapsed = false);
+
+    open_home(cx, true);
+    settle(cx);
+    let walked = walk(cx, "Home");
+    assert_eq!(walked[0], t!("layout.back"), "Back, as over a folder");
+    assert!(has(&walked, &sidebar) && !has(&walked, &bar), "{walked:?}");
+    assert!(buttons.iter().all(|b| has(&walked, b)), "{walked:?}");
+}
+
+/// The arrows go from one to the next as Tab does, Home and End to the first and the last (#1690).
+#[gpui::test]
+fn the_arrows_walk_the_editor_too(cx: &mut TestAppContext) {
+    let (_ws, _view, cx) = open(cx);
+    cx.dispatch_action(EditLayout);
+    settle(cx);
+    for (keys, name) in [
+        ("right", "layout.forward"),
+        ("down", "layout.refresh"),
+        ("left", "layout.forward"),
+        ("up", "layout.back"),
+        ("end", "layout.done"),
+        ("home", "layout.back"),
+    ] {
+        cx.simulate_keystrokes(keys);
+        settle(cx);
+        assert_eq!(focused(cx), Some(t!(name).into_owned()), "{keys}");
+    }
+    assert!(
+        crate::layout::is_all_builtin(&current(cx)),
+        "the arrows alone move nothing"
+    );
+}
+
+/// Closed, the editor gives the keyboard back to where it was: the sidebar, or the pane row's
+/// button, not always the list (#1690).
+#[gpui::test]
+fn the_keyboard_goes_back_where_it_was(cx: &mut TestAppContext) {
+    let (_ws, _view, cx) = open(cx);
+    for area in ["sidebar", "toolbar"] {
+        for _ in 0..6 {
+            if sidebar_keys::keyboard_region(cx) == area {
+                break;
+            }
+            cx.simulate_keystrokes("f6");
+            settle(cx);
+        }
+        let before = sidebar_keys::keyboard_stop(cx);
+        assert!(before.starts_with(area), "{before}");
+        cx.dispatch_action(EditLayout);
+        settle(cx);
+        assert!(drawn(cx, "layout-editor"));
+        cx.simulate_keystrokes("escape");
+        settle(cx);
+        assert_eq!(sidebar_keys::keyboard_stop(cx), before);
+    }
+}
+
 /// The preview shows the editor's bar as the pane draws it in one state: with files selected,
 /// the selection's buttons and not Paste or New folder; back to every button.
 #[gpui::test]
@@ -462,6 +702,7 @@ fn an_empty_sidebar_goes_and_comes_back_to_edit(cx: &mut TestAppContext) {
         for section in [
             SidebarSection::Home,
             SidebarSection::Favorites,
+            SidebarSection::RecycleBin,
             SidebarSection::Shelf,
             SidebarSection::ThisPc,
             SidebarSection::Network,
@@ -597,6 +838,7 @@ fn the_region_names_stay_apart_and_in_the_window(cx: &mut TestAppContext) {
         "layout-region-nav-tag",
         "layout-region-nav-pane-tag",
         "layout-region-sidebar-tag",
+        "layout-region-foot-tag",
         "layout-region-pane-bar-tag",
         "layout-place-pane-bar-tag",
         "layout-place-sidebar-top-tag",
@@ -619,6 +861,16 @@ fn the_region_names_stay_apart_and_in_the_window(cx: &mut TestAppContext) {
                     "{case}: {name} {one:?} overlaps {other_name} {other:?}"
                 );
             }
+        }
+        // #2881: none lies over the icon of Settings, in the sidebar's bottom row.
+        let settings = bounds(cx, "open-settings");
+        let side = crate::theme::icon();
+        let icon = Bounds::centered_at(settings.center(), size(side, side));
+        for (name, tag) in &shown {
+            assert!(
+                !tag.intersects(&icon),
+                "{case}: {name} {tag:?} covers Settings {icon:?}"
+            );
         }
         let sidebar = bounds(cx, "layout-region-sidebar");
         assert!(

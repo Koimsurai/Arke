@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The search box as one interface every page plugs into (#559).
 //!
 //! A page says what the box does there and what it says ([`FilterPage`]): whether typing filters
@@ -15,13 +19,14 @@
 use std::sync::Arc;
 
 use arke_core::filter::{FieldMatch, filter_fields};
+use arke_core::name_words::NameWords;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, EventEmitter, Focusable as _, KeyBinding,
     SharedString, Subscription, Task, WeakEntity, Window, actions, div, prelude::*, svg,
 };
-use rust_i18n::t;
 
 use crate::assets::Icon;
+use crate::explorer::FILTER_PACE;
 use crate::explorer::scope::Scope;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
@@ -60,7 +65,7 @@ pub(crate) trait FilterPage {
     /// The scope the box names, with its icon (the Recycle Bin, a folder, This PC).
     fn search_scope(&self) -> (Icon, SharedString);
     /// The box's text while empty.
-    fn search_placeholder(&self) -> SharedString;
+    fn search_placeholder(&self, cx: &App) -> SharedString;
     /// The page's box, for the title row to draw and Ctrl+F to focus. `None`: the page draws its
     /// own (the folder list).
     fn search_box(&self) -> Option<Entity<SearchBox>>;
@@ -104,6 +109,10 @@ pub(crate) struct SearchBox {
     /// The box draws what its page says (the scope, the placeholder), so it redraws when the
     /// page does. Set once the page exists: the page makes its box while it is being made.
     _page: Option<Subscription>,
+    /// Where a press began that may still turn into moving the window ([`Self::press_moved`]).
+    press: Option<gpui::Point<gpui::Pixels>>,
+    /// The press became a window move: its release isn't a click into the box.
+    moved_window: bool,
 }
 
 impl EventEmitter<SearchBoxEvent> for SearchBox {}
@@ -135,7 +144,7 @@ impl SearchBox {
                 target: page.filter_target()?,
                 icon,
                 scope,
-                placeholder: page.search_placeholder(),
+                placeholder: page.search_placeholder(cx),
             })
         });
         Self {
@@ -144,12 +153,46 @@ impl SearchBox {
             placeholder: SharedString::default(),
             _input: events,
             _page: None,
+            press: None,
+            moved_window: false,
         }
     }
 
-    /// The text typed (without an IME composition in progress).
+    /// The pointer moved with a press that began while the box wasn't being typed in, in the
+    /// window's title row (the tabs not in the title bar, so the page's row is the window's):
+    /// past the system's drag threshold it moves the window, as dragging a folder's search box
+    /// there does. Typing, a drag selects text instead.
+    fn press_moved(
+        &mut self,
+        e: &gpui::MouseMoveEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(start) = self.press else {
+            return;
+        };
+        if e.pressed_button != Some(gpui::MouseButton::Left) {
+            self.press = None;
+            return;
+        }
+        let moved = e.position - start;
+        let threshold = cx.drag_threshold();
+        if moved.x.abs() <= threshold.width && moved.y.abs() <= threshold.height {
+            return;
+        }
+        self.press = None;
+        self.moved_window = true;
+        // The text box took the keyboard on the press; a drag isn't a click into it.
+        cx.emit(SearchBoxEvent::ToList {
+            select_first: false,
+        });
+        window.start_window_move();
+    }
+
+    /// The text typed (without an IME composition in progress, except a Korean syllable, see
+    /// `TextInput::query_text`).
     pub(crate) fn query(&self, cx: &App) -> String {
-        self.input.read(cx).committed_text()
+        self.input.read(cx).query_text()
     }
 
     /// Whether the keyboard is in the box.
@@ -286,9 +329,33 @@ impl Render for SearchBox {
             .w_full()
             .overflow_hidden()
             .cursor_text()
+            // Whether the box was being typed in is read before the press reaches the text box,
+            // which takes the keyboard on it.
+            .capture_any_mouse_down(cx.listener(|this, e: &gpui::MouseDownEvent, window, cx| {
+                if e.button == gpui::MouseButton::Left {
+                    let in_title_row = !crate::explorer::tabs_in_title_bar(cx);
+                    let typing = this.is_focused(window, cx);
+                    this.press = (in_title_row && !typing).then_some(e.position);
+                    this.moved_window = false;
+                }
+            }))
+            .on_mouse_move(cx.listener(|this, e: &gpui::MouseMoveEvent, window, cx| {
+                this.press_moved(e, window, cx);
+            }))
+            .on_mouse_up(
+                gpui::MouseButton::Left,
+                cx.listener(|this, _: &gpui::MouseUpEvent, _, _| this.press = None),
+            )
+            .on_mouse_up_out(
+                gpui::MouseButton::Left,
+                cx.listener(|this, _: &gpui::MouseUpEvent, _, _| this.press = None),
+            )
             // A press on the magnifier or around the text: into the box (the text box takes
             // presses on itself).
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                if std::mem::take(&mut this.moved_window) {
+                    return;
+                }
                 if !this.is_focused(window, cx) {
                     this.focus(window, cx);
                 }
@@ -374,6 +441,12 @@ impl ItemFilter {
         !self.query.trim().is_empty()
     }
 
+    /// The words typed, to mark in the names they are found in. All of it is words: a page's box
+    /// has none of a folder's filters.
+    pub(crate) fn words(&self) -> Option<NameWords> {
+        NameWords::of(&self.query)
+    }
+
     /// The page's subscription to its box: what the box's events do on every such page.
     pub(crate) fn on_box_event<P: FilterItems>(
         page: &mut P,
@@ -425,8 +498,10 @@ impl ItemFilter {
             rows
         };
         let how = P::FIELDS;
-        if rows.len() <= crate::explorer::INLINE_FILTER_MAX {
-            let shown = filter_fields(&rows[..], how, &query).map(Arc::<[usize]>::from);
+        if FILTER_PACE.fits(rows.len()) {
+            let shown = FILTER_PACE
+                .time(rows.len(), || filter_fields(&rows[..], how, &query))
+                .map(Arc::<[usize]>::from);
             let filter = page.item_filter();
             filter.task = None;
             filter.shown_for = query;
@@ -437,7 +512,9 @@ impl ItemFilter {
             let matched = query.clone();
             let shown = cx
                 .background_executor()
-                .spawn(async move { filter_fields(&rows[..], how, &matched) })
+                .spawn(async move {
+                    FILTER_PACE.time(rows.len(), || filter_fields(&rows[..], how, &matched))
+                })
                 .await;
             let _ = this.update(cx, |page, cx| {
                 // Typed on meanwhile, or the items changed: match again.

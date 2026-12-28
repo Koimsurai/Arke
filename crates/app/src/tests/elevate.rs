@@ -1,9 +1,14 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests: "Continue as administrator" after an operation was refused for lack of permission
 //! (#586). A copy, move or delete asks on its own card (its toast, and its row in the operation
 //! center); a rename asks in a dialog. The fake shell stands in for the system's permission prompt
 //! and the copy engine run as administrator; the platform layer's own part is tested in
 //! `windows/fileops.rs`.
 
+use super::click_drawn as click;
 use super::*;
 use crate::explorer::Choice;
 use crate::explorer::ErrorAction;
@@ -20,14 +25,6 @@ fn last_job(cx: &mut VisualTestContext) -> (u64, JobState, Option<AdminAsk>) {
         let job = OpCenter::jobs(cx).last().expect("a job");
         (job.id, job.state.clone(), job.admin.clone())
     })
-}
-
-fn click(cx: &mut VisualTestContext, selector: &'static str) {
-    let at = cx
-        .debug_bounds(selector)
-        .unwrap_or_else(|| panic!("{selector} is drawn"));
-    cx.simulate_click(at.center(), gpui::Modifiers::none());
-    cx.run_until_parked();
 }
 
 /// A folder only administrators may change, with an item refused there (`locked.dll`) beside
@@ -68,6 +65,7 @@ fn locked() -> FileOp {
 /// the top bar's button shows a dot. Continue runs it as administrator: the card shows its
 /// progress like any operation's, Cancel stops it, and it adds nothing to undo.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_refused_item_turns_the_card_into_a_request(cx: &mut TestAppContext) {
     let (view, cx, shell) = refusing_folder(cx, &["free.txt"]);
     cx.simulate_keystrokes("ctrl-a delete");
@@ -165,6 +163,7 @@ fn a_refused_item_turns_the_card_into_a_request(cx: &mut TestAppContext) {
 /// A "no" at the system's prompt changes nothing: the card asks again, saying so, with no error.
 /// Asked again and approved, the item goes, with nothing more to undo.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_no_at_the_prompt_asks_again(cx: &mut TestAppContext) {
     let (view, cx, shell) = refusing_folder(cx, &["free.txt"]);
     cx.simulate_keystrokes("ctrl-a delete");
@@ -209,6 +208,7 @@ fn a_no_at_the_prompt_asks_again(cx: &mut TestAppContext) {
 /// refused item as it is: the job is the failure it was, and nothing runs as administrator. A
 /// card about one item offers no Skip.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn skip_and_cancel_leave_the_refused_item(cx: &mut TestAppContext) {
     let (view, cx, shell) = refusing_folder(cx, &["free.txt"]);
     cx.simulate_keystrokes("ctrl-a delete");
@@ -249,6 +249,7 @@ fn skip_and_cancel_leave_the_refused_item(cx: &mut TestAppContext) {
 /// toast with Retry for them, while the card asks about the refused one; its count of items done
 /// leaves out the ones that failed.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn other_failures_beside_a_refused_item_are_still_reported(cx: &mut TestAppContext) {
     let (view, cx, shell) = refusing_folder(cx, &["busy.txt", "free.txt"]);
     let busy = PathBuf::from(r"C:\pf\busy.txt");
@@ -285,6 +286,7 @@ fn other_failures_beside_a_refused_item_are_still_reported(cx: &mut TestAppConte
 /// offered before, and so does "access denied" where asking for permission can't help (Arke runs
 /// as administrator already, or the place is on the network): no card asks.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn other_failures_offer_no_administrator(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     let dir_path = Path::new(r"C:\pf");
@@ -332,6 +334,7 @@ fn other_failures_offer_no_administrator(cx: &mut TestAppContext) {
 /// back to the dialog with no error, and a yes renames it as administrator and closes it. Nothing
 /// is listed in the operation center.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_refused_rename_asks_in_a_dialog(cx: &mut TestAppContext) {
     let (view, cx, shell) = refusing_folder(cx, &[]);
     let jobs_before = cx.update(|_, cx| OpCenter::jobs(cx).len());
@@ -386,6 +389,7 @@ fn a_refused_rename_asks_in_a_dialog(cx: &mut TestAppContext) {
 
 /// The dialog asking about a rename closes only by its buttons or Esc: a click outside leaves it.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_rename_dialog_ignores_a_click_outside(cx: &mut TestAppContext) {
     let (view, cx, shell) = refusing_folder(cx, &[]);
     cx.simulate_keystrokes("home f2");
@@ -411,6 +415,7 @@ fn the_rename_dialog_ignores_a_click_outside(cx: &mut TestAppContext) {
 /// engine for the item in conflict (Keep both under a free name, Replace, Skip), while the free
 /// item goes as it is.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn name_conflicts_are_settled_before_running_as_administrator(cx: &mut TestAppContext) {
     let at = Some(SystemTime::UNIX_EPOCH + Duration::from_secs(1_000));
     let fs = FakeFs::new();
@@ -519,6 +524,7 @@ fn name_conflicts_are_settled_before_running_as_administrator(cx: &mut TestAppCo
 /// #575: a failure on several items shows a summary, and the toast and the operation center offer
 /// the full list of every failed item behind it.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_failure_summary_offers_the_full_list(cx: &mut TestAppContext) {
     use gpui::{Modifiers, MouseButton};
     let fs = FakeFs::new();
@@ -581,10 +587,71 @@ fn a_failure_summary_offers_the_full_list(cx: &mut TestAppContext) {
     );
 }
 
+/// A folder that can't be read deep in one being copied: Continue copies that folder alone, to its
+/// place in the copy (#2698). The rest arrived the first time, so nothing asks about its names and
+/// nothing is copied twice.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn an_item_refused_inside_a_folder_runs_again_alone(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\src", vec![dir("Tools")]);
+    fs.insert_dir(r"C:\src\Tools", vec![dir("D_save"), file("a.txt", 1)]);
+    fs.insert_dir(r"C:\src\Tools\D_save", vec![dir("Rule")]);
+    fs.insert_dir(r"C:\dst", Vec::new());
+    let shell = Arc::new(FakeShell::default());
+    shell.elevation.store(true, Ordering::Relaxed);
+    let rule = PathBuf::from(r"C:\src\Tools\D_save\Rule");
+    // As the engine reports it: once for listing it, once for the folder.
+    *shell.deny_settled.lock() = vec![rule.clone(), rule.clone()];
+    *shell.clipboard.lock() = Some((
+        ClipboardFiles {
+            paths: vec![PathBuf::from(r"C:\src\Tools")],
+            cut: false,
+        },
+        1,
+    ));
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\dst");
+    wait_until(cx, &view, "load", loaded(r"C:\dst"));
+    cx.simulate_keystrokes("ctrl-v");
+    wait_until(cx, &view, "refused", |v| v.running.count() == 0);
+    // What arrived the first time.
+    fs.insert_dir(r"C:\dst", vec![dir("Tools")]);
+    fs.insert_dir(r"C:\dst\Tools", vec![dir("D_save"), file("a.txt", 1)]);
+    fs.insert_dir(r"C:\dst\Tools\D_save", Vec::new());
+    cx.run_until_parked();
+    let (_, _, ask) = last_job(cx);
+    assert_eq!(
+        ask.expect("the card asks").op,
+        FileOp::Copy {
+            sources: vec![rule.clone()],
+            dest: PathBuf::from(r"C:\dst"),
+        }
+    );
+
+    click(cx, "toast-admin-continue");
+    wait_until(cx, &view, "ran as administrator", |v| {
+        v.running.count() == 0 && !elevated(&shell).is_empty()
+    });
+    view.update(cx, |v, _| {
+        assert!(v.conflict_rows().is_none(), "no name is asked about");
+    });
+    let ran = elevated(&shell);
+    assert_eq!(ran.len(), 1);
+    assert_eq!(
+        ran[0].items,
+        [Placed {
+            source: rule,
+            folder: PathBuf::from(r"C:\dst\Tools\D_save"),
+            landing: Landing::Free,
+        }]
+    );
+}
+
 /// A paste that met a taken name and was then refused for lack of permission doesn't ask about
 /// the name again once Continue runs it as administrator: the Replace the user chose reaches the
 /// engine as it was. The question comes back only for a name that changed in between.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn names_settled_before_continue_are_not_asked_again(cx: &mut TestAppContext) {
     let at = Some(SystemTime::UNIX_EPOCH + Duration::from_secs(1_000));
     let fs = FakeFs::new();

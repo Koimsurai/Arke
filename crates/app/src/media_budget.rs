@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The rules of the decoded-image cache (`media.rs`), kept apart from GPUI so they are tested on
 //! their own.
 //!
@@ -62,8 +66,12 @@ impl<K: Clone + Eq + Hash, V> Decoded<K, V> {
         self.slots.contains_key(key)
     }
 
+    /// Every entry's key, those known to fail too.
+    pub(crate) fn keys(&self) -> impl Iterator<Item = &K> {
+        self.slots.keys()
+    }
+
     /// Bytes counted: pixels plus [`ENTRY_BYTES`] per entry.
-    #[cfg(test)]
     pub(crate) const fn bytes(&self) -> usize {
         self.bytes
     }
@@ -134,7 +142,13 @@ impl<K: Clone + Eq + Hash, V> Decoded<K, V> {
     /// Frees the least recently used entries that aren't `pinned` until the cache is within its
     /// budget (or only pinned ones are left). Returns the freed images.
     pub(crate) fn evict(&mut self, pinned: impl Fn(&K) -> bool) -> Vec<V> {
-        let mut over = self.bytes.saturating_sub(self.budget);
+        self.evict_to(self.budget, pinned)
+    }
+
+    /// [`Self::evict`] down to `target` bytes instead of the budget: 0 frees everything that
+    /// isn't `pinned`.
+    pub(crate) fn evict_to(&mut self, target: usize, pinned: impl Fn(&K) -> bool) -> Vec<V> {
+        let mut over = self.bytes.saturating_sub(target);
         if over == 0 {
             return Vec::new();
         }
@@ -158,6 +172,14 @@ impl<K: Clone + Eq + Hash, V> Decoded<K, V> {
             }
         }
         freed
+    }
+
+    /// Takes `key` out, its bytes with it; returns its image, if it had one.
+    pub(crate) fn remove(&mut self, key: &K) -> Option<V> {
+        let slot = self.slots.remove(key)?;
+        self.recency.remove(&slot.tick);
+        self.bytes = self.bytes.saturating_sub(slot.bytes);
+        slot.value
     }
 
     /// Frees everything; returns the images.
@@ -482,6 +504,23 @@ mod tests {
         c.insert(1, Some(1), KB);
         c.insert(3, Some(3), KB);
         assert_eq!(c.evict(|_| false), [2]);
+    }
+
+    #[test]
+    fn a_removed_entry_takes_its_bytes_and_place_with_it() {
+        let mut c = cache(2 * (KB + ENTRY_BYTES));
+        c.insert(1, Some(1), KB);
+        c.insert(2, None, 0);
+        c.insert(3, Some(3), KB);
+        assert_eq!(c.remove(&1), Some(1));
+        assert_eq!(c.remove(&2), None, "a failure has no image");
+        assert!(!c.contains(&1) && !c.contains(&2));
+        assert_eq!(c.remove(&1), None, "gone already");
+        assert_eq!(c.bytes(), KB + ENTRY_BYTES);
+        // No longer in the use order either: eviction never meets it.
+        c.insert(4, Some(4), 2 * KB);
+        assert_eq!(c.evict(|_| false), [3]);
+        assert_eq!(keys(&c), [4]);
     }
 
     #[test]

@@ -1,26 +1,38 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Arke release tool: `cargo xtask <command>`.
 //!
 //! ```text
-//! cargo xtask change <patch|minor|major> <text> --zh-TW <text> --zh-CN <text>
-//!                    [--highlight <1-4> [--media <name>]]
+//! cargo xtask change <patch|minor|major> <text> --area <area> --zh-TW <text> --zh-CN <text>
+//!                    [--issues <N,N>] [--behavior] [--highlight <1-4> [--media <name>]]
 //!                                                 record a change (.changeset/*.md, knope format,
-//!                                                 with the translations; see crates/notes); a
+//!                                                 with the translations; see crates/notes): one
+//!                                                 sentence, the part of the notes it is listed
+//!                                                 in, the issues it is about, and --behavior when
+//!                                                 something works differently after the update; a
 //!                                                 highlight is a card on What's new, its picture
 //!                                                 .changeset/media/<name>.webp and
 //!                                                 <name>-dark.webp
 //! cargo xtask status                              next version, pending changes, and what the
-//!                                                 highlights still lack
+//!                                                 highlights still lack; fails when a changeset
+//!                                                 can't go into the notes as it is
 //! cargo xtask version                             bump version from changesets, write the three
 //!                                                 changelogs (CHANGELOG.md, .zh-TW.md, .zh-CN.md)
 //!                                                 and move the highlights' pictures into
 //!                                                 crates/app/assets/whats_new
 //! cargo xtask release-version <stable|rc|nightly> [--number N]
 //!                                                 print the version a build would get
-//! cargo xtask i18n <status|missing|merge> ...     translation helper for the locale files (i18n.rs)
+//! cargo xtask i18n <status|report|check|missing|merge|add> ...
+//!                                                 translation helper for the locale files, and
+//!                                                 the tool that adds a language (i18n.rs)
 //! cargo xtask licenses                            regenerate THIRD_PARTY_LICENSES.md (cargo-about)
+//! cargo xtask headers                             put the copyright and license header on the
+//!                                                 source files that lack it (headers.rs)
 //! cargo xtask build <stable|rc|nightly> [--number N] [--arch x64|arm64] [--fast]
 //!                                                 package the exes into dist/ (exe, installer,
-//!                                                 each with a .sha256, notes,
+//!                                                 each with a .sha256, the exe's .pdb, notes,
 //!                                                 THIRD_PARTY_LICENSES.md); --fast builds the
 //!                                                 `release-fast` profile into dist-fast/, for
 //!                                                 trying a build on a device, never published
@@ -37,6 +49,12 @@
 //!                                                 files against the crates.io packages
 //!                                                 (gpui_patches.rs)
 //! ```
+//!
+//! On Linux `build` makes this machine's architecture (`--arch x86_64|aarch64`):
+//! `arke-<version>-linux-<arch>.tar.gz` and, with nFPM, the .deb, .rpm and Arch packages of the
+//! same program (`packaging/linux/bundle.sh`, see `packaging/linux/README.md`) with its video
+//! host `arke-video-host` beside it, and copies install.sh next to them; `publish --prebuilt`
+//! uploads the Linux files it finds in dist/.
 //!
 //! Both architectures are built unless `--arch` picks one: `arke-<version>.exe` (x64) and
 //! `arke-<version>-arm64.exe`, and with Inno Setup 6.7.4+ installed (or `ISCC` pointing at
@@ -61,9 +79,10 @@ use std::process::{Command, ExitCode};
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use sha2::{Digest, Sha256};
 
-use notes::{Bump, ChangeText, LANGS};
+use notes::{Area, Bump, ChangeText, LANGS};
 
 mod gpui_patches;
+mod headers;
 mod i18n;
 use arke_notes as notes;
 
@@ -95,10 +114,9 @@ fn changesets() -> Vec<Change> {
     changesets_in(&root())
 }
 
-/// The changesets in `root`'s `.changeset` folder, by file name.
-fn changesets_in(root: &Path) -> Vec<Change> {
-    let dir = root.join(".changeset");
-    let Ok(entries) = std::fs::read_dir(&dir) else {
+/// The changeset files in `root`'s `.changeset` folder, by name.
+fn changeset_files(root: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(root.join(".changeset")) else {
         return Vec::new();
     };
     let mut paths: Vec<PathBuf> = entries
@@ -109,10 +127,37 @@ fn changesets_in(root: &Path) -> Vec<Change> {
         .collect();
     paths.sort();
     paths
+}
+
+/// The changesets in `root`'s `.changeset` folder, by file name.
+fn changesets_in(root: &Path) -> Vec<Change> {
+    changeset_files(root)
         .into_iter()
         .filter_map(|path| {
             let text = std::fs::read_to_string(&path).ok()?;
             ChangeText::parse(&text).map(|text| Change { path, text })
+        })
+        .collect()
+}
+
+/// What is wrong with the changesets in `root`, as `file: what`: one that can't be read, which
+/// [`changesets_in`] passes over, and what [`ChangeText::problems`] says of the others. The notes
+/// are looked through by area, and the release bot and the notes find the issues in their field.
+fn note_problems(root: &Path) -> Vec<String> {
+    changeset_files(root)
+        .into_iter()
+        .flat_map(|path| {
+            let name = path
+                .file_name()
+                .map_or_default(|n| n.to_string_lossy().into_owned());
+            let problems = std::fs::read_to_string(&path)
+                .ok()
+                .and_then(|text| ChangeText::parse(&text))
+                .map_or_else(
+                    || vec!["no \"default: patch\" (or minor, major) at the top".to_owned()],
+                    |text| text.problems(),
+                );
+            problems.into_iter().map(move |p| format!("{name}: {p}"))
         })
         .collect()
 }
@@ -159,6 +204,13 @@ fn valid_media_name(name: &str) -> bool {
         && name
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// The files of `pictures`: the light and the dark one of each.
+fn media_files(pictures: &[String]) -> impl Iterator<Item = String> {
+    pictures
+        .iter()
+        .flat_map(|picture| MEDIA_FILES.map(|end| format!("{picture}{end}")))
 }
 
 /// What is wrong with the highlights of `changes` (a release refuses them) and what only looks
@@ -222,7 +274,8 @@ fn highlight_report(root: &Path, changes: &[Change], bump: Bump) -> (Vec<String>
             ));
             continue;
         }
-        if !pictures.insert(media.as_str()) {
+        let own = c.text.pictures();
+        if own.iter().any(|picture| !pictures.insert(picture.clone())) {
             problems.push(format!(
                 "{name}: media: {media} is another highlight's picture too"
             ));
@@ -234,8 +287,8 @@ fn highlight_report(root: &Path, changes: &[Change], bump: Bump) -> (Vec<String>
             ));
             continue;
         }
-        for end in MEDIA_FILES {
-            let file = root.join(CHANGESET_MEDIA).join(format!("{media}{end}"));
+        for file in media_files(&own) {
+            let file = root.join(CHANGESET_MEDIA).join(file);
             match std::fs::metadata(&file) {
                 Ok(meta) if meta.len() > MAX_MEDIA_BYTES => problems.push(format!(
                     "{name}: {} is {} KB; at most {} KB",
@@ -269,13 +322,8 @@ fn move_media(root: &Path, changes: &[Change]) -> Result<()> {
         }
     }
     let source = root.join(CHANGESET_MEDIA);
-    for media in changes
-        .iter()
-        .filter(|c| c.text.highlight.is_some())
-        .filter_map(|c| c.text.media.as_deref())
-    {
-        for end in MEDIA_FILES {
-            let file = format!("{media}{end}");
+    for change in changes.iter().filter(|c| c.text.highlight.is_some()) {
+        for file in media_files(&change.text.pictures()) {
             let from = source.join(&file);
             let to = dest.join(&file);
             std::fs::copy(&from, &to)
@@ -376,8 +424,9 @@ fn value_of(args: &[String], name: &str) -> Option<String> {
 /// `about.hbs`. The exe embeds it (Settings › About › Licenses) and each release carries it.
 const LICENSES: &str = "THIRD_PARTY_LICENSES.md";
 
-/// Regenerates `THIRD_PARTY_LICENSES.md` for the crates in arke.exe (offline: only the license
-/// files in the local registry, so the output depends on nothing but `Cargo.lock`).
+/// Regenerates `THIRD_PARTY_LICENSES.md` for the crates in arke.exe, and after them those only
+/// Linux's video host `arke-video-host` has (offline: only the license files in the local
+/// registry, so the output depends on nothing but `Cargo.lock`).
 fn cmd_licenses() -> Result<()> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     // cargo-about reads `cargo metadata` for every platform, so crates a Windows build never
@@ -388,30 +437,98 @@ fn cmd_licenses() -> Result<()> {
         .status()
         .with_context(|| format!("running {cargo} fetch"))?;
     ensure!(fetched.success(), "cargo fetch failed");
-    let status = Command::new(&cargo)
-        .args([
-            "about",
-            "generate",
-            "--locked",
-            "--offline",
-            "--fail",
-            "-c",
-            "about.toml",
-            "-m",
-            "crates/app/Cargo.toml",
-            "-o",
-            LICENSES,
-            "about.hbs",
-        ])
-        .current_dir(root())
-        .status()
-        .with_context(|| format!("running {cargo} about"))?;
-    ensure!(
-        status.success(),
-        "cargo about failed; install it with: cargo install cargo-about --locked --features cli"
-    );
+    let about = |manifest: &str, out: &[&str]| -> Result<()> {
+        let status = Command::new(&cargo)
+            .args([
+                "about",
+                "generate",
+                "--locked",
+                "--offline",
+                "--fail",
+                "-c",
+                "about.toml",
+                "-m",
+                manifest,
+            ])
+            .args(out)
+            .current_dir(root())
+            .status()
+            .with_context(|| format!("running {cargo} about"))?;
+        ensure!(
+            status.success(),
+            "cargo about failed; install it with: cargo install cargo-about --locked --features cli"
+        );
+        Ok(())
+    };
+    about("crates/app/Cargo.toml", &["-o", LICENSES, "about.hbs"])?;
+    let json = |manifest: &str| -> Result<serde_json::Value> {
+        let dir = std::env::temp_dir().join(format!("arke-about-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let out = dir.join("about.json");
+        let path = out.to_string_lossy().into_owned();
+        let ran = about(manifest, &["--format", "json", "-o", &path]);
+        let text = ran.and_then(|()| Ok(std::fs::read_to_string(&out)?));
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(serde_json::from_str(&text?)?)
+    };
+    let app = json("crates/app/Cargo.toml")?;
+    let host = json("crates/video-host/Cargo.toml")?;
+    let mut text = std::fs::read_to_string(root().join(LICENSES))?;
+    text.push_str(&host_only_licenses(&app, &host));
+    std::fs::write(root().join(LICENSES), text)?;
     println!("wrote {LICENSES}");
     Ok(())
+}
+
+/// The section of `THIRD_PARTY_LICENSES.md` for the crates in cargo-about's `host` listing
+/// (`--format json`) that `app`'s hasn't, laid out as `about.hbs` lays out the others.
+fn host_only_licenses(app: &serde_json::Value, host: &serde_json::Value) -> String {
+    use std::fmt::Write as _;
+
+    let crate_of = |user: &serde_json::Value| {
+        let c = &user["crate"];
+        (
+            c["name"].as_str().unwrap_or_default().to_owned(),
+            c["version"].as_str().unwrap_or_default().to_owned(),
+        )
+    };
+    let licenses =
+        |about: &serde_json::Value| about["licenses"].as_array().cloned().unwrap_or_default();
+    let in_app: std::collections::HashSet<_> = licenses(app)
+        .iter()
+        .flat_map(|l| l["used_by"].as_array().cloned().unwrap_or_default())
+        .map(|u| crate_of(&u))
+        .collect();
+    let mut out = String::from(
+        "\n# Also in arke-video-host\n\nLinux's video player (`arke-video-host`, beside `arke`) \
+         also includes these crates.\n",
+    );
+    let mut any = false;
+    for license in licenses(host) {
+        let users: Vec<_> = license["used_by"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|u| !in_app.contains(&crate_of(u)))
+            .collect();
+        if users.is_empty() {
+            continue;
+        }
+        any = true;
+        let name = license["name"].as_str().unwrap_or_default();
+        let _ = write!(out, "\n## {name}\n\nUsed by:\n\n");
+        for user in &users {
+            let (crate_name, version) = crate_of(user);
+            let _ = match user["crate"]["repository"].as_str() {
+                Some(repo) => writeln!(out, "- {crate_name} {version} ({repo})"),
+                None => writeln!(out, "- {crate_name} {version}"),
+            };
+        }
+        let text = license["text"].as_str().unwrap_or_default();
+        let _ = write!(out, "\n````text\n{text}\n````\n");
+    }
+    if any { out } else { String::new() }
 }
 
 /// Full version for this build.
@@ -467,24 +584,46 @@ fn release_notes(channel: &str, version: &str) -> String {
     section(&changes, "en")
 }
 
-/// Lists changes grouped by major, minor and patch, in `lang`.
+/// The notes of `changes` in `lang` ([`notes::section`]).
 fn section(changes: &[Change], lang: &str) -> String {
     let texts: Vec<&ChangeText> = changes.iter().map(|c| &c.text).collect();
     notes::section(&texts, lang)
 }
 
-fn cmd_change(args: &[String]) -> Result<()> {
-    const USAGE: &str = "usage: cargo xtask change <patch|minor|major> <summary> --zh-TW <text> \
-                         --zh-CN <text> [--highlight <1-4> [--media <name>]]";
+/// The changeset file `cargo xtask change <args>` asks for; an error when it couldn't go into the
+/// notes as it is ([`ChangeText::problems`]).
+fn new_changeset(args: &[String]) -> Result<String> {
+    const USAGE: &str = "usage: cargo xtask change <patch|minor|major> <summary> --area <area> \
+                         --zh-TW <text> --zh-CN <text> [--issues <N,N>] [--behavior] \
+                         [--highlight <1-4> [--media <name>]]";
     let bump = args.first().and_then(|b| Bump::parse(b)).context(USAGE)?;
-    // English words until the first --lang option; each option takes the next argument.
+    // English words until the first --lang option; each option but --behavior takes the next
+    // argument.
     let mut english = Vec::new();
     let mut translations: Vec<(&str, String)> = Vec::new();
+    let mut area: Option<Area> = None;
+    let mut behavior = false;
+    let mut issues: Vec<u64> = Vec::new();
     let mut highlight: Option<u8> = None;
     let mut media: Option<String> = None;
     let mut rest = args[1..].iter();
     while let Some(arg) = rest.next() {
         match arg.strip_prefix("--") {
+            Some("area") => {
+                let slug = rest
+                    .next()
+                    .with_context(|| format!("--area needs one of {}", Area::slugs()))?;
+                area =
+                    Some(Area::parse(slug).with_context(|| {
+                        format!("--area {slug}: the areas are {}", Area::slugs())
+                    })?);
+            }
+            Some("behavior") => behavior = true,
+            Some("issues") => {
+                let list = rest.next().context("--issues needs issue numbers")?;
+                issues = notes::parse_issues(list)
+                    .with_context(|| format!("--issues {list}: write them as 312,1199"))?;
+            }
             Some("highlight") => {
                 let place = rest.next().with_context(|| {
                     format!("--highlight needs a place, 1 to {}", notes::MAX_HIGHLIGHTS)
@@ -529,12 +668,33 @@ fn cmd_change(args: &[String]) -> Result<()> {
         media.is_none() || highlight.is_some(),
         "--media is a highlight's picture: give --highlight too"
     );
+    let area = area.with_context(|| format!("--area is required: one of {}", Area::slugs()))?;
+    let mut texts: Vec<(&str, &str)> = vec![("en", summary.trim())];
+    texts.extend(translations.iter().map(|(l, t)| (*l, t.as_str())));
+    let file = notes::Front {
+        bump,
+        area,
+        behavior,
+        issues: &issues,
+        highlight,
+        media: media.as_deref(),
+    }
+    .to_file(&texts);
+    let problems = ChangeText::parse(&file).map_or_default(|c| c.problems());
+    ensure!(problems.is_empty(), "{}", problems.join("\n"));
+    Ok(file)
+}
+
+fn cmd_change(args: &[String]) -> Result<()> {
+    let file = new_changeset(args)?;
+    let change = ChangeText::parse(&file).context("the changeset can't be read back")?;
     let dir = root().join(".changeset");
     std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    let slug: String = summary
+    let slug: String = change
+        .text("en")
         .chars()
         .filter(char::is_ascii_alphanumeric)
         .take(24)
@@ -546,18 +706,13 @@ fn cmd_change(args: &[String]) -> Result<()> {
         format!("{stamp}-{slug}.md")
     };
     let path = dir.join(name);
-    let mut texts: Vec<(&str, &str)> = vec![("en", summary.trim())];
-    texts.extend(translations.iter().map(|(l, t)| (*l, t.as_str())));
-    std::fs::write(
-        &path,
-        ChangeText::to_file_highlighted(bump, highlight, media.as_deref(), &texts),
-    )
-    .with_context(|| format!("writing {}", path.display()))?;
+    std::fs::write(&path, &file).with_context(|| format!("writing {}", path.display()))?;
     println!("recorded: {}", path.display());
-    if highlight.is_some() {
+    if change.highlight.is_some() {
         println!("a highlight: start each language's text with its card title, a \"# Title\" line");
+        println!("to show it in steps, add \"## Step\" lines, each with its text under it");
     }
-    if let Some(media) = &media {
+    if let Some(media) = &change.media {
         println!(
             "its picture: {CHANGESET_MEDIA}/{media}.webp and {media}-dark.webp (the light and the \
              dark theme's), each at most 500 KB; .changeset/README.md has the sizes"
@@ -566,7 +721,7 @@ fn cmd_change(args: &[String]) -> Result<()> {
     let missing: Vec<&str> = LANGS[1..]
         .iter()
         .copied()
-        .filter(|l| !translations.iter().any(|(t, _)| t == l))
+        .filter(|l| !change.has(l))
         .collect();
     if !missing.is_empty() {
         println!(
@@ -603,6 +758,17 @@ fn cmd_status() -> Result<()> {
     if !warnings.is_empty() {
         println!("\nhighlights:\n  {}", warnings.join("\n  "));
     }
+    check_notes(&root())
+}
+
+/// Fails with what [`note_problems`] says of `root`'s changesets.
+fn check_notes(root: &Path) -> Result<()> {
+    let problems = note_problems(root);
+    ensure!(
+        problems.is_empty(),
+        "these changesets can't go into the notes (.changeset/README.md has the form):\n  {}",
+        problems.join("\n  ")
+    );
     Ok(())
 }
 
@@ -616,6 +782,7 @@ fn pending_bump(changes: &[Change]) -> Bump {
 }
 
 fn cmd_version() -> Result<()> {
+    check_notes(&root())?;
     let changes = changesets();
     ensure!(
         !changes.is_empty(),
@@ -739,9 +906,101 @@ fn arches(args: &[String]) -> Result<Vec<Arch>> {
     }
 }
 
+/// The Linux architectures Arke ships for: a tarball and packages each
+/// (`packaging/linux/bundle.sh`). The updater looks for its own tarball (`update::asset_suffix`).
+const LINUX_ARCHES: [Arch; 2] = [
+    Arch {
+        name: "x86_64",
+        target: "x86_64-unknown-linux-gnu",
+        suffix: "-linux-x86_64",
+    },
+    Arch {
+        name: "aarch64",
+        target: "aarch64-unknown-linux-gnu",
+        suffix: "-linux-aarch64",
+    },
+];
+
+/// The Linux architecture `--arch` asks for, by default this machine's: bundle.sh runs the
+/// program it packages, so each is built on its own kind of machine.
+fn linux_arch(args: &[String]) -> Result<Arch> {
+    let name = value_of(args, "--arch").unwrap_or_else(|| std::env::consts::ARCH.to_owned());
+    LINUX_ARCHES
+        .iter()
+        .find(|a| a.name == name)
+        .copied()
+        .with_context(|| format!("unknown --arch {name} on Linux (x86_64 or aarch64)"))
+}
+
+/// What a Linux release has per architecture, by the end of its name: the tarball install.sh
+/// installs and Arke updates from, then the .deb, .rpm and Arch packages (with nFPM).
+const LINUX_FILES: [&str; 4] = [".tar.gz", ".deb", ".rpm", ".pkg.tar.zst"];
+
+/// Release asset names of the Linux files for `arch`, the tarball first.
+fn linux_names(version: &str, arch: Arch) -> Vec<String> {
+    LINUX_FILES
+        .iter()
+        .map(|ext| format!("arke-{version}{}{ext}", arch.suffix))
+        .collect()
+}
+
+/// The per-user Linux installer (`packaging/linux/install.sh`), published with each release, so
+/// `releases/latest/download/install.sh` is the latest one.
+const INSTALL_SCRIPT: &str = "install.sh";
+
+/// Packages the Linux `program` for `arch` into `dist` with `packaging/linux/bundle.sh`, each file
+/// with a .sha256, and puts install.sh next to them. Returns the files, the tarball first.
+fn package_linux(version: &str, arch: Arch, program: &Path, dist: &Path) -> Result<Vec<PathBuf>> {
+    let status = Command::new("sh")
+        .arg(root().join("packaging").join("linux").join("bundle.sh"))
+        .args([version, arch.name])
+        .arg(program)
+        .arg(dist)
+        .status()
+        .context("running packaging/linux/bundle.sh")?;
+    ensure!(status.success(), "bundle.sh failed");
+    let mut made = Vec::new();
+    for name in linux_names(version, arch) {
+        let file = dist.join(&name);
+        // Without nFPM there are no packages, only the tarball (checked below).
+        if !file.is_file() {
+            continue;
+        }
+        let (hash, len) = write_sha256(&file)?;
+        println!(
+            "done: {} ({:.1} MB, SHA-256 {hash})",
+            file.display(),
+            len as f64 / 1_048_576.0
+        );
+        made.push(file);
+    }
+    let tarball = dist.join(&linux_names(version, arch)[0]);
+    ensure!(
+        made.first() == Some(&tarball),
+        "{} was not made",
+        tarball.display()
+    );
+    let script = dist.join(INSTALL_SCRIPT);
+    std::fs::copy(
+        root().join("packaging").join("linux").join(INSTALL_SCRIPT),
+        &script,
+    )
+    .with_context(|| format!("copying install.sh to {}", script.display()))?;
+    write_sha256(&script)?;
+    made.push(script);
+    Ok(made)
+}
+
 /// Release asset name of the exe for `arch`.
 fn exe_name(version: &str, arch: Arch) -> String {
     format!("arke-{version}{}.exe", arch.suffix)
+}
+
+/// Release asset name of the symbols (PDB) of the exe for `arch`: the function names that turn a
+/// crash log's `arke.exe+0x…` offsets into code (#1356). Public symbols only (`strip =
+/// "debuginfo"`): names, no source lines.
+fn pdb_name(version: &str, arch: Arch) -> String {
+    format!("arke-{version}{}.pdb", arch.suffix)
 }
 
 /// Release asset name of the installer for `arch`.
@@ -753,20 +1012,24 @@ fn setup_name(version: &str, arch: Arch) -> String {
 /// `https://github.com/<repo>/releases/latest/download/<name>` links use: (name with the version,
 /// name without it), `arke-0.12.0-setup.exe` and `arke-setup.exe`, `arke-0.12.0-arm64.exe` and
 /// `arke-arm64.exe`. GitHub's `latest` link needs one name that stays the same from release to
-/// release.
+/// release. The Linux tarballs too (`arke-linux-x86_64.tar.gz`), for install.sh.
 fn latest_names(version: &str) -> Vec<(String, String)> {
-    ARCHES
-        .iter()
-        .flat_map(|arch| {
-            [
-                (
-                    setup_name(version, *arch),
-                    format!("arke{}-setup.exe", arch.suffix),
-                ),
-                (exe_name(version, *arch), format!("arke{}.exe", arch.suffix)),
-            ]
-        })
-        .collect()
+    let windows = ARCHES.iter().flat_map(|arch| {
+        [
+            (
+                setup_name(version, *arch),
+                format!("arke{}-setup.exe", arch.suffix),
+            ),
+            (exe_name(version, *arch), format!("arke{}.exe", arch.suffix)),
+        ]
+    });
+    let linux = LINUX_ARCHES.iter().map(|arch| {
+        (
+            linux_names(version, *arch).swap_remove(0),
+            format!("arke{}.tar.gz", arch.suffix),
+        )
+    });
+    windows.chain(linux).collect()
 }
 
 /// Makes the fixed-name copies ([`latest_names`]) of a stable release's files next to them, each
@@ -791,24 +1054,54 @@ fn make_latest_copies(packaged: &[PathBuf], version: &str) -> Result<Vec<PathBuf
     Ok(copies)
 }
 
+/// The release page: the download table, then the notes. Arke's own notes file stays the list.
+/// The Linux row is there when the release has Linux files.
+fn release_page(repo: &str, version: &str, packaged: &[PathBuf], notes: &str) -> String {
+    let linux = packaged
+        .iter()
+        .any(|f| f.to_string_lossy().ends_with(LINUX_FILES[0]));
+    format!("{}\n\n{notes}", download_table(repo, version, linux))
+}
+
 /// The table that opens the release page: the installer and the portable exe for each
-/// architecture, linked to this release's files (`repo` is `owner/name`).
-fn download_table(repo: &str, version: &str) -> String {
+/// architecture, linked to this release's files (`repo` is `owner/name`); with `linux`, a row
+/// with the Linux tarball and packages too (x86_64 under x64, aarch64 under ARM64).
+fn download_table(repo: &str, version: &str, linux: bool) -> String {
+    let link = |file: &str, label: &str| {
+        format!("[{label}](https://github.com/{repo}/releases/download/v{version}/{file})")
+    };
     let row = |label: &str, name: fn(&str, Arch) -> String| {
         let cells: Vec<String> = ARCHES
             .iter()
             .map(|arch| {
                 let file = name(version, *arch);
-                format!("[{file}](https://github.com/{repo}/releases/download/v{version}/{file})")
+                link(&file, &file)
             })
             .collect();
         format!("| **{label}** | {} |", cells.join(" | "))
     };
-    format!(
+    let mut table = format!(
         "| | x64 | ARM64 |\n| --- | --- | --- |\n{}\n{}",
         row("Installer", setup_name),
         row("Portable", exe_name)
-    )
+    );
+    if linux {
+        let cells: Vec<String> = LINUX_ARCHES
+            .iter()
+            .map(|arch| {
+                let names = linux_names(version, *arch);
+                let labels = ["tar.gz", ".deb", ".rpm", "Arch"];
+                let links: Vec<String> = names
+                    .iter()
+                    .zip(labels)
+                    .map(|(file, label)| link(file, label))
+                    .collect();
+                links.join(" · ")
+            })
+            .collect();
+        let _ = write!(table, "\n| **Linux** | {} |", cells.join(" | "));
+    }
+    table
 }
 
 /// Inno Setup's compiler: `ISCC`, or where its installer puts it.
@@ -994,7 +1287,8 @@ fn build_setup(iscc: &Path, version: &str, arch: Arch, exe: &Path, dist: &Path) 
 }
 
 /// Packages release builds as dist/arke-<version>[-arm64].exe and, with Inno Setup, the
-/// installers, each with a .sha256, plus release notes. Returns (version, file paths).
+/// installers, each with a .sha256, plus release notes. Returns (version, file paths). On Linux
+/// it builds for this machine's architecture and packages with [`package_linux`] instead.
 fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     let channel = args.first().map_or_default(String::as_str);
     let version = release_version(channel, args)?;
@@ -1003,7 +1297,12 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     let commit = git(&["rev-parse", "--short=8", "HEAD"]).unwrap_or_default();
     let repo = releases_repo();
     println!("building Arke {version} ({channel})...");
-    let arches = arches(args)?;
+    let linux = cfg!(target_os = "linux");
+    let arches = if linux {
+        vec![linux_arch(args)?]
+    } else {
+        arches(args)?
+    };
     let target_dir = root().join("target").join("dist");
     // `--fast`: no LTO, incremental (`release-fast` in Cargo.toml), many minutes less
     // than the fat-LTO release. Its exes go to dist-fast/, so `publish --prebuilt` never finds
@@ -1021,6 +1320,11 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
         "--bin",
         "arke",
     ]);
+    // Linux plays Quick Look's videos in a program of its own, which links GStreamer and goes
+    // next to `arke` (crates/video-host).
+    if linux {
+        command.args(["-p", "arke-video-host", "--bin", "arke-video-host"]);
+    }
     for arch in &arches {
         command.args(["--target", arch.target]);
     }
@@ -1038,6 +1342,11 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     std::fs::create_dir_all(&dist).with_context(|| format!("creating {}", dist.display()))?;
     let mut packaged = Vec::new();
     for arch in arches {
+        if linux {
+            let program = target_dir.join(arch.target).join(profile).join("arke");
+            packaged.extend(package_linux(&version, arch, &program, &dist)?);
+            continue;
+        }
         let file_name = exe_name(&version, arch);
         let exe = dist.join(&file_name);
         let built = target_dir.join(arch.target).join(profile).join("arke.exe");
@@ -1050,6 +1359,11 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
             len as f64 / 1_048_576.0
         );
         packaged.push(exe.clone());
+        // Its symbols, from the same link: only these match this exe's offsets.
+        let pdb = dist.join(pdb_name(&version, arch));
+        let built_pdb = built.with_extension("pdb");
+        std::fs::copy(&built_pdb, &pdb)
+            .with_context(|| format!("copying {} to {}", built_pdb.display(), pdb.display()))?;
         match iscc() {
             Some(iscc) => {
                 let setup = build_setup(&iscc, &version, arch, &exe, &dist)?;
@@ -1078,8 +1392,9 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     Ok((version, packaged))
 }
 
-/// What `cargo xtask build` left in dist/ for this version: the exes `--arch` asks for. Lets CI
-/// build and test without write access and publish in a separate job.
+/// What `cargo xtask build` left in dist/ for this version: the exes `--arch` asks for, and the
+/// Linux files the Linux build jobs made (`ARKE_REQUIRE_LINUX` makes a missing architecture an
+/// error). Lets CI build and test without write access and publish in a separate job.
 fn prebuilt(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     let channel = args.first().map_or_default(String::as_str);
     let version = release_version(channel, args)?;
@@ -1104,6 +1419,8 @@ fn prebuilt(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
             );
         }
     }
+    // After the exes: older x64 builds take the first `arke-*.exe` asset.
+    packaged.extend(prebuilt_linux(&dist, &version)?);
     ensure!(
         dist.join(LICENSES).is_file(),
         "{LICENSES} not found in {}",
@@ -1112,11 +1429,88 @@ fn prebuilt(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     Ok((version, packaged))
 }
 
+/// The Linux files in `dist` for `version`, and install.sh (the repo's when there are none).
+fn prebuilt_linux(dist: &Path, version: &str) -> Result<Vec<PathBuf>> {
+    let required = std::env::var_os("ARKE_REQUIRE_LINUX").is_some();
+    let mut found = Vec::new();
+    for arch in LINUX_ARCHES {
+        let names = linux_names(version, arch);
+        let tarball = dist.join(&names[0]);
+        if !tarball.is_file() {
+            ensure!(!required, "{} not found", tarball.display());
+            continue;
+        }
+        for name in names {
+            let file = dist.join(name);
+            if file.is_file() {
+                found.push(file);
+            } else {
+                ensure!(!required, "{} not found", file.display());
+            }
+        }
+    }
+    // In every release, Linux files or not: `releases/latest/download/install.sh` must work while
+    // the stable releases are for Windows alone (it then installs the newest RC).
+    let script = dist.join(INSTALL_SCRIPT);
+    if found.is_empty() {
+        let own = root().join("packaging").join("linux").join(INSTALL_SCRIPT);
+        std::fs::copy(&own, &script)
+            .with_context(|| format!("copying {} to {}", own.display(), script.display()))?;
+        write_sha256(&script)?;
+    }
+    ensure!(script.is_file(), "{} not found", script.display());
+    found.push(script);
+    Ok(found)
+}
+
+/// The files of `uploads` a release doesn't have yet, given the assets it has (GitHub's JSON):
+/// what is left when an earlier try stopped halfway. One that is there with other bytes is an
+/// error, not replaced: someone may have it already. A signature may differ and still be good.
+fn missing_uploads(
+    uploads: Vec<(PathBuf, String)>,
+    assets: &serde_json::Value,
+) -> Result<Vec<(PathBuf, String)>> {
+    let there = |name: &str| {
+        assets
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|a| a["name"] == name && a["state"] == "uploaded")
+    };
+    let mut missing = Vec::new();
+    for (file, name) in uploads {
+        let Some(asset) = there(&name) else {
+            missing.push((file, name));
+            continue;
+        };
+        if name.ends_with(".minisig") {
+            continue;
+        }
+        let bytes = std::fs::read(&file).with_context(|| format!("reading {}", file.display()))?;
+        let digest = Sha256::digest(&bytes)
+            .iter()
+            .fold("sha256:".to_owned(), |mut s, b| {
+                let _ = write!(s, "{b:02x}");
+                s
+            });
+        ensure!(
+            asset["digest"] == digest.as_str(),
+            "the release has another {name} already"
+        );
+    }
+    Ok(missing)
+}
+
 /// Publishes to GitHub Releases: creates the v<version> release (RC and nightly marked as
 /// pre-release) and uploads each exe with its .sha256 and .minisig, then the license texts. The
 /// page opens on the download table ([`download_table`]); a stable release also has the exes and
 /// installers under names without a version ([`make_latest_copies`]), each with its own .sha256
 /// and .minisig, for the README's links.
+///
+/// The release is a draft until every file is up, so a step that fails leaves nothing half
+/// published (0.13.0 was out without its fixed-name files, and the README's links were dead).
+/// Run again, it goes on with the files the release doesn't have.
+#[expect(clippy::too_many_lines, reason = "one release, step by step")]
 fn cmd_publish(args: &[String]) -> Result<()> {
     let repo = releases_repo();
     ensure!(
@@ -1166,45 +1560,89 @@ fn cmd_publish(args: &[String]) -> Result<()> {
         uploads.push((sig, format!("{name}.minisig")));
     }
     for lang in LANGS {
-        let file = if lang == "en" {
-            notes_path.clone()
+        let text = if lang == "en" {
+            notes.clone()
         } else {
-            root().join(notes::changelog_file(lang))
+            let changelog = root().join(notes::changelog_file(lang));
+            std::fs::read_to_string(&changelog)
+                .with_context(|| format!("reading {}", changelog.display()))?
         };
         let name = notes_asset(&version, lang);
+        let file = root().join("dist").join(&name);
+        // Without the folds of the web page, which Arke up to 0.14 would show as text.
+        std::fs::write(&file, notes::unfolded(&text))
+            .with_context(|| format!("writing {}", file.display()))?;
         let sig = sign(&file, &name, &version, &key)?;
         uploads.push((file, name.clone()));
         uploads.push((sig, format!("{name}.minisig")));
     }
     uploads.push((root().join("dist").join(LICENSES), LICENSES.to_owned()));
-    // The release page opens on the download table; Arke's own notes file (above) stays the list.
-    let page = format!("{}\n\n{notes}", download_table(&repo, &version));
-    let body = serde_json::json!({
-        "tag_name": format!("v{version}"),
-        "name": format!("Arke {version}"),
-        "body": page,
-        "prerelease": channel != "stable",
-    });
-    let created = curl(&[
-        "-sS",
-        "-X",
-        "POST",
-        "-H",
-        &format!("Authorization: Bearer {token}"),
-        "-H",
-        "Accept: application/vnd.github+json",
-        &format!("https://api.github.com/repos/{repo}/releases"),
-        "-d",
-        &body.to_string(),
-    ])
-    .with_context(|| format!("creating release v{version} on {repo}"))?;
-    let release: serde_json::Value = serde_json::from_str(&created)
-        .with_context(|| format!("parsing the GitHub response: {created}"))?;
+    // Each Windows exe's symbols, for reading crash logs (#1356). Not signed: Arke never downloads
+    // them, and a PDB that doesn't belong to the exe simply matches nothing.
+    for arch in arches(args)? {
+        let exe = root().join("dist").join(exe_name(&version, arch));
+        if !packaged.contains(&exe) {
+            continue;
+        }
+        let name = pdb_name(&version, arch);
+        let pdb = root().join("dist").join(&name);
+        ensure!(pdb.is_file(), "{} not found", pdb.display());
+        uploads.push((pdb, name));
+    }
+    for (file, name) in &uploads {
+        ensure!(file.is_file(), "{} not found for {name}", file.display());
+    }
+    let api = |method: &str, path: &str, body: Option<&serde_json::Value>| {
+        let auth = format!("Authorization: Bearer {token}");
+        let url = format!("https://api.github.com/repos/{repo}/{path}");
+        let body = body.map(ToString::to_string);
+        let mut args = vec![
+            "-sS",
+            "-X",
+            method,
+            "-H",
+            &auth,
+            "-H",
+            "Accept: application/vnd.github+json",
+            &url,
+        ];
+        if let Some(body) = &body {
+            args.extend(["-d", body]);
+        }
+        let answer = curl(&args).with_context(|| format!("{method} {path} on {repo}"))?;
+        serde_json::from_str::<serde_json::Value>(&answer)
+            .with_context(|| format!("parsing the GitHub response: {answer}"))
+    };
+    let tag = format!("v{version}");
+    // A draft isn't found by its tag, only in the list.
+    let releases = api("GET", "releases?per_page=30", None)?;
+    let before = releases
+        .as_array()
+        .with_context(|| format!("listing the releases failed: {releases}"))?
+        .iter()
+        .find(|r| r["tag_name"] == tag.as_str());
+    let release = match before {
+        Some(release) => {
+            println!("{tag} is there already: uploading what it lacks");
+            release.clone()
+        }
+        None => api(
+            "POST",
+            "releases",
+            Some(&serde_json::json!({
+                "tag_name": tag,
+                "name": format!("Arke {version}"),
+                "body": release_page(&repo, &version, &packaged, &notes),
+                "prerelease": channel != "stable",
+                "draft": true,
+            })),
+        )?,
+    };
     let id = release["id"]
         .as_u64()
-        .with_context(|| format!("creating the release failed: {created}"))?;
-    for (file, name) in uploads {
-        curl(&[
+        .with_context(|| format!("creating the release failed: {release}"))?;
+    for (file, name) in missing_uploads(uploads, &release["assets"])? {
+        let answer = curl(&[
             "-sS",
             "-X",
             "POST",
@@ -1217,20 +1655,32 @@ fn cmd_publish(args: &[String]) -> Result<()> {
             &format!("https://uploads.github.com/repos/{repo}/releases/{id}/assets?name={name}"),
         ])
         .with_context(|| format!("uploading {}", file.display()))?;
+        // GitHub's refusal is an answer too, not an error of curl's.
+        let uploaded = serde_json::from_str::<serde_json::Value>(&answer)
+            .is_ok_and(|asset| asset["state"] == "uploaded");
+        ensure!(uploaded, "uploading {name} failed: {answer}");
         println!("uploaded {name}");
     }
+    let published = api(
+        "PATCH",
+        &format!("releases/{id}"),
+        Some(&serde_json::json!({ "draft": false })),
+    )?;
+    ensure!(
+        published["draft"] == false,
+        "publishing the release failed: {published}"
+    );
     println!(
         "published: {}",
-        release["html_url"].as_str().unwrap_or_default()
+        published["html_url"].as_str().unwrap_or_default()
     );
     Ok(())
 }
 
 fn curl(args: &[&str]) -> Result<String> {
-    let out = Command::new("curl.exe")
-        .args(args)
-        .output()
-        .context("curl")?;
+    // Windows ships curl.exe; PowerShell's `curl` is an alias for Invoke-WebRequest.
+    let program = if cfg!(windows) { "curl.exe" } else { "curl" };
+    let out = Command::new(program).args(args).output().context("curl")?;
     ensure!(
         out.status.success(),
         "{}",
@@ -1252,12 +1702,13 @@ fn main() -> ExitCode {
         }
         Some("i18n") => i18n::run(&root(), rest),
         Some("licenses") => cmd_licenses(),
+        Some("headers") => headers::cmd_headers(),
         Some("build") => cmd_build(rest).map(|_| ()),
         Some("publish") => cmd_publish(rest),
         Some("sign-check") => cmd_sign_check(),
         Some("gpui-patches") => gpui_patches::run(&root(), rest),
         _ => Err(anyhow!(
-            "usage: cargo xtask <change|status|version|release-version|i18n|licenses|build|publish|sign-check|gpui-patches> ..."
+            "usage: cargo xtask <change|status|version|release-version|i18n|licenses|headers|build|publish|sign-check|gpui-patches> ..."
         )),
     };
     match result {
@@ -1322,8 +1773,100 @@ mod tests {
                     "arke-0.12.0-arm64.exe".to_owned(),
                     "arke-arm64.exe".to_owned()
                 ),
+                (
+                    "arke-0.12.0-linux-x86_64.tar.gz".to_owned(),
+                    "arke-linux-x86_64.tar.gz".to_owned()
+                ),
+                (
+                    "arke-0.12.0-linux-aarch64.tar.gz".to_owned(),
+                    "arke-linux-aarch64.tar.gz".to_owned()
+                ),
             ]
         );
+    }
+
+    /// A Linux build has a tarball and three packages per architecture, all named after it.
+    #[test]
+    fn names_the_linux_files_per_architecture() {
+        let args = |a: &[&str]| a.iter().map(ToString::to_string).collect::<Vec<_>>();
+        let arm = linux_arch(&args(&["stable", "--arch", "aarch64"])).unwrap();
+        assert_eq!(arm.target, "aarch64-unknown-linux-gnu");
+        assert_eq!(
+            linux_names("0.13.0-rc.1", arm),
+            [
+                "arke-0.13.0-rc.1-linux-aarch64.tar.gz",
+                "arke-0.13.0-rc.1-linux-aarch64.deb",
+                "arke-0.13.0-rc.1-linux-aarch64.rpm",
+                "arke-0.13.0-rc.1-linux-aarch64.pkg.tar.zst",
+            ]
+        );
+        assert!(linux_arch(&args(&["stable", "--arch", "x64"])).is_err());
+    }
+
+    /// `publish --prebuilt` takes the Linux files the Linux jobs left in dist/, and install.sh.
+    #[test]
+    fn prebuilt_linux_files_are_published_with_install_sh() {
+        let dir = tempfile::tempdir().unwrap();
+        // A release for Windows alone still has install.sh, the repo's.
+        assert_eq!(
+            prebuilt_linux(dir.path(), "0.13.0").unwrap(),
+            [dir.path().join(INSTALL_SCRIPT)]
+        );
+        // With its checksum, which is uploaded beside it (0.13.0 stopped there).
+        assert!(dir.path().join("install.sh.sha256").is_file());
+        for name in linux_names("0.13.0", LINUX_ARCHES[0])
+            .into_iter()
+            .chain([INSTALL_SCRIPT.to_owned()])
+        {
+            std::fs::write(dir.path().join(name), b"x").unwrap();
+        }
+        let found = prebuilt_linux(dir.path(), "0.13.0").unwrap();
+        let names: Vec<String> = found
+            .iter()
+            .map(|f| f.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "arke-0.13.0-linux-x86_64.tar.gz",
+                "arke-0.13.0-linux-x86_64.deb",
+                "arke-0.13.0-linux-x86_64.rpm",
+                "arke-0.13.0-linux-x86_64.pkg.tar.zst",
+                "install.sh",
+            ]
+        );
+    }
+
+    /// A release that stopped halfway gets only the files it lacks, and never other bytes under a
+    /// name it has.
+    #[test]
+    fn publishing_again_uploads_what_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let uploads: Vec<(PathBuf, String)> = ["a.exe", "a.exe.minisig", "b.exe", "c.exe"]
+            .into_iter()
+            .map(|name| {
+                let file = dir.path().join(name);
+                std::fs::write(&file, name).unwrap();
+                (file, name.to_owned())
+            })
+            .collect();
+        let (hash, _) = write_sha256(&dir.path().join("a.exe")).unwrap();
+        let mut assets = serde_json::json!([
+            { "name": "a.exe", "state": "uploaded", "digest": format!("sha256:{hash}") },
+            { "name": "a.exe.minisig", "state": "uploaded", "digest": "sha256:other" },
+            // An upload that was cut off.
+            { "name": "b.exe", "state": "starter", "digest": null },
+        ]);
+        let names = |assets: &serde_json::Value| -> Result<Vec<String>> {
+            Ok(missing_uploads(uploads.clone(), assets)?
+                .into_iter()
+                .map(|(_, name)| name)
+                .collect())
+        };
+        assert_eq!(names(&assets).unwrap(), ["b.exe", "c.exe"]);
+        assert_eq!(names(&serde_json::json!([])).unwrap().len(), 4);
+        assets[0]["digest"] = "sha256:other".into();
+        assert!(names(&assets).unwrap_err().to_string().contains("a.exe"));
     }
 
     /// The fixed-name copies are the same bytes as the versioned files, and each has a checksum
@@ -1342,7 +1885,7 @@ mod tests {
             .collect();
         let copies = make_latest_copies(&packaged, "0.12.0");
         let copies = copies.unwrap();
-        assert_eq!(copies.len(), 4);
+        assert_eq!(copies.len(), 6);
         for ((versioned, fixed), copy) in latest_names("0.12.0").iter().zip(&copies) {
             assert_eq!(copy, &dir.join(fixed));
             assert_eq!(
@@ -1353,10 +1896,12 @@ mod tests {
             let sha = std::fs::read_to_string(dir.join(format!("{fixed}.sha256"))).unwrap();
             assert_eq!(sha, format!("{hash}  {fixed}\n"));
         }
-        // An installer that wasn't built (no Inno Setup) has no fixed copy either.
+        // An installer that wasn't built (no Inno Setup) has no fixed copy either, nor does a
+        // Linux tarball a release doesn't have.
         let exes: Vec<PathBuf> = packaged
             .iter()
             .filter(|f| !f.to_string_lossy().contains("setup"))
+            .filter(|f| !f.to_string_lossy().contains("linux"))
             .cloned()
             .collect();
         assert_eq!(make_latest_copies(&exes, "0.12.0").unwrap().len(), 2);
@@ -1365,7 +1910,7 @@ mod tests {
 
     #[test]
     fn the_release_page_opens_on_a_download_table() {
-        let table = download_table("Koimsurai/Arke", "0.12.0");
+        let table = download_table("Koimsurai/Arke", "0.12.0", false);
         let lines: Vec<&str> = table.lines().collect();
         assert_eq!(lines.len(), 4);
         assert_eq!(lines[0], "| | x64 | ARM64 |");
@@ -1379,6 +1924,22 @@ mod tests {
         );
         assert!(lines[3].starts_with("| **Portable** | [arke-0.12.0.exe]("));
         assert!(lines[3].contains("[arke-0.12.0-arm64.exe]("));
+        // A release with Linux files has a row for them.
+        let table = download_table("Koimsurai/Arke", "0.12.0", true);
+        let linux = table.lines().nth(4).unwrap();
+        assert_eq!(
+            linux,
+            format!(
+                "| **Linux** | [tar.gz]({base}/arke-0.12.0-linux-x86_64.tar.gz) · \
+                 [.deb]({base}/arke-0.12.0-linux-x86_64.deb) · \
+                 [.rpm]({base}/arke-0.12.0-linux-x86_64.rpm) · \
+                 [Arch]({base}/arke-0.12.0-linux-x86_64.pkg.tar.zst) | \
+                 [tar.gz]({base}/arke-0.12.0-linux-aarch64.tar.gz) · \
+                 [.deb]({base}/arke-0.12.0-linux-aarch64.deb) · \
+                 [.rpm]({base}/arke-0.12.0-linux-aarch64.rpm) · \
+                 [Arch]({base}/arke-0.12.0-linux-aarch64.pkg.tar.zst) |"
+            )
+        );
     }
 
     #[test]
@@ -1456,9 +2017,66 @@ mod tests {
         dir
     }
 
-    const CARDS: &str = "---\ndefault: minor\nhighlight: 1\nmedia: cards\n---\n\n# Cards\nWhat's new has cards\n\n<!-- zh-TW -->\n# 卡片\n新功能頁有卡片\n\n<!-- zh-CN -->\n# 卡片\n新功能页有卡片\n";
-    const FIX: &str =
-        "---\ndefault: patch\n---\n\nA fix\n\n<!-- zh-TW -->\n修正\n\n<!-- zh-CN -->\n修复\n";
+    const CARDS: &str = "---\ndefault: minor\narea: settings\nissues: [388]\nhighlight: 1\nmedia: cards\n---\n\n# Cards\nWhat's new has cards\n\n<!-- zh-TW -->\n# 卡片\n新功能頁有卡片\n\n<!-- zh-CN -->\n# 卡片\n新功能页有卡片\n";
+    const FIX: &str = "---\ndefault: patch\narea: menu\n---\n\nA fix\n\n<!-- zh-TW -->\n修好了\n\n<!-- zh-CN -->\n修好了\n";
+
+    /// The changesets waiting in this checkout can all go into the notes. Without this, one in
+    /// another form would only be noticed at the release.
+    #[test]
+    fn the_pending_changesets_have_the_form_of_the_notes() {
+        let problems = note_problems(&root());
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+
+    #[test]
+    fn a_changeset_that_cannot_go_into_the_notes_is_named() {
+        let dir = checkout(
+            &[
+                ("a.md", CARDS),
+                ("b.md", FIX),
+                ("c.md", "---\ndefault: patch\n---\n\nA fix (#12)\n"),
+                ("d.md", "A fix without its front matter\n"),
+                ("README.md", "# How to write one\n"),
+            ],
+            &[],
+        );
+        let problems = note_problems(dir.path());
+        assert_eq!(problems.len(), 3, "{problems:?}");
+        assert!(problems[0].starts_with("c.md: area: is missing"));
+        assert!(problems[1].starts_with("c.md: ") && problems[1].contains("issue number"));
+        assert!(problems[2].starts_with("d.md: no "));
+        let refused = check_notes(dir.path()).unwrap_err().to_string();
+        assert!(refused.contains("d.md: no "), "{refused}");
+    }
+
+    #[test]
+    fn change_writes_every_field() {
+        let args = |a: &[&str]| a.iter().map(ToString::to_string).collect::<Vec<_>>();
+        let written = new_changeset(&args(&[
+            "minor",
+            "Pin a folder",
+            "--area",
+            "sidebar",
+            "--issues",
+            "312,1199",
+            "--behavior",
+            "--zh-TW",
+            "釘選資料夾",
+            "--zh-CN",
+            "固定文件夹",
+        ]))
+        .unwrap();
+        assert_eq!(
+            written,
+            "---\ndefault: minor\narea: sidebar\nbehavior: true\nissues: [312, 1199]\n---\n\nPin a folder\n\n<!-- zh-TW -->\n釘選資料夾\n\n<!-- zh-CN -->\n固定文件夹\n"
+        );
+        let refused = |a: &[&str]| new_changeset(&args(a)).unwrap_err().to_string();
+        assert!(refused(&["patch", "A fix"]).contains("--area is required"));
+        assert!(refused(&["patch", "A fix", "--area", "side"]).contains("sidebar, tabs"));
+        assert!(refused(&["patch", "A fix", "--issues", "x"]).contains("312,1199"));
+        assert!(refused(&["patch", "A fix (#1)", "--area", "menu"]).contains("issue number"));
+        assert!(refused(&["patch", "One. Two", "--area", "menu"]).contains("one sentence"));
+    }
 
     #[test]
     fn ready_highlights_pass_the_checks() {
@@ -1471,6 +2089,43 @@ mod tests {
         let (problems, warnings) = highlight_report(dir.path(), &changes, Bump::Minor);
         assert!(problems.is_empty(), "{problems:?}");
         assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    /// A highlight in steps has a picture for each, and the version moves them all.
+    #[test]
+    fn a_highlight_in_steps_has_a_picture_for_each() {
+        let block = "# Tags\nFiles can have tags\n\n## One\nFirst.\n\n## Two\nSecond.\n";
+        let tags = format!(
+            "---\ndefault: minor\narea: files\nhighlight: 1\nmedia: tags\n---\n\n{block}\n<!-- zh-TW -->\n{block}\n<!-- zh-CN -->\n{block}"
+        );
+        let all = [
+            ("tags-1.webp", 10),
+            ("tags-1-dark.webp", 10),
+            ("tags-2.webp", 10),
+            ("tags-2-dark.webp", 10),
+        ];
+        let dir = checkout(&[("a.md", tags.as_str())], &all[..3]);
+        let (problems, _) = highlight_report(dir.path(), &changesets_in(dir.path()), Bump::Minor);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].contains("tags-2-dark.webp not found"),
+            "{problems:?}"
+        );
+
+        let dir = checkout(&[("a.md", tags.as_str())], &all);
+        let root = dir.path();
+        let changes = changesets_in(root);
+        assert!(highlight_report(root, &changes, Bump::Minor).0.is_empty());
+        write_version(root, &changes, "0.11.2", "0.12.0", "20261210").unwrap();
+        let en = std::fs::read_to_string(root.join("CHANGELOG.md")).unwrap();
+        assert!(
+            en.contains("- **Tags**: Files can have tags <!-- media: tags --> <!-- step: One | First. --> <!-- step: Two | Second. -->\n"),
+            "{en}"
+        );
+        for (name, _) in all {
+            assert!(root.join(APP_MEDIA).join(name).exists(), "{name}");
+        }
+        assert!(!root.join(CHANGESET_MEDIA).exists());
     }
 
     #[test]
@@ -1549,7 +2204,11 @@ mod tests {
         assert!(read("Cargo.toml").contains("version = \"0.12.0\""));
         let en = read("CHANGELOG.md");
         assert!(
-            en.contains("## 0.12.0 (2026-12-10)\n\n### Highlights\n\n- **Cards**: What's new has cards <!-- media: cards -->\n\n### Features\n\n- What's new has cards\n\n### Fixes\n\n- A fix\n\n## 0.11.2"),
+            en.contains("## 0.12.0 (2026-12-10)\n\n### Highlights\n\n- **Cards**: What's new has cards <!-- media: cards -->\n\n### "),
+            "{en}"
+        );
+        assert!(
+            en.contains("<b>Context menu</b> 1 fixed</summary>\n\n- `Fixed` A fix\n\n</details>\n\n<details><summary><b>Settings, updates and more</b> 1 new</summary>\n\n- `New` What's new has cards <!-- issues: 388 -->\n\n</details>\n\n## 0.11.2"),
             "{en}"
         );
         assert!(
@@ -1609,7 +2268,7 @@ mod tests {
         assert_eq!(names, ["cards-dark.webp", "cards.webp"], "0.12.0's");
         let en = std::fs::read_to_string(root.join("CHANGELOG.md")).unwrap();
         assert!(
-            en.contains("## 0.12.1 (2026-12-12)\n\n### Fixes\n\n- A fix\n\n## 0.12.0 (2026-12-10)\n\n### Highlights"),
+            en.contains("## 0.12.1 (2026-12-12)\n\n### Context menu\n\n- `Fixed` A fix\n\n## 0.12.0 (2026-12-10)\n\n### Highlights"),
             "{en}"
         );
     }

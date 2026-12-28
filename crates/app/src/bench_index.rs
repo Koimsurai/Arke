@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! `arke --bench index [--bench-out file]`: build the whole-disk search index once, from scratch,
 //! and report how long it took and how much memory it used.
 //!
@@ -110,13 +114,19 @@ fn measure() -> Result<Report, BenchError> {
     }
     let installed = crate::platform::sys::search_service_installed();
     let journal = installed.then(|| Arc::new(RecordingJournal::default()));
+    let drives =
+        crate::global_search::root_drives(&roots, crate::platform::sys::drive_seeks, |root| {
+            crate::shell::Shell::drive_key(&crate::platform::SystemShell, root)
+        });
     let options = crate::global_search::local_index_options(
         roots.clone(),
+        drives,
         Some(dir.path().join("index.bin")),
         journal.clone().map(|j| j as Arc<dyn Journal>),
         Arc::new(|| true),
         defaults.search_skip_build_dirs,
         defaults.search_excluded,
+        crate::global_search::default_exclusions(true, &defaults.search_defaults_added_back),
     );
 
     let started = Instant::now();

@@ -1,12 +1,20 @@
-//! Group-by view (off by default). The details view splits into sections by the sort column,
-//! each with a header row.
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
+//! Group-by view (off by default). The details view splits into sections, each with a header
+//! row: by the sort column, or by another column picked under "Group by" (#402). Each folder has
+//! its own grouping (`explorer/folder_view.rs`, #478); the setting is the default.
 //!
 //! - Date modified uses relative buckets (today, yesterday, earlier this week, ...), then years.
-//!   Size uses the same buckets as Windows. Name groups by first letter. Folders kept apart (first
-//!   when ascending, last when descending, or always first) get their own section; sorted by a
-//!   date, or mixed with files, folders go into the section of their date like any file.
-//! - Grouping by the sort column means sections are already contiguous, so one linear pass is
-//!   enough (a few ms for tens of thousands of items). Cached by (list, sort, today).
+//!   Size uses the same buckets as Windows. Name groups by first letter. By name (#1814) or a date
+//!   (#286), folders go into the section of their letter or date like any file, and within it where
+//!   "Folders" puts them, unless "Folders as their own group" is on (#995), which keeps them apart
+//!   in a section of their own. By the other columns they have their own section either way.
+//! - The list is sorted into its sections (by the sort column, sections are its order already;
+//!   by another column, the core sort puts the groups first), so one linear pass over it makes
+//!   them (a few ms for tens of thousands of items). Cached by (list, column, today).
+//! - Right-click on a header: collapse or expand every section at once (#489), and "Group by".
 //! - Rows mix headers and items. Selection, cursor and keyboard only see items; rows are
 //!   converted only for scrolling and marquee selection. Clicking a header selects its section.
 //! - A section can be collapsed (#287, chevron or double-click on the header): it keeps its header
@@ -25,15 +33,50 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use arke_core::time::days_from_civil;
-use arke_core::{Entry, SortColumn};
+use arke_core::{Entry, SortColumn, SortSpec};
 use gpui::{AnyElement, ClickEvent, Context, SharedString, div, prelude::*, px, svg};
-use rust_i18n::t;
 
 use super::{Explorer, ViewMode};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::press_guard::is_double_click;
 use crate::theme;
+
+/// How a folder's list is grouped (#402, #478, #995). The default grouping in Settings (#1748,
+/// #1749) is that of folders that have none of their own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Grouping {
+    /// Grouped at all.
+    pub(crate) on: bool,
+    /// The column the groups follow; `None` follows the sort's own column, as grouping always did.
+    pub(crate) by: Option<SortColumn>,
+    /// Folders form a group of their own, by name or a date too, where they would otherwise go
+    /// into the group of their letter or date (#995, #1814, #286).
+    pub(crate) folders_own: bool,
+}
+
+impl Grouping {
+    /// Whether `folders_own` changes anything in a list sorted by `sort` and grouped this way, for
+    /// the choice to be offered: where folders would go into the groups. By another column they
+    /// form a group anyway, so it only counts while they are mixed with files: their group then
+    /// comes first, where a descending sort would put it last, and in a list sorted by type and
+    /// grouped by it, it is where its name puts it.
+    pub(crate) fn folders_own_counts(self, sort: &SortSpec) -> bool {
+        let column = self.by.unwrap_or(sort.column);
+        let by_type = column == SortColumn::Type && sort.column == SortColumn::Type;
+        self.on && (column.groups_folders() || (sort.mixed && (by_type || !sort.folders_lead())))
+    }
+
+    /// Whether folders sorted among the files would cut their one group into pieces: grouped by
+    /// the sort's own column, which has no groups for folders. By type they stand together anyway.
+    pub(super) fn cuts_folders_up(self, sort: &SortSpec) -> bool {
+        let column = self.by.unwrap_or(sort.column);
+        sort.mixed
+            && column == sort.column
+            && !column.groups_folders()
+            && column != SortColumn::Type
+    }
+}
 
 /// One row in the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -115,6 +158,11 @@ impl Sections {
         !self.collapsed.is_empty()
     }
 
+    /// Forgets the layouts last made (`fresh.rs`); the next draw makes them again.
+    pub(super) fn forget_layouts(&self) {
+        self.cache.clear();
+    }
+
     /// Flips the section `label` between collapsed and expanded.
     fn toggle(&mut self, label: &SharedString) {
         if !self.collapsed.remove(label) {
@@ -136,10 +184,32 @@ impl Sections {
             self.cache.clear();
         }
     }
+
+    /// Collapses the sections `labels`; returns whether any of them was open.
+    fn collapse(&mut self, labels: impl IntoIterator<Item = SharedString>) -> bool {
+        let before = self.collapsed.len();
+        self.collapsed.extend(labels);
+        let changed = self.collapsed.len() != before;
+        if changed {
+            self.cache.clear();
+        }
+        changed
+    }
 }
 
-/// Slots taken by one row of tiles when grouping in grid view (a header takes one).
-pub(crate) const TILE_SLOTS: usize = 4;
+/// Slots taken by one row of tiles when grouping in grid view (a header takes one). Five: a
+/// header a fifth of a tile tall, about what File Explorer gives one (29 px over its 117 px rows
+/// of large icons); with four it took a quarter and sat lower, further from the row above.
+pub(crate) const TILE_SLOTS: usize = 5;
+
+/// How tall one slot of the grouped grid is, for tiles `tile_h` tall: a fifth of the tile, in
+/// whole pixels. The list lays its slots out at whole-pixel heights; a fraction here (a tile 245
+/// px tall at 125%, 61.25 px a slot) made a marquee's box drift up from what it covered, by a
+/// quarter pixel a slot, a row and more far down a long folder (#1182). Drawing, the list and the
+/// marquee all go by this.
+pub(crate) fn slot_height(tile_h: gpui::Pixels) -> gpui::Pixels {
+    (tile_h / TILE_SLOTS as f32).floor().max(gpui::px(1.))
+}
 
 /// One slot of the grouped grid.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -152,12 +222,17 @@ pub(crate) enum Slot {
     },
     /// Tile row and slot within it (0 is where the row is drawn).
     Row(usize, usize),
+    /// "Similar results" (`explorer/similar.rs`).
+    Similar,
 }
 
-/// Layout of the grouped grid.
+/// What a grouped grid was laid out for: the sections, if the folder is grouped, and the columns.
+type GridKey = (Option<(SortColumn, bool, i64)>, usize);
+
+/// Layout of the grouped grid, and of one with "Similar results" between its tiles.
 pub(crate) struct GridGroups {
     list: ListOf,
-    key: (SortColumn, bool, i64, usize),
+    key: GridKey,
     pub(crate) slots: Vec<Slot>,
     /// Each tile row: item range and first slot.
     pub(crate) rows: Vec<(std::ops::Range<usize>, usize)>,
@@ -168,12 +243,15 @@ pub(crate) struct GridGroups {
 }
 
 impl GridGroups {
-    fn new(list: ListOf, key: (SortColumn, bool, i64, usize), detail: &[Row], cols: usize) -> Self {
-        let cols = cols.max(1);
-        let mut slots = Vec::new();
-        let mut rows = Vec::new();
-        let mut row_of_item = Vec::new();
-        let mut hidden = Vec::new();
+    fn new(list: ListOf, key: GridKey, detail: &[Row], cols: usize) -> Self {
+        let mut grid = Self {
+            list,
+            key,
+            slots: Vec::new(),
+            rows: Vec::new(),
+            row_of_item: Vec::new(),
+            hidden: Vec::new(),
+        };
         for row in detail {
             let Row::Header {
                 label,
@@ -187,38 +265,42 @@ impl GridGroups {
             };
             let end = start + count;
             if *collapsed {
-                hidden.push((*start..end, slots.len()));
-                row_of_item.resize(row_of_item.len() + count, u32::MAX);
+                grid.hidden.push((*start..end, grid.slots.len()));
+                grid.row_of_item
+                    .resize(grid.row_of_item.len() + count, u32::MAX);
             }
-            slots.push(Slot::Header {
+            grid.slots.push(Slot::Header {
                 label: label.clone(),
                 start: *start,
                 count: *count,
                 collapsed: *collapsed,
             });
-            if *collapsed {
-                continue;
-            }
-            let mut at = *start;
-            while at < end {
-                let stop = (at + cols).min(end);
-                let r = rows.len();
-                rows.push((at..stop, slots.len()));
-                for _ in at..stop {
-                    row_of_item.push(u32::try_from(r).unwrap_or(u32::MAX));
-                }
-                slots.extend((0..TILE_SLOTS).map(|k| Slot::Row(r, k)));
-                at = stop;
+            if !*collapsed {
+                grid.add_tiles(*start..end, cols);
             }
         }
-        Self {
-            list,
-            key,
-            slots,
-            rows,
-            row_of_item,
-            hidden,
+        grid
+    }
+
+    /// Rows of `cols` tiles for `items`, which follow the items laid out so far.
+    fn add_tiles(&mut self, items: Range<usize>, cols: usize) {
+        let cols = cols.max(1);
+        let mut at = items.start;
+        while at < items.end {
+            let stop = (at + cols).min(items.end);
+            let r = self.rows.len();
+            self.rows.push((at..stop, self.slots.len()));
+            for _ in at..stop {
+                self.row_of_item.push(u32::try_from(r).unwrap_or(u32::MAX));
+            }
+            self.slots.extend((0..TILE_SLOTS).map(|k| Slot::Row(r, k)));
+            at = stop;
         }
+    }
+
+    /// The slot "Similar results" is in.
+    pub(crate) fn similar_slot(&self) -> Option<usize> {
+        self.slots.iter().position(|slot| *slot == Slot::Similar)
     }
 
     /// Tile row containing the item; `None` for an item of a collapsed section.
@@ -329,56 +411,56 @@ fn date_group(t: Option<SystemTime>, today: Today) -> String {
     t!(key).into_owned()
 }
 
-/// Size section, using the same buckets as Windows.
+/// Size section, using the same buckets as Windows (the order the list is grouped in,
+/// [`arke_core::size_bucket`]).
 fn size_group(entry: &Entry) -> String {
-    const KB: u64 = 1024;
-    const MB: u64 = 1024 * KB;
-    const GB: u64 = 1024 * MB;
-    let key = match entry.size {
+    let key = match arke_core::size_bucket(entry.size) {
         0 => "group.size_empty",
-        s if s < 16 * KB => "group.size_tiny",
-        s if s < MB => "group.size_small",
-        s if s < 128 * MB => "group.size_medium",
-        s if s < GB => "group.size_large",
-        s if s < 4 * GB => "group.size_huge",
+        1 => "group.size_tiny",
+        2 => "group.size_small",
+        3 => "group.size_medium",
+        4 => "group.size_large",
+        5 => "group.size_huge",
         _ => "group.size_gigantic",
     };
     t!(key).into_owned()
 }
 
-/// Name section: first ASCII letter, with one section for digits and one for everything else.
+/// Name section: first ASCII letter, with one section for digits and one for everything else
+/// ([`arke_core::name_bucket`]).
 fn name_group(entry: &Entry) -> String {
-    match entry.name.chars().next() {
-        Some(c) if c.is_ascii_alphabetic() => c.to_ascii_uppercase().to_string(),
-        Some(c) if c.is_ascii_digit() => "0–9".into(),
-        _ => t!("group.other").into_owned(),
+    match arke_core::name_bucket(&entry.name) {
+        0 => "0–9".into(),
+        27 => t!("group.other").into_owned(),
+        letter => char::from(b'A' + letter - 1).to_string(),
     }
 }
 
 /// Section label for an entry. `folders_apart`: folders are kept apart from files and form their
-/// own section.
+/// own section, as they do by a column whose groups they don't go into.
 fn group_of(entry: &Entry, column: SortColumn, folders_apart: bool, today: Today) -> String {
     let dir = entry.is_dir_like();
-    if dir && (folders_apart || !matches!(column, SortColumn::Modified | SortColumn::Created)) {
+    if dir && (folders_apart || !column.groups_folders()) {
         // Same localized "folder" label as the Type column.
         return arke_core::format::type_label(entry);
     }
     match column {
         SortColumn::Name => name_group(entry),
         SortColumn::Modified => date_group(entry.modified, today),
-        // By Dimensions too: pixel counts arrive in the background, so sections can't be made from
-        // them without regrouping as they come; the sections are the pictures' types instead.
-        SortColumn::Type | SortColumn::Dimensions => arke_core::format::type_label(entry),
         SortColumn::Size => size_group(entry),
         SortColumn::Created => date_group(entry.created, today),
         SortColumn::Extension => match entry.extension() {
             "" => t!("group.no_extension").into_owned(),
             ext => ext.to_uppercase(),
         },
-        SortColumn::Attributes => match entry.attribute_letters() {
+        SortColumn::Attributes => match entry.attributes_shown() {
             "" => t!("group.no_attributes").into_owned(),
             letters => letters.to_owned(),
         },
+        // By type, and by the columns read from the files too (`SortColumn::is_read`): those
+        // arrive in the background, so sections can't be made from them without regrouping as
+        // they come.
+        _ => arke_core::format::type_label(entry),
     }
 }
 
@@ -445,39 +527,53 @@ fn hidden_ranges(rows: &[Row]) -> Vec<Range<usize>> {
 }
 
 impl Explorer {
-    /// What the sections are counted from: the day the list was sorted for, when it is sorted
-    /// into date sections (#286, folders go into them then; labels from that same day keep the
-    /// sections whole until it is sorted again), otherwise today. And whether folders form a
-    /// section of their own.
-    fn section_basis(&self) -> Option<(Today, bool)> {
+    /// What the sections are made from, as the list was sorted: the column they follow, the day
+    /// dates are counted from, and whether folders form a section of their own. Sorted into
+    /// groups (#402, #1403) or into date sections (#286, folders go into them then),
+    /// the day it was sorted for: labels from that same day keep the sections whole until it is
+    /// sorted again. Otherwise today.
+    fn section_basis(&self) -> Option<(SortColumn, Today, bool)> {
         let sorted = self.model.as_ref()?.sorted_by;
-        Some(match sorted.date_sections() {
-            Some(days) => (days, false),
-            None => (
+        Some(if let Some(group) = sorted.group {
+            (group.column, group.days, !group.folders_join())
+        } else if let Some(days) = sorted.date_sections() {
+            (sorted.column, days, false)
+        } else {
+            (
+                sorted.column,
                 day_buckets(self.services.shell.as_ref()),
-                self.sort.folders_apart(),
-            ),
+                sorted.folders_apart(),
+            )
         })
     }
 
-    /// Whether to group: setting on, details view, not search results or column view. Expanded
-    /// folders keep their items under themselves, in the folder's section (#279).
+    /// Whether to group: on for this folder, details view, not search results or column view.
+    /// Expanded folders keep their items under themselves, in the folder's section (#279).
     pub(super) fn grouping(&self) -> bool {
-        self.display.group_rows
+        self.group_choice().on
             && self.view_mode == ViewMode::Details
             && !self.search.mode
             && !self.columns_active()
     }
 
-    /// Grouped grid layout, or `None` when not grouping.
+    /// Grouped grid layout, or `None` when not grouping. Not grouped but with "Similar results" to
+    /// draw, the same layout without sections.
     pub(crate) fn grid_groups(&self) -> Option<Rc<GridGroups>> {
-        if !(self.display.group_rows && self.view_mode == ViewMode::Icons && !self.search.mode) {
+        if !self.grid_active() {
             return None;
         }
+        let similar = self.similar_row().map(|(at, _)| at);
+        let basis = if self.group_choice().on {
+            Some(self.section_basis()?)
+        } else {
+            // Nothing to lay out among the tiles.
+            similar?;
+            None
+        };
         let view = self.view()?;
-        let (today, folders_apart) = self.section_basis()?;
         let cols = self.measured.grid_cols.max(1);
-        let key = (self.sort.column, folders_apart, today.day, cols);
+        let sections = basis.map(|(column, today, apart)| (column, apart, today.day));
+        let key = (sections, cols);
         if let Some(cached) = self
             .sections
             .cache
@@ -488,15 +584,21 @@ impl Explorer {
         {
             return Some(Rc::clone(cached));
         }
-        let (rows, _) = build(
-            &view,
-            |_| 0,
-            self.sort.column,
-            folders_apart,
-            today,
-            &self.sections.collapsed,
-        );
-        let grid = Rc::new(GridGroups::new(ListOf::new(&view), key, &rows, cols));
+        let exact = similar.unwrap_or(view.len());
+        let rows = basis.map_or_default(|(column, today, folders_apart)| {
+            let items = &view[..exact];
+            let collapsed = &self.sections.collapsed;
+            build(items, |_| 0, column, folders_apart, today, collapsed).0
+        });
+        let mut grid = GridGroups::new(ListOf::new(&view), key, &rows, cols);
+        if basis.is_none() {
+            grid.add_tiles(0..exact, cols);
+        }
+        if similar.is_some() {
+            grid.slots.push(Slot::Similar);
+            grid.add_tiles(exact..view.len(), cols);
+        }
+        let grid = Rc::new(grid);
         *self.sections.cache.1.borrow_mut() = Some(Rc::clone(&grid));
         Some(grid)
     }
@@ -511,8 +613,10 @@ impl Explorer {
         focused: bool,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let tile_h = self.tile().h;
-        let slot_h = tile_h / TILE_SLOTS as f32;
+        let slot_h = slot_height(self.tile().h);
+        // A row of tiles is drawn as tall as its slots, not the tile's own height: up to a few
+        // pixels less, so it never reaches into the row below.
+        let row_h = slot_h * TILE_SLOTS as f32;
         let first = range.start;
         let mut wanted: Vec<(usize, usize)> = Vec::new();
         for slot in range.clone() {
@@ -526,7 +630,9 @@ impl Explorer {
             .iter()
             .map(|(r, _)| groups.rows[*r].0.clone())
             .collect();
-        let mut tiles = self.render_tile_rows(ranges, focused, cx).into_iter();
+        let mut tiles = self
+            .render_tile_rows(ranges, row_h, focused, cx)
+            .into_iter();
         let mut wanted = wanted.into_iter().peekable();
         range
             .map(|slot| match groups.slots.get(slot) {
@@ -546,6 +652,10 @@ impl Explorer {
                         cx,
                     )
                 }
+                Some(Slot::Similar) => self.similar_row().map_or_else(
+                    || div().h(slot_h).into_any_element(),
+                    |(_, kind)| self.similar_row_element(slot, kind, Some(slot_h), focused, cx),
+                ),
                 Some(Slot::Row(r, k)) if wanted.peek() == Some(&(*r, *k)) => {
                     wanted.next();
                     let row = tiles.next().unwrap_or_else(|| div().into_any_element());
@@ -559,7 +669,7 @@ impl Explorer {
                                 .top(-up)
                                 .left_0()
                                 .right_0()
-                                .h(tile_h)
+                                .h(row_h)
                                 .child(row),
                         )
                         .into_any_element()
@@ -575,8 +685,8 @@ impl Explorer {
             return None;
         }
         let view = self.view()?;
-        let (today, folders_apart) = self.section_basis()?;
-        let key = (self.sort.column, folders_apart, today.day);
+        let (column, today, folders_apart) = self.section_basis()?;
+        let key = (column, folders_apart, today.day);
         if let Some(cached) = self
             .sections
             .cache
@@ -597,10 +707,13 @@ impl Explorer {
                 .and_then(|rows| rows.get(ix))
                 .map_or(0, |r| r.depth)
         };
+        // Names only similar to the filter's text are in no section: they follow their own row
+        // (`explorer/similar.rs`).
+        let exact = self.similar_row().map_or(view.len(), |(at, _)| at);
         let (rows, row_of) = build(
-            &view,
+            &view[..exact],
             depth,
-            self.sort.column,
+            column,
             folders_apart,
             today,
             &self.sections.collapsed,
@@ -617,18 +730,38 @@ impl Explorer {
         Some(groups)
     }
 
-    /// Number of rows in the list, including headers when grouping.
-    pub(super) fn display_len(&self, items: usize) -> usize {
+    /// Rows the first `items` items take, headers included when grouping: all of them, or those
+    /// before "Similar results".
+    pub(super) fn lead_rows(&self, items: usize) -> usize {
         self.groups().map_or(items, |g| g.rows.len())
+    }
+
+    /// Number of rows in the list, including headers when grouping and "Similar results".
+    pub(super) fn display_len(&self, items: usize) -> usize {
+        match self.similar_row() {
+            Some((at, _)) => self.lead_rows(at) + 1 + items.saturating_sub(at),
+            None => self.lead_rows(items),
+        }
     }
 
     /// Row of an item, for scrolling.
     pub(super) fn display_row(&self, ix: usize) -> usize {
+        if let Some((at, _)) = self.similar_row()
+            && ix >= at
+        {
+            return self.lead_rows(at) + 1 + ix - at;
+        }
         self.groups().map_or(ix, |g| g.row_of(ix))
     }
 
-    /// Item at a row, for marquee selection. `None` for headers.
+    /// Item at a row, for marquee selection. `None` for headers and "Similar results".
     pub(super) fn item_at_row(&self, row: usize) -> Option<usize> {
+        if let Some((at, _)) = self.similar_row() {
+            let lead = self.lead_rows(at);
+            if row >= lead {
+                return Some(row.checked_sub(lead + 1)? + at);
+            }
+        }
         match self.groups() {
             None => Some(row),
             Some(g) => match g.rows.get(row)? {
@@ -655,7 +788,7 @@ impl Explorer {
                     run = Some(match run {
                         Some(r) if r.end == *ix => r.start..ix + 1,
                         Some(r) => {
-                            out.extend(self.render_rows(r, focused, &[], cx));
+                            out.extend(self.render_rows(r, focused, cx));
                             *ix..ix + 1
                         }
                         None => *ix..ix + 1,
@@ -669,7 +802,7 @@ impl Explorer {
                     collapsed,
                 }) => {
                     if let Some(r) = run.take() {
-                        out.extend(self.render_rows(r, focused, &[], cx));
+                        out.extend(self.render_rows(r, focused, cx));
                     }
                     let (start, count, span) = (*start, *count, *span);
                     out.push(self.group_header(
@@ -685,7 +818,7 @@ impl Explorer {
             }
         }
         if let Some(r) = run {
-            out.extend(self.render_rows(r, focused, &[], cx));
+            out.extend(self.render_rows(r, focused, cx));
         }
         out
     }
@@ -701,6 +834,127 @@ impl Explorer {
     /// Expands every section again (a new folder starts with all sections open).
     pub(super) fn reset_collapsed_groups(&mut self) {
         self.sections.expand_all();
+    }
+
+    /// The labels of the list's sections and whether each is collapsed; none when not grouped.
+    fn section_labels(&self) -> Vec<(SharedString, bool)> {
+        if let Some(groups) = self.groups() {
+            groups
+                .rows
+                .iter()
+                .filter_map(|row| match row {
+                    Row::Header {
+                        label, collapsed, ..
+                    } => Some((label.clone(), *collapsed)),
+                    Row::Item(_) => None,
+                })
+                .collect()
+        } else if let Some(grid) = self.grid_groups() {
+            grid.slots
+                .iter()
+                .filter_map(|slot| match slot {
+                    Slot::Header {
+                        label, collapsed, ..
+                    } => Some((label.clone(), *collapsed)),
+                    Slot::Row(..) | Slot::Similar => None,
+                })
+                .collect()
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Some section of the list shown is open.
+    pub(crate) fn any_group_expanded(&self) -> bool {
+        self.section_labels()
+            .iter()
+            .any(|(_, collapsed)| !collapsed)
+    }
+
+    /// Some section of the list shown is collapsed.
+    pub(crate) fn any_group_collapsed(&self) -> bool {
+        self.sections.any_collapsed()
+    }
+
+    /// Collapses every section of the list shown at once (#489). As collapsing one does, it
+    /// deselects what it hides.
+    pub(crate) fn collapse_all_groups(&mut self, cx: &mut Context<Self>) {
+        let labels = self.section_labels().into_iter().map(|(label, _)| label);
+        if self.sections.collapse(labels) {
+            self.drop_hidden_selection();
+            cx.notify();
+        }
+    }
+
+    /// Expands every section of the list shown at once (#489).
+    pub(crate) fn expand_all_groups(&mut self, cx: &mut Context<Self>) {
+        if self.sections.any_collapsed() {
+            self.sections.expand_all();
+            cx.notify();
+        }
+    }
+
+    /// "Collapse all groups" (no key by default, #489).
+    pub(super) fn collapse_all_groups_action(
+        &mut self,
+        _: &super::CollapseAllGroups,
+        _: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.collapse_all_groups(cx);
+    }
+
+    /// "Expand all groups" (no key by default, #489).
+    pub(super) fn expand_all_groups_action(
+        &mut self,
+        _: &super::ExpandAllGroups,
+        _: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.expand_all_groups(cx);
+    }
+
+    /// "Group by" › None: the folder shown isn't grouped.
+    pub(super) fn pick_group_off(&mut self, cx: &mut Context<Self>) {
+        let grouping = Grouping {
+            on: false,
+            ..self.group_choice()
+        };
+        self.pick_grouping(grouping, cx);
+    }
+
+    /// "Group by" › a column, or the sort's (`None`): the folder shown is grouped so (#402).
+    pub(super) fn pick_group_by(&mut self, by: Option<SortColumn>, cx: &mut Context<Self>) {
+        let grouping = Grouping {
+            on: true,
+            by,
+            ..self.group_choice()
+        };
+        self.pick_grouping(grouping, cx);
+    }
+
+    /// "Folders as their own group" on or off for the folder shown (#995).
+    pub(super) fn toggle_folders_own_group(&mut self, cx: &mut Context<Self>) {
+        let grouping = self.group_choice();
+        self.pick_grouping(
+            Grouping {
+                folders_own: !grouping.folders_own,
+                ..grouping
+            },
+            cx,
+        );
+    }
+
+    /// The view options' "Group items" switch: groups the folder shown or stops (#478).
+    pub(super) fn toggle_grouping(&mut self, cx: &mut Context<Self>) {
+        let grouping = self.group_choice();
+        self.pick_grouping(
+            Grouping {
+                on: !grouping.on,
+                ..grouping
+            },
+            cx,
+        );
     }
 
     /// Items inside collapsed sections, in order. Empty when nothing is collapsed or the list
@@ -760,7 +1014,8 @@ impl Explorer {
             return false;
         }
         let label = if let Some(groups) = self.groups() {
-            match groups.rows.get(groups.row_of(ix)) {
+            let row = groups.row_of.get(ix).map(|row| *row as usize);
+            match row.and_then(|row| groups.rows.get(row)) {
                 Some(Row::Header {
                     label,
                     collapsed: true,
@@ -886,6 +1141,15 @@ impl Explorer {
                 // Don't start a marquee from a header.
                 this.press.row = true;
             }))
+            // The groups' own menu: collapse or expand them all (#489), and what they follow.
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(|this, e: &gpui::MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.open_group_menu(e.position, window, cx);
+                    window.prevent_default();
+                }),
+            )
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 window.focus(&this.list_focus, cx);
                 if is_double_click(event.click_count()) {
@@ -943,7 +1207,7 @@ mod tests {
         );
         let grid = GridGroups::new(
             ListOf(std::sync::Weak::new()),
-            (SortColumn::Name, true, 0, 3),
+            (Some((SortColumn::Name, true, 0)), 3),
             &rows,
             3,
         );
@@ -1001,8 +1265,10 @@ mod tests {
             Entry::new("apple.txt", EntryKind::File, 1, None, 0),
             Entry::new("avocado.txt", EntryKind::File, 1, None, 0),
             Entry::new("banana.txt", EntryKind::File, 1, None, 0),
-            // A non-ASCII first letter falls into "Other".
+            // A Chinese name by its pinyin initial (#1403): 報 is bao.
             Entry::new("報告.docx", EntryKind::File, 1, None, 0),
+            // A first letter of another script falls into "Other".
+            Entry::new("ファイル.txt", EntryKind::File, 1, None, 0),
         ];
         let (rows, row_of) = build(
             &entries,
@@ -1024,7 +1290,7 @@ mod tests {
             [
                 (arke_core::format::type_label(&entries[0]), 1),
                 ("A".into(), 2),
-                ("B".into(), 1),
+                ("B".into(), 2),
                 (t!("group.other").into_owned(), 1)
             ]
         );
@@ -1078,6 +1344,118 @@ mod tests {
         assert_eq!(labels(true).len(), 4);
     }
 
+    /// #1814: the choice of folders as a group of their own is offered exactly where it changes
+    /// the list: for every grouping, sort, direction and place for folders, it is said to count
+    /// when the order or the sections differ with it on and off.
+    #[test]
+    fn folders_own_counts_where_it_changes_the_list() {
+        use crate::prefs::SORT_COLUMNS;
+        use crate::settings::FolderOrder;
+        rust_i18n::set_locale("en");
+        let today = Today {
+            day: days_from_civil(2026, 11, 10),
+            offset: 0,
+        };
+        // Folders before, between and after the files in every column's order, and one file that
+        // ties with them on size and extension.
+        let item = |name: &str, kind, size, ago, attributes| {
+            Entry::new(name, kind, size, Some(at(today, ago)), attributes)
+                .with_created(Some(at(today, ago)))
+        };
+        let entries = vec![
+            item("a-dir", EntryKind::Dir, 0, 0, 0x10),
+            item("m-dir", EntryKind::Dir, 0, 400, 0x12),
+            item("b.txt", EntryKind::File, 10, 0, 0x20),
+            item("m", EntryKind::File, 0, 400, 0),
+            item("n.zip", EntryKind::File, 5_000_000, 800, 0x22),
+            item("z-dir", EntryKind::Dir, 0, 800, 0x10),
+        ];
+        let shown = |sort: SortSpec, grouping: Grouping| {
+            let spec = crate::explorer::sort_filter::sectioned_sort(sort, grouping, today);
+            let mut list = entries.clone();
+            spec.sort(&mut list);
+            let (column, apart) = match spec.group {
+                Some(group) => (group.column, !group.folders_join()),
+                None => (
+                    spec.column,
+                    spec.date_sections().is_none() && spec.folders_apart(),
+                ),
+            };
+            let rows = build(&list, |_| 0, column, apart, today, &HashSet::new()).0;
+            let order: Vec<Arc<str>> = list.iter().map(|e| Arc::clone(&e.name)).collect();
+            (order, rows)
+        };
+        for by in std::iter::once(None).chain(SORT_COLUMNS.map(Some)) {
+            for column in SORT_COLUMNS {
+                for ascending in [true, false] {
+                    for folders in [
+                        FolderOrder::First,
+                        FolderOrder::AlwaysFirst,
+                        FolderOrder::Mixed,
+                    ] {
+                        let sort = folders.apply(SortSpec::by(column, ascending, false));
+                        let grouping = |folders_own| Grouping {
+                            on: true,
+                            by,
+                            folders_own,
+                        };
+                        let changes = shown(sort, grouping(false)) != shown(sort, grouping(true));
+                        for folders_own in [false, true] {
+                            assert_eq!(
+                                grouping(folders_own).folders_own_counts(&sort),
+                                changes,
+                                "by {by:?}, sorted by {column:?}, ascending {ascending}, {folders:?}"
+                            );
+                        }
+                        let off = Grouping {
+                            on: false,
+                            ..grouping(true)
+                        };
+                        assert!(!off.folders_own_counts(&sort), "not grouped");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Sorted and grouped by size with folders among the files, folders of any size (their
+    /// contents', when that is counted) have one heading, first in both directions.
+    #[test]
+    fn folders_among_the_files_have_one_heading() {
+        rust_i18n::set_locale("en");
+        let today = Today {
+            day: 20_000,
+            offset: 0,
+        };
+        let entries = vec![
+            Entry::new("small-dir", EntryKind::Dir, 10, None, 0),
+            Entry::new("small.txt", EntryKind::File, 100, None, 0),
+            Entry::new("big-dir", EntryKind::Dir, 5_000_000, None, 0),
+            Entry::new("big.txt", EntryKind::File, 500_000_000, None, 0),
+        ];
+        let folder = arke_core::format::type_label(&entries[0]);
+        let grouping = Grouping {
+            on: true,
+            ..Grouping::default()
+        };
+        for ascending in [true, false] {
+            let sort = SortSpec::by(SortColumn::Size, ascending, true);
+            let spec = crate::explorer::sort_filter::sectioned_sort(sort, grouping, today);
+            let mut list = entries.clone();
+            spec.sort(&mut list);
+            let apart = spec.folders_apart();
+            let rows = build(&list, |_| 0, spec.column, apart, today, &HashSet::new()).0;
+            let headers: Vec<(&str, usize)> = (rows.iter())
+                .filter_map(|row| match row {
+                    Row::Header { label, count, .. } => Some((label.as_ref(), *count)),
+                    Row::Item(_) => None,
+                })
+                .collect();
+            assert_eq!(headers.len(), 3, "{headers:?}");
+            assert_eq!(headers[0], (folder.as_str(), 2), "ascending {ascending}");
+        }
+    }
+
     #[test]
     fn collapsed_sections_keep_their_header_and_lose_their_rows() {
         rust_i18n::set_locale("en");
@@ -1124,7 +1502,7 @@ mod tests {
         let (rows, _) = build(&entries, |_| 0, SortColumn::Name, true, today, &collapsed);
         let grid = GridGroups::new(
             ListOf(std::sync::Weak::new()),
-            (SortColumn::Name, true, 0, 3),
+            (Some((SortColumn::Name, true, 0)), 3),
             &rows,
             3,
         );
@@ -1132,10 +1510,16 @@ mod tests {
         let ranges: Vec<_> = grid.rows.iter().map(|(r, _)| r.clone()).collect();
         assert_eq!(ranges, [0..1, 4..5]);
         assert_eq!(grid.slots.len(), 3 + 2 * TILE_SLOTS);
-        assert_eq!(grid.hidden, [(1..4, 5)]);
+        // A's header comes after the folders' header and their row.
+        let a_header = 1 + TILE_SLOTS;
+        assert_eq!(grid.hidden, [(1..4, a_header)]);
         assert_eq!(grid.row_of(2), None);
         assert_eq!(grid.row_of(4), Some(1));
-        assert_eq!(grid.slot_of(2), 5, "a hidden item scrolls to its header");
+        assert_eq!(
+            grid.slot_of(2),
+            a_header,
+            "a hidden item scrolls to its header"
+        );
         // Down from docs goes over A to b1; up comes back.
         assert_eq!(grid.step(0, 1), 4);
         assert_eq!(grid.step(4, -1), 0);

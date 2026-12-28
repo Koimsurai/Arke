@@ -1,13 +1,19 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Home, Settings and Recycle Bin are pages owned by a single tab, so they can sit beside folder tabs
 //! as in Files. A page survives tab switches and closes only when its tab navigates away or is closed.
 
 use std::path::PathBuf;
 
-use gpui::{App, Context, EntityId, Window};
+use gpui::prelude::*;
+use gpui::{App, Context, EntityId, Window, div};
 
 use super::Workspace;
 use crate::assets::Icon;
 use crate::explorer::PageClosed;
+use crate::theme;
 
 /// The owning tab: its list view (which side in dual pane) and the folder it was on when the page opened.
 #[derive(Clone, Debug)]
@@ -19,13 +25,6 @@ pub(super) struct Owner {
     /// For an own tab: the tab it was opened from, shown again when the page closes (like a
     /// browser), instead of whichever tab happens to be next to it.
     opener: Option<EntityId>,
-}
-
-impl Owner {
-    /// The tab was opened just for this page.
-    pub(super) const fn own_tab(&self) -> bool {
-        self.own_tab
-    }
 }
 
 /// The pages open in the window's tabs, each with the tab that owns it: every tab may have its
@@ -46,6 +45,10 @@ pub(super) struct Pages {
     )>,
     /// Open Home pages, one per tab at most.
     pub(super) homes: Vec<super::home_page::HomeView>,
+    /// The favorite last moved on Home, while they are in groups.
+    pub(super) home_move: Option<super::home_page::HomeMove>,
+    /// Home was off when this window was last drawn (`Settings::home_on`).
+    pub(super) home_off: bool,
     /// Open What's new page.
     pub(super) whats_new: Option<super::whats_new_page::WhatsNewView>,
     /// Open welcome page (`welcome.rs`).
@@ -71,11 +74,11 @@ pub(super) enum PageKind {
 impl PageKind {
     fn title(self) -> String {
         let title = match self {
-            Self::Settings => rust_i18n::t!("settings.title"),
-            Self::Recycle => rust_i18n::t!("recycle.title"),
-            Self::Home => rust_i18n::t!("home.title"),
-            Self::WhatsNew => rust_i18n::t!("whats_new.title"),
-            Self::Welcome => rust_i18n::t!("onboarding.welcome"),
+            Self::Settings => t!("settings.title"),
+            Self::Recycle => t!("recycle.title"),
+            Self::Home => t!("home.title"),
+            Self::WhatsNew => t!("whats_new.title"),
+            Self::Welcome => t!("onboarding.welcome"),
         };
         title.into_owned()
     }
@@ -396,6 +399,57 @@ impl Workspace {
         None
     }
 
+    /// The questions of the pane the page shown covers (whether to delete a folder of the tree),
+    /// over the page. Once one is answered the keyboard goes to the page, not to the list, which
+    /// isn't drawn.
+    pub(super) fn render_covered_questions(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui::AnyElement> {
+        let Some(page) = self.page_focus(cx) else {
+            return Vec::new();
+        };
+        let view = self.active_view().clone();
+        let questions = view.update(cx, |e, cx| e.render_questions(window, cx));
+        if questions.is_empty() && gpui::Focusable::focus_handle(&view, cx).is_focused(window) {
+            window.focus(&page, cx);
+        }
+        questions
+    }
+
+    /// `page` (Settings, the Recycle Bin, What's new) with the notices of the pane it covers: what
+    /// Ctrl+Z or the sidebar's menu did, or couldn't do, shows there too. Home draws them itself.
+    pub(super) fn over_covered_pane(
+        &self,
+        page: gpui::AnyElement,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        // The bin has notices of its own in the same place.
+        let taken = self.recycle_open() && self.recycle_has_toasts(cx);
+        let view = self.active_view().clone();
+        let toasts = view
+            .update(cx, |e, cx| e.render_toast_stack(cx))
+            .filter(|_| !taken);
+        div()
+            .relative()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .child(page)
+            .children(toasts.map(|toasts| {
+                // The paper's edges, as in a pane.
+                div()
+                    .absolute()
+                    .inset_0()
+                    .mr(theme::paper_gap())
+                    .mb(theme::paper_gap())
+                    .child(toasts)
+            }))
+            .into_any_element()
+    }
+
     /// Page shown in this list view, used for the tab title.
     pub(super) fn page_title(&self, view: EntityId) -> Option<(String, Icon)> {
         self.pages.title_of(view)
@@ -427,6 +481,17 @@ impl Workspace {
             self.activate(ix, window, cx);
         }
         true
+    }
+
+    /// The tab What's new was opened from, while it still shows a folder.
+    pub(super) fn folder_before_whats_new(&self) -> Option<usize> {
+        let opener = self.pages.whats_new.as_ref()?.owner.opener?;
+        let ix = self
+            .tabs
+            .iter()
+            .position(|t| t.panes.iter().any(|p| p.view.entity_id() == opener))?;
+        let shown = self.tabs[ix].view().entity_id();
+        self.pages.kind_of(shown).is_none().then_some(ix)
     }
 
     /// A middle click on a page's entry (Home, Settings, the Recycle Bin): the page opens in a
@@ -493,7 +558,7 @@ impl Workspace {
     /// Opens a tab for a page, at the current folder, at the end of the tabs.
     pub(super) fn open_page_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let path = self.current_dir(cx);
-        let at = self.tabs.len();
+        let at = self.end_of_tabs();
         self.pages.opener = Some(self.active_view().entity_id());
         self.open_tab(path, at, true, window, cx);
     }
@@ -544,9 +609,10 @@ impl Workspace {
             return format!("{page} - Arke");
         }
         let explorer = view.read(cx);
-        match explorer.display_path() {
-            Some(_) => format!("{} - Arke", explorer.tab_title()),
-            None => "Arke".into(),
+        if explorer.display_path().is_some() || explorer.shows_shelf() {
+            format!("{} - Arke", explorer.tab_title())
+        } else {
+            "Arke".into()
         }
     }
 

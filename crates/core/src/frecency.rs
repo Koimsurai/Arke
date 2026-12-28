@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Frecency: how often and how recently the user opened a file or visited a folder, so search can
 //! put the copy they actually use first among same-name results.
 //!
@@ -294,6 +298,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn visits_add_up_and_fade() {
         let mut f = Frecency::default();
         let p = Path::new(r"C:\work\report.docx");
@@ -358,6 +363,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn loading_drops_faded_and_broken_items() {
         let visit = |path: &str, weight: f64, last: u64| Visit {
             path: PathBuf::from(path),
@@ -379,6 +385,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn absorbing_adds_visits_made_while_loading() {
         let mut saved = Frecency::default();
         saved.record(Path::new(r"C:\a"), true, NOW);
@@ -392,6 +399,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn snapshot_lists_strongest_first() {
         let mut f = Frecency::default();
         f.record(Path::new(r"C:\one"), true, NOW);

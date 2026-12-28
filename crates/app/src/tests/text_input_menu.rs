@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests for the right-click edit menu of text boxes (rename box, address bar editor).
 
 use gpui::{Focusable as _, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, point, px};
@@ -207,6 +211,19 @@ fn clicking_away_closes_the_menu(cx: &mut TestAppContext) {
     );
 }
 
+/// #1121: a click on the address bar's blank end shows the path selected, and Ctrl+C copies it.
+#[gpui::test]
+fn a_click_on_the_address_bar_then_ctrl_c_copies_it(cx: &mut TestAppContext) {
+    let (_view, cx) = rename_setup(cx);
+    let blank = cx.debug_bounds("path-blank").expect("the bar's blank end");
+    cx.simulate_click(blank.center(), Modifiers::none());
+    cx.run_until_parked();
+    assert!(super::path_bar::editing_path(cx));
+    cx.simulate_keystrokes("ctrl-c");
+    cx.run_until_parked();
+    assert_eq!(clipboard(cx).as_deref(), Some(r"C:\r"));
+}
+
 /// The address bar: its own menu while showing the breadcrumbs, the edit menu while typing.
 #[gpui::test]
 fn address_bar_edit_menu_only_while_editing(cx: &mut TestAppContext) {
@@ -361,8 +378,8 @@ fn settings_field_edit_menu_from_the_keyboard(cx: &mut TestAppContext) {
     cx.dispatch_action(crate::workspace::OpenSettings);
     cx.run_until_parked();
     // Appearance, where the accent's hex field is.
-    settings_category(cx, &rust_i18n::t!("settings.appearance"));
-    expand_card(cx, &rust_i18n::t!("settings.custom"));
+    settings_category(cx, &t!("settings.appearance"));
+    expand_card(cx, &t!("settings.custom"));
     let input = read_settings(&ws, cx, |p, _| p.accent_input_for_test()).expect("hex field");
     let hex = text(&input, cx);
     cx.update(|window, cx| {
@@ -615,7 +632,20 @@ fn the_search_box_holding_a_query_takes_clicks_like_a_text_box(cx: &mut TestAppC
     cx.simulate_mouse_down(start, MouseButton::Right, Modifiers::none());
     cx.simulate_mouse_up(start, MouseButton::Right, Modifiers::none());
     cx.run_until_parked();
-    assert!(focused(cx));
+    // The screen reader `focused` reads through hears the box's edit menu, on its first row, with
+    // that row's key (#1842); the box keeps the keys.
+    let row = super::screen::Screen::read(cx)
+        .focused()
+        .map(|n| (n.role().to_owned(), n.json().clone()))
+        .expect("a row is focused");
+    assert_eq!(row.0, "MenuItem");
+    let keys = match input.read_with(cx, |i, _| i.menu_choice()) {
+        Some(E::Undo) => "Ctrl+Z",
+        Some(E::Paste) => "Ctrl+V",
+        other => panic!("another row is first: {other:?}"),
+    };
+    assert_eq!(row.1["aria"]["keyboard_shortcut"], keys, "{}", row.1);
+    assert!(input.read_with(cx, |i, _| i.menu_rows().is_some()));
     assert!(menu_labels(&view, cx).is_none(), "not the list's menu");
     assert_eq!(input.read_with(cx, |i, _| i.selection()), 0..0);
     click_item(E::SelectAll, cx);
@@ -624,6 +654,7 @@ fn the_search_box_holding_a_query_takes_clicks_like_a_text_box(cx: &mut TestAppC
 
 /// Tab completing a typed path can be taken back with Ctrl+Z (it used to wipe Undo).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_tab_completed_path_can_be_undone(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![dir("Docs"), dir("Downloads")]);
@@ -640,6 +671,23 @@ fn a_tab_completed_path_can_be_undone(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("ctrl-z");
     assert_eq!(view.update(cx, |v, cx| v.path_text(cx)), r"C:\p\do");
     assert!(super::path_bar::editing_path(cx));
+}
+
+/// #2565: Shift+Backspace erases like Backspace, as in a Windows edit box (some input methods send
+/// it to replace what was typed).
+#[gpui::test]
+fn shift_backspace_erases_like_backspace(cx: &mut TestAppContext) {
+    let (view, cx) = rename_setup(cx);
+    cx.simulate_keystrokes("ctrl-l");
+    let input = path_input(&view, cx);
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("abcd");
+    cx.run_until_parked();
+
+    cx.simulate_keystrokes("shift-backspace");
+    assert_eq!(text(&input, cx), "abc");
+    cx.simulate_keystrokes("shift-left shift-left shift-backspace");
+    assert_eq!(text(&input, cx), "a", "a selection is erased whole");
 }
 
 /// Ctrl with the arrows, Backspace and Delete works by word, as in a Windows edit box; in a path
@@ -674,6 +722,27 @@ fn ctrl_moves_selects_and_erases_by_word(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("end shift-home backspace");
     assert_eq!(text(&input, cx), "");
     assert!(super::path_bar::editing_path(cx), "still editing");
+}
+
+/// In a one-line box Shift+Up selects to the start of the text and Shift+Down to its end, as in a
+/// Windows edit box (#1593).
+#[gpui::test]
+fn shift_up_and_down_select_to_the_ends_of_a_one_line_box(cx: &mut TestAppContext) {
+    let (view, cx) = rename_setup(cx);
+    cx.simulate_keystrokes("end f2");
+    let input = rename_input(&view, cx);
+    cx.run_until_parked();
+    let selection = |cx: &mut VisualTestContext| input.read_with(cx, |i, _| i.selection());
+    cx.simulate_keystrokes("home right right shift-down");
+    assert_eq!(selection(cx), 2..11, "to the end");
+    cx.simulate_keystrokes("shift-up");
+    assert_eq!(
+        selection(cx),
+        0..2,
+        "back past the start of the selection, to the start"
+    );
+    cx.simulate_keystrokes("shift-down");
+    assert_eq!(selection(cx), 2..11, "and to the end again");
 }
 
 /// Double-click selects the word under the pointer, triple-click the whole text (#284).

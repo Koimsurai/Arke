@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Recycle Bin items: telling them apart, deleting them for good, and removing what is left of
 //! them in the bin once they are put back.
 
@@ -54,7 +58,9 @@ pub fn purge_recycled(
             shown: item.from.join(&item.name),
         })
         .collect();
+    let started = std::time::Instant::now();
     let result = purge::purge_bin(&entries, progress);
+    super::perform::summarize(items.len(), started, progress, &result);
     let mut bins: Vec<&Path> = entries.iter().filter_map(|e| e.data.parent()).collect();
     bins.sort_unstable();
     bins.dedup();

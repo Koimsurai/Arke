@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Tests of the saved index files: using a fresh one, choosing between the two, refusing old ones.
 
 use super::*;
@@ -7,6 +11,7 @@ use crate::index_service::cache::{alt_path, save, usable_caches};
 /// Passive mode (network location not opened yet): loads the saved results but never walks or
 /// watches.
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn passive_mode_only_reads_the_cache() {
     let (_, cache, _tmp) = temp_cache("passive");
     let fs = FakeFs::new();
@@ -36,6 +41,7 @@ fn passive_mode_only_reads_the_cache() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_fresh_cache_is_used_without_rescanning() {
     let tmp_dir = tempfile::tempdir().unwrap();
     let dir = tmp_dir.path().to_path_buf();
@@ -97,7 +103,6 @@ fn older_and_newer() -> (Index, Index) {
         &|| {},
         false,
     );
-    let mut overlay = Overlay::default();
     let seen = Seen {
         is_dir: false,
         hidden: false,
@@ -106,11 +111,22 @@ fn older_and_newer() -> (Index, Index) {
         size: 1,
         modified: 0,
     };
-    overlay.record(PathBuf::from(r"C:\old\new-report.txt"), Some(seen));
+    let mut older = older;
+    older.index_children();
+    let older = Arc::new(older);
+    let mut delta = Delta::new(Arc::clone(&older));
+    delta.record(Path::new(r"C:\old\new-report.txt"), Some(&seen));
     let newer = older
-        .merged(&overlay, &BuildRules::default(), &AtomicBool::new(false))
+        .merged(
+            Some(&delta),
+            None,
+            &BuildRules::default(),
+            &AtomicBool::new(false),
+        )
         .unwrap()
         .index;
+    drop(delta);
+    let older = Arc::try_unwrap(older).expect("the delta was its only other holder");
     assert!(newer.built_at() > older.built_at());
     (older, newer)
 }
@@ -124,6 +140,7 @@ fn start_fresh(cache: &Path) -> IndexService {
 /// Black-tech #6: which saved file to load is decided from the headers alone, newest first
 /// whatever its name; only that one is opened.
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn loads_the_newer_saved_file_by_its_header() {
     let dir = std::env::temp_dir().join(format!("arke-index-newer-{}", std::process::id()));
     let cache = dir.join("index.bin");
@@ -153,6 +170,7 @@ fn loads_the_newer_saved_file_by_its_header() {
 
 /// A newer file that is damaged past its header: the older one is opened instead.
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn falls_back_to_the_older_file_when_the_newer_is_damaged() {
     let dir = std::env::temp_dir().join(format!("arke-index-damaged-{}", std::process::id()));
     let cache = dir.join("index.bin");
@@ -181,6 +199,7 @@ fn falls_back_to_the_older_file_when_the_newer_is_damaged() {
 
 /// A file saved by a version with the previous format is rebuilt and replaced.
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn an_index_saved_in_the_previous_format_is_rebuilt() {
     let dir = std::env::temp_dir().join(format!("arke-index-oldformat-{}", std::process::id()));
     let cache = dir.join("index.bin");

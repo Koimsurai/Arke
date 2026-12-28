@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Systems Arke isn't ported to yet: stand-ins with the names and signatures the facades give on
 //! Windows, so the app builds there and the shared code stays honest. Nothing here works; a port
 //! replaces this module with one of its own beside `windows.rs`.
@@ -9,15 +13,19 @@
 //! listener, a video player) has none here: it is an enum without variants.
 
 use std::path::{Path, PathBuf};
+#[cfg(not(target_os = "linux"))]
 use std::sync::Arc;
+#[cfg(not(target_os = "linux"))]
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::platform::error::PlatformError;
 use crate::platform::types::OpProgress;
 
+#[cfg(not(target_os = "linux"))] // Ported: `linux/shell.rs`.
 pub(crate) mod shell;
 pub(crate) mod sys;
 
+#[cfg(not(target_os = "linux"))]
 pub(crate) use shell::SystemShell;
 
 /// The files a drop or the clipboard stands for that aren't on disk yet: never read here
@@ -45,10 +53,37 @@ impl VirtualDrop {
     pub(crate) fn extract(self, _stage: &Path, _progress: &OpProgress) -> Extraction {
         match self {}
     }
+
+    /// Whether the files are written into `dest` itself.
+    pub(crate) fn goes_straight_in(&self, _dest: &Path) -> bool {
+        match *self {}
+    }
+
+    /// Writes the files straight into `dest`.
+    pub(crate) fn extract_into(self, _dest: &Path, _progress: &OpProgress) -> Extraction {
+        match self {}
+    }
+
+    /// What tells the files' program how the drop or paste went.
+    pub(crate) fn feedback(&mut self) -> Option<Feedback> {
+        match *self {}
+    }
+}
+
+/// What tells the program a drop's or paste's virtual files came from how it went: never made
+/// here, as no such files are read.
+pub(crate) enum Feedback {}
+
+impl Feedback {
+    /// Tells the program its files were copied.
+    pub(crate) fn copied(self) {
+        match self {}
+    }
 }
 
 /// A ring of textures a video host draws frames into, as GPUI has it on Windows. Nothing draws
 /// one here: no video plays (`Shell::open_video` finds no player), so none is made.
+#[cfg(not(target_os = "linux"))] // Ported: `linux/video.rs`.
 #[derive(Clone, Debug)]
 pub(crate) struct SharedTexture {
     /// Names the ring.
@@ -63,13 +98,16 @@ pub(crate) struct SharedTexture {
     pub(crate) height: u32,
 }
 
+#[cfg(not(target_os = "linux"))]
 impl SharedTexture {
-    /// The texture holding the frame to draw.
+    /// The texture holding the frame to draw (the tests ask; nothing draws one here).
+    #[cfg(test)]
     pub(crate) fn current_index(&self) -> usize {
         self.current.load(Ordering::Acquire)
     }
 }
 
+#[cfg(not(target_os = "linux"))]
 impl PartialEq for SharedTexture {
     fn eq(&self, other: &Self) -> bool {
         self.id == other.id
@@ -79,6 +117,7 @@ impl PartialEq for SharedTexture {
     }
 }
 
+#[cfg(not(target_os = "linux"))]
 impl Eq for SharedTexture {}
 
 /// "Open folders in Arke": no file manager to stand in for here, so nothing is registered,
@@ -86,9 +125,12 @@ impl Eq for SharedTexture {}
 pub(crate) mod takeover {
     use std::path::PathBuf;
 
-    use gpui::{App, Entity};
+    use gpui::App;
+    #[cfg(not(target_os = "linux"))]
+    use gpui::Entity;
 
     use crate::platform::takeover::OpenRequest;
+    #[cfg(not(target_os = "linux"))]
     use crate::settings::SettingsStore;
 
     /// The watcher for the system file manager's new windows: there is none to watch.
@@ -111,21 +153,43 @@ pub(crate) mod takeover {
         }
     }
 
+    /// What follows whether the "open the file manager" key skips the registration: nothing to
+    /// follow here.
+    pub(crate) enum DirectLaunchWatch {}
+
+    impl DirectLaunchWatch {
+        /// Never starts: no key skips a registration here.
+        pub(crate) fn start(_tx: flume::Sender<()>) -> Option<Self> {
+            None
+        }
+    }
+
     /// Whether the "open the file manager" key skips the registration: no such key here.
     pub(crate) fn key_skips_handler() -> bool {
         false
     }
 
+    /// What [`key_skips_handler`] read: nothing here.
+    pub(crate) fn key_skips_handler_details() -> String {
+        "no such key here".to_owned()
+    }
+
+    /// Whether the "open the file manager" key is to open Arke: nothing follows it here.
+    pub(crate) fn set_key_wanted(_wanted: bool) {}
+
     /// Passes the system's calls on to the resident Arke: none come here, so it returns at once.
+    #[cfg(not(target_os = "linux"))] // Ported: `linux/takeover.rs`.
     pub(crate) fn forward_until_idle() {}
 
     /// Whether `arg` is how the system starts Arke to answer its calls: never here.
+    #[cfg(not(target_os = "linux"))] // Ported: `linux/takeover.rs`.
     pub(crate) fn is_server_start_arg(_arg: &str) -> bool {
         false
     }
 
     /// Answers the system's calls while resident: there are none to register for, so the
     /// receiver says it didn't work.
+    #[cfg(not(target_os = "linux"))] // Ported: `linux/takeover.rs`.
     pub(crate) fn serve() -> flume::Receiver<bool> {
         let (tx, rx) = flume::bounded(1);
         let _ = tx.send(false);
@@ -177,11 +241,13 @@ pub(crate) mod takeover {
     pub(crate) fn fix_admin_programs(_cx: &mut App) {}
 
     /// Who handles folders now, for a bug report: no registration to describe here.
+    #[cfg(not(target_os = "linux"))] // Ported: `linux/takeover.rs`.
     pub(crate) fn describe_registration() -> Vec<String> {
         Vec::new()
     }
 
     /// Keeps the registration in step with the setting: there is none to keep here.
+    #[cfg(not(target_os = "linux"))] // Ported: `linux/takeover.rs`.
     pub(crate) fn follow_registration(
         _store: &Entity<SettingsStore>,
         _resident: bool,
@@ -190,11 +256,13 @@ pub(crate) mod takeover {
     }
 
     /// `arke --restore-explorer`: nothing was registered here, so nothing is left to undo.
+    #[cfg(not(target_os = "linux"))] // Ported: `linux/takeover.rs`.
     pub(crate) fn restore_cli() -> bool {
         true
     }
 
     /// Whether this process may change how the system opens folders: there is nothing to change.
+    #[cfg(not(target_os = "linux"))] // Ported: `linux/takeover.rs`.
     pub(crate) fn registration_allowed() -> bool {
         false
     }
@@ -222,10 +290,14 @@ pub(crate) mod tray {
 
     /// Takes the icon away: there is none.
     pub(crate) fn remove() {}
+
+    /// Shows a notification: none here.
+    pub(crate) fn notify(_title: &str, _text: &str) {}
 }
 
 /// HTTPS GETs: Arke has no HTTP stack of its own, and the system's isn't wired up here, so every
 /// request fails.
+#[cfg(not(target_os = "linux"))] // Ported: `linux/http.rs`.
 pub(crate) mod http {
     use crate::platform::http::HttpError;
 

@@ -65,11 +65,45 @@ struct DirectWriteState {
     custom_font_collection: IDWriteFontCollection1,
     fonts: Vec<FontInfo>,
     font_to_font_id: HashMap<Font, FontId>,
+    /// The font of each font face met so far, by the face's address.
     font_info_cache: HashMap<usize, FontId>,
+    /// Arke: the faces in `font_info_cache` that DirectWrite picked itself, held so that their
+    /// addresses stay theirs. Upstream only kept the address: once DirectWrite let go of the face,
+    /// a face of another font could be made there and its glyph ids were drawn with the font
+    /// cached for the address, as unrelated characters.
+    picked_faces: Vec<IDWriteFontFace3>,
     layout_line_scratch: Vec<u16>,
     /// Locale text is laid out in. DirectWrite's font fallback picks fonts by it, so Han
     /// characters take the shapes of that locale (Arke: see `set_locale`).
     layout_locale: HSTRING,
+    /// Arke: the fallback for CJK punctuation and full-width forms when `layout_locale` is not a
+    /// CJK one (see `symbol_fallback`). `None` when the system's own fallback already serves
+    /// the locale.
+    symbol_fallback: Option<IDWriteFontFallback>,
+}
+
+/// Arke: the ranges of CJK punctuation and full-width forms: `（）：，。「」` in file names.
+/// Han characters are left to the system's fallback, which handles them under any locale.
+const SYMBOL_RANGES: [(u32, u32); 3] = [(0x3000, 0x303F), (0xFE30, 0xFE4F), (0xFF00, 0xFFEF)];
+
+/// Arke: the CJK fonts that carry those characters, in the order tried.
+const SYMBOL_FAMILIES: [&str; 5] = [
+    "Microsoft YaHei UI",
+    "Microsoft JhengHei UI",
+    "Yu Gothic UI",
+    "Malgun Gothic",
+    "MS Gothic",
+];
+
+/// Arke: whether text laid out in `locale` needs [`DirectWriteState::symbol_fallback`]. With a
+/// Chinese, Japanese or Korean locale DirectWrite's own fallback picks a CJK font for these
+/// characters; with another (the English UI on an English system) it can pick a font that
+/// lacks them, and they are drawn as boxes (#2249).
+fn needs_symbol_fallback(locale: &str) -> bool {
+    let language = locale.split(['-', '_']).next().unwrap_or_default();
+    !["zh", "ja", "ko"]
+        .iter()
+        .any(|cjk| language.eq_ignore_ascii_case(cjk))
 }
 
 impl DirectWriteTextSystem {
@@ -115,6 +149,10 @@ impl DirectWriteTextSystem {
         };
 
         let layout_locale = components.locale.clone();
+        let symbol_fallback =
+            DirectWriteState::generate_symbol_fallback(&components.factory, &layout_locale)
+                .log_err()
+                .flatten();
         Ok(Self {
             components,
             state: RwLock::new(DirectWriteState {
@@ -123,8 +161,10 @@ impl DirectWriteTextSystem {
                 fonts: Vec::new(),
                 font_to_font_id: HashMap::default(),
                 font_info_cache: HashMap::default(),
+                picked_faces: Vec::new(),
                 layout_line_scratch: Vec::new(),
                 layout_locale,
+                symbol_fallback,
             }),
         })
     }
@@ -215,6 +255,11 @@ impl PlatformTextSystem for DirectWriteTextSystem {
         if state.layout_locale == wanted {
             return Ok(false);
         }
+        // The fallback depends on the locale only through `needs_symbol_fallback`.
+        state.symbol_fallback =
+            DirectWriteState::generate_symbol_fallback(&self.components.factory, &wanted)
+                .log_err()
+                .flatten();
         state.layout_locale = wanted;
         Ok(true)
     }
@@ -265,6 +310,26 @@ impl DirectWriteState {
         let font_id = font_id?;
         self.font_to_font_id.insert(font.clone(), font_id);
         Some(font_id)
+    }
+
+    /// Arke: the font that draws the glyph ids of `face`: `font_id`, found by the face's family,
+    /// weight and style, when it is from the same font file. The names can lead to another file
+    /// (two fonts of one name, fonts still being registered as Windows starts), whose glyph ids
+    /// are other characters: then a font of the face itself.
+    fn font_drawing(&mut self, font_id: FontId, face: &IDWriteFontFace3) -> FontId {
+        let named = &self.fonts[font_id.0];
+        if same_font_file(&named.font_face, face) {
+            return font_id;
+        }
+        let own = FontInfo {
+            font_family_h: named.font_family_h.clone(),
+            font_face: face.clone(),
+            features: named.features.clone(),
+            fallbacks: named.fallbacks.clone(),
+            font_collection: named.font_collection.clone(),
+        };
+        self.fonts.push(own);
+        FontId(self.fonts.len() - 1)
     }
 
     fn add_fonts(
@@ -359,6 +424,27 @@ impl DirectWriteState {
             }
             let system_fallbacks = factory.GetSystemFontFallback()?;
             builder.AddMappings(&system_fallbacks)?;
+            Ok(Some(builder.CreateFontFallback()?))
+        }
+    }
+
+    /// Arke: a fallback that serves [`SYMBOL_RANGES`] from the CJK fonts first and everything else
+    /// as the system does, for a layout locale that is not CJK. Built once per locale change, not
+    /// per layout; text the font itself covers never reaches the fallback.
+    fn generate_symbol_fallback(
+        factory: &IDWriteFactory5,
+        locale: &HSTRING,
+    ) -> Result<Option<IDWriteFontFallback>> {
+        if !needs_symbol_fallback(&locale.to_string()) {
+            return Ok(None);
+        }
+        unsafe {
+            let builder = factory.CreateFontFallbackBuilder()?;
+            let ranges = SYMBOL_RANGES.map(|(first, last)| DWRITE_UNICODE_RANGE { first, last });
+            let families = SYMBOL_FAMILIES.map(HSTRING::from);
+            let family_ptrs = families.each_ref().map(|family| family.as_ptr());
+            builder.AddMapping(&ranges, &family_ptrs, None, None, None, 1.0)?;
+            builder.AddMappings(&factory.GetSystemFontFallback()?)?;
             Ok(Some(builder.CreateFontFallback()?))
         }
     }
@@ -535,6 +621,8 @@ impl DirectWriteState {
                     )?
                     .cast()?;
                 if let Some(ref fallbacks) = font_info.fallbacks {
+                    format.SetFontFallback(fallbacks)?;
+                } else if let Some(ref fallbacks) = self.symbol_fallback {
                     format.SetFontFallback(fallbacks)?;
                 }
 
@@ -1308,10 +1396,12 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
                             .select_and_cache_font(context.components, &font)
                             .ok_or_else(|| Error::new(DWRITE_E_NOFONT, "Failed to create font"))?,
                     };
+                    let font_id = context.text_system.font_drawing(font_id, font_face);
                     context
                         .text_system
                         .font_info_cache
                         .insert(font_face_key, font_id);
+                    context.text_system.picked_faces.push(font_face.clone());
                     windows::core::Result::Ok(font_id)
                 },
                 Ok,
@@ -1618,6 +1708,37 @@ fn get_font_names_from_collection(
     }
 }
 
+/// Arke: whether two faces are of the same font in the same file, whatever their weight on its
+/// axes or simulations: a glyph id is the same character in both. True when it can't be told.
+fn same_font_file(a: &IDWriteFontFace3, b: &IDWriteFontFace3) -> bool {
+    /// The face's index in its file, and what its loader knows the file by.
+    fn file(face: &IDWriteFontFace3) -> Option<(u32, Vec<u8>)> {
+        // SAFETY: plain DirectWrite calls; `file` is a local with room for the one file asked
+        // for, and the key is copied while the file that owns it is alive.
+        unsafe {
+            let mut count = 1;
+            let mut file: Option<IDWriteFontFile> = None;
+            face.GetFiles(&mut count, Some(&mut file)).ok()?;
+            let file = file?;
+            let (mut key, mut len) = (std::ptr::null_mut(), 0);
+            file.GetReferenceKey(&mut key, &mut len).ok()?;
+            if key.is_null() {
+                return None;
+            }
+            let key = std::slice::from_raw_parts(key.cast::<u8>().cast_const(), len as usize);
+            Some((face.GetIndex(), key.to_vec()))
+        }
+    }
+    // SAFETY: plain DirectWrite calls.
+    if unsafe { a.GetGlyphCount() != b.GetGlyphCount() } {
+        return false;
+    }
+    match (file(a), file(b)) {
+        (Some(a), Some(b)) => a == b,
+        _ => true,
+    }
+}
+
 fn font_face_to_font(font_face: &IDWriteFontFace3, locale: &HSTRING) -> Option<Font> {
     let localized_family_name = unsafe { font_face.GetFamilyNames().log_err() }?;
     let family_name = get_name(localized_family_name, locale).log_err()?;
@@ -1821,6 +1942,18 @@ mod tests {
     };
     use std::sync::Arc;
     use windows::Win32::Graphics::DirectWrite::{DWRITE_FONT_STRETCH_NORMAL, DWRITE_TEXT_METRICS};
+    use windows::core::{IUnknown, Interface as _};
+
+    #[test]
+    fn symbol_fallback_is_for_non_cjk_locales_only() {
+        use crate::direct_write::needs_symbol_fallback;
+        for locale in ["en-US", "en", "de-DE", "ru-RU", "pt-BR", ""] {
+            assert!(needs_symbol_fallback(locale), "{locale}");
+        }
+        for locale in ["zh-CN", "zh-TW", "zh-Hant-HK", "ja-JP", "ko-KR", "ZH-cn", "ja"] {
+            assert!(!needs_symbol_fallback(locale), "{locale}");
+        }
+    }
 
     #[test]
     fn tabs_preserve_native_advances_and_cursor() -> Result<()> {
@@ -1944,6 +2077,76 @@ mod tests {
                 }
             }
         }
+        Ok(())
+    }
+
+    /// Arke: every glyph id is one of the font its run names, however many fonts DirectWrite
+    /// picked by itself and let go of again in between.
+    #[test]
+    fn glyphs_belong_to_the_font_of_their_run() -> Result<()> {
+        let system = DirectWriteTextSystem::new()?;
+        let families = system.all_font_names();
+        let text = "常规 설정 カナ ไทย Жя Aa 界";
+        let (mut wrong, mut glyphs) = (Vec::new(), 0);
+        for round in 0..6 {
+            for (ix, family) in families.iter().enumerate() {
+                let Ok(font_id) = system.font_id(&Font {
+                    family: family.clone().into(),
+                    weight: [FontWeight::NORMAL, FontWeight::SEMIBOLD, FontWeight::BOLD]
+                        [(round + ix) % 3],
+                    ..Default::default()
+                }) else {
+                    continue;
+                };
+                let layout = system.layout_line(
+                    text,
+                    px(12.0 + round as f32),
+                    &[FontRun {
+                        len: text.len(),
+                        font_id,
+                    }],
+                );
+                for run in &layout.runs {
+                    for glyph in &run.glyphs {
+                        let Some(ch) = text[glyph.index..].chars().next() else {
+                            continue;
+                        };
+                        // A font's own substitutions (Thai, small forms) aren't compared.
+                        if !matches!(ch, '常' | '规' | '설' | '정' | '界') {
+                            continue;
+                        }
+                        glyphs += 1;
+                        let own = system.glyph_for_char(run.font_id, ch);
+                        if own != Some(glyph.id) {
+                            let state = system.state.read();
+                            let named = &state.fonts[run.font_id.0].font_family_h;
+                            wrong.push(format!(
+                                "{round} {family}: {ch} is {:?}, {named} has {own:?}",
+                                glyph.id
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong[..wrong.len().min(30)].join("\n"));
+        // An address in the cache is that of a face still held, so no other can come to be there.
+        let state = system.state.read();
+        let held: std::collections::HashSet<usize> = state
+            .fonts
+            .iter()
+            .map(|font| &font.font_face)
+            .chain(&state.picked_faces)
+            .map(|face| face.cast::<IUnknown>().unwrap().as_raw().addr())
+            .collect();
+        let loose = state.font_info_cache.keys().filter(|k| !held.contains(k));
+        assert_eq!(loose.count(), 0);
+        eprintln!(
+            "{} families, {glyphs} glyphs, {} fonts, {} faces picked by DirectWrite",
+            families.len(),
+            state.fonts.len(),
+            state.picked_faces.len()
+        );
         Ok(())
     }
 

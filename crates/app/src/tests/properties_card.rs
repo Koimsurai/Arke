@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests for the cards of the Properties window: where the space goes, the checksum, unblock,
 //! the quick actions, the picture at the top, and the window's size and place.
 
@@ -35,17 +39,10 @@ fn no_picture(cx: &mut VisualTestContext) -> bool {
     cx.debug_bounds("props-picture").is_none() && cx.debug_bounds("props-icon").is_none()
 }
 
-fn wait_shell(what: &str, cond: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !cond() {
-        assert!(Instant::now() < deadline, "timed out waiting for: {what}");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
 /// What the space card draws: bytes per category (biggest first), the three biggest folders inside
 /// and the bar itself; the summary under the name says what is in the folder.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_space_card_shows_where_the_space_goes(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(
@@ -104,6 +101,41 @@ fn the_space_card_shows_where_the_space_goes(cx: &mut TestAppContext) {
     );
 }
 
+/// #1843: Tab reaches the space card (the bar with its legend, read as the whole split) and each
+/// of the biggest folders, which a screen reader reads as "name, size".
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_space_card_is_reached_with_the_keyboard(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\w", vec![dir("media"), dir("src")]);
+    fs.insert_dir(r"C:\w\media", vec![file("a.mp4", 9000)]);
+    fs.insert_dir(r"C:\w\src", vec![file("a.rs", 300)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = props(cx, &fs, &shell, &[(r"C:\w", true)]);
+    ready(cx, &view);
+    wait_for(cx, &view, "the count", |v| !v.is_counting_for_test());
+    let mut seen = Vec::new();
+    for _ in 0..40 {
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+        let on = read(cx)
+            .focused()
+            .map_or_else(String::new, |n| n.label().to_owned());
+        seen.push(on);
+    }
+    let heading = t!("props.space").into_owned();
+    assert!(
+        seen.iter()
+            .any(|l| l.starts_with(&heading) && l.contains("Video") && l.contains("Code")),
+        "the split: {seen:?}"
+    );
+    assert!(
+        seen.iter().any(|l| l.starts_with("media, ")),
+        "the biggest folder: {seen:?}"
+    );
+    assert!(seen.iter().any(|l| l.starts_with("src, ")), "{seen:?}");
+}
+
 /// A single file has no space card; several items have one, listing the folders picked.
 #[gpui::test]
 fn only_folders_and_several_items_get_a_space_card(cx: &mut TestAppContext) {
@@ -153,6 +185,7 @@ fn an_empty_folder_gets_no_space_card(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn several_items_share_one_space_card(cx: &mut TestAppContext) {
     let fs = file_fs();
     fs.insert_dir(r"C:\p\sub", vec![file("m.mp4", 4000)]);
@@ -175,6 +208,7 @@ fn several_items_share_one_space_card(cx: &mut TestAppContext) {
 
 /// The checksum is only worked out when asked for, shown in full and copyable.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_checksum_is_calculated_on_click_and_copied(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\h", vec![file("abc.txt", 3)]);
@@ -202,6 +236,7 @@ fn the_checksum_is_calculated_on_click_and_copied(cx: &mut TestAppContext) {
 /// The checksum from the keyboard: the keyboard stays on the row as Calculate turns into Cancel
 /// and then Copy, and Tab goes on from there (#795).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_checksum_row_keeps_the_keyboard(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\h", vec![file("abc.txt", 3)]);
@@ -238,6 +273,7 @@ fn the_checksum_row_keeps_the_keyboard(cx: &mut TestAppContext) {
 
 /// A checksum under way can be cancelled, and nothing arrives afterwards.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_checksum_can_be_cancelled(cx: &mut TestAppContext) {
     let size = 4 * 1024 * 1024;
     let fs = FakeFs::new();
@@ -284,6 +320,7 @@ fn a_cloud_file_has_no_checksum_button(cx: &mut TestAppContext) {
 /// The internet mark is found on files that carry it, offered for removal and removed; files
 /// without it, and cloud files, show nothing.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_downloaded_file_can_be_unblocked(cx: &mut TestAppContext) {
     let fs = file_fs();
     let shell = Arc::new(FakeShell::default());
@@ -334,6 +371,7 @@ fn a_cloud_file_is_not_checked_for_the_mark(cx: &mut TestAppContext) {
 /// The quick row for a file: Open runs the program, Copy path puts the quoted path on the
 /// clipboard.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn quick_actions_for_a_file(cx: &mut TestAppContext) {
     let fs = file_fs();
     let shell = Arc::new(FakeShell::default());
@@ -366,6 +404,7 @@ fn quick_actions_for_a_file(cx: &mut TestAppContext) {
 /// The quick row for a folder has Open in new tab and favorites (and takes it back); a drive
 /// only gets Open and Copy path.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn quick_actions_for_a_folder_and_a_drive(cx: &mut TestAppContext) {
     let fs = file_fs();
     let shell = Arc::new(FakeShell::default());
@@ -400,6 +439,7 @@ fn quick_actions_for_a_folder_and_a_drive(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn a_drive_has_only_open_and_copy(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     let shell = Arc::new(FakeShell::default());
@@ -434,12 +474,9 @@ fn quick_actions_show_things_in_arke(cx: &mut TestAppContext) {
         .expect("the window opens");
     cx.run_until_parked();
     wait_for_tab(cx, &ws, r"C:\a");
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !window.read_with(cx, |p, _| p.is_loaded_for_test()).unwrap() {
-        cx.run_until_parked();
-        assert!(Instant::now() < deadline, "the window never loaded");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait(cx, "the window never loaded", |cx| {
+        window.read_with(cx, |p, _| p.is_loaded_for_test()).unwrap()
+    });
     window.update(cx, |p, _, cx| p.open_in_new_tab(cx)).unwrap();
     cx.run_until_parked();
     let tabs = ws.update(cx, |ws, cx| tab_paths(ws, cx));
@@ -458,23 +495,16 @@ fn quick_actions_show_things_in_arke(cx: &mut TestAppContext) {
 }
 
 fn wait_for_tab(cx: &mut VisualTestContext, ws: &Entity<Workspace>, path: &str) {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        cx.run_until_parked();
-        if ws
-            .update(cx, |ws, cx| tab_paths(ws, cx))
+    wait(cx, "the tab", |cx| {
+        ws.update(cx, |ws, cx| tab_paths(ws, cx))
             .contains(&Some(PathBuf::from(path)))
-        {
-            return;
-        }
-        assert!(Instant::now() < deadline, "timed out waiting for the tab");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    });
 }
 
 /// A photo is the picture at the top, with its size in the summary; a video shows a frame; a
 /// cloud file that is not on this device only gets its icon (nothing of it is opened).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_picture_at_the_top(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     let bytes = png(8, 6);
@@ -513,6 +543,7 @@ fn a_text_file_has_no_dimensions_row(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_video_shows_a_frame(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(
@@ -576,6 +607,7 @@ fn a_cloud_video_gets_no_frame(cx: &mut TestAppContext) {
 /// With "apply to items inside" on, an attribute reaches everything in a folder; without it only
 /// the folder is touched.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn attributes_can_reach_the_items_inside(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\r", vec![dir("in"), file("a.txt", 1)]);
@@ -625,20 +657,15 @@ fn the_window_fits_its_content_and_remembers_its_place(cx: &mut TestAppContext) 
     assert!(!user);
 
     cx.update(|_, cx| {
-        SettingsStore::global(cx).update(cx, |store, cx| {
-            store.update(
-                |s| {
-                    s.properties_window = Some(PropertiesPlace {
-                        x: 100.,
-                        y: 80.,
-                        width: 800.,
-                        height: None,
-                        scale: None,
-                        other: serde_json::Map::new(),
-                    });
-                },
-                cx,
-            );
+        SettingsStore::global(cx).read(cx).state.change(|s| {
+            s.properties_window = Some(PropertiesPlace {
+                x: 100.,
+                y: 80.,
+                width: 800.,
+                height: None,
+                scale: None,
+                other: serde_json::Map::new(),
+            });
         });
     });
     let bounds = cx.update(|_, cx| crate::properties::start_bounds(None, cx));
@@ -652,20 +679,15 @@ fn the_window_fits_its_content_and_remembers_its_place(cx: &mut TestAppContext) 
     );
     // A width from the old, narrow window would give a single column: the new default is used.
     cx.update(|_, cx| {
-        SettingsStore::global(cx).update(cx, |store, cx| {
-            store.update(
-                |s| {
-                    s.properties_window = Some(PropertiesPlace {
-                        x: 100.,
-                        y: 80.,
-                        width: 500.,
-                        height: None,
-                        scale: None,
-                        other: serde_json::Map::new(),
-                    });
-                },
-                cx,
-            );
+        SettingsStore::global(cx).read(cx).state.change(|s| {
+            s.properties_window = Some(PropertiesPlace {
+                x: 100.,
+                y: 80.,
+                width: 500.,
+                height: None,
+                scale: None,
+                other: serde_json::Map::new(),
+            });
         });
     });
     let bounds = cx.update(|_, cx| crate::properties::start_bounds(None, cx));
@@ -673,20 +695,15 @@ fn the_window_fits_its_content_and_remembers_its_place(cx: &mut TestAppContext) 
     assert_eq!(f32::from(bounds.size.height), 520.);
     // A place that is on no screen any more is not used.
     cx.update(|_, cx| {
-        SettingsStore::global(cx).update(cx, |store, cx| {
-            store.update(
-                |s| {
-                    s.properties_window = Some(PropertiesPlace {
-                        x: 90_000.,
-                        y: 90_000.,
-                        width: 800.,
-                        height: Some(700.),
-                        scale: None,
-                        other: serde_json::Map::new(),
-                    });
-                },
-                cx,
-            );
+        SettingsStore::global(cx).read(cx).state.change(|s| {
+            s.properties_window = Some(PropertiesPlace {
+                x: 90_000.,
+                y: 90_000.,
+                width: 800.,
+                height: Some(700.),
+                scale: None,
+                other: serde_json::Map::new(),
+            });
         });
     });
     let bounds = cx.update(|_, cx| crate::properties::start_bounds(None, cx));
@@ -739,6 +756,7 @@ fn wide_windows_use_two_columns_and_narrow_ones_one(cx: &mut TestAppContext) {
 
 /// Without a space card (a file) the attributes sit under the times, so the columns stay level.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_attributes_sit_under_the_times_when_there_is_no_space_card(cx: &mut TestAppContext) {
     let fs = file_fs();
     let shell = Arc::new(FakeShell::default());

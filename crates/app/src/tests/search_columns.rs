@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests for the search results' columns (`explorer/details.rs`,
 //! `explorer/view/list.rs`): the Location column's divider (#624) and how it shortens a long path
 //! (#625), and the Modified column cutting its date when narrow (#626).
@@ -73,6 +77,7 @@ fn near(a: Pixels, b: Pixels) -> bool {
 /// Dragging the Location header's right edge sizes the column, as it does for Modified and Size:
 /// the header, the rows' cells and the saved settings follow, and the width is kept.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_location_column_can_be_resized(cx: &mut TestAppContext) {
     let (view, cx) = search(cx, deep_fs(), "plan", 1);
     let header = cx
@@ -117,6 +122,7 @@ fn the_location_column_can_be_resized(cx: &mut TestAppContext) {
 /// start (the drive and the first folders) and the folder the hit is in remain readable, and
 /// the column is the width it was given however long the path is.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_long_location_keeps_its_start_and_its_last_folder(cx: &mut TestAppContext) {
     let (_view, cx) = search(cx, deep_fs(), "plan", 1);
     let width = crate::prefs::width(Col::Location);
@@ -145,6 +151,7 @@ fn a_long_location_keeps_its_start_and_its_last_folder(cx: &mut TestAppContext) 
 /// Narrowing the Modified column cuts the date inside it; the cell stays the column's width and
 /// clips what doesn't fit, so it can't draw over the next column or the next row.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_narrow_date_column_clips_its_date(cx: &mut TestAppContext) {
     let (view, cx) = search(cx, deep_fs(), "plan", 1);
     let narrow = px(56.);

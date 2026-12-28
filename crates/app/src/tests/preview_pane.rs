@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests: the preview pane and Quick Look.
 
 use super::*;
@@ -38,9 +42,94 @@ fn preview_pane_empties_when_the_selection_is_cleared(cx: &mut TestAppContext) {
     });
 }
 
+/// #1625: a window tool rolls the window up to its title bar, far below the smallest size Arke
+/// asks for, and later back down, while the preview shows the file selected by its first `letter`.
+/// In Details and Icons, with the details under the preview and with them folded away: the
+/// preview's frame, no taller than a part of the window, got less than its least height, and that
+/// ended Arke. (A folder is laid out another way.)
+fn roll_up_and_down(cx: &mut TestAppContext, letter: &str, ready: fn(&PreviewBody) -> bool) {
+    use crate::explorer::ViewMode;
+    let picture = br#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="red"/></svg>"#;
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\p",
+        vec![
+            dir("docs"),
+            file("art.svg", 120),
+            file("notes.txt", 5),
+            file("pages.pdf", 100),
+        ],
+    );
+    fs.set_content(Path::new(r"C:\p\art.svg"), picture.to_vec());
+    fs.set_content(Path::new(r"C:\p\notes.txt"), b"hello".to_vec());
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\p");
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    let resize = |cx: &mut VisualTestContext, height: f32| {
+        cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(height)));
+        cx.run_until_parked();
+    };
+    resize(cx, 900.);
+    // Through the settings, which the pane follows when anything there is saved.
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .update(cx, |s, cx| s.update(|st| st.preview_pane = true, cx));
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes(letter);
+    wait_until_app(cx, &view, "the preview", |v, cx| {
+        v.preview.read(cx).shown().is_some_and(|p| ready(&p.body))
+    });
+    let selected = view.update(cx, |v, _| selected_names(v));
+    assert!(selected.len() == 1 && selected[0].starts_with(letter));
+
+    for (keys, mode) in [
+        ("ctrl-shift-6", ViewMode::Details),
+        ("ctrl-shift-2", ViewMode::Icons),
+    ] {
+        cx.simulate_keystrokes(keys);
+        assert_eq!(view.update(cx, |v, _| v.view_mode), mode);
+        for details in ["shown", "folded away"] {
+            let frame = |cx: &mut VisualTestContext| {
+                cx.update(|window, _| window.refresh());
+                cx.run_until_parked();
+                cx.debug_bounds("preview-frame").expect("the frame")
+            };
+            let before = frame(cx);
+            for height in [60., 40., 20., 8., 1., 0.] {
+                resize(cx, height);
+            }
+            resize(cx, 900.);
+            assert_eq!(frame(cx), before, "{mode:?}, details {details}");
+            assert_eq!(view.update(cx, |v, _| selected_names(v)), selected);
+            // Folded away for the second round, back for the next view.
+            cx.dispatch_action(crate::explorer::TogglePreviewDetails);
+            cx.run_until_parked();
+        }
+    }
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_window_rolled_up_keeps_its_text_preview(cx: &mut TestAppContext) {
+    roll_up_and_down(cx, "n", |body| matches!(body, PreviewBody::Text { .. }));
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_window_rolled_up_keeps_its_picture_preview(cx: &mut TestAppContext) {
+    roll_up_and_down(cx, "a", |body| matches!(body, PreviewBody::Image { .. }));
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_window_rolled_up_keeps_its_pdf_preview(cx: &mut TestAppContext) {
+    roll_up_and_down(cx, "p", |body| matches!(body, PreviewBody::Pdf(_)));
+}
+
 /// Quick Look's buttons: next moves the cursor like ↓ and the card follows; an item without a
 /// preview offers Open; Open on a folder enters it and closes Quick Look.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn quick_look_buttons_move_and_open(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(
@@ -97,6 +186,7 @@ fn quick_look_buttons_move_and_open(cx: &mut TestAppContext) {
 /// Ctrl+Shift+Enter in Quick Look is its Open with button: the app chooser for the file. On a
 /// folder, or with Quick Look closed, it does nothing (#795).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn ctrl_shift_enter_opens_with_in_quick_look(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\q", vec![dir("sub"), file("a.txt", 5)]);
@@ -133,6 +223,7 @@ fn ctrl_shift_enter_opens_with_in_quick_look(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn space_opens_quick_look_with_text_preview(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(
@@ -164,10 +255,7 @@ fn space_opens_quick_look_with_text_preview(cx: &mut TestAppContext) {
     wait_until_app(cx, &view, "Markdown preview", |v, cx| {
         matches!(
             v.preview.read(cx).shown().map(|p| &p.body),
-            Some(PreviewBody::Markdown(doc, _)) if matches!(
-                doc.blocks.first(),
-                Some(arke_core::markdown::Block::Heading { level: 1, text }) if text.text == "Title"
-            )
+            Some(PreviewBody::Markdown(view)) if view.text_for_test() == "Title\r\nitem"
         )
     });
     cx.simulate_keystrokes("up");
@@ -184,6 +272,7 @@ fn space_opens_quick_look_with_text_preview(cx: &mut TestAppContext) {
 /// other (#554): not `..`, not an absolute or network path, not a web address, not a file that
 /// isn't there. Those keep showing their description.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn markdown_preview_draws_pictures_from_its_own_folder_only(cx: &mut TestAppContext) {
     let png = |width: u32, height: u32| {
         let mut bytes = Vec::new();
@@ -213,15 +302,12 @@ fn markdown_preview_draws_pictures_from_its_own_folder_only(cx: &mut TestAppCont
     });
     cx.simulate_keystrokes("down");
     let pictures = |v: &Explorer, cx: &App| match v.preview.read(cx).shown().map(|p| &p.body) {
-        Some(PreviewBody::Markdown(_, images)) => {
-            let mut keys: Vec<_> = images.keys().cloned().collect();
-            keys.sort();
-            keys
-        }
+        Some(PreviewBody::Markdown(view)) => view.pictures_for_test(),
         _ => Vec::new(),
     };
+    // They are asked for as they are drawn.
     wait_until_app(cx, &view, "pictures decoded", |v, cx| {
-        !pictures(v, cx).is_empty()
+        pictures(v, cx).len() >= 2
     });
     assert_eq!(
         view.update(cx, |v, cx| pictures(v, cx)),
@@ -310,6 +396,7 @@ fn quick_look_owns_the_wheel_and_closes_for_good(cx: &mut TestAppContext) {
 /// A read of the preview lands in the preview alone: it redraws, and the pane around it (its
 /// list, toolbar and status row) isn't asked to.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_landing_preview_redraws_only_the_preview(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![file("a.txt", 5), file("b.txt", 5)]);
@@ -343,6 +430,9 @@ fn a_landing_preview_redraws_only_the_preview(cx: &mut TestAppContext) {
     view.update(cx, |v, cx| {
         v.preview_landed_for_test(PreviewData::Unreadable("gone".into()), cx);
     });
+    // Counted as the update returns, its effects flushed: the folder's own background work (icons,
+    // sizes) can still land later on a busy machine and redraw the pane, which isn't the landing.
+    assert_eq!(pane_notified.get(), 0, "the pane was asked to redraw");
     cx.run_until_parked();
 
     assert!(
@@ -352,5 +442,4 @@ fn a_landing_preview_redraws_only_the_preview(cx: &mut TestAppContext) {
         "the read landed"
     );
     assert!(preview_notified.get() >= 1, "the preview redrew");
-    assert_eq!(pane_notified.get(), 0, "the pane was asked to redraw");
 }

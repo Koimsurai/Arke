@@ -607,6 +607,9 @@ pub trait Platform: 'static {
     fn graphical_environment(&self) -> Option<GraphicalEnvironment> {
         None
     }
+    /// Arke: keeps an activation token another process passed on, for the next window opened or
+    /// activated to take focus with. See [`App::set_activation_token`].
+    fn set_activation_token(&self, _token: String) {}
     fn app_path(&self) -> Result<PathBuf>;
     fn path_for_auxiliary_executable(&self, name: &str) -> Result<PathBuf>;
 
@@ -647,6 +650,32 @@ pub trait Platform: 'static {
     fn read_from_primary(&self) -> Option<ClipboardItem>;
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn write_to_primary(&self, item: ClipboardItem);
+
+    /// Puts data on the clipboard in several MIME types at once, each with its own bytes (a
+    /// file list in the formats file managers read, say). Text among them
+    /// (`text/plain;charset=utf-8` or `UTF8_STRING`) is what [`Platform::read_from_clipboard`]
+    /// returns while it is there. Fails when the clipboard can't be taken.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    fn write_mime_types_to_clipboard(&self, data: Vec<(String, Vec<u8>)>) -> Result<()> {
+        let _ = data;
+        bail!("the clipboard takes no MIME types here")
+    }
+    /// The MIME types the clipboard's content is offered in. Nothing is read.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    fn clipboard_mime_types(&self) -> Vec<String> {
+        Vec::new()
+    }
+    /// The clipboard's content as `mime_type`; `None` when it isn't offered so or can't be read.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    fn read_mime_type_from_clipboard(&self, mime_type: &str) -> Option<Vec<u8>> {
+        let _ = mime_type;
+        None
+    }
+    /// A number that changes whenever the clipboard's content does, whoever changed it.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    fn clipboard_change_count(&self) -> u32 {
+        0
+    }
 
     #[cfg(target_os = "macos")]
     fn read_from_find_pasteboard(&self) -> Option<ClipboardItem>;
@@ -1474,6 +1503,17 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     }
     fn request_decorations(&self, _decorations: WindowDecorations) {}
     fn show_window_menu(&self, _position: Point<Pixels>) {}
+    /// Arke: whether the last key message the window got was the keyboard repeating a held key.
+    /// Text that an input method sends (a key it took, `VK_PROCESSKEY`) comes without a key
+    /// event of its own; this tells the handler of that text whether it is a repeat.
+    fn last_key_down_repeated(&self) -> bool {
+        false
+    }
+    /// Arke: whether text handed over now was made by letting go of Alt after keys of the number
+    /// pad (Alt+0233 on Windows).
+    fn text_is_alt_code(&self) -> bool {
+        false
+    }
     fn start_window_move(&self) {}
     fn can_start_external_drag(&self) -> bool {
         false
@@ -1481,11 +1521,31 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn start_external_drag(&self, _payload: &ExternalDragPayload) -> bool {
         false
     }
+    /// Arke: starts the system's drag and drop of `paths` from this window, while the button
+    /// that pressed in it is still down (the drag left the window). `done` is called once, from
+    /// the window's event loop, with how the drag ended. `false`: no drag started (the system
+    /// has none here, or turned it down), and `done` is dropped without being called.
+    fn start_file_drag_out(
+        &self,
+        _paths: &[PathBuf],
+        _actions: crate::FileDragActions,
+        _done: Box<dyn FnOnce(crate::FileDragOutcome)>,
+    ) -> bool {
+        false
+    }
     fn start_window_resize(&self, _edge: ResizeEdge) {}
     fn set_exclusive_zone(&self, _zone: Pixels) {}
     #[cfg(all(target_os = "linux", feature = "wayland"))]
     fn set_exclusive_edge(&self, _edge: layer_shell::Anchor) {}
     fn set_input_region(&self, _region: Option<&[Bounds<Pixels>]>) {}
+    /// See [`Window::place_popup`](crate::Window::place_popup).
+    fn place_popup(
+        &self,
+        _options: &popup::PopupOptions,
+        _size: Size<Pixels>,
+        _geometry: Bounds<Pixels>,
+    ) {
+    }
     fn window_decorations(&self) -> Decorations {
         Decorations::Server
     }
@@ -1497,6 +1557,8 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
         WindowControls::default()
     }
     fn set_client_inset(&self, _inset: Pixels) {}
+    /// Arke: see `Window::set_min_size`.
+    fn set_min_size(&self, _min: Size<Pixels>) {}
     fn set_client_corner_radii(&self, _radii: Corners<Pixels>) {}
     fn gpu_specs(&self) -> Option<GpuSpecs>;
 
@@ -1914,6 +1976,11 @@ pub trait PlatformAtlas {
     ) -> Result<Option<AtlasTile>>;
     fn remove(&self, key: &AtlasKey);
 
+    // zed#67659: `remove_where` and `texture_bytes`.
+    fn remove_where(&self, predicate: &mut dyn FnMut(&AtlasKey) -> bool);
+
+    fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize;
+
     #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
     fn contains(&self, _key: &AtlasKey) -> bool {
         false
@@ -1922,14 +1989,18 @@ pub trait PlatformAtlas {
 
 #[doc(hidden)]
 pub trait AtlasBackend {
+    // zed#67659: `is_image` keeps image tiles on pages of their own.
     fn insert(
         &mut self,
         kind: AtlasTextureKind,
+        is_image: bool,
         size: Size<DevicePixels>,
         bytes: &[u8],
     ) -> Result<AtlasTile>;
 
     fn remove(&mut self, tile: AtlasTile);
+
+    fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize;
 }
 
 #[doc(hidden)]
@@ -1975,9 +2046,10 @@ impl<Backend: AtlasBackend> AtlasState<Backend> {
                 let Some((size, bytes)) = build()? else {
                     return Ok(None);
                 };
-                let tile = self
-                    .backend
-                    .insert(entry.key().texture_kind(), size, &bytes)?;
+                let is_image = matches!(entry.key(), AtlasKey::Image(_));
+                let tile =
+                    self.backend
+                        .insert(entry.key().texture_kind(), is_image, size, &bytes)?;
                 entry.insert(tile);
                 Ok(Some(tile))
             }
@@ -1988,6 +2060,22 @@ impl<Backend: AtlasBackend> AtlasState<Backend> {
         if let Some(tile) = self.tiles_by_key.remove(key) {
             self.backend.remove(tile);
         }
+    }
+
+    pub fn remove_where(&mut self, mut predicate: impl FnMut(&AtlasKey) -> bool) {
+        let backend = &mut self.backend;
+        self.tiles_by_key.retain(|key, tile| {
+            if predicate(key) {
+                backend.remove(*tile);
+                false
+            } else {
+                true
+            }
+        });
+    }
+
+    pub fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize {
+        self.backend.texture_bytes(texture_id)
     }
 }
 
@@ -2001,24 +2089,34 @@ pub struct HeadlessAtlas(parking_lot::Mutex<AtlasState<HeadlessAtlasBackend>>);
 #[derive(Default)]
 pub struct HeadlessAtlasBackend {
     next_id: u32,
+    texture_bytes: FxHashMap<AtlasTextureId, usize>,
 }
 
 impl AtlasBackend for HeadlessAtlasBackend {
     fn insert(
         &mut self,
         kind: AtlasTextureKind,
+        _is_image: bool,
         size: Size<DevicePixels>,
         _bytes: &[u8],
     ) -> Result<AtlasTile> {
         self.next_id += 1;
-        let texture_id = self.next_id;
+        let texture_id = AtlasTextureId {
+            index: self.next_id,
+            kind,
+        };
         self.next_id += 1;
         let tile_id = self.next_id;
+        let bytes_per_pixel = match kind {
+            AtlasTextureKind::Monochrome => 1,
+            AtlasTextureKind::Polychrome | AtlasTextureKind::Subpixel => 4,
+        };
+        let bytes = (size.width.0.max(0) as usize)
+            .saturating_mul(size.height.0.max(0) as usize)
+            .saturating_mul(bytes_per_pixel);
+        self.texture_bytes.insert(texture_id, bytes);
         Ok(AtlasTile {
-            texture_id: AtlasTextureId {
-                index: texture_id,
-                kind,
-            },
+            texture_id,
             tile_id: TileId(tile_id),
             padding: 0,
             bounds: Bounds {
@@ -2028,7 +2126,13 @@ impl AtlasBackend for HeadlessAtlasBackend {
         })
     }
 
-    fn remove(&mut self, _tile: AtlasTile) {}
+    fn remove(&mut self, tile: AtlasTile) {
+        self.texture_bytes.remove(&tile.texture_id);
+    }
+
+    fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize {
+        self.texture_bytes.get(&texture_id).copied().unwrap_or(0)
+    }
 }
 
 impl PlatformAtlas for HeadlessAtlas {
@@ -2042,6 +2146,14 @@ impl PlatformAtlas for HeadlessAtlas {
 
     fn remove(&self, key: &AtlasKey) {
         self.0.lock().remove(key);
+    }
+
+    fn remove_where(&self, predicate: &mut dyn FnMut(&AtlasKey) -> bool) {
+        self.0.lock().remove_where(predicate);
+    }
+
+    fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize {
+        self.0.lock().texture_bytes(texture_id)
     }
 
     #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
@@ -3489,6 +3601,16 @@ pub struct Image {
     pub id: u64,
 }
 
+/// Decodes a picture for a platform crate, so that it uses GPUI's copy of the decoders: called
+/// from there, the `image` crate's own functions build every decoder once more in that crate.
+#[inline(never)]
+pub fn decode_image(
+    bytes: &[u8],
+    format: image::ImageFormat,
+) -> image::ImageResult<DynamicImage> {
+    image::ImageReader::with_format(Cursor::new(bytes), format).decode()
+}
+
 pub(crate) fn decode_static_image(
     bytes: &[u8],
     format: image::ImageFormat,
@@ -3805,6 +3927,7 @@ mod atlas_tests {
         fn insert(
             &mut self,
             kind: AtlasTextureKind,
+            _is_image: bool,
             size: Size<DevicePixels>,
             _bytes: &[u8],
         ) -> Result<AtlasTile> {
@@ -3825,6 +3948,10 @@ mod atlas_tests {
 
         fn remove(&mut self, tile: AtlasTile) {
             self.removed_tiles.push(tile);
+        }
+
+        fn texture_bytes(&self, _texture_id: AtlasTextureId) -> usize {
+            0
         }
     }
 
@@ -3899,6 +4026,36 @@ mod atlas_tests {
         assert_eq!(reset_calls, 1);
         assert!(!state.contains(&other_key));
         assert_eq!(state.backend.removed_tiles, vec![tile]);
+        Ok(())
+    }
+
+    #[test]
+    fn remove_where_evicts_matching_entries() -> Result<()> {
+        let mut state = AtlasState::new(RecordingAtlasBackend::default());
+        let key_one = image_key(1);
+        let key_two = image_key(2);
+        let key_three = image_key(3);
+        let tile_one = state
+            .get_or_insert_with(key_one.clone(), &mut build_tile)?
+            .context("builder should produce a tile")?;
+        state
+            .get_or_insert_with(key_two.clone(), &mut build_tile)?
+            .context("builder should produce a tile")?;
+        let tile_three = state
+            .get_or_insert_with(key_three.clone(), &mut build_tile)?
+            .context("builder should produce a tile")?;
+
+        state.remove_where(|key| match key {
+            AtlasKey::Image(params) => params.image_id.0 % 2 == 1,
+            _ => false,
+        });
+
+        assert!(!state.contains(&key_one));
+        assert!(state.contains(&key_two));
+        assert!(!state.contains(&key_three));
+        assert_eq!(state.backend.removed_tiles.len(), 2);
+        assert!(state.backend.removed_tiles.contains(&tile_one));
+        assert!(state.backend.removed_tiles.contains(&tile_three));
         Ok(())
     }
 }

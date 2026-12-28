@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Why a file operation failed on one item, in words the user can act on.
 //!
 //! Windows reports failures as Win32 error codes (`std::io::Error::raw_os_error`) or as HRESULTs
@@ -20,6 +24,8 @@ pub enum FailReason {
     ReadOnly,
     /// The path is too long (for the item, or for its place in the Recycle Bin).
     PathTooLong,
+    /// The item's own name is longer than its destination takes, however short its path is.
+    NameTooLong,
     /// The item can't go to the Recycle Bin (none on that drive, or too big for it).
     NoRecycleBin,
     /// The item is bigger than its drive's Recycle Bin may hold, so Windows would delete it
@@ -51,6 +57,7 @@ pub enum FailReason {
     /// A Recycle Bin item still refused after waiting a moment (access denied): the shell, the
     /// indexer or an antivirus scan usually holds a file for a while right after it was recycled,
     /// so this reads "try again in a moment" rather than "no permission" ([`in_recycle_bin`]).
+    /// Also a folder to rename that Arke itself is still copying into.
     StillBusy,
     /// Anything else; the system message explains it.
     Other,
@@ -151,6 +158,8 @@ pub const fn from_hresult(hr: i32) -> FailReason {
         0x8027_0025 | 0x8027_0026 => FailReason::Offline,
         // COPYENGINE_E_PATH_NOT_FOUND_SRC
         0x8027_0023 => FailReason::Gone,
+        // COPYENGINE_E_ALREADY_EXISTS_NORMAL, _READONLY, _SYSTEM, _FOLDER
+        0x8027_0029..=0x8027_002C => FailReason::NameTaken,
         // COPYENGINE_E_STREAM_LOSS, _EA_LOSS, _PROPERTY_LOSS
         0x8027_002D..=0x8027_002F => FailReason::PropertiesLost,
         _ => FailReason::Other,
@@ -161,7 +170,15 @@ pub const fn from_hresult(hr: i32) -> FailReason {
 #[must_use]
 pub fn from_io(e: &std::io::Error) -> FailReason {
     if let Some(code) = e.raw_os_error() {
-        return from_win32(code.cast_unsigned());
+        let code = code.cast_unsigned();
+        // A Win32 error as an HRESULT (`0x8007xxxx`), as errors from the `windows` crate carry it:
+        // a folder that can't be listed for lack of permission was "other" (#1218).
+        let code = if code & 0xFFFF_0000 == 0x8007_0000 {
+            code & 0xFFFF
+        } else {
+            code
+        };
+        return from_win32(code);
     }
     match e.kind() {
         std::io::ErrorKind::NotFound => FailReason::Gone,
@@ -232,6 +249,18 @@ mod tests {
         assert!(!is_transient_win32(2) && !is_transient_win32(19) && !is_transient_win32(206));
     }
 
+    /// #1218: a Win32 error carried as an HRESULT (the `windows` crate's) has the same reason as
+    /// the error itself.
+    #[test]
+    fn a_win32_error_as_an_hresult_keeps_its_reason() {
+        let io = |code: u32| std::io::Error::from_raw_os_error(code.cast_signed());
+        assert_eq!(from_io(&io(0x8007_0005)), FailReason::AccessDenied);
+        assert_eq!(from_io(&io(5)), FailReason::AccessDenied);
+        assert_eq!(from_io(&io(0x8007_0020)), FailReason::InUse);
+        assert_eq!(from_io(&io(0x8007_0002)), FailReason::Gone);
+        assert_eq!(from_io(&io(0x8000_4005)), FailReason::Other);
+    }
+
     #[test]
     fn copy_engine_errors_have_reasons() {
         let hr = |v: u32| from_hresult(v.cast_signed());
@@ -239,13 +268,20 @@ mod tests {
         assert_eq!(hr(0x8027_0021), FailReason::AccessDenied);
         assert_eq!(hr(0x8027_0002), FailReason::AccessDenied);
         assert_eq!(hr(0x8027_003F), FailReason::ReadOnly);
-        assert_eq!(hr(0x8027_001D), FailReason::PathTooLong);
-        assert_eq!(hr(0x8027_0038), FailReason::PathTooLong);
+        // The path too deep on either side (#1905: a copy to exFAT failed on 0x8027001E), a name
+        // too long, and ERROR_FILENAME_EXCED_RANGE as an HRESULT.
+        for code in [0x8027_001D, 0x8027_001E, 0x8027_0038, 0x8007_00CE] {
+            assert_eq!(hr(code), FailReason::PathTooLong, "{code:#x}");
+        }
         assert_eq!(hr(0x8027_0036), FailReason::NoRecycleBin);
         assert_eq!(hr(0x8027_0037), FailReason::NoRecycleBin);
         assert_eq!(hr(0x8027_0023), FailReason::Gone);
         assert_eq!(hr(0x8027_000D), FailReason::TooBigForDrive);
         assert_eq!(hr(0x8007_00DF), FailReason::Other);
+        // Something has the name already: a file, a read-only one, a system one, a folder.
+        for code in 0x8027_0029..=0x8027_002C {
+            assert_eq!(hr(code), FailReason::NameTaken, "{code:#x}");
+        }
         // What the destination can't keep (an exFAT drive): streams, extended attributes,
         // properties.
         assert_eq!(hr(0x8027_002D), FailReason::PropertiesLost);
@@ -270,6 +306,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn retry_picks_the_selected_items_that_hold_failures() {
         let sel = [
             PathBuf::from(r"C:\t\a.txt"),

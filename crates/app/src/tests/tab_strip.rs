@@ -1,31 +1,28 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Tabs on top when there are many (#533, #541): titles stay readable, the strip scrolls with
 //! buttons at its ends, and an inactive tab's hidden close button takes no room from its title
 //! (`workspace/tabstrip.rs`).
 
 use std::sync::Arc;
 
-use gpui::{Bounds, Modifiers, MouseButton, Pixels, Point, px, size};
+use gpui::{Modifiers, Pixels, Point, px, size};
 
+use super::kit::{bounds, click_at_and_settle as press, come_to_rest, settle};
 use super::*;
 use crate::theme;
 
 /// Every tab shows this folder name, the title measured in #533.
 const NAME: &str = "Quarterly Reports 2026";
 
-fn settle(cx: &mut VisualTestContext) {
-    for _ in 0..4 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
+fn folder_named(name: &str, ix: usize) -> String {
+    format!(r"C:\q{ix}\{name}")
 }
 
 fn folder(ix: usize) -> String {
-    format!(r"C:\q{ix}\{NAME}")
-}
-
-fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> {
-    cx.debug_bounds(selector)
-        .unwrap_or_else(|| panic!("{selector} drawn"))
+    folder_named(NAME, ix)
 }
 
 /// `debug_bounds` takes static names.
@@ -35,8 +32,19 @@ fn tab_part(part: &str, ix: usize) -> &'static str {
 
 /// Opens tabs on folders `from..to` after the ones already open, each waited on to list.
 fn open_more(ws: &Entity<Workspace>, cx: &mut VisualTestContext, from: usize, to: usize) {
+    open_more_named(ws, cx, NAME, from, to);
+}
+
+/// [`open_more`] on folders named `name`.
+fn open_more_named(
+    ws: &Entity<Workspace>,
+    cx: &mut VisualTestContext,
+    name: &str,
+    from: usize,
+    to: usize,
+) {
     for ix in from..to {
-        let path = folder(ix);
+        let path = folder_named(name, ix);
         ws.update_in(cx, |ws, window, cx| {
             let at = ws.tab_views().count();
             ws.open_tab(PathBuf::from(&path), at, true, window, cx);
@@ -54,13 +62,29 @@ fn strip_with_tabs(
     tabs: usize,
     width: f32,
 ) -> (Entity<Workspace>, &mut VisualTestContext) {
+    strip_with_names(cx, NAME, folders, tabs, width)
+}
+
+/// [`strip_with_tabs`] on folders named `name`.
+fn strip_with_names<'a>(
+    cx: &'a mut TestAppContext,
+    name: &str,
+    folders: usize,
+    tabs: usize,
+    width: f32,
+) -> (Entity<Workspace>, &'a mut VisualTestContext) {
     let fs = FakeFs::new();
     for ix in 0..folders {
-        fs.insert_many(folder(ix), 1);
+        fs.insert_many(folder_named(name, ix), 1);
     }
-    let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), &folder(0));
+    let (ws, cx) = setup_workspace_with(
+        cx,
+        fs,
+        Arc::new(FakeShell::default()),
+        &folder_named(name, 0),
+    );
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
-    wait_until(cx, &view, "load", loaded(&folder(0)));
+    wait_until(cx, &view, "load", loaded(&folder_named(name, 0)));
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(
@@ -69,7 +93,7 @@ fn strip_with_tabs(
             );
         });
     });
-    open_more(&ws, cx, 1, tabs);
+    open_more_named(&ws, cx, name, 1, tabs);
     ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
     cx.simulate_resize(size(px(width), px(700.)));
     settle(cx);
@@ -78,6 +102,11 @@ fn strip_with_tabs(
 
 /// How wide `text` is in the UI font at the tabs' size.
 fn text_width(cx: &mut VisualTestContext, text: &str) -> Pixels {
+    text_width_at(cx, text, theme::fs_14())
+}
+
+/// How wide `text` is in the UI font at `size`.
+fn text_width_at(cx: &mut VisualTestContext, text: &str, size: Pixels) -> Pixels {
     cx.update(|window, _| {
         let run = gpui::TextRun {
             len: text.len(),
@@ -91,7 +120,7 @@ fn text_width(cx: &mut VisualTestContext, text: &str) -> Pixels {
             .text_system()
             .shape_line(
                 gpui::SharedString::from(text.to_owned()),
-                theme::fs_14(),
+                size,
                 &[run],
                 None,
             )
@@ -107,12 +136,6 @@ fn title_start(cx: &mut VisualTestContext, chars: usize) -> Pixels {
 
 fn offset(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> Pixels {
     ws.update(cx, |ws, _| ws.strip_offset_for_test())
-}
-
-fn press(cx: &mut VisualTestContext, at: Point<Pixels>) {
-    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
-    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
-    settle(cx);
 }
 
 /// #533: twelve tabs in a 1200 px window used to shrink to "Qu…". They now stop at the minimum
@@ -209,6 +232,13 @@ fn scroll_buttons_show_when_the_tabs_overflow(cx: &mut TestAppContext) {
     );
     assert_eq!(offset(&ws, cx), px(0.), "the first tab, active, is in view");
     assert_eq!(edges(&ws, cx), (false, true), "only forward at the start");
+    // "All tabs" right after them, before "+", as in the title bar (#318).
+    let all = bounds(cx, "all-tabs");
+    let new_tab = bounds(cx, "strip-new-tab");
+    assert!(
+        all.left() >= right.right() - px(0.5) && all.right() <= new_tab.left() + px(0.5),
+        "between the forward button and +: {right:?} {all:?} {new_tab:?}"
+    );
 
     // Back at the start does nothing.
     press(cx, left.center());
@@ -275,6 +305,82 @@ fn scroll_buttons_show_when_the_tabs_overflow(cx: &mut TestAppContext) {
             && cx.debug_bounds("strip-scroll-right").is_none(),
         "three tabs fit again: no buttons"
     );
+    assert!(cx.debug_bounds("all-tabs").is_none(), "nor the list");
+}
+
+/// The wheel over the tabs scrolls them all the way to both ends, wherever on them the pointer
+/// rests, just above and below them in their row too: nothing happened there.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_wheel_scrolls_the_tabs_to_both_ends(cx: &mut TestAppContext) {
+    use crate::settings::TabStripPlace;
+    let (ws, cx) = strip_with_tabs(cx, 30, 30, 1200.);
+    let mut stuck = Vec::new();
+    for place in [TabStripPlace::OwnRow, TabStripPlace::TitleBar] {
+        super::kit::change(cx, |st| st.tab_strip_place = place);
+        for active in [0, 15] {
+            ws.update_in(cx, |ws, window, cx| ws.activate(active, window, cx));
+            settle(cx);
+            let tabs = bounds(cx, "tab-strip-tabs");
+            let row = bounds(cx, "tab-strip");
+            for (share, y) in [
+                (0.02, tabs.center().y),
+                (0.55, row.top() + px(1.)),
+                (0.55, row.bottom() - px(1.)),
+            ] {
+                let at = Point::new(tabs.left() + tabs.size.width * share, y);
+                cx.simulate_mouse_move(at, None, Modifiers::none());
+                settle(cx);
+                for way in [-9., 9.] {
+                    let max = ws.update(cx, |ws, _| ws.strip_max_offset_for_test());
+                    let end = if way < 0. { -max } else { px(0.) };
+                    let mut notches = 0;
+                    while (offset(&ws, cx) - end).abs() > px(0.5) {
+                        let before = offset(&ws, cx);
+                        cx.simulate_event(gpui::ScrollEvent {
+                            position: at,
+                            delta: gpui::ScrollDelta::Lines(gpui::point(0., way)),
+                            ..gpui::ScrollEvent::default()
+                        });
+                        settle(cx);
+                        notches += 1;
+                        let now = offset(&ws, cx);
+                        if (now - before).abs() < px(0.5) || notches > 400 {
+                            stuck.push(format!(
+                                "{place:?} active {active} at {at:?} way {way}: at {now:?} of {end:?} after {notches}"
+                            ));
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(stuck.is_empty(), "{stuck:#?}");
+}
+
+/// #2376: once enough tabs are closed, the scroll buttons and "All tabs" go by themselves, with
+/// nothing else to draw the window again, and then the window comes to rest.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_buttons_go_by_themselves_once_the_tabs_fit(cx: &mut TestAppContext) {
+    let (ws, cx) = strip_with_tabs(cx, 14, 14, 1100.);
+    settle(cx);
+    assert!(cx.debug_bounds("all-tabs").is_some(), "too many to fit");
+
+    ws.update_in(cx, |ws, window, cx| {
+        while ws.tab_views().count() > 3 {
+            let last = ws.tab_views().count() - 1;
+            ws.close_tab(last, window, cx);
+        }
+    });
+    come_to_rest(cx);
+    assert!(cx.debug_bounds("all-tabs").is_none(), "the list goes");
+    assert!(
+        cx.debug_bounds("strip-scroll-left").is_none()
+            && cx.debug_bounds("strip-scroll-right").is_none(),
+        "and the scroll buttons"
+    );
 }
 
 /// A tab on the strip shows its folder's full path on hover, as a tab in the sidebar does; the
@@ -316,4 +422,57 @@ fn a_tab_on_the_strip_shows_its_path_on_hover(cx: &mut TestAppContext) {
         cx.debug_bounds("tooltip-card").is_none(),
         "gone with the pointer"
     );
+}
+
+/// #1513: a pinned tab on top is as wide as its title needs, up to a normal tab's width, so
+/// there is room for the whole name while the strip has room, and no more. It was a fixed
+/// 132 px, which cut a name of ten characters whatever the window's width.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_pinned_tab_on_top_shows_its_whole_title_while_there_is_room(cx: &mut TestAppContext) {
+    const TITLE: &str = "Reports 2026";
+    let (ws, cx) = strip_with_names(cx, TITLE, 2, 2, 1400.);
+    ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
+    settle(cx);
+    // Pinned tabs are drawn smaller than the others.
+    let wanted = text_width_at(cx, TITLE, theme::fs_13());
+    let title = bounds(cx, tab_part("tab-title", 0)).size.width;
+    assert!(
+        title >= wanted - px(0.5),
+        "the pinned tab's title has {title:?}, the whole name takes {wanted:?}"
+    );
+    assert!(
+        title <= wanted + px(4.),
+        "and no more than it needs: {title:?} for {wanted:?}"
+    );
+}
+
+/// Splitting and unsplitting a tab, at any window width, never moves the tabs off the top: only
+/// a click on a tab layout control writes the layout (#2105).
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn splitting_a_tab_never_moves_the_tabs_to_the_sidebar(cx: &mut TestAppContext) {
+    let (ws, cx) = strip_with_tabs(cx, 2, 2, 1400.);
+    let layout = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let s = &crate::settings::SettingsStore::global(cx).read(cx).settings;
+            (s.tab_layout, s.tab_strip_place)
+        })
+    };
+    let before = layout(cx);
+    assert_eq!(before.0, crate::settings::TabLayout::Horizontal);
+    for width in [1400., 700., 420.] {
+        cx.simulate_resize(size(px(width), px(700.)));
+        settle(cx);
+        for _ in 0..3 {
+            let view = ws.update(cx, |ws, _| ws.active_view().clone());
+            view.update(cx, |_, cx| cx.emit(ExplorerEvent::ToggleSplit));
+            settle(cx);
+            assert_eq!(layout(cx), before, "split at {width} px wide");
+            let view = ws.update(cx, |ws, _| ws.active_view().clone());
+            view.update(cx, |_, cx| cx.emit(ExplorerEvent::ToggleSplit));
+            settle(cx);
+            assert_eq!(layout(cx), before, "unsplit at {width} px wide");
+        }
+    }
 }

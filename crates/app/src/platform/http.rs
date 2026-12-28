@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! HTTPS GETs for update checks and downloads, through the system's own HTTP stack so its
 //! certificate store and proxy settings apply (Windows: WinHTTP, `platform/src/windows/http.rs`).
 //! Call from a background thread.
@@ -5,13 +9,13 @@
 pub(crate) use arke_platform::http::HttpError;
 
 /// What Arke's requests call themselves (the User-Agent): `Arke/<version>`.
-fn user_agent() -> String {
+pub(super) fn user_agent() -> String {
     format!("Arke/{}", crate::build_info::VERSION)
 }
 
 // Where Arke isn't ported: every request fails.
 #[cfg(not(windows))]
-pub(crate) use super::unported::http::{get_resumed_via, get_text, get_text_via};
+pub(crate) use super::port::http::{get_resumed_via, get_text, get_text_via};
 
 /// GETs `url` and returns the body as text.
 #[cfg(windows)]

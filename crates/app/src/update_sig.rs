@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Update signatures (#249): every file Arke downloads to update itself, and the notes it shows
 //! about an update, comes with a minisign signature (`<file>.minisig`) made by the release
 //! workflow (`cargo xtask publish`). Arke installs or shows it only when the signature is from one
@@ -39,7 +43,8 @@ pub(crate) fn verify(
     verify_with(&KEYS, data, signature, asset, version)
 }
 
-fn verify_with(
+/// [`verify`] with `keys` for Arke's (tests sign with a key of their own).
+pub(crate) fn verify_with(
     keys: &[&str],
     data: &[u8],
     signature: &str,

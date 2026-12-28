@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! A key that works in every program (Windows: `windows/hotkey.rs`): the key as the neutral
 //! [`Chord`] and why registering it can fail.
 
@@ -45,8 +49,17 @@ impl Chord {
             *flag = true;
             rest = tail;
         }
+        if virtual_key(rest).is_none()
+            && let Some(base) = unshifted(rest)
+        {
+            // The keyboard names Alt+Shift+. by the character Shift made (`alt->`), not by the
+            // key; the system registers the `.` key with Shift.
+            chord.shift = true;
+            base.clone_into(&mut chord.key);
+            return Some(chord);
+        }
         virtual_key(rest)?;
-        chord.key = rest.to_owned();
+        rest.clone_into(&mut chord.key);
         Some(chord)
     }
 
@@ -56,6 +69,34 @@ impl Chord {
     pub const fn has_command_modifier(&self) -> bool {
         self.ctrl || self.alt || self.win
     }
+}
+
+/// The key a character is on with Shift held, on the US layout the key names above follow.
+fn unshifted(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "!" => "1",
+        "@" => "2",
+        "#" => "3",
+        "$" => "4",
+        "%" => "5",
+        "^" => "6",
+        "&" => "7",
+        "*" => "8",
+        "(" => "9",
+        ")" => "0",
+        ":" => ";",
+        "+" => "=",
+        "<" => ",",
+        "_" => "-",
+        ">" => ".",
+        "?" => "/",
+        "~" => "`",
+        "{" => "[",
+        "|" => "\\",
+        "}" => "]",
+        "\"" => "'",
+        _ => return None,
+    })
 }
 
 /// The Windows virtual-key code of a key name, `None` for a name that has none.
@@ -132,6 +173,37 @@ mod tests {
         assert_eq!(Chord::parse("ctrl--").unwrap().key, "-");
         assert!(Chord::parse("f9").is_some_and(|c| !c.has_command_modifier()));
         assert!(Chord::parse("ctrl-k").is_some_and(|c| c.has_command_modifier()));
+    }
+
+    /// #1688: the keyboard reports Shift+. as the character `>` with Shift gone; the key to
+    /// register is the `.` key with Shift.
+    #[test]
+    fn a_shifted_symbol_is_its_key_with_shift() {
+        for (text, key) in [
+            ("alt->", "."),
+            ("alt-<", ","),
+            ("alt-\"", "'"),
+            ("ctrl-alt-?", "/"),
+            ("alt-:", ";"),
+            ("alt-_", "-"),
+            ("alt-+", "="),
+            ("alt-~", "`"),
+            ("alt-{", "["),
+            ("alt-}", "]"),
+            ("alt-|", "\\"),
+            ("alt-!", "1"),
+            ("alt-)", "0"),
+        ] {
+            let chord = Chord::parse(text);
+            assert!(
+                chord
+                    .as_ref()
+                    .is_some_and(|c| c.alt && c.shift && c.key == key),
+                "{text}: {chord:?}"
+            );
+        }
+        let plain = Chord::parse("alt-.");
+        assert!(plain.is_some_and(|c| !c.shift && c.key == "."));
     }
 
     #[test]

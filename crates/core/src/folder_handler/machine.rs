@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Arke's COM class in the machine-wide registry, for programs running as administrator (#451,
 //! #629).
 //!
@@ -218,7 +222,8 @@ pub fn unregister(
     Ok(true)
 }
 
-#[cfg(test)]
+// Registry keys and `.exe` paths: only Windows has what these tests describe.
+#[cfg(all(test, windows))]
 mod tests {
     use super::super::MemoryRegistry;
     use super::*;

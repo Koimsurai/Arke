@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Quitting never cuts off a file operation (#1078): Arke goes on without a window until they are
 //! done, then quits, as File Explorer does.
 //!
@@ -147,9 +151,12 @@ fn step(cx: &mut App) -> bool {
         return true;
     }
     if busy(cx) {
-        // With no window, nobody could let a paused queue go on.
-        if !windows && crate::op_queue::paused() {
-            crate::op_queue::set_paused(false);
+        // With no window, nobody could let a paused queue, or a paused job, go on.
+        if !windows {
+            if crate::op_queue::paused() {
+                crate::op_queue::set_paused(false);
+            }
+            crate::op_center::OpCenter::resume_all(cx);
         }
         return false;
     }

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The resident Arke's named pipe (`instance.rs` has the protocol): the first Arke holds its first
 //! instance and serves it on a thread; later launches connect, send one message and read the reply.
 
@@ -6,31 +10,39 @@ use std::os::windows::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use windows::Win32::Foundation::{
-    ERROR_FILE_NOT_FOUND, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, GENERIC_READ, GENERIC_WRITE,
-    GetLastError, HANDLE, INVALID_HANDLE_VALUE,
+use arke_indexd::sec::{
+    OwnedHandle, SecurityDescriptor, current_user_sid, is_plain_sid, token_user_sid,
 };
+use windows::Win32::Foundation::{
+    ERROR_FILE_NOT_FOUND, ERROR_NO_DATA, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, GENERIC_READ,
+    GENERIC_WRITE, GetLastError, HANDLE, INVALID_HANDLE_VALUE,
+};
+use windows::Win32::Security::{RevertToSelf, SECURITY_ATTRIBUTES, TOKEN_QUERY};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_MODE,
     FlushFileBuffers, OPEN_EXISTING, PIPE_ACCESS_DUPLEX, ReadFile, WriteFile,
 };
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeServerProcessId,
-    PIPE_READMODE_MESSAGE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_MESSAGE, PIPE_UNLIMITED_INSTANCES,
-    PIPE_WAIT, SetNamedPipeHandleState, WaitNamedPipeW,
+    ImpersonateNamedPipeClient, PIPE_READMODE_MESSAGE, PIPE_REJECT_REMOTE_CLIENTS,
+    PIPE_TYPE_MESSAGE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT, SetNamedPipeHandleState,
+    WaitNamedPipeW,
 };
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
-use windows::Win32::System::Threading::GetCurrentProcessId;
+use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThread, OpenThreadToken};
 use windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
 use windows::core::{Owned, PCWSTR};
 
 use crate::instance::{
-    Asked, CLIENT_TIMEOUT, QUITS_LATER, Quit, Reply, Request, SendOutcome, decode, encode,
-    same_file,
+    Asked, CLIENT_TIMEOUT, QUITS_LATER, Quit, Reply, Request, STAYS_FOR_UPDATE, SendOutcome,
+    decode, encode, same_file,
 };
 
 /// Max message size: paths up to 32767 UTF-16 units plus the other fields.
 const MAX_MESSAGE_BYTES: usize = 128 * 1024;
+/// How long a client waits for a pipe that is taken: longer means the resident Arke hangs, and
+/// the caller goes on without it.
+const BUSY_WAIT: Duration = Duration::from_millis(1000);
 
 fn pipe_name() -> Vec<u16> {
     let mut session = 0u32;
@@ -73,14 +85,43 @@ impl Pipe {
 pub(crate) struct Listener {
     first: Pipe,
     name: Vec<u16>,
+    /// The user SID text (the only account besides SYSTEM the pipe's ACL names, and the only one
+    /// a client may run as).
+    sid: String,
 }
 
-fn create_instance(name: &[u16], first: bool) -> Option<Pipe> {
+/// The pipe's ACL: full access for SYSTEM and for `sid` only, inherited from nobody. Without it
+/// the default ACL lets every local user read from the pipe.
+fn pipe_sddl(sid: &str) -> Option<String> {
+    // The SID goes into SDDL text, so nothing but a plain numeric SID may through.
+    is_plain_sid(sid).then(|| format!("D:P(A;;GA;;;SY)(A;;GA;;;{sid})"))
+}
+
+/// Whether a client running as `client` may use the pipe of the user `own`.
+fn client_allowed(own: &str, client: &str) -> bool {
+    own == client
+}
+
+fn create_instance(name: &[u16], first: bool, sddl: &str) -> Option<Pipe> {
     let mut open_mode = PIPE_ACCESS_DUPLEX;
     if first {
         open_mode |= FILE_FLAG_FIRST_PIPE_INSTANCE;
     }
-    // SAFETY: name is a NUL-terminated UTF-16 string valid for the call.
+    // Built per instance (microseconds) so the listener stays `Send` without wrapping the raw
+    // descriptor pointer.
+    let sd = match SecurityDescriptor::from_sddl(sddl) {
+        Ok(sd) => sd,
+        Err(err) => {
+            log::error!("resident pipe: bad security descriptor: {err}");
+            return None;
+        }
+    };
+    let attrs = SECURITY_ATTRIBUTES {
+        nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: sd.0.0,
+        bInheritHandle: false.into(),
+    };
+    // SAFETY: name is a NUL-terminated UTF-16 string valid for the call; attrs and sd outlive it.
     let handle = unsafe {
         CreateNamedPipeW(
             PCWSTR(name.as_ptr()),
@@ -90,7 +131,7 @@ fn create_instance(name: &[u16], first: bool) -> Option<Pipe> {
             4096,
             MAX_MESSAGE_BYTES as u32,
             0,
-            None,
+            Some(&raw const attrs),
         )
     };
     if handle.is_invalid() || handle == INVALID_HANDLE_VALUE {
@@ -119,8 +160,40 @@ pub(crate) fn listen() -> Option<Listener> {
 }
 
 fn listen_at(name: Vec<u16>) -> Option<Listener> {
-    let first = create_instance(&name, true)?;
-    Some(Listener { first, name })
+    let Some(sid) = current_user_sid() else {
+        log::error!("resident pipe: cannot read this user's SID, not serving");
+        return None;
+    };
+    listen_as(name, sid)
+}
+
+/// [`listen_at`] for the user `sid`.
+fn listen_as(name: Vec<u16>, sid: String) -> Option<Listener> {
+    let sddl = pipe_sddl(&sid)?;
+    let first = create_instance(&name, true, &sddl)?;
+    Some(Listener { first, name, sid })
+}
+
+/// The user SID of the process on the other end of a connected server pipe, read by impersonating
+/// it for an instant (identification only; the thread reverts before anything else runs). Only
+/// works once data has been read from the pipe.
+fn client_sid(pipe: &Pipe) -> Option<String> {
+    // SAFETY: pipe.0 is a valid, connected pipe handle.
+    unsafe { ImpersonateNamedPipeClient(*pipe.0) }.ok()?;
+    let mut token = HANDLE::default();
+    // SAFETY: no arguments; the pseudo handle of this thread needs no closing.
+    let thread = unsafe { GetCurrentThread() };
+    // SAFETY: this thread is impersonating the client; asks for query access only and opens the
+    // token as this process itself (OpenAsSelf).
+    let opened = unsafe { OpenThreadToken(thread, TOKEN_QUERY, true, &raw mut token) };
+    // SAFETY: plain Win32 call. If reverting fails the thread would keep the client's identity,
+    // so go no further.
+    if unsafe { RevertToSelf() }.is_err() {
+        std::process::abort();
+    }
+    opened.ok()?;
+    let token = OwnedHandle(token);
+    token_user_sid(token.0)
 }
 
 /// Handle requests on a background thread. `handler` returns `true` when handled (e.g. the window
@@ -129,10 +202,24 @@ pub(crate) fn serve<R: Into<Reply>>(
     listener: Listener,
     handler: impl Fn(Request) -> R + Send + 'static,
 ) {
+    let own = listener.sid.clone();
+    serve_for(listener, own, handler);
+}
+
+/// [`serve`], answering only clients that run as the user `allowed`; the others are dropped.
+fn serve_for<R: Into<Reply>>(
+    listener: Listener,
+    allowed: String,
+    handler: impl Fn(Request) -> R + Send + 'static,
+) {
     let spawned = std::thread::Builder::new()
         .name("arke-instance".into())
         .spawn(move || {
-            let Listener { first, name } = listener;
+            let Listener { first, name, sid } = listener;
+            // Only fails with the instance that worked for the first one, so not realistically.
+            let Some(sddl) = pipe_sddl(&sid) else {
+                return;
+            };
             let mut current = first;
             loop {
                 // SAFETY: current.0 is a valid pipe HANDLE; synchronous mode needs no OVERLAPPED.
@@ -140,18 +227,30 @@ pub(crate) fn serve<R: Into<Reply>>(
                 if let Err(err) = connected
                     && err.code() != ERROR_PIPE_CONNECTED.to_hresult()
                 {
-                    log::warn!("resident pipe connect failed: {err}");
+                    if err.code() == ERROR_NO_DATA.to_hresult() {
+                        // A client connected and left before this. The instance reports it until it
+                        // is disconnected, and takes nobody else meanwhile.
+                        log::info!("resident pipe: a client left before it was served");
+                        // SAFETY: current.0 is a valid pipe HANDLE.
+                        if let Err(err) = unsafe { DisconnectNamedPipe(*current.0) } {
+                            log::warn!("resident pipe disconnect failed: {err}");
+                        } else {
+                            continue;
+                        }
+                    } else {
+                        log::warn!("resident pipe connect failed: {err}");
+                    }
                     std::thread::sleep(Duration::from_millis(50));
                     continue;
                 }
                 // Create the next instance before handling this connection so the pipe name always
                 // exists; otherwise an Arke launched in the gap would see no server and become a
                 // second resident.
-                let Some(next) = create_instance(&name, false) else {
+                let Some(next) = create_instance(&name, false, &sddl) else {
                     log::error!("cannot create next pipe instance, stopping resident service");
                     return;
                 };
-                handle_connection(&current, &handler);
+                handle_connection(&current, &allowed, &handler);
                 // Logged only: the next connection goes to the next instance either way, and this
                 // one is closed below.
                 // SAFETY: current.0 is a valid, connected pipe HANDLE.
@@ -170,11 +269,26 @@ pub(crate) fn serve<R: Into<Reply>>(
     }
 }
 
-fn handle_connection<R: Into<Reply>>(pipe: &Pipe, handler: &impl Fn(Request) -> R) {
+fn handle_connection<R: Into<Reply>>(pipe: &Pipe, allowed: &str, handler: &impl Fn(Request) -> R) {
     let mut buf = vec![0u8; MAX_MESSAGE_BYTES];
     let mut read = 0u32;
     // SAFETY: buf is valid and writable for the call; read is a valid out pointer.
     let ok = unsafe { ReadFile(*pipe.0, Some(&mut buf), Some(&raw mut read), None) };
+    // The client can only be identified after something was read from the pipe. Whoever isn't the
+    // user (or can't be told) gets no reply and nothing is handled.
+    if ok.is_ok() {
+        match client_sid(pipe) {
+            Some(sid) if client_allowed(allowed, &sid) => {}
+            Some(sid) => {
+                log::warn!("resident pipe: dropped a client running as {sid}");
+                return;
+            }
+            None => {
+                log::warn!("resident pipe: dropped a client that could not be identified");
+                return;
+            }
+        }
+    }
     let reply = if let Err(err) = ok {
         log::warn!("resident pipe read failed: {err}");
         Reply::Status(false)
@@ -206,11 +320,17 @@ pub(crate) fn send(req: &Request, timeout: Duration) -> SendOutcome {
 
 fn send_to(name: Vec<u16>, req: &Request, timeout: Duration) -> SendOutcome {
     let message = encode(req);
+    // A selection comes right behind the folder it is in, which has the pipe until it is open: an
+    // Arke that was only just started takes longer for that than others wait (#3060).
+    let busy = match req {
+        Request::Select { .. } => timeout,
+        _ => BUSY_WAIT,
+    };
     let (tx, rx) = flume::bounded(1);
     let spawned = std::thread::Builder::new()
         .name("arke-instance-client".into())
         .spawn(move || {
-            let _ = tx.send(exchange(&name, &message));
+            let _ = tx.send(exchange(&name, &message, busy));
         });
     if spawned.is_err() {
         return SendOutcome::Failed;
@@ -218,15 +338,17 @@ fn send_to(name: Vec<u16>, req: &Request, timeout: Duration) -> SendOutcome {
     rx.recv_timeout(timeout).unwrap_or(SendOutcome::Failed)
 }
 
-fn exchange(name: &[u16], message: &[u8]) -> SendOutcome {
-    match connect(name) {
+fn exchange(name: &[u16], message: &[u8], busy: Duration) -> SendOutcome {
+    match connect(name, busy) {
         Ok(pipe) => talk(&pipe, message),
         Err(outcome) => outcome,
     }
 }
 
-/// Opens a client end of the resident pipe in message mode.
-fn connect(name: &[u16]) -> Result<Pipe, SendOutcome> {
+/// Opens a client end of the resident pipe in message mode, waiting at most `busy` while every
+/// instance of it is taken.
+fn connect(name: &[u16], busy: Duration) -> Result<Pipe, SendOutcome> {
+    let busy = u32::try_from(busy.as_millis()).unwrap_or(u32::MAX);
     let pipe = loop {
         // SAFETY: name is a NUL-terminated UTF-16 string valid for the call.
         let opened = unsafe {
@@ -250,7 +372,7 @@ fn connect(name: &[u16]) -> Result<Pipe, SendOutcome> {
             }
             Err(err) if err.code() == ERROR_PIPE_BUSY.to_hresult() => {
                 // SAFETY: same as above.
-                if unsafe { WaitNamedPipeW(PCWSTR(name.as_ptr()), 1000) }.as_bool() {
+                if unsafe { WaitNamedPipeW(PCWSTR(name.as_ptr()), busy) }.as_bool() {
                     continue;
                 }
                 return Err(SendOutcome::Failed);
@@ -324,7 +446,7 @@ fn ask_at(name: Vec<u16>, json: &str, timeout: Duration) -> Asked {
     let spawned = std::thread::Builder::new()
         .name("arke-instance-api".into())
         .spawn(move || {
-            let asked = match connect(&name) {
+            let asked = match connect(&name, BUSY_WAIT) {
                 Ok(pipe) => talk_for_reply(&pipe, &message),
                 Err(SendOutcome::NoServer) => Asked::NoServer,
                 Err(_) => Asked::Failed,
@@ -401,6 +523,8 @@ enum Answer {
     Other(PathBuf),
     /// It quits once its file operations are done; its process id.
     Later(u32),
+    /// It stays: the update it started as administrator, which asks, is running (#2165).
+    Stays,
     /// Anything else.
     Plain,
 }
@@ -414,7 +538,7 @@ fn quit_at(name: &[u16], exe: &Path, timeout: Duration) -> Quit {
     let spawned = std::thread::Builder::new()
         .name("arke-instance-quit".into())
         .spawn(move || {
-            let Ok(pipe) = connect(&pipe_name) else {
+            let Ok(pipe) = connect(&pipe_name, BUSY_WAIT) else {
                 let _ = tx.send(Answer::Plain);
                 return;
             };
@@ -427,6 +551,7 @@ fn quit_at(name: &[u16], exe: &Path, timeout: Duration) -> Quit {
                 (Some(other), _) => Answer::Other(other),
                 (None, server) => match (talk_for_status(&pipe, &encode(&Request::Quit)), server) {
                     (Some(QUITS_LATER), Some(pid)) => Answer::Later(pid),
+                    (Some(STAYS_FOR_UPDATE), _) => Answer::Stays,
                     _ => Answer::Plain,
                 },
             };
@@ -438,6 +563,7 @@ fn quit_at(name: &[u16], exe: &Path, timeout: Duration) -> Quit {
     let mut finishing = None;
     match rx.recv_timeout(CLIENT_TIMEOUT) {
         Ok(Answer::Other(other)) => return Quit::OtherCopy(other),
+        Ok(Answer::Stays) => return Quit::StillRunning,
         Ok(Answer::Later(pid)) => finishing = Some(pid),
         Ok(Answer::Plain) | Err(_) => {}
     }
@@ -507,6 +633,7 @@ mod tests {
             launched_unix_ms: ms,
             page: None,
             new_window: false,
+            from_handler: false,
         })
     }
 
@@ -540,6 +667,57 @@ mod tests {
         assert!(listen_at(name).is_none());
     }
 
+    /// A client that connects and is gone before the server gets to it doesn't stop the server from
+    /// answering the ones after it.
+    #[test]
+    fn a_client_gone_before_its_turn_is_passed_over() {
+        let name = test_pipe("gone");
+        let listener = listen_at(name.clone()).unwrap();
+        drop(connect(&name, BUSY_WAIT).ok().unwrap());
+        serve(listener, |_| true);
+        assert_eq!(
+            send_to(name, &open_req(1), Duration::from_secs(10)),
+            SendOutcome::Delivered
+        );
+    }
+
+    /// "Show in folder" starts Arke: the folder takes the pipe before anyone serves it, and the
+    /// selection waits behind it for as long as the start takes (#3060).
+    #[test]
+    fn a_selection_waits_for_an_arke_that_is_starting() {
+        let name = test_pipe("starting");
+        let listener = listen_at(name.clone()).unwrap();
+        let opened = {
+            let name = name.clone();
+            std::thread::spawn(move || send_to(name, &open_req(1), Duration::from_secs(20)))
+        };
+        // Until the folder has the pipe.
+        // SAFETY: name is NUL-terminated and outlives the call.
+        while unsafe { WaitNamedPipeW(PCWSTR(name.as_ptr()), 1) }.as_bool() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let (tx, rx) = flume::unbounded();
+        let starts = std::thread::spawn(move || {
+            std::thread::sleep(BUSY_WAIT + Duration::from_millis(500));
+            serve(listener, move |req| {
+                let _ = tx.send(req);
+                true
+            });
+        });
+        let select = Request::Select {
+            folder: PathBuf::from(r"C:\測試"),
+            items: vec![PathBuf::from(r"C:\測試\a.txt")],
+        };
+        assert_eq!(
+            send_to(name, &select, Duration::from_secs(20)),
+            SendOutcome::Delivered
+        );
+        starts.join().unwrap();
+        assert_eq!(opened.join().unwrap(), SendOutcome::Delivered);
+        assert_eq!(rx.recv().unwrap(), open_req(1), "the folder first");
+        assert_eq!(rx.recv().unwrap(), select);
+    }
+
     /// `--quit` from one copy of Arke leaves another copy's resident process running.
     #[test]
     fn quit_only_asks_the_same_exe() {
@@ -563,8 +741,11 @@ mod tests {
             Quit::StillRunning
         );
         // `quit_at` stops waiting for its pipe thread after `CLIENT_TIMEOUT`; on a busy CI runner
-        // the request can still be on its way then.
-        assert_eq!(rx.recv_timeout(CLIENT_TIMEOUT).unwrap(), Request::Quit);
+        // the request can still be on its way then, longer than that again.
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(10)).unwrap(),
+            Request::Quit
+        );
     }
 
     /// An Arke that finishes its file operations first is waited for past the timeout (#1078).
@@ -651,6 +832,74 @@ mod tests {
             ask_at(name, r#"{"v":1,"cmd":"state"}"#, Duration::from_secs(2)),
             Asked::Failed
         );
+    }
+
+    #[test]
+    fn the_acl_names_only_system_and_the_user() {
+        let sid = "S-1-5-21-1-2-3-1001";
+        assert_eq!(
+            pipe_sddl(sid).as_deref(),
+            Some("D:P(A;;GA;;;SY)(A;;GA;;;S-1-5-21-1-2-3-1001)")
+        );
+        assert!(
+            pipe_sddl("S-1-5-18)(A;;GA;;;WD").is_none(),
+            "no SDDL injection"
+        );
+        assert!(pipe_sddl("").is_none());
+        assert!(SecurityDescriptor::from_sddl(&pipe_sddl(sid).unwrap()).is_ok());
+    }
+
+    #[test]
+    fn only_the_same_user_is_allowed() {
+        assert!(client_allowed("S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1001"));
+        assert!(!client_allowed(
+            "S-1-5-21-1-2-3-1001",
+            "S-1-5-21-1-2-3-1002"
+        ));
+        assert!(!client_allowed("S-1-5-21-1-2-3-1001", "S-1-5-18"));
+    }
+
+    /// The user's own Arke is still served with the ACL in place.
+    #[test]
+    fn the_acl_still_serves_the_user() {
+        let name = test_pipe("acl-own");
+        let me = current_user_sid().unwrap();
+        let listener = listen_at(name.clone()).unwrap();
+        assert_eq!(listener.sid, me);
+        let (tx, rx) = flume::unbounded();
+        serve(listener, move |req| {
+            let _ = tx.send(req);
+            true
+        });
+        assert_eq!(
+            send_to(name, &open_req(7), Duration::from_secs(2)),
+            SendOutcome::Delivered
+        );
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(1)).unwrap(),
+            open_req(7)
+        );
+    }
+
+    /// A client running as anyone else gets no answer and nothing is handled.
+    #[test]
+    fn another_user_is_dropped() {
+        let name = test_pipe("acl-other");
+        let (tx, rx) = flume::unbounded();
+        serve_for(
+            listen_at(name.clone()).unwrap(),
+            "S-1-5-21-1-2-3-1002".to_owned(),
+            move |req| {
+                let _ = tx.send(req);
+                true
+            },
+        );
+        assert_eq!(
+            send_to(name.clone(), &open_req(1), Duration::from_secs(2)),
+            SendOutcome::Failed
+        );
+        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+        assert_eq!(ask_at(name, "{}", Duration::from_secs(2)), Asked::Failed);
     }
 
     #[test]

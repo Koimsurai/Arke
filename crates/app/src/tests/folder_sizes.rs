@@ -1,8 +1,13 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests: folder sizes and sorting by size or type.
 
 use super::*;
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn folder_sizes_are_computed_in_the_background(cx: &mut TestAppContext) {
     use crate::explorer::FolderSize;
     let fs = FakeFs::new();
@@ -41,6 +46,7 @@ fn folder_sizes_are_computed_in_the_background(cx: &mut TestAppContext) {
 /// Opening a folder measures the subfolders on screen, not all of them: the rest follow when
 /// scrolled to, or all at once when sorting by size needs them.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn only_folders_on_screen_are_measured_until_needed(cx: &mut TestAppContext) {
     use crate::explorer::FolderSize;
     let fs = FakeFs::new();
@@ -94,6 +100,7 @@ fn only_folders_on_screen_are_measured_until_needed(cx: &mut TestAppContext) {
 /// away instead of walking the same tree again. A change seen inside a folder makes the folders
 /// above it compute again.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn recent_folder_sizes_are_reused_instead_of_walking_again(cx: &mut TestAppContext) {
     use crate::explorer::FolderSize;
     let fs = FakeFs::new();
@@ -132,11 +139,7 @@ fn recent_folder_sizes_are_reused_instead_of_walking_again(cx: &mut TestAppConte
     });
     wait_until(cx, &view, "big again", loaded(r"C:\z\big"));
     let big = Path::new(r"C:\z\big");
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while fs.watcher_count(big) == 0 {
-        assert!(Instant::now() < deadline, "watcher did not start");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_watcher(&fs, big);
     fs.add_file(big, "more", 5000);
     fs.emit_changed(big, &["more"]);
     wait_until(cx, &view, "new file listed", |v| {
@@ -157,9 +160,35 @@ fn recent_folder_sizes_are_reused_instead_of_walking_again(cx: &mut TestAppConte
     assert!(fs.read_dir_calls() - reads > 1, "F5 walks the subfolders");
 }
 
+/// #1349: files taken out of a folder deep inside one of the rows, seen by another tab's watcher
+/// (which marks the cached sizes of that folder and everything above it out of date), show in this
+/// row's size without going away and back or pressing F5.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_change_deep_inside_a_row_updates_its_size(cx: &mut TestAppContext) {
+    use crate::explorer::FolderSize;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\z", vec![dir("big")]);
+    fs.insert_dir(r"C:\z\big", vec![dir("deep"), file("a", 1000)]);
+    fs.insert_dir(r"C:\z\big\deep", vec![file("b", 24)]);
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::default(), r"C:\z");
+    wait_until(cx, &view, "load", loaded(r"C:\z"));
+    let known = |bytes: u64| {
+        move |v: &Explorer| v.folder_size("big") == FolderSize::Known { bytes, fresh: true }
+    };
+    wait_until(cx, &view, "folder size", known(1024));
+
+    fs.remove(Path::new(r"C:\z\big\deep"), "b");
+    cx.update(|_, cx| {
+        crate::explorer::outdate_sizes(std::iter::once(PathBuf::from(r"C:\z\big\deep")), cx);
+    });
+    wait_until(cx, &view, "the size without the file", known(1000));
+}
+
 /// #161: something changed in a folder while you were in it. Going back up to its parent sorted by
 /// size keeps the folder selected and on screen while its size is computed again.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn going_up_in_a_size_sorted_folder_keeps_the_folder_on_screen(cx: &mut TestAppContext) {
     use crate::explorer::FolderSize;
     let fs = FakeFs::new();
@@ -195,11 +224,7 @@ fn going_up_in_a_size_sorted_folder_keeps_the_folder_on_screen(cx: &mut TestAppC
         v.navigate(inside.to_path_buf(), NavKind::New, cx);
     });
     wait_until(cx, &view, "inside", loaded(r"C:\s\f40"));
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while fs.watcher_count(inside) == 0 {
-        assert!(Instant::now() < deadline, "watcher did not start");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_watcher(&fs, inside);
     fs.add_file(inside, "y", 1);
     fs.emit_changed(inside, &["y"]);
     wait_until(cx, &view, "change seen", |v| names(v).len() == 2);
@@ -227,6 +252,7 @@ fn going_up_in_a_size_sorted_folder_keeps_the_folder_on_screen(cx: &mut TestAppC
 /// come in, and the list reorders once, when the last one is known (it used to reorder as each
 /// arrived, so rows kept jumping).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn sorting_by_size_reorders_once_when_sizes_are_done(cx: &mut TestAppContext) {
     use crate::explorer::FolderSize;
     let fs = FakeFs::new();
@@ -298,6 +324,7 @@ fn sorting_by_size_reorders_once_when_sizes_are_done(cx: &mut TestAppContext) {
     reason = "One scenario end to end: sizes arrive in the background while the sort is applied"
 )]
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn sorting_by_size_uses_folder_sizes(cx: &mut TestAppContext) {
     use crate::explorer::FolderSize;
     let fs = FakeFs::new();
@@ -370,11 +397,7 @@ fn sorting_by_size_uses_folder_sizes(cx: &mut TestAppContext) {
 
     // List changed (one more folder): others stay sorted by size; the new one counts as 0 until
     // computed.
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while fs.watcher_count(root) == 0 {
-        assert!(Instant::now() < deadline, "watcher did not start");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_watcher(&fs, root);
     fs.insert_dir(r"C:\q\d-new", vec![]);
     fs.add_entry(root, dir("d-new"));
     fs.emit_changed(root, &["d-new"]);
@@ -422,6 +445,7 @@ fn sorting_by_size_uses_folder_sizes(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn size_order_follows_the_folder_being_shown(cx: &mut TestAppContext) {
     use crate::explorer::FolderSize;
     let fs = FakeFs::new();
@@ -503,6 +527,7 @@ fn type_order_follows_names_that_arrive_later(cx: &mut TestAppContext) {
 /// Type names that arrive while folder sizes are still being computed reorder a list sorted by
 /// type at once: only a sort by size waits for the sizes.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn type_order_does_not_wait_for_folder_sizes(cx: &mut TestAppContext) {
     rust_i18n::set_locale("en");
     let fs = FakeFs::new();
@@ -545,6 +570,7 @@ fn type_order_does_not_wait_for_folder_sizes(cx: &mut TestAppContext) {
 /// computed: the fresh listing knows no folder sizes, so it is sorted once with the sizes known
 /// so far instead of showing the folders in name order until the last size comes.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_relisting_while_sizes_compute_keeps_the_size_order(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     let root = Path::new(r"C:\s6");
@@ -562,11 +588,7 @@ fn a_relisting_while_sizes_compute_keeps_the_size_order(cx: &mut TestAppContext)
     wait_until(cx, &view, "sized", |v| {
         !v.folder_sizes_computing() && names(v) == by_size
     });
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while fs.watcher_count(root) == 0 {
-        assert!(Instant::now() < deadline, "watcher did not start");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_watcher(&fs, root);
     // A new folder whose size takes a while.
     fs.insert_dir(root.join("g"), vec![file("x", 1)]);
     fs.hang(root.join("g"));

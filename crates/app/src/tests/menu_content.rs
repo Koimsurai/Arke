@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests for what the context menu holds: Windows' rows Arke has its own of (#702, #735),
 //! "New" from the file types Windows registers (#735), packaged apps' commands the classic menu
 //! leaves out (#809), blocked ones (#731), the access keys of "New" (M-1), Shift+F10 (M-3) and
@@ -13,6 +17,10 @@ const COPILOT: &str = "{CB3B0003-8088-4EDE-8769-8B354AB2FF8C}";
 const EVERY_FILE: &str = "{11111111-2222-3333-4444-555555555555}";
 /// For every file too, but not in the classic menu.
 const LEFT_OUT: &str = "{11111111-2222-3333-4444-66666666666A}";
+/// A packaged submenu of the commands its program also adds as rows (Bandizip's, #941).
+const REPEATS: &str = "{11111111-2222-3333-4444-77777777777B}";
+/// A packaged submenu with more than those rows.
+const MORE: &str = "{11111111-2222-3333-4444-88888888888C}";
 
 fn shell_item(id: u32, label: &str, verb: Option<&str>) -> ShellMenuEntry {
     ShellMenuEntry::Item {
@@ -337,11 +345,11 @@ fn shift_f10_reads_the_plain_windows_menu(cx: &mut TestAppContext) {
     assert!(view.update(cx, |v, _| v.context_menu.open.is_some()));
 }
 
-/// With the menu open, Delete still deletes what the menu is for, as its own Delete button does:
-/// the key keeps its meaning while a menu is up (#845 asked for File Explorer's way, nothing;
-/// kept as it is).
+/// #845: with the menu open, Delete and Shift+Delete do nothing, as in File Explorer; the
+/// menu's own D still deletes.
 #[gpui::test]
-fn delete_deletes_while_the_menu_is_open(cx: &mut TestAppContext) {
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn delete_does_nothing_while_the_menu_is_open(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\d", vec![file("a.txt", 1), file("b.txt", 1)]);
     let shell = Arc::new(FakeShell::default());
@@ -350,7 +358,15 @@ fn delete_deletes_while_the_menu_is_open(cx: &mut TestAppContext) {
 
     right_click(&view, cx, Some(0));
     cx.simulate_keystrokes("delete");
-    wait_shell_in(cx, "deleted with Delete", || !shell.ops().is_empty());
+    cx.run_until_parked();
+    cx.simulate_keystrokes("shift-delete");
+    cx.run_until_parked();
+    assert!(shell.ops().is_empty(), "{:?}", shell.ops());
+    assert!(view.update(cx, |v, _| v.confirm_title().is_none()));
+    assert!(view.update(cx, |v, _| v.context_menu.open.is_some()));
+
+    cx.simulate_keystrokes("d");
+    wait_shell_in(cx, "deleted with D", || !shell.ops().is_empty());
     assert_eq!(
         shell.ops(),
         [FileOp::Delete {
@@ -358,6 +374,35 @@ fn delete_deletes_while_the_menu_is_open(cx: &mut TestAppContext) {
             recycle: true,
         }]
     );
+}
+
+/// #2428: an open menu has the keyboard, as a Windows menu does: no shortcut reaches the list or
+/// the window behind it.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn shortcuts_do_nothing_while_the_menu_is_open(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\d", vec![file("a.txt", 1), file("b.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\d");
+    wait_until(cx, &view, "load", loaded(r"C:\d"));
+    let mode = view.update(cx, |v, _| v.view_mode);
+
+    right_click(&view, cx, Some(0));
+    cx.simulate_keystrokes("f2 ctrl-shift-n ctrl-a ctrl-x ctrl-v ctrl-shift-2 f5 backspace");
+    cx.run_until_parked();
+    view.update(cx, |v, _| {
+        assert!(v.renaming.is_none(), "no name box");
+        assert_eq!(selected_names(v), ["a.txt"]);
+        assert_eq!(v.view_mode, mode);
+        assert!(v.context_menu.open.is_some(), "the menu stays");
+    });
+    assert!(shell.ops().is_empty(), "{:?}", shell.ops());
+
+    // Closed, the list has its keys back.
+    cx.simulate_keystrokes("escape");
+    cx.simulate_keystrokes("f2");
+    assert!(view.update(cx, |v, _| v.renaming.is_some()));
 }
 
 /// #809, #731: a packaged app's command the classic menu leaves out (a scanner registered for
@@ -455,4 +500,55 @@ fn packaged_commands_come_once_and_blocked_ones_stay_out(cx: &mut TestAppContext
         !shell.shell_invoked.lock().is_empty()
     });
     assert_eq!(*shell.shell_invoked.lock(), [(100, 1)]);
+}
+
+/// #941: Bandizip adds its commands as rows and, as a packaged app, as a submenu of them too.
+/// The whole menu's copy of that submenu stays out, but the first menu after Arke starts also
+/// reads the packaged command on its own, and that copy came at the bottom, beside the rows it
+/// repeats. It stays out too. A packaged submenu with more than the rows still comes.
+#[gpui::test]
+fn a_packaged_submenu_that_only_repeats_rows_stays_out(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\z", vec![file("a.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let rows = || {
+        vec![
+            shell_item(60, "Extract here", None),
+            shell_item(61, "Extract to folder", None),
+        ]
+    };
+    let mut whole = rows();
+    whole.push(shell_submenu("Bandizip", rows()));
+    *shell.extra_menu.lock() = whole;
+    *shell.packaged_types.lock() = vec![
+        (REPEATS.into(), vec![".txt".into()]),
+        (MORE.into(), vec![".txt".into()]),
+    ];
+    let mut more = rows();
+    more.push(shell_item(62, "Test archive", None));
+    shell.extensions.lock().extend([
+        (
+            MenuHandler::command(REPEATS),
+            vec![shell_submenu("Bandizip", rows())],
+        ),
+        (
+            MenuHandler::command(MORE),
+            vec![shell_submenu("Other tool", more)],
+        ),
+    ]);
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\z");
+    wait_until(cx, &view, "load", loaded(r"C:\z"));
+
+    right_click(&view, cx, Some(0));
+    wait_whole(&view, cx);
+    wait_until(cx, &view, "both packaged commands read", |v| {
+        v.context_menu
+            .open
+            .as_ref()
+            .is_some_and(|m| m.parts_read() >= 2)
+    });
+    let rows = more_options(&view, cx);
+    assert_eq!(count(&rows, "Bandizip ›"), 0, "{rows:?}");
+    assert_eq!(count(&rows, "Extract here"), 1, "{rows:?}");
+    assert_eq!(count(&rows, "Other tool ›"), 1, "{rows:?}");
 }

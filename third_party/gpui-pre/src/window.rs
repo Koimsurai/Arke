@@ -1301,8 +1301,11 @@ pub struct Window {
     #[cfg(feature = "profiler")]
     pub(crate) window_profiler: profiler::WindowProfiler,
     last_input_modality: InputModality,
+    key_held: bool,
     touch_gestures: TouchGestureRecognizer,
     touch_prediction_enabled: bool,
+    /// Arke: the scroll being dispatched is a finger's on a touch screen, or its momentum.
+    touch_scroll: bool,
     long_press_timer: Option<Task<()>>,
     long_press_capture: Option<EntityId>,
     pub(crate) refreshing: bool,
@@ -1734,8 +1737,6 @@ impl Window {
         let mouse_position = platform_window.mouse_position();
         let modifiers = platform_window.modifiers();
         let capslock = platform_window.capslock();
-        let content_size = platform_window.content_size();
-        let scale_factor = platform_window.scale_factor();
         let appearance = platform_window.appearance();
         let text_system = Rc::new(WindowTextSystem::new(cx.text_system().clone()));
         let invalidator = WindowInvalidator::new(handle.window_id());
@@ -1886,6 +1887,11 @@ impl Window {
             WindowBounds::Windowed(_) => {}
         }
 
+        // Arke: read once the window is shown. Showing it can change its size, and nothing listens
+        // for that yet: a window that opened behind another kept the smaller layout until it was
+        // clicked (#1756).
+        let content_size = platform_window.content_size();
+        let scale_factor = platform_window.scale_factor();
         let active = Rc::new(Cell::new(platform_window.is_active()));
         let visibility = platform_window.visibility();
         #[cfg(feature = "profiler")]
@@ -2072,7 +2078,7 @@ impl Window {
                     || scene_animation_interval.get().is_some()
                     || high_rate_input;
                 if should_draw {
-                    measure("frame duration", || {
+                    let removed = measure("frame duration", || {
                         handle
                             .update(&mut cx, |_, window, cx| {
                                 #[cfg(feature = "profiler")]
@@ -2088,6 +2094,7 @@ impl Window {
                                 window.advance_scene_animations(cx);
                                 window.present();
                                 arena_clear_needed.clear(cx);
+                                window.removed
                             })
                             .with_context(|| {
                                 format!(
@@ -2095,8 +2102,13 @@ impl Window {
                                     handle.window_id()
                                 )
                             })
-                            .log_err();
-                    })
+                            .log_err()
+                    });
+                    // The window closed itself while drawing, as a popup does once it has faded
+                    // out: it is gone, with nothing left to schedule.
+                    if removed == Some(true) {
+                        return;
+                    }
                 } else if needs_present {
                     handle
                         .update(&mut cx, |_, window, cx| {
@@ -2294,13 +2306,25 @@ impl Window {
         platform_window.on_input({
             let mut cx = cx.to_async();
             Box::new(move |event| {
-                handle
-                    .update(&mut cx, |_, window, cx| window.dispatch_event(event, cx))
-                    .with_context(|| {
-                        format!("dispatching input for window {:?}", handle.window_id())
-                    })
-                    .log_err()
-                    .unwrap_or(DispatchEventResult::default())
+                match handle.update(&mut cx, |_, window, cx| window.dispatch_event(event, cx)) {
+                    Ok(result) => result,
+                    // Arke: input Windows still delivers to a window that was just closed (the
+                    // release of the middle click that closed its last tab, #1283) has nowhere
+                    // to go. Nothing is wrong, so it isn't logged as an error.
+                    Err(err) if format!("{err:#}").contains("window not found") => {
+                        log::debug!(
+                            "input for window {:?} after it closed, dropped",
+                            handle.window_id()
+                        );
+                        DispatchEventResult::default()
+                    }
+                    Err(err) => Err::<DispatchEventResult, _>(err)
+                        .with_context(|| {
+                            format!("dispatching input for window {:?}", handle.window_id())
+                        })
+                        .log_err()
+                        .unwrap_or_default(),
+                }
             })
         });
         platform_window.on_hit_test_window_control({
@@ -2518,12 +2542,14 @@ impl Window {
             #[cfg(feature = "profiler")]
             window_profiler: profiler::WindowProfiler::new(handle.window_id())?,
             last_input_modality: InputModality::Mouse,
+            key_held: false,
             touch_gestures: TouchGestureRecognizer::new(
                 cx.platform
                     .gestures()
                     .map_or_else(GestureTuning::default, |gestures| gestures.tuning()),
             ),
             touch_prediction_enabled: true,
+            touch_scroll: false,
             long_press_timer: None,
             long_press_capture: None,
             refreshing: false,
@@ -2909,6 +2935,24 @@ impl Window {
     /// - `None` resets the region to the default, so the whole window receives input again.
     pub fn set_input_region(&self, region: Option<&[Bounds<Pixels>]>) {
         self.platform_window.set_input_region(region);
+    }
+
+    /// Linux (wayland) only: places this anchored popup (`WindowKind::AnchoredPopup`) again, as
+    /// `options` say (their `parent` stays the one it opened with), at `size`. `geometry` is the
+    /// part of the window, in window coordinates, that the options place: what is outside it (a
+    /// shadow drawn around a panel) is shown but not placed, and is not kept on the screen.
+    ///
+    /// A popup opened hidden (`WindowOptions::show` false) is laid out but not shown until
+    /// [`Self::activate_window`], so it can be placed at the size its content turns out to be.
+    /// Where the compositor put it is [`Self::bounds`]: its origin is the popup's in its parent
+    /// window's coordinates, once the compositor has placed it.
+    pub fn place_popup(
+        &self,
+        options: &crate::popup::PopupOptions,
+        size: Size<Pixels>,
+        geometry: Bounds<Pixels>,
+    ) {
+        self.platform_window.place_popup(options, size, geometry);
     }
 
     /// Return the `WindowBounds` to indicate that how a window should be opened
@@ -3440,6 +3484,37 @@ impl Window {
         self.platform_window.start_window_move()
     }
 
+    /// Arke: hands the active drag over to the system's drag and drop as a drag of `paths` into
+    /// other programs, offering them `actions`. Call while the button that started the drag is
+    /// still down, once it has left the window. The active drag is kept aside meanwhile: it comes
+    /// back if the system's drag returns over this window (so a drop there is the app's own), and
+    /// ends with the system's drag. `done` is called once, with how it ended. `false`: the system
+    /// has no such drag here or turned it down; the active drag is left as it was and `done`
+    /// is never called.
+    pub fn start_file_drag_out(
+        &mut self,
+        paths: &[std::path::PathBuf],
+        actions: crate::FileDragActions,
+        done: impl FnOnce(crate::FileDragOutcome) + 'static,
+        cx: &mut App,
+    ) -> bool {
+        if !self
+            .platform_window
+            .start_file_drag_out(paths, actions, Box::new(done))
+        {
+            return false;
+        }
+        cx.hand_active_drag_to_platform(self.handle.window_id());
+        self.refresh();
+        true
+    }
+
+    /// Arke: the smallest size the window can be given from here on, in place of
+    /// `WindowOptions::window_min_size`. Only Windows takes it.
+    pub fn set_min_size(&mut self, min: Size<Pixels>) {
+        self.platform_window.set_min_size(min);
+    }
+
     /// When using client side decorations, set this to the width of the invisible decorations (Wayland and X11)
     pub fn set_client_inset(&mut self, inset: Pixels) {
         self.client_inset = Some(inset);
@@ -3867,6 +3942,27 @@ impl Window {
         self.last_input_modality == InputModality::Touch
     }
 
+    /// Arke: whether the key press being dispatched is the keyboard repeating a key that is held
+    /// down (`KeyDownEvent::is_held`). An action's handler can't see the event, and a repeat
+    /// should not run a command again. `false` outside the dispatch of a key press.
+    pub fn key_event_is_held(&self) -> bool {
+        self.key_held
+    }
+
+    /// Arke: whether the last key message of the window was the keyboard repeating a held key,
+    /// whether or not it became a key event: for the text an input method hands over instead
+    /// (`InputHandler::replace_text_in_range`), which has no [`Self::key_event_is_held`] of its own.
+    pub fn last_key_down_repeated(&self) -> bool {
+        self.platform_window.last_key_down_repeated()
+    }
+
+    /// Arke: whether the text being handed over (`InputHandler::replace_text_in_range`) was made by
+    /// letting go of Alt after keys of the number pad (Alt+0233 on Windows). A program that sends
+    /// Alt+Left as the pad's key makes such a character too, without anyone typing one.
+    pub fn text_is_alt_code(&self) -> bool {
+        self.platform_window.text_is_alt_code()
+    }
+
     /// The current state of the keyboard's capslock
     pub fn capslock(&self) -> Capslock {
         self.capslock
@@ -3934,12 +4030,14 @@ impl Window {
         // paint_range indices remain valid for reuse_paint on the next frame.
         // Search backwards to find the last Some entry, since reuse_paint may
         // have copied None slots from the previous frame. (Fixes #50456)
-        let focused_text_input = if let Some(mut input_handler) = self
+        let painted = self
             .next_frame
             .input_handlers
             .iter_mut()
             .rev()
-            .find_map(|h| h.take())
+            .find_map(|h| h.take());
+        let focused_text_input = if let Some(mut input_handler) =
+            painted.or_else(|| self.take_unpainted_focused_input_handler())
         {
             let accepts_text_input = input_handler.accepts_text_input(self, cx);
             self.platform_window.set_input_handler(input_handler);
@@ -5736,6 +5834,26 @@ impl Window {
         });
     }
 
+    /// Arke: paint the frames another process shares (see [`crate::SharedFrames`]) into the
+    /// scene for the next frame at the current z-index.
+    ///
+    /// This method should only be called as part of the paint phase of element drawing.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    pub fn paint_shared_frames(&mut self, bounds: Bounds<Pixels>, frames: crate::SharedFrames) {
+        use crate::PaintSurface;
+
+        self.invalidator.debug_assert_paint();
+
+        let bounds = self.snap_bounds(bounds);
+        let content_mask = self.snapped_content_mask();
+        self.next_frame.scene.insert_primitive(PaintSurface {
+            order: 0,
+            bounds,
+            content_mask,
+            frames,
+        });
+    }
+
     /// Removes an image from the sprite atlas.
     pub fn drop_image(&mut self, data: Arc<RenderImage>) -> Result<()> {
         for frame_index in 0..data.frame_count() {
@@ -5969,6 +6087,26 @@ impl Window {
         }
     }
 
+    /// Arke: the input handler of the field that still has the focus but registered none on the
+    /// frame just drawn, because the field wasn't painted on it. With no handler for a frame,
+    /// Windows turned the input method off, which committed what it was composing as the letters
+    /// typed, and on again with the next frame; where that happened as each key was composed, a
+    /// box took only Latin letters (D#2075). The handler is kept only while the focus is the
+    /// field's; focus anywhere else drops it, as before.
+    fn take_unpainted_focused_input_handler(&mut self) -> Option<PlatformInputHandler> {
+        let focus = self.focus?;
+        self.rendered_frame
+            .input_handlers
+            .iter_mut()
+            .rev()
+            .find(|handler| {
+                handler
+                    .as_ref()
+                    .is_some_and(|handler| handler.focus_id() == Some(focus))
+            })?
+            .take()
+    }
+
     /// Notifies native text services that the focused component's text changed.
     ///
     /// Text components should call this after application-driven edits, in addition
@@ -6188,7 +6326,18 @@ impl Window {
         let old_modality = self.last_input_modality;
         self.last_input_modality = match &event {
             PlatformInput::KeyDown(_) => InputModality::Keyboard,
-            PlatformInput::MouseMove(_) | PlatformInput::MouseDown(_) => InputModality::Mouse,
+            // The release too: a key that went down while the button was held (a remapping tool
+            // that keeps sending one) would else leave it over nothing, and the click is lost.
+            PlatformInput::MouseMove(_)
+            | PlatformInput::MouseDown(_)
+            | PlatformInput::MouseUp(_) => InputModality::Mouse,
+            // A drag from another program moves the pointer too, without mouse moves of this
+            // window's own: else a drop right after typing hovers nothing and lands nowhere.
+            PlatformInput::FileDrop(
+                FileDropEvent::Entered { .. }
+                | FileDropEvent::Pending { .. }
+                | FileDropEvent::Submit { .. },
+            ) => InputModality::Mouse,
             PlatformInput::Touch(_) => InputModality::Touch,
             _ => self.last_input_modality,
         };
@@ -6224,6 +6373,12 @@ impl Window {
             }
             PlatformInput::MouseExited(mouse_exited) => {
                 self.modifiers = mouse_exited.modifiers;
+                // Arke: no longer over what it was last seen over. Left at that point, the hover
+                // and the tooltip there stayed, and a tooltip still came up after the pointer had
+                // gone. A drag goes on past the edge and keeps its place.
+                if mouse_exited.pressed_button.is_none() {
+                    self.mouse_position = point(px(-10_000.), px(-10_000.));
+                }
                 PlatformInput::MouseExited(mouse_exited)
             }
             PlatformInput::ModifiersChanged(modifiers_changed) => {
@@ -6396,6 +6551,12 @@ impl Window {
         self.touch_prediction_enabled = enabled;
     }
 
+    /// Arke: whether the scroll event being handled comes from a finger on a touch screen (or
+    /// glides on after one), not from a wheel or a touchpad.
+    pub fn is_touch_scroll(&self) -> bool {
+        self.touch_scroll
+    }
+
     /// Runs the portable gesture recognizer over a raw touch event and
     /// dispatches whatever it resolves (scroll steps, synthesized taps)
     /// through the ordinary mouse-event path.
@@ -6403,6 +6564,9 @@ impl Window {
         let mut event = event.clone();
         if !self.touch_prediction_enabled {
             event.predicted_position = None;
+        }
+        if let Some(touch_drag) = self.touch_gestures.offer_moving_touch(&event) {
+            self.dispatch_recognized_touch_gesture(touch_drag, cx);
         }
         let recognized_gestures = self.touch_gestures.handle_event(&event);
         if event.phase == crate::TouchPhase::Started
@@ -6443,7 +6607,9 @@ impl Window {
             RecognizedTouchGesture::Scroll(scroll_wheel) => {
                 self.mouse_position = scroll_wheel.position;
                 cx.propagate_event = true;
+                self.touch_scroll = true;
                 self.dispatch_mouse_event(&scroll_wheel, cx);
+                self.touch_scroll = false;
             }
             RecognizedTouchGesture::Tap { down, up } => {
                 self.mouse_position = up.position;
@@ -6606,6 +6772,15 @@ impl Window {
     }
 
     fn dispatch_key_event(&mut self, event: &dyn Any, cx: &mut App) {
+        // Arke: what the actions and listeners of this press can ask (`key_event_is_held`).
+        self.key_held = event
+            .downcast_ref::<KeyDownEvent>()
+            .is_some_and(|key_down| key_down.is_held);
+        self.dispatch_key_event_now(event, cx);
+        self.key_held = false;
+    }
+
+    fn dispatch_key_event_now(&mut self, event: &dyn Any, cx: &mut App) {
         if self.invalidator.is_dirty() {
             self.draw(cx).clear(cx);
         }
@@ -7619,8 +7794,18 @@ impl Window {
     }
 
     /// Debug representation of the last frame's accessibility information.
+    ///
+    /// Arke: `None` unless [`Self::set_a11y_debug_tree`] turned keeping it on before that frame.
     pub fn debug_a11y_tree_json(&self) -> Option<String> {
         self.a11y.debug_tree_json()
+    }
+
+    /// Arke: keeps a copy of each frame's accessibility tree for
+    /// [`Self::debug_a11y_tree_json`], from the next frame on. Off by default: the copy is a clone
+    /// of the whole tree every frame while an assistive technology is connected. The test
+    /// platform turns it on when it connects one (`simulate_window_a11y_activation`).
+    pub fn set_a11y_debug_tree(&mut self, enabled: bool) {
+        self.a11y.set_debug_tree(enabled);
     }
 
     /// Register a listener for an accessibility action on a specific node.
@@ -9348,6 +9533,40 @@ mod tests {
         cx.simulate_window_resize(handle, resized_size);
         cx.run_until_parked();
         assert_eq!(window_state(cx), (false, resized_size, resized_size));
+    }
+
+    /// Arke: the accessibility tree is copied for `debug_a11y_tree_json` only while asked for,
+    /// not on every frame a screen reader is connected.
+    #[gpui::test]
+    fn a11y_debug_tree_is_kept_only_when_asked(cx: &mut TestAppContext) {
+        let window = cx.add_window(|_, _| EmptyView);
+        // The frame after a screen reader connects builds the tree; draw past it.
+        let draw = |cx: &mut TestAppContext| {
+            for _ in 0..3 {
+                cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+                    .unwrap();
+            }
+        };
+        let kept = |cx: &mut TestAppContext| {
+            window
+                .update(cx, |_, window, _| window.debug_a11y_tree_json())
+                .unwrap()
+        };
+
+        // A screen reader connects: the tree is built and sent, but no copy is kept.
+        cx.test_window(window.into()).simulate_a11y_activation();
+        draw(cx);
+        assert_eq!(kept(cx), None);
+
+        // The test platform's own activation asks for the copy.
+        cx.simulate_window_a11y_activation(window.into());
+        draw(cx);
+        assert!(kept(cx).is_some());
+
+        window
+            .update(cx, |_, window, _| window.set_a11y_debug_tree(false))
+            .unwrap();
+        assert_eq!(kept(cx), None);
     }
 
     /// Platforms that stop requesting frames for idle windows (currently web)

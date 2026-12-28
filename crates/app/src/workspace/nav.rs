@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Back and forward across tabs (`core::timeline`). Each pane keeps its own folder history; the
 //! timeline records the order of navigations (in any pane) and switches between tabs,
 //! so back first undoes what happened in the current tab and, past its first folder, returns to
@@ -21,20 +25,38 @@ use crate::settings::{NavScope, SettingsStore};
 #[derive(Default)]
 pub(super) struct NavState {
     timeline: Timeline<EntityId>,
-    /// The active pane when last checked, to notice switches.
-    last_active: Option<EntityId>,
+    /// What the window showed when last checked, to notice switches: the active pane, or with two
+    /// sides what each of them showed.
+    last_shown: [Option<EntityId>; 2],
     /// Back or forward is switching panes itself: not a new step.
     replaying: bool,
     swipe: Swipe,
+    /// Sideways scrolling as it comes, for the log: what a touchpad sends for a swipe differs
+    /// between drivers (#1635), so the first messages of each burst are written down.
+    heard: Heard,
 }
 
-/// A two-finger swipe across the touchpad, as Windows reports it: horizontal wheel messages in
-/// fractions of a notch, with no start or end. Messages closer than [`SWIPE_GAP`] are one swipe,
-/// inertia included, and one swipe moves one step.
+/// The burst of sideways scroll messages going on, as far as the log is concerned.
+#[derive(Default)]
+struct Heard {
+    last: Option<Instant>,
+    logged: u8,
+}
+
+/// Messages of a burst written to the log: the first says which kind the touchpad sends.
+const HEARD_LOGGED: u8 = 1;
+
+/// A two-finger swipe across the touchpad, as Windows reports it: through Direct Manipulation, as
+/// a precision touchpad does, pixels with a start and an end (#1635); else horizontal wheel
+/// messages in fractions of a notch, with no start or end, where messages closer than
+/// [`SWIPE_GAP`] are one swipe. Inertia included, one swipe moves one step.
 #[derive(Default)]
 struct Swipe {
     /// Lines moved sideways so far, positive toward back.
     lines: f32,
+    /// Lines moved up or down meanwhile (pixels only): a scroll mostly down the list that drifts
+    /// sideways is no swipe.
+    down: f32,
     last: Option<Instant>,
     done: bool,
 }
@@ -47,6 +69,8 @@ pub(crate) struct MenuRow(pub(in crate::workspace) super::sidebar::SidebarAction
 const SWIPE_GAP: Duration = Duration::from_millis(250);
 /// How far a swipe goes before it counts, in wheel lines (a notch is three by default).
 const SWIPE_LINES: f32 = 6.;
+/// Pixels a touchpad's swipe counts as one wheel line: [`SWIPE_LINES`] is then 120 px.
+const SWIPE_LINE_PX: f32 = 20.;
 
 impl Workspace {
     /// Whether back and forward follow the timeline across tabs (the default).
@@ -63,13 +87,20 @@ impl Workspace {
         })
     }
 
-    /// Records a change of the active pane as a step. Called wherever the active pane may change.
+    /// Records a change of the tab shown as a step. Called wherever the active pane may change.
     pub(super) fn note_active(&mut self, cx: &mut Context<Self>) {
+        self.note_shown();
         let now = self.active_view().entity_id();
-        let before = self.nav.last_active.replace(now);
-        // Only a change of tab is a step: moving between the sides of a split view is not.
+        let mut last = self.nav.last_shown;
+        // Only a change of tab is a step: moving between the two folders shown is not.
+        let was_shown = last.contains(&Some(now));
+        if self.sides.is_none() {
+            last[1] = None;
+        }
+        let before = last[usize::from(self.right_in_use())].replace(now);
+        self.nav.last_shown = last;
         if let Some(before) = before
-            && before != now
+            && !was_shown
             && !self.nav.replaying
             && self
                 .pane_of(before)
@@ -83,6 +114,30 @@ impl Workspace {
     /// A navigation that `view`'s history recorded.
     pub(super) fn note_navigation(&mut self, view: EntityId, cx: &mut Context<Self>) {
         self.nav.timeline.record_nav(view);
+        self.sync_nav_buttons(cx);
+    }
+
+    /// The tabs `ids` came with histories of their own (reopened, or from another window): their
+    /// steps go on the timeline, or back and forward across tabs would not reach them. The side
+    /// in use of the tab in front is stepped first.
+    pub(super) fn note_kept_histories(&mut self, ids: &[u64], cx: &mut Context<Self>) {
+        let front = self.tabs.get(self.active).map(|t| t.id);
+        let mut tabs: Vec<_> = self.tabs.iter().filter(|t| ids.contains(&t.id)).collect();
+        tabs.sort_by_key(|t| Some(t.id) == front);
+        let mut panes = Vec::new();
+        for tab in tabs {
+            let mut sides: Vec<_> = tab.panes.iter().enumerate().collect();
+            sides.sort_by_key(|&(side, _)| side == tab.active_pane);
+            for (_, pane) in sides {
+                let history = &pane.view.read(cx).history;
+                panes.push((
+                    pane.view.entity_id(),
+                    history.depth(),
+                    history.forward_depth(),
+                ));
+            }
+        }
+        self.nav.timeline.restore(&panes);
         self.sync_nav_buttons(cx);
     }
 
@@ -145,35 +200,68 @@ impl Workspace {
 
     /// A sideways scroll anywhere in the window: a two-finger swipe on a precision touchpad goes
     /// back (fingers moving right) or forward, like a browser, once the list can't scroll that
-    /// way itself. A mouse wheel tilted sideways sends whole notches and is left alone.
+    /// way itself. A mouse wheel tilted sideways sends whole notches and is left alone, and so is a
+    /// finger on a touch screen, which selects or scrolls that way (#2409).
     pub(super) fn on_swipe(
         &mut self,
         event: &ScrollEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let ScrollDelta::Lines(delta) = event.delta else {
+        if window.is_touch_scroll() {
             return;
+        }
+        match event.delta {
+            ScrollDelta::Lines(d) if d.x != 0. => self.note_sideways(d.x, d.y, "lines", event),
+            ScrollDelta::Pixels(d) if f32::from(d.x) != 0. => {
+                self.note_sideways(f32::from(d.x), f32::from(d.y), "px", event);
+            }
+            _ => {}
+        }
+        // Sideways and down, in lines; `pixels`: a precision touchpad's, which says where its
+        // gesture starts.
+        let (x, y, pixels) = match event.delta {
+            ScrollDelta::Lines(d) => (d.x, d.y, false),
+            ScrollDelta::Pixels(d) => (
+                f32::from(d.x) / SWIPE_LINE_PX,
+                f32::from(d.y) / SWIPE_LINE_PX,
+                true,
+            ),
         };
-        if delta.y != 0. || delta.x == 0. || !SettingsStore::global(cx).read(cx).settings.swipe_nav
-        {
+        if !SettingsStore::global(cx).read(cx).settings.swipe_nav {
+            return;
+        }
+        // A touchpad's gesture moving only down still counts against it being a swipe.
+        if pixels && x == 0. {
+            if event.touch_phase == gpui::TouchPhase::Started {
+                self.nav.swipe = Swipe::default();
+            }
+            self.nav.swipe.down += y.abs();
+            return;
+        }
+        if x == 0. || (!pixels && y != 0.) {
             return;
         }
         let now = Instant::now();
-        let ongoing = self
-            .nav
-            .swipe
-            .last
-            .is_some_and(|last| now.duration_since(last) < SWIPE_GAP);
+        let ongoing = if pixels {
+            event.touch_phase != gpui::TouchPhase::Started
+        } else {
+            self.nav
+                .swipe
+                .last
+                .is_some_and(|last| now.duration_since(last) < SWIPE_GAP)
+        };
         if !ongoing {
-            if delta.x.fract() == 0. {
+            // A mouse wheel tilted sideways sends whole notches.
+            if !pixels && x.fract() == 0. {
                 return;
             }
             self.nav.swipe = Swipe::default();
         }
         let swipe = &mut self.nav.swipe;
         swipe.last = Some(now);
-        let back = delta.x > 0.;
+        swipe.down += y.abs();
+        let back = x > 0.;
         let list_scrolls =
             self.page_focus(cx).is_none() && self.active_view().read(cx).can_scroll_sideways(back);
         let swipe = &mut self.nav.swipe;
@@ -183,12 +271,50 @@ impl Workspace {
         if list_scrolls {
             return;
         }
-        swipe.lines += delta.x;
-        if swipe.done || swipe.lines.abs() < SWIPE_LINES {
+        swipe.lines += x;
+        // Mostly sideways: a scroll down the list that drifts is none.
+        let sideways = swipe.lines.abs() > 2. * swipe.down;
+        if swipe.done || swipe.lines.abs() < SWIPE_LINES || !sideways {
             return;
         }
         swipe.done = true;
+        log::info!(
+            "swipe: {} after {:+.2} lines",
+            if back { "back" } else { "forward" },
+            swipe.lines
+        );
         self.go_in_history(back, window, cx);
+    }
+
+    /// Writes the first messages of a burst of sideways scrolling to the log ([`Heard`]):
+    /// how far each went (`x`, and `y` if it went down too), in `unit`, a whole notch or not,
+    /// with Shift or not. Logged whether or not it becomes a swipe.
+    fn note_sideways(&mut self, x: f32, y: f32, unit: &str, event: &ScrollEvent) {
+        let now = Instant::now();
+        let heard = &mut self.nav.heard;
+        if heard
+            .last
+            .is_none_or(|last| now.duration_since(last) >= SWIPE_GAP)
+        {
+            heard.logged = 0;
+        }
+        heard.last = Some(now);
+        if heard.logged >= HEARD_LOGGED {
+            return;
+        }
+        heard.logged += 1;
+        let whole = if unit == "lines" && x.fract() == 0. {
+            ", whole notches"
+        } else {
+            ""
+        };
+        let down = if y == 0. {
+            String::new()
+        } else {
+            format!(", down {y:+.2}")
+        };
+        let shift = if event.modifiers.shift { ", Shift" } else { "" };
+        log::info!("swipe: sideways {x:+.2} {unit}{whole}{down}{shift}");
     }
 
     /// Back or forward from outside a pane (mouse buttons, swipes): follows the timeline or moves
@@ -251,6 +377,9 @@ impl Workspace {
             crate::layout::Item::Forward
         };
         items.extend(super::arrange::nav_rows(item, cx));
+        // And hiding the button (#948), which the layout editor or the group's "Show hidden
+        // items" brings back.
+        items.extend(super::arrange::item_rows(item, &[]));
         if items.is_empty() {
             self.menu = None;
             cx.notify();
@@ -263,13 +392,16 @@ impl Workspace {
     /// ("Back to src (Alt+←)"). A button that is off, or whose folder isn't known, keeps the
     /// plain one.
     pub(super) fn nav_tip(&self, back: bool, cx: &mut App) -> String {
-        use rust_i18n::t;
-        let plain = if back {
-            t!("nav.back")
-        } else {
-            t!("nav.forward")
-        }
-        .into_owned();
+        let id = if back { "go_back" } else { "go_forward" };
+        let plain = crate::commands::with_key(
+            if back {
+                t!("nav.back")
+            } else {
+                t!("nav.forward")
+            },
+            id,
+            cx,
+        );
         let view = self.active_view();
         if !view.read(cx).can_go(back) {
             return plain;
@@ -284,12 +416,12 @@ impl Workspace {
                     .map(|loc| super::sidebar::location_name(&loc))
             });
         folder.map_or(plain, |folder| {
-            if back {
+            let label = if back {
                 t!("nav.back_to", folder = folder)
             } else {
                 t!("nav.forward_to", folder = folder)
-            }
-            .into_owned()
+            };
+            crate::commands::with_key(label, id, cx)
         })
     }
 

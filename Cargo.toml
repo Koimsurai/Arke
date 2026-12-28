@@ -4,11 +4,15 @@ members = [
     "crates/core",
     "crates/formats",
     "crates/app",
+    "crates/channel",
     "crates/indexd",
+    "crates/lang",
     "crates/notes",
     "crates/platform",
     "crates/remote",
     "crates/ui",
+    "crates/video",
+    "crates/video-host",
     "tools/genfiles",
     "tools/genicon",
     "tools/xtask",
@@ -18,20 +22,42 @@ default-members = ["crates/app", "crates/indexd"]
 exclude = ["third_party"]
 
 [workspace.package]
-version = "0.12.2"
+# Arke's version. Only the crates that use it take it (`arke-app` and `arke-indexd`): a crate with a
+# version is rebuilt, with everything that depends on it, each time the version changes.
+version = "0.15.2"
 edition = "2024"
 rust-version = "1.100"
 license = "AGPL-3.0-only"
 publish = false
 
 [workspace.dependencies]
+# Linux: the C library's calls the standard library doesn't wrap (local time, ...)
+libc = "0.2"
+# Linux: text in the locale's legacy character set (Big5, EUC-JP, ...); already in the build
+encoding_rs = "0.8"
+# Linux: the session bus (the XDG desktop portal), the same zbus GPUI's Linux platform uses
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+# Linux: the notification area icon (StatusNotifierItem and its dbusmenu) on that same zbus, with
+# its async-io backend: no second D-Bus stack and no async runtime of its own
+ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }
+# Linux: popups' monitors, work areas and input shapes under X11, the x11rb GPUI's X11 uses
+x11rb = { version = "0.13.1", default-features = false, features = ["randr", "shape"] }
+# Linux: HTTP for update checks and WebDAV (`linux/http.rs`): blocking, pure Rust (rustls with the
+# ring provider), any method (PROPFIND). The certificates are the system's, through
+# rustls-platform-verifier (the distro's CA store). No gzip: downloads must arrive byte for byte.
+ureq = { version = "3.5", default-features = false, features = ["rustls", "platform-verifier"] }
+# Linux: the names of the shared thumbnail cache's files, the MD5 of a file's URI
+# (`linux/thumbnailer.rs`); already in the lock file
+md5 = "0.8"
 arke-core = { path = "crates/core" }
 arke-formats = { path = "crates/formats" }
 arke-indexd = { path = "crates/indexd" }
+arke-lang = { path = "crates/lang" }
 arke-notes = { path = "crates/notes" }
 arke-platform = { path = "crates/platform" }
 arke-remote = { path = "crates/remote" }
 arke-ui = { path = "crates/ui" }
+arke-video = { path = "crates/video" }
 
 # The official `gpui` on crates.io stopped at 0.2.2; `gpui-pre` is a weekly snapshot of Zed
 # (0.3.14 = zed@f126950). The API changes between snapshots, so the version is pinned.
@@ -44,21 +70,25 @@ gpui_windows = { package = "gpui-pre-windows", version = "=0.3.14" }
 windows = "0.62"
 # `#[implement]` expands to ::windows_core; keep in step with `windows`
 windows-core = "0.62"
+# The lists WinRT calls take (`IIterable`), which `windows` uses but doesn't pass on
+windows-collections = "0.3"
 notify = "8"
-flume = "0.12"
+# Arke's channels: `flume`'s, compiled once instead of for each type of message (crates/channel)
+flume = { package = "arke-channel", path = "crates/channel" }
 # Search index scan threads, kept between queries (already in the build through image and gpui)
 rayon-core = "1"
 pulldown-cmark = { version = "0.13", default-features = false }
 memmap2 = "0.9"
 # Search index name dedup: `HashTable` stores only a node id per name (std's HashMap would need
-# the key too); already in the build through accesskit
-hashbrown = { version = "0.16", default-features = false }
+# the key too); already in the build through accesskit. `default-hasher`: arke-core's maps use the
+# crate's own hasher, also where nothing else in the build turns it on (Linux)
+hashbrown = { version = "0.16", default-features = false, features = ["default-hasher"] }
 # Fuzzy matching (Helix's engine). MPL-2.0, used unmodified; see THIRD_PARTY_NOTICES.md
 nucleo = "0.5"
 # Archive support: zip, tar and .tar.gz. Every method 7-Zip, WinRAR and Bandizip write into a zip
 # (#341), and passwords: ZipCrypto and AES (#346). Not the crate's zstd: that is the C library
 # (zstd-sys), with its encoder; zstd entries are decoded by ruzstd instead.
-zip = { version = "9", default-features = false, features = ["deflate", "deflate64", "bzip2", "lzma", "xz", "ppmd", "aes-crypto"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs", "deflate64", "bzip2", "lzma", "xz", "ppmd", "aes-crypto"] }
 # zstd decoder in pure Rust (MIT), for zip entries compressed with it (#341)
 ruzstd = "0.9"
 # CRC-32 of the zstd entries ruzstd decodes; already in the build through flate2
@@ -80,6 +110,8 @@ sevenz-rust2 = { version = "0.25", default-features = false, features = ["ppmd",
 # These are all the formats in the build (gpui's patched copies ask for no others). `ico`: icon
 # files are images to `filetype`, and the preview pane decodes them.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp", "tiff", "ico"] }
+# SVG icons of Linux icon themes: the version gpui draws its own SVGs with, so one copy is built
+resvg = { version = "0.46", default-features = false }
 # Thumbnails: JPEGs decoded at 1/2 to 1/8 size in the DCT, so a big photo is never held at full size
 jpeg-decoder = { version = "0.3", default-features = false }
 log = "0.4"
@@ -102,7 +134,11 @@ rust-i18n = "4"
 # Settings file (%APPDATA%\Arke\settings.json)
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# Release tooling and update verification
+# `.gitignore` rules, for what Git doesn't track; its glob engine is in the build through regex
+ignore = "0.4"
+# The ids of Git's and Subversion's files; already in the build through zip
+sha1 = "0.11"
+# Release tooling and update verification, and Git repositories made with SHA-256
 sha2 = "0.11"
 # Update signatures (#249): Arke verifies, the release tooling signs.
 minisign-verify = "0.2.5"
@@ -208,6 +244,23 @@ codegen-units = 1
 opt-level = 3
 strip = "debuginfo"
 
+# Built for size: code that isn't what anything waits for. Signing in to a server waits for the
+# network, a typed pattern is parsed once. The ciphers of a transfer are other crates and stay as
+# fast as they are. Not `lopdf`: searching PDFs took half as long again. Not `arke-remote`: an FTP
+# folder listing took a fifth longer to read.
+[profile.release.package]
+crypto-bigint = { opt-level = "s" }
+crypto-primes = { opt-level = "s" }
+p256 = { opt-level = "s" }
+p384 = { opt-level = "s" }
+p521 = { opt-level = "s" }
+primeorder = { opt-level = "s" }
+regex-syntax = { opt-level = "s" }
+rsa = { opt-level = "s" }
+russh = { opt-level = "s" }
+russh-sftp = { opt-level = "s" }
+ssh-key = { opt-level = "s" }
+
 # For trying a build on a device (`cargo xtask build ... --fast`, ARM64 especially): fat LTO with
 # one codegen unit is the slowest combination to build, so this one has no LTO and builds the
 # workspace crates incrementally. Not for releases, size budgets or performance numbers, which
@@ -222,12 +275,20 @@ incremental = true
 [profile.release-fast.build-override]
 incremental = false
 
-# GPUI and its Windows renderer with Arke's changes on top (third_party/README.md lists them).
-# Re-apply when gpui-pre is upgraded.
+# GPUI, its Windows and Linux platforms and its Linux renderer with Arke's changes on top
+# (third_party/README.md lists them). Re-apply when gpui-pre is upgraded.
 [patch.crates-io]
 # Test windows build the accessibility tree, so tests can read it (#322).
 gpui-pre = { path = "third_party/gpui-pre" }
 gpui-pre-windows = { path = "third_party/gpui-pre-windows" }
+gpui-pre-linux = { path = "third_party/gpui-pre-linux" }
+gpui-pre-wgpu = { path = "third_party/gpui-pre-wgpu" }
 # AccessKit's Windows adapter, which GPUI's uses: a menu item's key and access key reach UI
 # Automation (#795). Re-apply when GPUI moves to another accesskit_windows.
 accesskit_windows = { path = "third_party/accesskit_windows" }
+# The COMPOUND_TEXT decoder of GPUI's X11 input method client: it read only UTF-8 segments and
+# zed-xim panicked on the rest, so typing Chinese with ibus on X11 ended Arke.
+xim-ctext = { path = "third_party/xim-ctext" }
+# The matcher of nucleo: a substring that ends a name with a non-ASCII char in it was not found
+# (#1648). Drop this once a nucleo-matcher after 0.3.1 has the fix.
+nucleo-matcher = { path = "third_party/nucleo-matcher" }

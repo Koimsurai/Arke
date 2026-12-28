@@ -1,23 +1,16 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests for the tab menu's closing rows (#457, #440), naming a pinned tab, and the tabs
 //! keeping their widths while several are closed with the mouse (#488): `workspace/tabs.rs`,
 //! `workspace/tab_rename.rs`, `workspace/tabstrip.rs`.
 
 use gpui::{Modifiers, MouseButton, point, px, size};
 
+use super::kit::{folders, p, refresh as settle};
 use super::*;
 use crate::settings::{Session, SessionTab, SettingsStore, TabLayout};
-
-fn p(path: &str) -> PathBuf {
-    PathBuf::from(path)
-}
-
-fn folders(paths: &[&str]) -> Arc<FakeFs> {
-    let fs = FakeFs::new();
-    for path in paths {
-        fs.insert_many(*path, 1);
-    }
-    fs
-}
 
 /// A window on `dirs[0]` with a tab on each of the other folders after it, the last one shown.
 /// Folders may be spelled differently from each other (`C:\Work`, `c:\work`): each is its own
@@ -139,6 +132,7 @@ fn closing_to_the_right_spares_pinned_tabs(cx: &mut TestAppContext) {
 /// "Close duplicate tabs" closes the tabs on a folder an earlier tab shows, whatever the spelling
 /// of its path, keeping the first of each (#440). It is only offered where it would close one.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows folder names ignore case")]
 fn close_duplicate_tabs_keeps_the_first_of_each_folder(cx: &mut TestAppContext) {
     let (ws, cx) = window(
         cx,
@@ -157,6 +151,7 @@ fn close_duplicate_tabs_keeps_the_first_of_each_folder(cx: &mut TestAppContext) 
 
 /// The active tab stays even when an earlier tab shows the same folder; that one closes instead.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows folder names ignore case")]
 fn close_duplicate_tabs_keeps_the_active_one(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx, &[r"C:\Work", r"C:\Other", r"c:\work"]);
     // The last tab (c:\work) is the active one.
@@ -169,6 +164,7 @@ fn close_duplicate_tabs_keeps_the_active_one(cx: &mut TestAppContext) {
 
 /// A pinned tab is never closed as a duplicate, and an unpinned tab on its folder is.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows folder names ignore case")]
 fn close_duplicate_tabs_spares_pinned_tabs(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx, &[r"C:\Work", r"C:\Other", r"c:\work", r"C:\Work"]);
     // The third tab pinned: it goes first.
@@ -187,6 +183,7 @@ fn close_duplicate_tabs_spares_pinned_tabs(cx: &mut TestAppContext) {
 /// Only a pinned tab has "Rename"; the name replaces the folder's, is saved with the pin, and goes
 /// when it is cleared (#roadmap: rename pinned tabs).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_pinned_tab_is_renamed_from_its_menu(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx, &[r"C:\a", r"C:\b"]);
     layout(cx, TabLayout::Horizontal);
@@ -224,6 +221,7 @@ fn a_pinned_tab_is_renamed_from_its_menu(cx: &mut TestAppContext) {
 
 /// A name goes with the pin: unpinning drops it, and a closed named tab comes back named.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_name_goes_with_the_pin(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx, &[r"C:\a", r"C:\b"]);
     let rename = t!("menu.rename").into_owned();
@@ -253,6 +251,7 @@ fn a_name_goes_with_the_pin(cx: &mut TestAppContext) {
 /// A named pinned tab in a saved session comes back named, and a session saved before names
 /// existed still loads.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_name_is_saved_and_loaded(cx: &mut TestAppContext) {
     let tab = |path: &str, pinned: bool, name: Option<&str>| SessionTab {
         panes: vec![p(path)],
@@ -264,10 +263,12 @@ fn the_name_is_saved_and_loaded(cx: &mut TestAppContext) {
         home: false,
         page: None,
         expanded: Vec::new(),
+        searches: Vec::new(),
         other: serde_json::Map::new(),
     };
     let session = Session {
         workspace: None,
+        split: None,
         tabs: vec![tab(r"C:\p", true, Some("Docs")), tab(r"C:\q", false, None)],
         active: 0,
         other: serde_json::Map::new(),
@@ -289,11 +290,7 @@ fn the_name_is_saved_and_loaded(cx: &mut TestAppContext) {
     arke_core::fs::mark_ui_thread();
     rust_i18n::set_locale("en");
     cx.executor().allow_parking();
-    cx.update(|cx| {
-        crate::text_input::bind_keys(cx);
-        crate::explorer::bind_keys(cx);
-        crate::workspace::bind_keys(cx);
-    });
+    cx.update(crate::commands::bind_defaults);
     let (ws, cx) = cx.add_window_view(move |window, cx| {
         Workspace::new(
             services,
@@ -317,13 +314,6 @@ fn tab_width(cx: &mut VisualTestContext, ix: usize) -> gpui::Pixels {
         .unwrap_or_else(|| panic!("tab {ix} should be drawn"))
         .size
         .width
-}
-
-fn settle(cx: &mut VisualTestContext) {
-    for _ in 0..3 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
 }
 
 /// Closing tabs in a row with the mouse on the horizontal strip: the tabs left keep their widths

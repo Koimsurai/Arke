@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! A data object that hands over virtual files, the way Outlook, browsers and zip folders do,
 //! and tests of reading and writing them.
 #![expect(
@@ -18,17 +22,17 @@ use std::time::Instant;
 use parking_lot::Mutex;
 use windows::Win32::Foundation::{
     DV_E_FORMATETC, E_FAIL, E_NOTIMPL, FILETIME, HGLOBAL, OLE_E_ADVISENOTSUPPORTED, POINT,
-    RPC_E_CALL_CANCELED, S_FALSE, S_OK,
+    RPC_E_CALL_CANCELED, RPC_E_WRONG_THREAD, S_FALSE, S_OK,
 };
 use windows::Win32::System::Com::StructuredStorage::{
     IStorage, STGFMT_STORAGE, StgCreateStorageEx,
 };
 use windows::Win32::System::Com::{
-    FORMATETC, IAdviseSink, IBindCtx, IDataObject, IDataObject_Impl, IEnumFORMATETC, IEnumSTATDATA,
-    ISequentialStream_Impl, IStream, IStream_Impl, LOCKTYPE, STATFLAG, STATSTG, STGC, STGC_DEFAULT,
-    STGM_CREATE, STGM_READWRITE, STGM_SHARE_EXCLUSIVE, STGMEDIUM, STGMEDIUM_0, STREAM_SEEK,
-    STREAM_SEEK_CUR, STREAM_SEEK_END, STREAM_SEEK_SET, TYMED_HGLOBAL, TYMED_ISTORAGE,
-    TYMED_ISTREAM,
+    DVASPECT_CONTENT, FORMATETC, IAdviseSink, IBindCtx, IDataObject, IDataObject_Impl,
+    IEnumFORMATETC, IEnumSTATDATA, ISequentialStream_Impl, IStream, IStream_Impl, LOCKTYPE,
+    STATFLAG, STATSTG, STGC, STGC_DEFAULT, STGM_CREATE, STGM_READWRITE, STGM_SHARE_EXCLUSIVE,
+    STGMEDIUM, STGMEDIUM_0, STREAM_SEEK, STREAM_SEEK_CUR, STREAM_SEEK_END, STREAM_SEEK_SET,
+    TYMED_HGLOBAL, TYMED_ISTORAGE, TYMED_ISTREAM,
 };
 use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
 use windows::Win32::System::Ole::CF_HDROP;
@@ -37,7 +41,7 @@ use windows::Win32::System::Ole::DROPEFFECT_COPY;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Shell::{
     DROPFILES, FD_ATTRIBUTES, FD_FILESIZE, FD_WRITESTIME, FILEDESCRIPTORA, FILEDESCRIPTORW,
-    IDataObjectAsyncCapability, IDataObjectAsyncCapability_Impl,
+    IDataObjectAsyncCapability, IDataObjectAsyncCapability_Impl, SHCreateStdEnumFmtEtc,
 };
 use windows::core::{BOOL, HRESULT, Interface as _, PCWSTR, Ref, implement};
 
@@ -46,6 +50,8 @@ use super::reader::{ChunkSize, FIRST_CHUNK};
 #[cfg(test)]
 use super::safe_parts;
 use super::{CHUNK, ComThread, VirtualDrop, registered};
+#[cfg(test)]
+use crate::error::PlatformError;
 use crate::types::OpProgress;
 
 /// What an item of the fake source hands over.
@@ -92,6 +98,14 @@ impl FakeItem {
         }
     }
 
+    /// A file whose size isn't described.
+    pub fn of_unknown_size(name: &str, bytes: &[u8]) -> Self {
+        Self {
+            size: None,
+            ..Self::memory(name, bytes)
+        }
+    }
+
     pub fn folder(name: &str) -> Self {
         Self {
             name: name.into(),
@@ -126,6 +140,9 @@ pub(crate) enum Pace {
     },
     /// At most this many bytes a read, without it being the end.
     Trickle(u64),
+    /// Every read says it is the end (`S_FALSE`) and gives at most `most` bytes, as a remote
+    /// control program's. `then_fails`: once all is read, a read fails instead of giving nothing.
+    SaysEnd { most: u64, then_fails: bool },
     /// No read comes back until the gate opens.
     Stuck(Gate),
     /// Small reads at once, but a read of more than `limit` bytes only comes back when cancelled
@@ -213,7 +230,7 @@ impl Gate {
 
 /// What the source saw.
 #[derive(Default)]
-pub(crate) struct Seen {
+pub struct Seen {
     /// Each `FileContents` request: item index and the thread that asked.
     pub(crate) contents: Mutex<Vec<(i32, ThreadId)>>,
     /// `EndOperation` calls: result and effect.
@@ -224,11 +241,30 @@ pub(crate) struct Seen {
     /// Reads of a [`Pace::Choke`] stream that were too big, and the largest read after one.
     pub(crate) choked: AtomicUsize,
     pub(crate) largest_after_choke: AtomicUsize,
+    /// Calls refused for coming from another thread than the one the source is bound to.
+    pub(crate) refused: AtomicUsize,
+    /// Each request for the files a source makes later ([`FakeSource::downloading`]) once the
+    /// drop was told it finishes later: the thread that asked.
+    pub(crate) listed: Mutex<Vec<ThreadId>>,
+    /// What the drop or paste told the source (`SetData`): the format and the number in it.
+    pub told: Mutex<Vec<(u16, u32)>>,
+}
+
+/// The file a fake source makes only once the drop has returned ([`FakeSource::downloading`]).
+pub(crate) struct MadeLater {
+    /// The file it lists then; `None`: making it fails.
+    file: Option<PathBuf>,
+    /// Holds the making until the test opens it.
+    gate: Option<Gate>,
 }
 
 /// A program's data object offering [`FakeItem`]s as virtual files, as Outlook or a browser
 /// does when its items are dropped or copied.
 #[implement(IDataObject, IDataObjectAsyncCapability)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent switches of a test double"
+)]
 pub struct FakeSource {
     items: Vec<FakeItem>,
     /// ANSI descriptor (`FileGroupDescriptor`) instead of the wide one.
@@ -243,6 +279,16 @@ pub struct FakeSource {
     started: AtomicBool,
     /// How its streams answer reads.
     pace: Pace,
+    /// Only answers this thread, it and its streams, while saying any thread may call them
+    /// (they are agile): `RPC_E_WRONG_THREAD` anywhere else, as Splashtop's clipboard (#1324).
+    bound: Option<ThreadId>,
+    /// Lists a file on disk only once the drop finishes later ([`FakeSource::downloading`]).
+    made_later: Option<MadeLater>,
+    /// Says no when asked whether it has the file it lists ([`FakeSource::denying`]).
+    denies: bool,
+    /// Its description of the files never comes until the call is cancelled, as with a program
+    /// that fetches them from another computer first (#1705).
+    pub(crate) stuck_describing: bool,
 }
 
 impl FakeSource {
@@ -256,14 +302,63 @@ impl FakeSource {
             seen: Arc::default(),
             started: AtomicBool::new(false),
             pace: Pace::Instant,
+            bound: None,
+            made_later: None,
+            denies: false,
+            stuck_describing: false,
         }
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used by this crate's own tests only")
-    )]
-    pub(crate) fn seen(&self) -> Arc<Seen> {
+    /// Like a file transfer program: `file` is in its list of formats (`CF_HDROP`) and handed
+    /// over when asked for, but `QueryGetData` says there is none.
+    pub fn denying(file: PathBuf) -> Self {
+        let mut source = Self::new(Vec::new());
+        source.on_disk = Some(file);
+        source.denies = true;
+        source
+    }
+
+    /// Answers only the thread this is called on, saying any may call it.
+    #[must_use]
+    pub fn bound_here(mut self) -> Self {
+        self.bound = Some(std::thread::current().id());
+        self
+    }
+
+    /// Like a browser handing over what a web page drags out (a mail's attachment): `file` is
+    /// listed on disk (`CF_HDROP`) only once the drop is told it finishes later, when the browser
+    /// downloads it, and the list of formats names it first. The items are the link's shortcut,
+    /// offered as virtual files; with none, no descriptor is offered either. `None`: the
+    /// download fails.
+    pub fn downloading(items: Vec<FakeItem>, file: Option<PathBuf>) -> Self {
+        let mut source = Self::new(items);
+        source.later = true;
+        source.made_later = Some(MadeLater { file, gate: None });
+        source
+    }
+
+    /// Whether it offers the descriptor of virtual files.
+    fn describes(&self) -> bool {
+        (self.made_later.is_none() && !self.denies) || !self.items.is_empty()
+    }
+
+    /// `CF_HDROP` of a source that makes its file later: refused until the drop was told it
+    /// finishes later, as a browser refuses it; then made (held by the gate, if any) and listed.
+    fn made_file(&self, made: &MadeLater) -> windows::core::Result<STGMEDIUM> {
+        if !self.started.load(Ordering::Relaxed) {
+            return Err(DV_E_FORMATETC.into());
+        }
+        self.seen.listed.lock().push(std::thread::current().id());
+        if let Some(gate) = &made.gate {
+            gate.wait();
+        }
+        made.file
+            .as_deref()
+            .map(|file| global(&Self::hdrop(file)))
+            .ok_or_else(|| DV_E_FORMATETC.into())
+    }
+
+    pub fn seen(&self) -> Arc<Seen> {
         Arc::clone(&self.seen)
     }
 
@@ -353,6 +448,16 @@ impl FakeSource {
     }
 }
 
+/// Whether a fake object bound to a thread ([`FakeSource::bound`]) is called off it, which it
+/// refuses; counted in `seen`.
+fn off_thread(bound: Option<ThreadId>, seen: &Seen) -> bool {
+    let off = bound.is_some_and(|thread| thread != std::thread::current().id());
+    if off {
+        seen.refused.fetch_add(1, Ordering::Relaxed);
+    }
+    off
+}
+
 fn global(bytes: &[u8]) -> STGMEDIUM {
     // SAFETY: a new block; the receiver frees it (ReleaseStgMedium).
     let block = unsafe { GlobalAlloc(GMEM_MOVEABLE, bytes.len().max(1)) }.unwrap();
@@ -422,11 +527,29 @@ impl IDataObject_Impl for FakeSource_Impl {
         reason = "COM's signature: callers pass a valid FORMATETC"
     )]
     fn GetData(&self, format: *const FORMATETC) -> windows::core::Result<STGMEDIUM> {
+        if off_thread(self.bound, &self.seen) {
+            return Err(RPC_E_WRONG_THREAD.into());
+        }
         // SAFETY: the caller passes a valid FORMATETC.
         let format = unsafe { &*format };
-        if format.cfFormat == self.descriptor_format() && format.tymed & TYMED_HGLOBAL.0 as u32 != 0
+        if format.cfFormat == self.descriptor_format()
+            && format.tymed & TYMED_HGLOBAL.0 as u32 != 0
+            && self.describes()
         {
+            if self.stuck_describing {
+                // Until cancelled, as `CoCancelCall` would end a call into another process.
+                let (end, ended) = flume::bounded(1);
+                // SAFETY: plain call.
+                CHOKED.lock().push((unsafe { GetCurrentThreadId() }, end));
+                let _ = ended.recv();
+                return Err(RPC_E_CALL_CANCELED.into());
+            }
             return Ok(global(&self.descriptor()));
+        }
+        if format.cfFormat == CF_HDROP.0
+            && let Some(made) = &self.made_later
+        {
+            return self.made_file(made);
         }
         if format.cfFormat == CF_HDROP.0
             && let Some(path) = &self.on_disk
@@ -453,6 +576,7 @@ impl IDataObject_Impl for FakeSource_Impl {
                     seen: Arc::clone(&self.seen),
                     cancel_after: self.cancel_after.clone(),
                     pace: self.pace.clone(),
+                    bound: self.bound,
                 }
                 .into();
                 Ok(STGMEDIUM {
@@ -483,11 +607,16 @@ impl IDataObject_Impl for FakeSource_Impl {
         reason = "COM's signature: callers pass a valid FORMATETC"
     )]
     fn QueryGetData(&self, format: *const FORMATETC) -> HRESULT {
+        if off_thread(self.bound, &self.seen) {
+            return RPC_E_WRONG_THREAD;
+        }
         // SAFETY: the caller passes a valid FORMATETC.
         let format = unsafe { &*format };
-        let offered = format.cfFormat == self.descriptor_format()
+        let offered = (format.cfFormat == self.descriptor_format() && self.describes())
             || format.cfFormat == registered(windows::core::w!("FileContents"))
-            || (format.cfFormat == CF_HDROP.0 && self.on_disk.is_some());
+            || (format.cfFormat == CF_HDROP.0
+                && !self.denies
+                && (self.on_disk.is_some() || self.made_later.is_some()));
         if offered { S_OK } else { DV_E_FORMATETC }
     }
 
@@ -495,17 +624,59 @@ impl IDataObject_Impl for FakeSource_Impl {
         E_NOTIMPL
     }
 
+    /// Takes a number in global memory (what a drop or paste reports), and notes it.
+    #[expect(
+        clippy::not_unsafe_ptr_arg_deref,
+        reason = "COM's signature: callers pass a valid FORMATETC and STGMEDIUM"
+    )]
     fn SetData(
         &self,
-        _: *const FORMATETC,
-        _: *const STGMEDIUM,
-        _: BOOL,
+        format: *const FORMATETC,
+        medium: *const STGMEDIUM,
+        release: BOOL,
     ) -> windows::core::Result<()> {
-        Err(E_NOTIMPL.into())
+        // SAFETY: the caller passes a valid FORMATETC.
+        let format = unsafe { &*format };
+        // SAFETY: the caller passes a valid STGMEDIUM.
+        let given = unsafe { &*medium };
+        if given.tymed != TYMED_HGLOBAL.0 as u32 {
+            return Err(E_NOTIMPL.into());
+        }
+        // SAFETY: the medium holds an HGLOBAL, as its tymed says.
+        let global = unsafe { given.u.hGlobal };
+        // SAFETY: that HGLOBAL is alive for the call.
+        let bytes = unsafe { super::global_bytes(global, Some(4)) }.unwrap_or_default();
+        let number = bytes
+            .get(..4)
+            .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+        self.seen.told.lock().push((format.cfFormat, number));
+        if release.as_bool() {
+            // SAFETY: the medium is this object's to free once taken, and is used no more.
+            unsafe { windows::Win32::System::Ole::ReleaseStgMedium(medium.cast_mut()) };
+        }
+        Ok(())
     }
 
+    /// A source that makes its file later, or denies having it, lists its formats, that file
+    /// first; the others don't list theirs.
     fn EnumFormatEtc(&self, _: u32) -> windows::core::Result<IEnumFORMATETC> {
-        Err(E_NOTIMPL.into())
+        if self.made_later.is_none() && !self.denies {
+            return Err(E_NOTIMPL.into());
+        }
+        let format = |cf_format: u16| FORMATETC {
+            cfFormat: cf_format,
+            ptd: std::ptr::null_mut(),
+            dwAspect: DVASPECT_CONTENT.0,
+            lindex: -1,
+            tymed: TYMED_HGLOBAL.0 as u32,
+        };
+        let mut formats = vec![format(CF_HDROP.0)];
+        if self.describes() {
+            formats.push(format(self.descriptor_format()));
+            formats.push(format(registered(windows::core::w!("FileContents"))));
+        }
+        // SAFETY: the list outlives the call; the enumerator copies it.
+        unsafe { SHCreateStdEnumFmtEtc(&formats) }
     }
 
     fn DAdvise(
@@ -562,6 +733,8 @@ struct FakeStream {
     seen: Arc<Seen>,
     cancel_after: Option<(usize, Arc<OpProgress>)>,
     pace: Pace,
+    /// As its source's ([`FakeSource::bound`]).
+    bound: Option<ThreadId>,
 }
 
 impl Drop for FakeStream {
@@ -574,6 +747,9 @@ impl Drop for FakeStream {
 
 impl ISequentialStream_Impl for FakeStream_Impl {
     fn Read(&self, pv: *mut std::ffi::c_void, cb: u32, read: *mut u32) -> HRESULT {
+        if off_thread(self.bound, &self.seen) {
+            return RPC_E_WRONG_THREAD;
+        }
         let reads = self.seen.reads.fetch_add(1, Ordering::Relaxed) + 1;
         self.seen
             .largest_read
@@ -599,6 +775,12 @@ impl ISequentialStream_Impl for FakeStream_Impl {
                 }
             }
             Pace::Trickle(most) => give = give.min(*most),
+            Pace::SaysEnd { most, then_fails } => {
+                if *then_fails && self.pos.load(Ordering::Relaxed) >= self.len {
+                    return E_FAIL;
+                }
+                give = give.min(*most);
+            }
             Pace::Stuck(gate) => {
                 gate.wait();
                 return E_FAIL;
@@ -633,7 +815,11 @@ impl ISequentialStream_Impl for FakeStream_Impl {
             // SAFETY: the caller's count, checked above.
             unsafe { *read = n as u32 };
         }
-        if n < give { S_FALSE } else { S_OK }
+        if n < give || matches!(self.pace, Pace::SaysEnd { .. }) {
+            S_FALSE
+        } else {
+            S_OK
+        }
     }
 
     fn Write(&self, _: *const std::ffi::c_void, _: u32, _: *mut u32) -> HRESULT {
@@ -643,6 +829,9 @@ impl ISequentialStream_Impl for FakeStream_Impl {
 
 impl IStream_Impl for FakeStream_Impl {
     fn Seek(&self, offset: i64, origin: STREAM_SEEK, new: *mut u64) -> windows::core::Result<()> {
+        if off_thread(self.bound, &self.seen) {
+            return Err(RPC_E_WRONG_THREAD.into());
+        }
         if let Pace::Choke {
             seekable: false, ..
         } = self.pace
@@ -695,6 +884,9 @@ impl IStream_Impl for FakeStream_Impl {
     }
 
     fn Stat(&self, _: *mut STATSTG, _: &STATFLAG) -> windows::core::Result<()> {
+        if off_thread(self.bound, &self.seen) {
+            return Err(RPC_E_WRONG_THREAD.into());
+        }
         Err(E_NOTIMPL.into())
     }
 
@@ -751,6 +943,34 @@ fn extract_in_background(
         let _ = tx.send(drop.extract(&stage, &progress));
     });
     rx
+}
+
+/// Takes a drop of `source` and writes it into `stage` on one worker thread with OLE, as a paste
+/// does: the thread that reads the clipboard writes its files too. With `bound`, the source only
+/// answers that thread ([`FakeSource::bound`]). Gives what was written, and the thread.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "used by this crate's own tests only")
+)]
+fn paste_on_worker(
+    mut source: FakeSource,
+    bound: bool,
+    stage: &Path,
+    progress: &Arc<OpProgress>,
+) -> (super::Extraction, ThreadId) {
+    let stage = stage.to_path_buf();
+    let progress = Arc::clone(progress);
+    std::thread::spawn(move || {
+        let _ole = ComThread::ole();
+        let pasting = std::thread::current().id();
+        if bound {
+            source.bound = Some(pasting);
+        }
+        let pasted = VirtualDrop::take(&source.data()).unwrap();
+        (pasted.extract(&stage, &progress), pasting)
+    })
+    .join()
+    .unwrap()
 }
 
 /// Long enough for anything that should happen to happen; only reached when it doesn't.
@@ -873,11 +1093,11 @@ fn large_streams_are_copied_in_chunks() {
     assert!(seen.largest_read.load(Ordering::Relaxed) <= CHUNK);
     assert!(seen.reads.load(Ordering::Relaxed) >= 6);
     assert!(
-        progress.work_in_bytes.load(Ordering::Relaxed),
+        progress.work().in_bytes,
         "the sizes are known: progress counts bytes"
     );
-    assert_eq!(progress.work_total.load(Ordering::Relaxed), len);
-    assert_eq!(progress.work_done.load(Ordering::Relaxed), len);
+    assert_eq!(progress.work().total, len);
+    assert_eq!(progress.work().done, len);
 }
 
 /// Cancel stops mid-stream: the half-written file is removed and nothing after it is written.
@@ -925,7 +1145,7 @@ fn a_source_that_answers_slowly_is_never_asked_for_more_than_it_gives() {
     );
     assert_eq!(seen.largest_read.load(Ordering::Relaxed), FIRST_CHUNK);
     assert!(keeper.entered.is_empty(), "no read was too big");
-    assert_eq!(progress.work_done.load(Ordering::Relaxed), len);
+    assert_eq!(progress.work().done, len);
 }
 
 /// A source whose read never comes back: Cancel still ends the copy at once and removes the
@@ -999,6 +1219,94 @@ fn short_reads_are_read_to_the_end() {
     assert_eq!(seen.largest_read.load(Ordering::Relaxed), FIRST_CHUNK);
     assert!(seen.reads.load(Ordering::Relaxed) > 300);
     assert_eq!(progress.bytes.load(Ordering::Relaxed), len);
+}
+
+/// A remote control program's stream says every read is the end: all of it is read anyway, whether
+/// it said how long it is, said less, or didn't, and whether its reads past the end give nothing
+/// or fail.
+#[test]
+fn a_stream_that_always_says_it_ended_is_read_to_the_end() {
+    let _com = ComThread::init();
+    let len = 1_500_007;
+    for (most, then_fails, size) in [
+        (u64::MAX, false, Some(len)),
+        (u64::MAX, true, Some(len)),
+        (u64::MAX, false, None),
+        (u64::MAX, true, None),
+        (u64::MAX, false, Some(FIRST_CHUNK as u64)),
+        (4096, false, Some(len)),
+        (4096, true, Some(len)),
+        (4096, false, None),
+        (4096, false, Some(0)),
+    ] {
+        let case = format!("{most} a read, then_fails {then_fails}, size {size:?}");
+        let mut item = FakeItem::stream("copied.zip", len);
+        item.size = size;
+        let mut source = FakeSource::new(vec![item]);
+        source.pace = Pace::SaysEnd { most, then_fails };
+        let drop = VirtualDrop::take(&source.data()).unwrap();
+        let (stage, _guard) = scratch("says-end");
+        let out = extract_on_worker(drop, &stage, &Arc::default());
+        assert!(out.failed.is_none(), "{case}: {:?}", out.failed);
+        assert!(
+            std::fs::read(stage.join("copied.zip")).unwrap() == expected_stream(len),
+            "{case}"
+        );
+    }
+}
+
+/// A file its source stops before the length it gave isn't kept, as a stream or in memory: the
+/// drop says how much came, the source hears it failed, and the other files arrive.
+#[test]
+fn a_file_cut_short_is_a_failure() {
+    let _com = ComThread::init();
+    for pace in [
+        Pace::Instant,
+        Pace::Trickle(1000),
+        Pace::SaysEnd {
+            most: u64::MAX,
+            then_fails: false,
+        },
+    ] {
+        for mut cut in [
+            FakeItem::stream("cut.zip", 65_536),
+            FakeItem::memory("cut.zip", &[1; 4096]),
+        ] {
+            let got = cut.size.unwrap();
+            cut.size = Some(1_500_000);
+            let mut source = FakeSource::new(vec![cut, FakeItem::stream("whole.txt", 300)]);
+            source.pace = pace.clone();
+            source.later = true;
+            let seen = source.seen();
+            let drop = VirtualDrop::take(&source.data()).unwrap();
+            let (stage, _guard) = scratch("cut");
+            let out = extract_on_worker(drop, &stage, &Arc::default());
+            let Some(PlatformError::VirtualFailed { name, error }) = out.failed else {
+                panic!("no failure of {got} bytes: {:?}", out.failed);
+            };
+            assert_eq!(name, "cut.zip");
+            assert!(
+                matches!(*error, PlatformError::VirtualShort { got: g, size: 1_500_000 } if g == got),
+                "{error:?}"
+            );
+            assert_eq!(out.top, [stage.join("whole.txt")]);
+            assert!(!stage.join("cut.zip").exists());
+            assert_eq!(*seen.ended.lock(), [(E_FAIL, 0)]);
+        }
+    }
+}
+
+/// A stream that says its end where the descriptor has it isn't asked once more.
+#[test]
+fn the_end_both_agree_on_takes_no_read_more() {
+    let _com = ComThread::init();
+    let source = FakeSource::new(vec![FakeItem::stream("small.txt", 300)]);
+    let seen = source.seen();
+    let drop = VirtualDrop::take(&source.data()).unwrap();
+    let (stage, _guard) = scratch("one-read");
+    let out = extract_on_worker(drop, &stage, &Arc::default());
+    assert!(out.failed.is_none());
+    assert_eq!(seen.reads.load(Ordering::Relaxed), 1);
 }
 
 /// Reads start small, double while a source keeps up, never pass the largest size, halve when
@@ -1257,6 +1565,121 @@ fn sources_that_finish_later_are_read_on_the_worker() {
     );
 }
 
+/// A paste from a source that says any thread may call it but only answers the thread that read
+/// the clipboard (Splashtop, #1324): after one call that tells, that thread calls it, the files
+/// arrive whole, and the source hears how the paste went.
+#[test]
+fn a_pasted_source_bound_to_its_thread_is_read_on_it() {
+    let len = 3 * CHUNK as u64 + 17;
+    let mut source = FakeSource::new(vec![
+        FakeItem::memory("note.txt", b"note"),
+        FakeItem::folder("folder"),
+        FakeItem::stream("folder\\SQLT0001.xlsx", len),
+    ]);
+    source.later = true;
+    let seen = source.seen();
+    let (stage, _guard) = scratch("bound-later");
+    let progress = Arc::new(OpProgress::default());
+    let (out, pasting) = paste_on_worker(source, true, &stage, &progress);
+    assert!(out.failed.is_none() && !out.cancelled, "{:?}", out.failed);
+    assert_eq!(out.top, [stage.join("note.txt"), stage.join("folder")]);
+    assert_eq!(std::fs::read(stage.join("note.txt")).unwrap(), b"note");
+    assert_eq!(
+        std::fs::read(stage.join("folder").join("SQLT0001.xlsx")).unwrap(),
+        expected_stream(len)
+    );
+    assert_eq!(
+        seen.contents
+            .lock()
+            .iter()
+            .map(|(i, t)| (*i, *t == pasting))
+            .collect::<Vec<_>>(),
+        [(0, true), (2, true)],
+        "each item asked for once, on the paste's thread"
+    );
+    assert_eq!(
+        seen.refused.load(Ordering::Relaxed),
+        1,
+        "only the check was made on another thread"
+    );
+    assert_eq!(*seen.ended.lock(), [(S_OK, DROPEFFECT_COPY.0)]);
+    assert_eq!(progress.work().done, 4 + len);
+}
+
+/// The same for a source that hands its streams over while the clipboard is read: they only
+/// answer the paste's thread too.
+#[test]
+fn pasted_streams_bound_to_their_thread_are_read_on_it() {
+    let source = FakeSource::new(vec![
+        FakeItem::stream("a.bin", 2 * CHUNK as u64 + 1),
+        FakeItem::memory("b.txt", b"bee"),
+        FakeItem::stream("c.bin", 10),
+    ]);
+    let seen = source.seen();
+    let (stage, _guard) = scratch("bound-fetched");
+    let progress = Arc::new(OpProgress::default());
+    let (out, _) = paste_on_worker(source, true, &stage, &progress);
+    assert!(out.failed.is_none() && !out.cancelled, "{:?}", out.failed);
+    assert_eq!(
+        std::fs::read(stage.join("a.bin")).unwrap(),
+        expected_stream(2 * CHUNK as u64 + 1)
+    );
+    assert_eq!(std::fs::read(stage.join("b.txt")).unwrap(), b"bee");
+    assert_eq!(
+        std::fs::read(stage.join("c.bin")).unwrap(),
+        expected_stream(10)
+    );
+    assert_eq!(
+        seen.refused.load(Ordering::Relaxed),
+        1,
+        "only the check was made on another thread"
+    );
+}
+
+/// A paste from a source any thread can call is still read by a thread of the paste's own, as
+/// before, which Cancel can leave behind when the source stops answering (#456).
+#[test]
+fn a_pasted_agile_source_is_still_read_by_a_thread_of_its_own() {
+    let mut source = FakeSource::new(vec![FakeItem::stream("zip.bin", 1000)]);
+    source.later = true;
+    let seen = source.seen();
+    let (stage, _guard) = scratch("agile-paste");
+    let progress = Arc::new(OpProgress::default());
+    let (out, pasting) = paste_on_worker(source, false, &stage, &progress);
+    assert!(out.failed.is_none() && !out.cancelled, "{:?}", out.failed);
+    assert_eq!(
+        std::fs::read(stage.join("zip.bin")).unwrap(),
+        expected_stream(1000)
+    );
+    let contents = seen.contents.lock();
+    assert_eq!(contents.len(), 1);
+    assert!(contents.iter().all(|(_, t)| *t != pasting));
+    drop(contents);
+}
+
+/// A read too big for a source only the paste's thread can call is given up on there too (#456):
+/// the writing thread cancels that thread's call, and the copy goes on in small reads.
+#[test]
+fn a_read_too_big_is_given_up_on_the_pastes_thread_too() {
+    let len = 4 * CHUNK as u64 + 3;
+    let mut source = FakeSource::new(vec![FakeItem::stream("choke.bin", len)]);
+    source.pace = Pace::Choke {
+        limit: FIRST_CHUNK,
+        seekable: true,
+    };
+    let seen = source.seen();
+    let (stage, _guard) = scratch("bound-choke");
+    let progress = Arc::new(OpProgress::default());
+    let (out, _) = paste_on_worker(source, true, &stage, &progress);
+    assert!(out.failed.is_none() && !out.cancelled, "{:?}", out.failed);
+    assert_eq!(
+        std::fs::read(stage.join("choke.bin")).unwrap(),
+        expected_stream(len)
+    );
+    assert_eq!(seen.choked.load(Ordering::Relaxed), 1, "given up on once");
+    assert!(seen.largest_after_choke.load(Ordering::Relaxed) <= FIRST_CHUNK);
+}
+
 /// Virtual files that aren't shell items (a Remote Desktop copy, an Outlook attachment) are
 /// pasted from the clipboard's own data object; only shell items give one of their own.
 #[test]
@@ -1264,4 +1687,218 @@ fn only_shell_items_give_a_data_object_of_their_own() {
     let _com = ComThread::init();
     let source = FakeSource::new(vec![FakeItem::memory("a.txt", b"a")]);
     assert!(super::from_shell_items(&source.data()).is_none());
+}
+
+/// What a fake browser downloads.
+#[cfg(test)]
+const REPORT: &[u8] = b"%PDF-1.7 report";
+/// The mark a browser gives what it downloads: it came from the internet.
+#[cfg(test)]
+const ZONE: &[u8] = b"[ZoneTransfer]\r\nZoneId=3\r\n";
+
+/// The `Zone.Identifier` stream of `file`.
+#[cfg(test)]
+fn zone_of(file: &Path) -> PathBuf {
+    let mut stream = file.as_os_str().to_owned();
+    stream.push(":Zone.Identifier");
+    PathBuf::from(stream)
+}
+
+/// `report.pdf` in `dir`, as a browser leaves a download: marked as coming from the internet.
+#[cfg(test)]
+fn downloaded(dir: &Path) -> PathBuf {
+    let file = dir.join("report.pdf");
+    std::fs::write(&file, REPORT).unwrap();
+    std::fs::write(zone_of(&file), ZONE).unwrap();
+    file
+}
+
+/// The shortcut to a link a browser offers as a virtual file beside the download.
+#[cfg(test)]
+fn link_shortcut() -> FakeItem {
+    FakeItem::memory(
+        "report.pdf.url",
+        b"[InternetShortcut]\r\nURL=https://mail.example/attachment/1\r\n",
+    )
+}
+
+/// A file a web page drags out of a browser (a mail's attachment) is one the browser downloads
+/// once told the drop finishes later, listed before the virtual file of the link's shortcut.
+/// The drop takes the file, as File Explorer does: its own name, its bytes and the mark of where
+/// it came from, not the shortcut. Nothing is downloaded while the drop is handled, and the
+/// browser's own copy stays where it is.
+#[test]
+fn a_file_a_browser_downloads_is_taken_rather_than_its_link() {
+    let _com = ComThread::init();
+    let (downloads, _downloads) = scratch("downloads");
+    let file = downloaded(&downloads);
+    let source = FakeSource::downloading(vec![link_shortcut()], Some(file.clone()));
+    let seen = source.seen();
+    let drop = VirtualDrop::take(&source.data()).unwrap();
+    assert!(
+        seen.listed.lock().is_empty(),
+        "nothing is downloaded while the drop is handled"
+    );
+
+    let (stage, _guard) = scratch("download");
+    let progress = Arc::new(OpProgress::default());
+    let out = extract_on_worker(drop, &stage, &progress);
+    assert!(out.failed.is_none() && !out.cancelled, "{:?}", out.failed);
+    let taken = stage.join("report.pdf");
+    assert_eq!(out.top, std::slice::from_ref(&taken));
+    assert_eq!(std::fs::read(&taken).unwrap(), REPORT);
+    assert_eq!(
+        std::fs::read(zone_of(&taken)).unwrap(),
+        ZONE,
+        "the mark of the web stays"
+    );
+    assert!(file.exists(), "the browser's own copy stays");
+    let here = std::thread::current().id();
+    assert!(seen.listed.lock().iter().all(|thread| *thread != here));
+    assert_eq!(*seen.ended.lock(), [(S_OK, DROPEFFECT_COPY.0)]);
+    assert_eq!(progress.bytes.load(Ordering::Relaxed), REPORT.len() as u64);
+}
+
+/// The same download dragged out of something that isn't a link: no virtual files are offered
+/// besides, and the file is still taken.
+#[test]
+fn a_file_a_browser_downloads_without_a_link_is_taken_too() {
+    let _com = ComThread::init();
+    let (downloads, _downloads) = scratch("downloads-unlinked");
+    let source = FakeSource::downloading(Vec::new(), Some(downloaded(&downloads)));
+    let drop = VirtualDrop::take(&source.data());
+    assert!(drop.is_ok(), "a download without a link is taken");
+    let (stage, _guard) = scratch("download-unlinked");
+    let out = extract_on_worker(drop.unwrap(), &stage, &Arc::default());
+    assert!(out.failed.is_none(), "{:?}", out.failed);
+    assert_eq!(out.top, [stage.join("report.pdf")]);
+    assert_eq!(std::fs::read(stage.join("report.pdf")).unwrap(), REPORT);
+}
+
+/// A download that fails leaves nothing behind (no shortcut in its place either), says that the
+/// program it came from didn't hand it over, and the browser hears the drop failed.
+#[test]
+fn a_download_that_fails_leaves_nothing_and_says_so() {
+    let _com = ComThread::init();
+    let source = FakeSource::downloading(vec![link_shortcut()], None);
+    let seen = source.seen();
+    let drop = VirtualDrop::take(&source.data()).unwrap();
+    let (stage, _guard) = scratch("download-failed");
+    let out = extract_on_worker(drop, &stage, &Arc::default());
+    assert!(
+        matches!(out.failed, Some(PlatformError::VirtualNone)),
+        "{:?}",
+        out.failed
+    );
+    assert!(!out.cancelled);
+    assert!(out.top.is_empty());
+    assert!(
+        std::fs::read_dir(&stage).unwrap().next().is_none(),
+        "nothing is left behind"
+    );
+    assert_eq!(*seen.ended.lock(), [(E_FAIL, 0)]);
+}
+
+/// A download that never ends: Cancel still ends the drop at once, with nothing left behind.
+#[test]
+fn cancel_leaves_a_download_that_never_ends() {
+    let _com = ComThread::init();
+    let (downloads, _downloads) = scratch("downloads-stuck");
+    let (gate, keeper) = Gate::new();
+    let mut source = FakeSource::downloading(vec![link_shortcut()], Some(downloaded(&downloads)));
+    if let Some(made) = &mut source.made_later {
+        made.gate = Some(gate);
+    }
+    let drop = VirtualDrop::take(&source.data()).unwrap();
+    let (stage, _guard) = scratch("download-stuck");
+    let progress = Arc::new(OpProgress::default());
+    let done = extract_in_background(drop, &stage, &progress);
+    keeper
+        .entered
+        .recv_timeout(NEVER)
+        .expect("the download is under way");
+
+    let cancelled = Instant::now();
+    progress.cancel.store(true, Ordering::Relaxed);
+    let out = done
+        .recv_timeout(NEVER)
+        .expect("Cancel ends the drop although the download never ends");
+    assert!(
+        cancelled.elapsed() < Duration::from_secs(10),
+        "{:?}",
+        cancelled.elapsed()
+    );
+    assert!(out.cancelled);
+    assert!(out.top.is_empty());
+    assert!(std::fs::read_dir(&stage).unwrap().next().is_none());
+    // The browser answers at last, and the thread left waiting on it ends.
+    std::mem::drop(keeper.opener);
+}
+
+/// #1705: once the items landed, the source is told they were copied, as File Explorer tells it:
+/// both effects it reads, as a copy, never a move (which could delete its originals). Nothing is
+/// said before.
+#[test]
+fn the_source_is_told_its_files_were_copied() {
+    let _com = ComThread::init();
+    let source = FakeSource::new(vec![FakeItem::memory("a.txt", b"a")]);
+    let seen = source.seen();
+    let mut drop = VirtualDrop::take(&source.data()).unwrap();
+    let feedback = drop.feedback().expect("the data object to tell");
+    assert!(drop.feedback().is_none(), "taken once");
+    let (stage, _guard) = scratch("told");
+    let out = extract_on_worker(drop, &stage, &Arc::new(OpProgress::default()));
+    assert!(out.failed.is_none(), "{:?}", out.failed);
+    assert!(seen.told.lock().is_empty(), "nothing said by the writing");
+    feedback.copied();
+    let copy = DROPEFFECT_COPY.0;
+    assert_eq!(
+        *seen.told.lock(),
+        [
+            (registered(windows::core::w!("Performed DropEffect")), copy),
+            (
+                registered(windows::core::w!("Logical Performed DropEffect")),
+                copy
+            ),
+        ]
+    );
+}
+
+/// #1705: a source that keeps a paste waiting while it describes its files (fetching them from
+/// another computer first) lets go once Cancel is pressed: the call is cancelled, and nothing is
+/// taken. Without Cancel the paste waits, as File Explorer's does.
+#[test]
+fn cancel_ends_a_wait_for_a_source_describing_its_files() {
+    let progress = Arc::new(OpProgress::default());
+    let (done, finished) = flume::bounded(1);
+    let worker = {
+        let progress = Arc::clone(&progress);
+        std::thread::spawn(move || {
+            let _com = ComThread::init();
+            let mut source = FakeSource::new(vec![FakeItem::memory("a.txt", b"a")]);
+            source.stuck_describing = true;
+            let data = source.data();
+            let taken = {
+                let _calls = super::CancelsCalls::on(&progress);
+                VirtualDrop::take(&data)
+            };
+            let _ = done.send(taken.is_err());
+        })
+    };
+    assert!(
+        finished.recv_timeout(Duration::from_millis(300)).is_err(),
+        "waits for the source until Cancel"
+    );
+    let cancelled = Instant::now();
+    progress.cancel.store(true, Ordering::Relaxed);
+    let refused = finished
+        .recv_timeout(NEVER)
+        .expect("Cancel ends the wait for the source");
+    assert!(refused, "nothing taken from a cancelled description");
+    assert!(
+        cancelled.elapsed() < Duration::from_secs(10),
+        "{:?}",
+        cancelled.elapsed()
+    );
+    worker.join().unwrap();
 }

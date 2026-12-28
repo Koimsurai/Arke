@@ -639,6 +639,22 @@ impl ScrollDelta {
         }
     }
 
+    /// Arke: [`Self::pixel_delta`] for something that shows `page` at a time along the way the wheel
+    /// turns. A mouse wheel set to scroll one screen at a time sends `u32::MAX` lines a notch
+    /// (Windows' `WHEEL_PAGESCROLL`), which is a `page` here and not a jump to the end.
+    pub fn pixel_delta_by_page(&self, line_height: Pixels, page: Pixels) -> Point<Pixels> {
+        const PAGE: f32 = u32::MAX as f32;
+        // The least a wheel turns is 1/120 of a notch; no number of lines a user can set comes
+        // near that much of a page.
+        const LEAST: f32 = PAGE / 240.;
+        match self {
+            ScrollDelta::Lines(lines) if lines.y.abs() >= LEAST => {
+                point(line_height * lines.x, page * (lines.y / PAGE))
+            }
+            _ => self.pixel_delta(line_height),
+        }
+    }
+
     /// Combines two scroll deltas into one.
     /// If the signs of the deltas are the same (both positive or both negative),
     /// the deltas are added together. If the signs are opposite, the second delta
@@ -744,6 +760,31 @@ impl FileDragPaths {
     pub fn entries(&self) -> &[(PathBuf, bool)] {
         &self.0
     }
+}
+
+/// Arke: what the program a drag of files out of the window ends in may do with them
+/// ([`Window::start_file_drag_out`](crate::Window::start_file_drag_out)).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FileDragActions {
+    /// Copy them.
+    pub copy: bool,
+    /// Move them.
+    pub moves: bool,
+    /// Link to them (not every system has this; Wayland doesn't).
+    pub link: bool,
+}
+
+/// Arke: how a drag of files out of the window ended, as the program it ended in reported it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileDragOutcome {
+    /// Dropped, and the program copied them (or took them in some other way that leaves them).
+    Copied,
+    /// Dropped, and the program moved them: the program did the move itself.
+    Moved,
+    /// Dropped, and the program linked to them.
+    Linked,
+    /// Cancelled, or let go where nothing took them.
+    Cancelled,
 }
 
 impl Render for ExternalPaths {

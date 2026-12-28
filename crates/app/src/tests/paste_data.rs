@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests for Paste with no files on the clipboard (#675): a picture becomes a `.png` and
 //! text a UTF-8 `.txt` in the folder shown.
 
@@ -15,6 +19,12 @@ fn open_folder(
 ) -> (Arc<FakeShell>, Entity<Explorer>, &mut VisualTestContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", have);
+    // A file the clipboard lists: there, so pasting it copies it (one not there takes the
+    // clipboard's data object, #678).
+    fs.insert_dir(
+        r"C:\other",
+        vec![Entry::new("x.txt", EntryKind::File, 1, None, 0)],
+    );
     let shell = Arc::new(FakeShell::default());
     *shell.clock.lock() = Some(NOW);
     apply_to_fake_fs(&fs, &shell);
@@ -29,6 +39,7 @@ fn filled(shell: &FakeShell) -> Vec<(PathBuf, NewFill)> {
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_picture_is_pasted_as_a_png_and_selected(cx: &mut TestAppContext) {
     let (shell, view, cx) = open_folder(cx, vec![file("a.txt", 1)]);
     let png = b"\x89PNG\r\n\x1a\nrest".to_vec();
@@ -80,13 +91,14 @@ fn a_bitmap_is_pasted_as_a_png(cx: &mut TestAppContext) {
     let [(_, NewFill::Data(bytes))] = written.as_slice() else {
         panic!("one file filled with bytes, got {written:?}");
     };
-    let pixel = image::load_from_memory(bytes)
+    let pixel = arke_core::thumbs::load_any_image(bytes)
         .expect("what was written is a PNG")
         .to_rgba8();
     assert_eq!(pixel.get_pixel(0, 0).0, [255, 0, 0, 255]);
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn text_is_pasted_as_a_utf8_txt(cx: &mut TestAppContext) {
     let (shell, view, cx) = open_folder(cx, vec![]);
     *shell.data_clipboard.lock() = Some(ClipboardData::Text("héllo 世界".into()));
@@ -134,6 +146,7 @@ fn a_taken_name_is_numbered(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn files_on_the_clipboard_still_paste_files(cx: &mut TestAppContext) {
     let (shell, view, cx) = open_folder(cx, vec![]);
     // Files and text together, as some programs copy them: the files win.
@@ -158,6 +171,42 @@ fn files_on_the_clipboard_still_paste_files(cx: &mut TestAppContext) {
     assert!(filled(&shell).is_empty(), "no pasted file was made");
 }
 
+/// Pasted from a folder's own menu, the file is made in that folder, under a name free there, and
+/// its content goes into that same file.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_folders_menu_pastes_data_into_that_folder(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![dir("sub")]);
+    fs.insert_dir(r"C:\p\sub", vec![file("Pasted 2026-12-06 153012.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    *shell.clock.lock() = Some(NOW);
+    *shell.data_clipboard.lock() = Some(ClipboardData::Text("x".into()));
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\p");
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+
+    right_click(&view, cx, Some(0));
+    run_command(&view, cx, MenuCommand::PasteInto);
+    wait_until(cx, &view, "pasted", |v| {
+        v.running.count() == 0 && !shell.ops().is_empty()
+    });
+    let name = "Pasted 2026-12-06 153012 (2).txt";
+    assert_eq!(
+        shell.ops(),
+        [FileOp::NewFile {
+            parent: PathBuf::from(r"C:\p\sub"),
+            name: name.into(),
+        }]
+    );
+    assert_eq!(
+        filled(&shell),
+        [(
+            Path::new(r"C:\p\sub").join(name),
+            NewFill::Data(b"x".to_vec())
+        )]
+    );
+}
+
 #[gpui::test]
 fn an_empty_clipboard_offers_no_paste_and_makes_nothing(cx: &mut TestAppContext) {
     let (shell, view, cx) = open_folder(cx, vec![]);
@@ -178,6 +227,7 @@ fn an_empty_clipboard_offers_no_paste_and_makes_nothing(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn undo_removes_the_pasted_file(cx: &mut TestAppContext) {
     let (shell, view, cx) = open_folder(cx, vec![]);
     *shell.data_clipboard.lock() = Some(ClipboardData::Text("x".into()));

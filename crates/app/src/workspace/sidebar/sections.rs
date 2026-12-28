@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The sidebar's sections: each one's heading, which collapses the section and hides it,
 //! the rows dropping in under a heading just expanded, and the menu of the sidebar's empty
 //! space that brings hidden sections back (#323).
@@ -8,7 +12,6 @@ use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, Context, Div, MouseButton, MouseDownEvent,
     SharedString, Stateful, div, prelude::*, px, svg,
 };
-use rust_i18n::t;
 
 use super::{Sidebar, SidebarAction, SidebarEvent, SidebarRow, row};
 use crate::a11y::A11yExt as _;
@@ -54,29 +57,7 @@ impl Sidebar {
     ) -> Stateful<Div> {
         let (id, title) = section_id(section);
         let (cued, cue) = &self.section_cue;
-        let turning = (*cued == Some(section) && cue.live_at(std::time::Instant::now()))
-            .then(|| cue.serial());
-        let turn = move |t: f32| {
-            gpui::Transformation::rotate(gpui::percentage(if collapsed {
-                0.25 * (1. - t)
-            } else {
-                0.25 * t
-            }))
-        };
-        let glyph = svg()
-            .path(Icon::ChevronRight.path())
-            .size(theme::icon_sm())
-            .text_color(theme::text_subtle());
-        let glyph = match turning {
-            Some(serial) => glyph
-                .with_animation(
-                    gpui::ElementId::Name(format!("{id}-chev-{serial}").into()),
-                    crate::motion::fast(),
-                    move |s, t| s.with_transformation(turn(t)),
-                )
-                .into_any_element(),
-            None => glyph.with_transformation(turn(1.)).into_any_element(),
-        };
+        let glyph = heading_chevron(id, collapsed, (*cued == Some(section)).then_some(cue));
         let header = div()
             .id(id)
             .debug_selector(move || id.to_owned())
@@ -163,9 +144,40 @@ impl Sidebar {
     }
 }
 
+/// The chevron of the heading `id`: right while `collapsed`, down while open. `cue`: it is the
+/// heading last clicked, whose chevron turns while the cue plays.
+pub(super) fn heading_chevron(
+    id: &str,
+    collapsed: bool,
+    cue: Option<&crate::motion::Cue>,
+) -> AnyElement {
+    let turn = move |t: f32| {
+        gpui::Transformation::rotate(gpui::percentage(if collapsed {
+            0.25 * (1. - t)
+        } else {
+            0.25 * t
+        }))
+    };
+    let glyph = svg()
+        .path(Icon::ChevronRight.path())
+        .flex_none()
+        .size(theme::icon_sm())
+        .text_color(theme::text_subtle());
+    match cue.filter(|cue| cue.live_at(std::time::Instant::now())) {
+        Some(cue) => glyph
+            .with_animation(
+                gpui::ElementId::Name(format!("{id}-chev-{}", cue.serial()).into()),
+                crate::motion::fast(),
+                move |s, t| s.with_transformation(turn(t)),
+            )
+            .into_any_element(),
+        None => glyph.with_transformation(turn(1.)).into_any_element(),
+    }
+}
+
 /// Section heading: its icon, then its title, a row as tall as the sidebar's rows in every
 /// density. `id` names the icon's debug selector (`{id}-icon`).
-pub(super) fn section_label(
+pub(in crate::workspace) fn section_label(
     id: &'static str,
     icon: Icon,
     text: impl Into<SharedString>,
@@ -196,8 +208,9 @@ pub(super) fn section_label(
         .child(text)
 }
 
-/// The hairline that sets a section apart from what is above it. Not part of the heading, so
-/// it takes no clicks and the keyboard cursor's outline stays on the heading's row.
+/// The hairline between the tabs and the first section under them; the sections themselves have
+/// none between them, their headings part them. Not part of the heading, so it takes no clicks
+/// and the keyboard cursor's outline stays on the heading's row.
 pub(super) fn section_rule(id: &'static str) -> AnyElement {
     div()
         .debug_selector(move || format!("{id}-rule"))
@@ -221,6 +234,8 @@ pub(super) fn section_id(section: SidebarSection) -> (&'static str, SharedString
         SidebarSection::Network => ("network-header", t!("sidebar.network")),
         // The Shelf's row, not a heading; the name is what the menu of the empty space lists.
         SidebarSection::Shelf => ("shelf-row", t!("shelf.title")),
+        // The Recycle Bin's row, not a heading, as for the Shelf.
+        SidebarSection::RecycleBin => ("open-recycle", t!("recycle.title")),
     };
     (id, title.into_owned().into())
 }
@@ -234,6 +249,7 @@ const fn section_icon(section: SidebarSection) -> Icon {
         SidebarSection::ThisPc => Icon::Drive,
         SidebarSection::Network => Icon::Globe,
         SidebarSection::Shelf => Icon::Shelf,
+        SidebarSection::RecycleBin => Icon::Trash,
     }
 }
 
@@ -265,7 +281,32 @@ pub(in crate::workspace) fn section_menu(section: SidebarSection, cx: &App) -> V
 /// [`section_menu`] for any of the sidebar's sections, the tabs too.
 pub(in crate::workspace) fn item_menu(item: Item, cx: &App) -> Vec<SidebarRow> {
     let shown = arrange::sidebar_shown(cx);
-    let mut items = arrange::item_rows(item, &shown);
+    let mut items = Vec::new();
+    // The Favorites heading offers the compact list that was there all along but hard to find
+    // (#924, #829, #522): every favorite a row, checked while they are.
+    if item == Item::Favorites
+        && let Some(store) = SettingsStore::try_global(cx)
+    {
+        let settings = &store.read(cx).settings;
+        // Not when they are and none can go back to the tiles: all are in groups, or files.
+        let as_list = settings.favorites_in_list();
+        if !as_list || settings.has_row_for_tiles() {
+            items.push(row(
+                t!("sidebar.show_all_as_list"),
+                SidebarAction::FavoritesAsList(as_list),
+            ));
+        }
+        // Desktop, Downloads and the others, taken off by mistake or long ago, come back from
+        // here, where Windows has them (#1081).
+        if !crate::quick_access::default_folders_missing(settings, cx).is_empty() {
+            items.push(row(
+                t!("sidebar.add_back_defaults"),
+                SidebarAction::Layout(super::super::arrange::LayoutAction::DefaultFolders),
+            ));
+        }
+    }
+    items.extend(arrange::item_rows(item, &shown));
+    items.extend(arrange::foot_row(item, cx));
     items.extend(Workspace::sidebar_space_menu(cx));
     items
 }
@@ -276,17 +317,10 @@ pub(in crate::workspace) fn section_hidden(section: SidebarSection, cx: &App) ->
 }
 
 impl Workspace {
-    /// Hides a section of the sidebar or shows it again (#323). Its room goes to the tabs below.
-    pub(super) fn show_section(section: SidebarSection, shown: bool, cx: &mut App) {
-        SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.set_hidden(section, !shown), cx);
-        });
-    }
-
     /// The menu of the sidebar's empty space (#323): "Show hidden items ›" while a section is
     /// hidden and "Reset sidebar sections" while they aren't as built (R-12), then "Expand to open
-    /// folder" (#416), then the Recycle Bin once it was removed from the favorites, which had no
-    /// way back there but its page's pin button (#308).
+    /// folder" (#416). The Recycle Bin, a section of its own since 0.13 (#1026), comes back from
+    /// "Show hidden items" like the others (#308).
     pub(super) fn sidebar_space_menu(cx: &App) -> Vec<SidebarRow> {
         let mut items = arrange::area_rows(crate::layout::Area::Sidebar, cx);
         let follow =
@@ -295,12 +329,6 @@ impl Workspace {
             t!("sidebar.follow_folder"),
             SidebarAction::ToggleFollow(follow),
         ));
-        if SettingsStore::try_global(cx).is_some_and(|s| !s.read(cx).settings.recycle_pinned) {
-            items.push(row(
-                t!("sidebar.add_recycle"),
-                SidebarAction::SetRecyclePinned(true),
-            ));
-        }
         items
     }
 

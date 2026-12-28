@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Which programs have a file or folder open, so a failed delete can say "open in Word (PID 1234)"
 //! instead of "access denied", like PowerToys File Locksmith.
 //!
@@ -292,7 +296,7 @@ fn unique(pid: u32) -> Option<RM_UNIQUE_PROCESS> {
 }
 
 /// The program's file name ("cmd.exe").
-fn exe_name(pid: u32) -> Option<String> {
+pub(super) fn exe_name(pid: u32) -> Option<String> {
     use windows::Win32::System::Threading::{PROCESS_NAME_WIN32, QueryFullProcessImageNameW};
     let process = open_process(pid)?;
     let mut buf = [0u16; 1024];

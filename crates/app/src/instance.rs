@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Single instance and background residency.
 //!
 //! The first Arke creates a named pipe and stays resident after its last window closes. Later
@@ -28,13 +32,31 @@ pub(crate) const OPEN_TIMEOUT: Duration = Duration::from_millis(9000);
 /// Timeout for the sender's whole exchange (connect plus waiting for the ack).
 pub(crate) const CLIENT_TIMEOUT: Duration = Duration::from_millis(3000);
 
-// The transport, the system's own (Windows: a named pipe, `platform/windows/pipe.rs`).
+// The transport, the system's own (Windows: a named pipe, `platform/windows/pipe.rs`; Linux: a
+// Unix socket, `platform/linux/instance.rs`).
 pub(crate) use crate::platform::sys::{
     Listener, ask, listen, process_exe, quit_resident_of, resident_exists, send, serve,
 };
 
 /// `arke.exe --new-window [path]`: a window of its own even in single window mode.
 pub(crate) const NEW_WINDOW_ARG: &str = "--new-window";
+
+/// Before a place that is no folder on the disk (a phone, a server, a place in an archive), in
+/// Arke's own spelling: it is shown as it is. Without it `mtp://…` reads as a folder argument
+/// Arke can't show and goes to File Explorer, which asks for an app to open the link.
+pub(crate) const PLACE_ARG: &str = "--place";
+
+/// What [`open_new_window`] starts Arke with.
+fn new_window_args(path: Option<&Path>) -> Vec<std::ffi::OsString> {
+    let mut args = vec![NEW_WINDOW_ARG.into()];
+    if let Some(path) = path {
+        if arke_core::site::off_disk(path) {
+            args.push(PLACE_ARG.into());
+        }
+        args.push(path.into());
+    }
+    args
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct OpenRequest {
@@ -48,6 +70,10 @@ pub(crate) struct OpenRequest {
     /// A window of its own even in single window mode ("Open in new window", the jump list's
     /// New window)
     pub(crate) new_window: bool,
+    /// Asked for by the shell through the folder handler (`folder_com.rs`), not by a launch: the
+    /// log says where a window came from, and single window mode overrides `new_window` there
+    /// (`open_request::handle_open`).
+    pub(crate) from_handler: bool,
 }
 
 /// A page Arke shows instead of a folder.
@@ -81,11 +107,20 @@ pub(crate) enum Request {
     /// An integration API request (`api.rs`, `arke.exe --api <json>`): the JSON text. Its reply
     /// is the JSON reply, not a status byte.
     Api(String),
+    /// Arke's Properties window for these items (full path, whether it is a folder): a program
+    /// asked the desktop's file manager for them while Arke is it (Linux:
+    /// `platform/linux/takeover.rs`).
+    Properties(Vec<(PathBuf, bool)>),
 }
 
 /// The status byte that answers [`Request::Quit`] when file operations are running: Arke quits
 /// once they are done (#1078).
 pub(crate) const QUITS_LATER: u8 = 2;
+
+/// The status byte that answers [`Request::Quit`] while the update Arke started as administrator
+/// runs: Arke stays and starts the new version itself once that ends, so the installer that asked
+/// needn't wait for it to be gone (#2165).
+pub(crate) const STAYS_FOR_UPDATE: u8 = 3;
 
 /// What the resident process answers a request with.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -140,6 +175,16 @@ pub(crate) fn encode(req: &Request) -> Vec<u8> {
                 );
             }
         }
+        Request::Properties(items) => {
+            push_field(&mut w, &utf16("properties"));
+            for (item, folder) in items {
+                push_field(&mut w, &utf16(if *folder { "d" } else { "f" }));
+                push_field(
+                    &mut w,
+                    &crate::platform::sys::os_str_to_wide(item.as_os_str()),
+                );
+            }
+        }
         Request::Open(open) => {
             push_field(&mut w, &utf16("open"));
             let path: Vec<u16> = open
@@ -167,6 +212,10 @@ pub(crate) fn encode(req: &Request) -> Vec<u8> {
             };
             push_field(&mut w, &utf16(page));
             push_field(&mut w, &utf16(if open.new_window { "new" } else { "" }));
+            push_field(
+                &mut w,
+                &utf16(if open.from_handler { "handler" } else { "" }),
+            );
         }
     }
     w.iter().flat_map(|u| u.to_le_bytes()).collect()
@@ -205,6 +254,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Option<Request> {
             };
             // Absent from older Arkes too.
             let new_window = fields.next().and_then(as_string).as_deref() == Some("new");
+            let from_handler = fields.next().and_then(as_string).as_deref() == Some("handler");
             Some(Request::Open(OpenRequest {
                 path,
                 bench,
@@ -212,6 +262,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Option<Request> {
                 launched_unix_ms,
                 page,
                 new_window,
+                from_handler,
             }))
         }
         "select" => {
@@ -219,6 +270,15 @@ pub(crate) fn decode(bytes: &[u8]) -> Option<Request> {
             // The last split piece is the empty tail after the final terminator.
             let items: Vec<PathBuf> = fields.filter_map(as_path).collect();
             Some(Request::Select { folder, items })
+        }
+        "properties" => {
+            let mut items = Vec::new();
+            // Pairs of a kind and a path; the empty tail after the final terminator ends them.
+            while let Some(kind) = fields.next().filter(|f| !f.is_empty()) {
+                let folder = as_string(kind)? == "d";
+                items.push((as_path(fields.next()?)?, folder));
+            }
+            (!items.is_empty()).then_some(Request::Properties(items))
         }
         _ => None,
     }
@@ -275,16 +335,21 @@ pub(crate) fn open_new_window(path: Option<PathBuf>) {
     NEW_WINDOWS.with(|asked| asked.borrow_mut().push(path));
     #[cfg(not(test))]
     crate::explorer::spawn_thread("new-window", move || {
-        let spawned = std::env::current_exe().and_then(|exe| {
+        let spawned = crate::paths::own_exe().and_then(|exe| {
             let mut command = std::process::Command::new(exe);
-            command.arg(NEW_WINDOW_ARG);
-            if let Some(path) = &path {
-                command.arg(path);
-            }
+            command.args(new_window_args(path.as_deref()));
             command.spawn()
         });
-        if let Err(err) = spawned {
-            log::warn!("failed to open a new window: {err}");
+        match spawned {
+            // Waited for on this thread: it hands the window to this process and ends at once
+            // (or opens it itself, if that fails), and a process nobody waits for stays a zombie
+            // on Linux until this one quits.
+            Ok(mut child) => {
+                if let Err(err) = child.wait() {
+                    log::warn!("new window process: {err}");
+                }
+            }
+            Err(err) => log::warn!("failed to open a new window: {err}"),
         }
     });
 }
@@ -306,6 +371,25 @@ pub(crate) fn take_new_windows() -> Vec<Option<PathBuf>> {
 mod tests {
     use super::*;
 
+    /// "Open in new window" on a phone or server folder: the Arke started for it takes the place
+    /// as it is, not as a link to hand to File Explorer.
+    #[test]
+    fn a_new_window_keeps_a_place_that_is_on_no_disk() {
+        for place in [
+            "mtp://Phone/Internal%20storage/DCIM",
+            "sftp://me@host/home/me",
+            "https://host/dav",
+        ] {
+            let args =
+                crate::cli::parse_args_from(new_window_args(Some(Path::new(place))).into_iter());
+            assert!(args.new_window && args.own_place, "{place}");
+            let shown = arke_core::site::canonical(PathBuf::from(place));
+            assert_eq!(args.path, Some(shown), "{place}");
+        }
+        let folder = new_window_args(Some(Path::new(r"C:\work")));
+        assert!(!crate::cli::parse_args_from(folder.into_iter()).own_place);
+    }
+
     #[test]
     fn protocol_round_trip() {
         let reqs = [
@@ -318,6 +402,7 @@ mod tests {
                 launched_unix_ms: 1_762_000_000_123,
                 page: Some(Page::RecycleBin),
                 new_window: false,
+                from_handler: true,
             }),
             Request::Open(OpenRequest {
                 path: None,
@@ -326,6 +411,7 @@ mod tests {
                 launched_unix_ms: 0,
                 page: None,
                 new_window: false,
+                from_handler: false,
             }),
             Request::Open(OpenRequest {
                 path: Some(PathBuf::from(r"C:\work")),
@@ -334,6 +420,7 @@ mod tests {
                 launched_unix_ms: 5,
                 page: None,
                 new_window: true,
+                from_handler: false,
             }),
         ];
         for req in reqs {
@@ -376,6 +463,17 @@ mod tests {
     }
 
     #[test]
+    fn properties_requests_carry_each_item_and_its_kind() {
+        let req = Request::Properties(vec![
+            (PathBuf::from("/home/測試/a b.txt"), false),
+            (PathBuf::from("/home/測試/docs"), true),
+        ]);
+        assert_eq!(decode(&encode(&req)), Some(req));
+        // Asking for nothing is no request.
+        assert_eq!(decode(&encode(&Request::Properties(Vec::new()))), None);
+    }
+
+    #[test]
     fn api_requests_round_trip() {
         for json in [
             r#"{"v":1,"cmd":"state"}"#,
@@ -399,6 +497,7 @@ mod tests {
             launched_unix_ms: 1,
             page: None,
             new_window: false,
+            from_handler: false,
         });
         assert_eq!(decode(&encode(&req)), Some(req));
     }

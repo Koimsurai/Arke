@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests for what the draggable dividers share (`splitter.rs`): the whole hit area lights the
 //! line up, and a drag ends on any release, wherever it happens, and on a move with the button up
 //! (released where the window didn't see it).
@@ -8,6 +12,7 @@ use gpui::{
     div, point, px,
 };
 
+use super::kit::mouse_up_at as release;
 use super::*;
 use crate::prefs::Col;
 use crate::settings::SettingsStore;
@@ -51,11 +56,6 @@ fn drag_to(cx: &mut VisualTestContext, at: Point<Pixels>) {
 /// A move that finds the button up: it was released where the window didn't see it.
 fn move_released(cx: &mut VisualTestContext, at: Point<Pixels>) {
     cx.simulate_mouse_move(at, None::<MouseButton>, Modifiers::none());
-    cx.run_until_parked();
-}
-
-fn release(cx: &mut VisualTestContext, at: Point<Pixels>) {
-    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
 }
 
@@ -377,6 +377,11 @@ fn details(cx: &mut TestAppContext) -> (Entity<Explorer>, &mut VisualTestContext
     wait_until(cx, &view, "load", loaded(r"C:\w"));
     cx.simulate_resize(gpui::size(px(1600.), px(800.)));
     cx.update(|_, cx| {
+        // The app-wide widths: with folder views remembered, a drag sizes the folder's own
+        // column instead (#732, `tests/folder_views.rs`).
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.remember_folder_views = false, cx);
+        });
         crate::prefs::apply(&SettingsStore::global(cx).read(cx).settings.clone(), cx);
     });
     cx.run_until_parked();

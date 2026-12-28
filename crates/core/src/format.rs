@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Display formatting: file sizes, counts, type labels and hex.
 
 use std::collections::{HashMap, HashSet};
@@ -22,6 +26,43 @@ pub fn format_size(bytes: u64) -> String {
         bytes,
         DECIMAL_SIZES.load(std::sync::atomic::Ordering::Relaxed),
     )
+}
+
+/// The Size column shows every size in KB, as File Explorer does (#1049). Process-wide.
+static KB_COLUMN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Turns the all-KB Size column on or off; returns whether it changed.
+pub fn set_kb_column(on: bool) -> bool {
+    KB_COLUMN.swap(on, std::sync::atomic::Ordering::Relaxed) != on
+}
+
+/// A size for the Size column: like [`format_size`], or while the all-KB setting is on, whole KB
+/// rounded up with thousands separators (`1,234 KB`; a file with content is never `0 KB`).
+pub fn format_size_column(bytes: u64) -> String {
+    if !KB_COLUMN.load(std::sync::atomic::Ordering::Relaxed) {
+        return format_size(bytes);
+    }
+    let step = if DECIMAL_SIZES.load(std::sync::atomic::Ordering::Relaxed) {
+        1000
+    } else {
+        1024
+    };
+    format_kb(bytes, step)
+}
+
+/// `bytes` in whole KB (`step` bytes each), rounded up, with thousands separators.
+fn format_kb(bytes: u64, step: u64) -> String {
+    let kb = bytes.div_ceil(step);
+    let digits = kb.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3 + 3);
+    for (i, ch) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out.push_str(" KB");
+    out
 }
 
 /// File size in base 1000 if `decimal`, otherwise 1024.
@@ -99,6 +140,10 @@ pub fn type_label(entry: &Entry) -> String {
         EntryKind::Dir => return t!("type.folder").into_owned(),
         EntryKind::Link { is_dir: true } => return t!("type.folder_link").into_owned(),
         _ => {}
+    }
+    // Go's text files, whose `.mod` Windows may call a video (#1607).
+    if crate::filetype::is_go_module_file(&entry.name) {
+        return t!("type.text").into_owned();
     }
     let ext = entry.extension();
     if ext.is_empty() {
@@ -480,6 +525,16 @@ mod tests {
         assert_eq!(format_size(1023), "1023 B");
         assert_eq!(format_size(1536), "1.5 KB");
         assert_eq!(format_size(50 * 1024 * 1024), "50 MB");
+    }
+
+    #[test]
+    fn kb_column_rounds_up_like_file_explorer() {
+        assert_eq!(format_kb(0, 1024), "0 KB");
+        assert_eq!(format_kb(1, 1024), "1 KB");
+        assert_eq!(format_kb(1024, 1024), "1 KB");
+        assert_eq!(format_kb(1025, 1024), "2 KB");
+        assert_eq!(format_kb(1_500_000, 1000), "1,500 KB");
+        assert_eq!(format_kb(50 * 1024 * 1024, 1024), "51,200 KB");
     }
 
     #[test]

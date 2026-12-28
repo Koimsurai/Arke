@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The resident Arke: a launch handing its request over to it, the requests it answers, and
 //! quitting with the last window when it shouldn't stay.
 
@@ -7,7 +11,9 @@ use gpui::App;
 
 use crate::explorer::Services;
 use crate::instance::{Request, SendOutcome};
-use crate::open_request::{handle_open, handle_search, select_items};
+use crate::open_request::{
+    handle_open, handle_search, note_handed_over, note_open_by, select_items,
+};
 use crate::{api, instance, settings, update_quiet};
 
 /// Quits when the last window closes, except in `resident` mode with "Keep running in background"
@@ -104,19 +110,51 @@ pub(crate) fn start_resident_service(
                 continue;
             }
             let quitting = matches!(request, Request::Quit);
+            #[cfg(target_os = "linux")]
+            cx.update(crate::platform::sys::apply_activation_token);
             let handled = cx.update(|cx| match request {
+                // The installer "Update as administrator" started asks this too, before it puts
+                // the new version in. Arke stays and starts the new version itself once the
+                // installer has ended: one the installer started would run as administrator
+                // (#2165). A running program file can be renamed, so the installer goes on.
+                Request::Quit if crate::update::admin_setup_running(cx) => {
+                    log::info!(
+                        "asked to quit while the update runs as administrator: staying until it \
+                         ends"
+                    );
+                    true
+                }
                 Request::Quit => {
                     update_quiet::quit(update_quiet::QuitReason::Other, cx);
                     true
                 }
-                Request::Select { folder, items } => select_items(cx, &services, &folder, &items),
-                Request::Open(open) => handle_open(cx, &services, open, received),
-                Request::Search(text) => handle_search(cx, &services, text, received),
+                Request::Select { folder, items } => {
+                    note_open_by(
+                        "shell window (Show in folder)",
+                        &folder.display().to_string(),
+                    );
+                    select_items(cx, &services, &folder, &items)
+                }
+                Request::Properties(items) => {
+                    note_open_by("shell window (Properties)", &items.len().to_string());
+                    crate::open_request::show_properties(cx, &services, items)
+                }
+                Request::Open(open) => {
+                    note_handed_over(&open);
+                    handle_open(cx, &services, open, received)
+                }
+                Request::Search(text) => {
+                    note_open_by("second arke.exe", "--search");
+                    handle_search(cx, &services, text, received)
+                }
                 // Answered on the pipe thread.
                 Request::Api(_) => false,
             });
             let finishing = quitting && cx.update(|cx| crate::finish_first::waiting(cx));
-            let _ = ack.send(if finishing {
+            let staying = quitting && cx.update(|cx| crate::update::admin_setup_running(cx));
+            let _ = ack.send(if staying {
+                instance::Reply::Data(vec![instance::STAYS_FOR_UPDATE])
+            } else if finishing {
                 instance::Reply::Data(vec![instance::QUITS_LATER])
             } else {
                 handled.into()

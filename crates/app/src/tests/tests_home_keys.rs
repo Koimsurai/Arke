@@ -1,9 +1,14 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests for the keyboard on the Home page (#322): Tab brings it there with a ring on a
 //! card, the arrow keys move between the cards (and on into the next section at an edge), Enter
 //! opens the card and Shift+F10 opens its menu, while Tab keeps walking the window's stops.
 
 use std::sync::Arc;
 
+use super::kit::{bounds, draw_until as settle, key, refresh};
 use super::*;
 use crate::home::RecentFile;
 use crate::settings::SettingsStore;
@@ -18,31 +23,6 @@ fn drive(letter: char) -> Place {
             space: None,
         },
     }
-}
-
-fn refresh(cx: &mut VisualTestContext) {
-    for _ in 0..3 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
-}
-
-fn settle(
-    cx: &mut VisualTestContext,
-    what: &str,
-    mut done: impl FnMut(&mut VisualTestContext) -> bool,
-) {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !done(cx) {
-        assert!(Instant::now() < deadline, "timed out waiting for: {what}");
-        refresh(cx);
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
-fn key(cx: &mut VisualTestContext, keys: &str) {
-    cx.simulate_keystrokes(keys);
-    refresh(cx);
 }
 
 fn stop(_ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> String {
@@ -69,12 +49,6 @@ fn recent_rows(cx: &mut VisualTestContext) -> Vec<String> {
         .filter(|n| n.role() == "Button" && n.element().contains("\"home-recent\""))
         .map(|n| n.label().split(", ").next().unwrap_or_default().to_owned())
         .collect()
-}
-
-fn bounds(cx: &mut VisualTestContext, selector: &str) -> gpui::Bounds<gpui::Pixels> {
-    let id: &'static str = Box::leak(selector.to_owned().into_boxed_str());
-    cx.debug_bounds(id)
-        .unwrap_or_else(|| panic!("{selector} is drawn"))
 }
 
 /// The ring is drawn around the card whose text is drawn at `selector`.
@@ -141,14 +115,13 @@ const RECENT_B: &str = "b.txt";
 /// #696: a recent file's menu has "Remove from recent files": the row goes at once, its shortcut
 /// is taken off the list through the shell, and the other file stays.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_recent_file_is_removed_from_the_recent_files(cx: &mut TestAppContext) {
     let (ws, shell, cx) = window(cx);
     key(cx, "end");
     assert_eq!(cursor(&ws, cx).as_deref(), Some(RECENT_B));
     key(cx, "shift-f10");
-    let labels = ws
-        .update(cx, |ws, _| ws.menu_labels())
-        .expect("the file's menu is open");
+    let labels = side_menus::labels(cx).expect("the file's menu is open");
     assert_eq!(
         labels.last().cloned(),
         Some(t!("menu.remove_recent").into_owned())
@@ -176,6 +149,7 @@ fn a_recent_file_is_removed_from_the_recent_files(cx: &mut TestAppContext) {
 /// the next section at an edge) and the recent files as a column; Tab still goes to the sidebar
 /// and back, to the card it was on.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn arrows_move_between_the_home_cards(cx: &mut TestAppContext) {
     let (ws, _shell, cx) = window(cx);
     assert_eq!(stop(&ws, cx), "list0", "the page has the keyboard");
@@ -247,9 +221,100 @@ fn arrows_move_between_the_home_cards(cx: &mut TestAppContext) {
     assert!(ring_on(cx, "home-card Local Disk (D:)"));
 }
 
+/// #1251, #2088, #1766: a part folds to its heading, which stays with how many items it has and
+/// draws no cards. With the mouse a click on the heading does it; from the keyboard Left goes from
+/// a card to the heading, Left folds, Right and Enter open it. The choice is kept.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_part_of_home_folds_to_its_heading(cx: &mut TestAppContext) {
+    use crate::settings::HomePart;
+    let (ws, _shell, cx) = window(cx);
+    let folded = |cx: &mut VisualTestContext| settings(cx).home_folded;
+    let click = |cx: &mut VisualTestContext, heading: &str| {
+        let at = bounds(cx, heading).center();
+        cx.simulate_click(at, gpui::Modifiers::none());
+        refresh(cx);
+    };
+    let drives = t!("home.drives").into_owned();
+
+    let open = bounds(cx, "home-section-recent").top();
+    click(cx, "home-section-drives");
+    assert_eq!(folded(cx), ["drives"]);
+    assert!(cx.debug_bounds("home-card Local Disk (C:)").is_none());
+    assert!(
+        bounds(cx, "home-section-recent").top() < open,
+        "what follows comes up"
+    );
+    // Tab stops at the heading, which says how many it stands for (the bin is in the sidebar).
+    key(cx, "home");
+    key(cx, "tab");
+    let screen = screen::Screen::read(cx);
+    let label = screen.focused().expect("the heading").label().to_owned();
+    assert_eq!(label, format!("{drives}, {}", tn!("props.items", 2)));
+    // Up and Down meet it on their way, too.
+    key(cx, "up");
+    assert_eq!(cursor(&ws, cx).as_deref(), Some(MUSIC));
+    key(cx, "down");
+    assert_eq!(cursor(&ws, cx).as_deref(), Some(drives.as_str()));
+    key(cx, "down");
+    assert_eq!(cursor(&ws, cx).as_deref(), Some(RECENT_A));
+    key(cx, "up");
+
+    key(cx, "right");
+    assert!(folded(cx).is_empty(), "Right opens it");
+    assert_eq!(
+        cursor(&ws, cx).as_deref(),
+        Some(drives.as_str()),
+        "the keyboard stays on the heading"
+    );
+    key(cx, "right");
+    assert_eq!(cursor(&ws, cx).as_deref(), Some(DRIVE_C), "into its cards");
+    key(cx, "left");
+    assert_eq!(cursor(&ws, cx).as_deref(), Some(drives.as_str()));
+    key(cx, "enter");
+    assert_eq!(folded(cx), ["drives"]);
+    key(cx, "enter");
+    assert!(folded(cx).is_empty());
+    // Its menu, from the keyboard as from a right click.
+    key(cx, "shift-f10");
+    let hide = t!("layout.hide_item", name = drives.as_str()).into_owned();
+    assert!(side_menus::labels(cx).is_some_and(|rows| rows.contains(&hide)));
+    key(cx, "escape");
+
+    // Folded with the mouse while the keyboard is on a card in it: it goes to the heading.
+    key(cx, "home right");
+    assert_eq!(cursor(&ws, cx).as_deref(), Some(WORK));
+    click(cx, "home-section-favorites");
+    key(cx, "right");
+    assert!(folded(cx).is_empty(), "the keyboard was on its heading");
+
+    // All of them: every heading is a stop.
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| {
+                    for part in [HomePart::Favorites, HomePart::Drives, HomePart::Recent] {
+                        st.set_home_folded(part, true);
+                    }
+                },
+                cx,
+            );
+        });
+    });
+    refresh(cx);
+    assert!(recent_rows(cx).is_empty());
+    key(cx, "home");
+    let favorites = t!("sidebar.favorites").into_owned();
+    assert_eq!(cursor(&ws, cx).as_deref(), Some(favorites.as_str()));
+    key(cx, "end");
+    let recent = t!("home.recent").into_owned();
+    assert_eq!(cursor(&ws, cx).as_deref(), Some(recent.as_str()));
+}
+
 /// Enter opens the card under the ring, in double-click mode too (the click setting is about
 /// the mouse): a recent file opens, a favorite opens its folder in the tab.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn enter_opens_the_home_card(cx: &mut TestAppContext) {
     let (ws, shell, cx) = window(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
@@ -276,6 +341,7 @@ fn enter_opens_the_home_card(cx: &mut TestAppContext) {
 /// With nothing picked and no ring showing (Home opened with the mouse), the first key only
 /// brings the ring up on the first card; Enter doesn't open a card the user couldn't see picked.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_first_key_shows_the_ring(cx: &mut TestAppContext) {
     let (ws, _shell, cx) = window(cx);
     key(cx, "enter");
@@ -292,20 +358,18 @@ fn the_first_key_shows_the_ring(cx: &mut TestAppContext) {
 /// Shift+F10 (or the Menu key) opens the card's menu, the one its right click opens, and Esc
 /// closes it back on the card.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn shift_f10_opens_the_home_cards_menu(cx: &mut TestAppContext) {
     let (ws, _shell, cx) = window(cx);
-    let menu = |ws: &Entity<Workspace>, cx: &mut VisualTestContext| {
-        ws.update(cx, |ws, _| ws.menu_labels())
-    };
     key(cx, "home");
     key(cx, "right");
-    assert_eq!(menu(&ws, cx), None);
+    assert_eq!(side_menus::labels(cx), None);
     key(cx, "shift-f10");
-    let labels = menu(&ws, cx).expect("the favorite's menu");
+    let labels = side_menus::labels(cx).expect("the favorite's menu");
     assert!(!labels.is_empty());
     // The menu has the keys while it is open (#795); Esc gives them back to the card.
     key(cx, "escape");
-    assert_eq!(menu(&ws, cx), None);
+    assert_eq!(side_menus::labels(cx), None);
     assert_eq!(cursor(&ws, cx).as_deref(), Some(WORK), "on the same card");
 }
 
@@ -322,6 +386,7 @@ fn at(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> String {
 /// first section goes back to the sidebar. When the mouse moved after Tab came in, so the ring
 /// isn't on screen, the next Tab shows the first card instead of walking past it (#322).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn tab_enters_the_home_page_on_favorites(cx: &mut TestAppContext) {
     let (ws, _shell, cx) = window(cx);
     key(cx, "shift-tab");
@@ -370,6 +435,7 @@ fn tab_enters_the_home_page_on_favorites(cx: &mut TestAppContext) {
 /// sidebar, and Shift+Tab walks them back: a round visits more than two stops, and the arrow keys
 /// still move inside a section (#322).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn tab_walks_the_home_sections_then_leaves_the_page(cx: &mut TestAppContext) {
     let (ws, _shell, cx) = window(cx);
     // The ring is up on the first card.
@@ -419,6 +485,7 @@ fn tab_walks_the_home_sections_then_leaves_the_page(cx: &mut TestAppContext) {
 /// the order is saved (the sidebar's), the ring stays on the card and a screen reader is told
 /// where it went. Home and End go to the first or last place; a recent file doesn't move.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn shift_alt_arrows_move_a_favorite_card(cx: &mut TestAppContext) {
     let (ws, _shell, cx) = window(cx);
     let p = |s: &str| PathBuf::from(s);
@@ -472,6 +539,7 @@ fn shift_alt_arrows_move_a_favorite_card(cx: &mut TestAppContext) {
 /// #836: in rows of cards, Shift+Alt+Up and Down move a favorite to where Up and Down alone take
 /// the keyboard, a row up or down, not one place.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn shift_alt_up_and_down_move_a_card_a_row(cx: &mut TestAppContext) {
     let (ws, _shell, cx) = window(cx);
     let p = |s: &str| PathBuf::from(s);
@@ -532,6 +600,7 @@ fn drive_root_window(
 /// keyboard on the drive that was left, which a screen reader reads out. The key and the button do
 /// the same.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn up_in_a_drive_root_opens_home_on_that_drive(cx: &mut TestAppContext) {
     let (ws, _shell, cx) = drive_root_window(cx);
     assert!(cx.debug_bounds("home-path-row").is_none(), "a folder shows");
@@ -559,6 +628,7 @@ fn up_in_a_drive_root_opens_home_on_that_drive(cx: &mut TestAppContext) {
 /// #878: nothing is above Home, so Alt+Up there leaves it as it is, rather than going back to the
 /// drive it was opened from.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn up_on_home_stays_on_home(cx: &mut TestAppContext) {
     let (_ws, _shell, cx) = drive_root_window(cx);
     key(cx, "alt-up");

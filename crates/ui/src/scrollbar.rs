@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! List scrollbar: a thin line that widens and shows its track when the cursor approaches (or while
 //! dragging), then shrinks back, like Files and Windows 11. Drag the thumb or click the track to
 //! page.
@@ -7,16 +11,23 @@
 //! scroll position at paint time (so wheel scrolling moves it without rebuilding the view) and
 //! registers mouse events during paint, the usual approach for custom GPUI elements. Not drawn when
 //! content fits one page.
+//!
+//! Over its track the pointer is the arrow, whatever the list or text under it asks for (#2693).
+//!
+//! With the window maximized, a vertical bar beside the window's right edge takes the pointer up
+//! to the screen's edge (#1141).
 
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
+use arke_core::tags::TagColor;
 use gpui::{
-    Along as _, Axis, Bounds, DispatchPhase, Div, Hsla, InteractiveElement as _, IntoElement,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels,
-    ScrollEvent, ScrollHandle, Stateful, Styled, canvas, div, point, px,
+    Along as _, Axis, Bounds, CursorStyle, DispatchPhase, Div, Hitbox, HitboxBehavior, Hsla,
+    InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ParentElement as _, Pixels, ScrollEvent, ScrollHandle, Stateful, Styled, canvas,
+    div, point, px,
 };
 
 use crate::theme;
@@ -34,6 +45,11 @@ fn thumb_min_h() -> gpui::Pixels {
 }
 /// Grow and shrink duration (seconds)
 const GROW_SECS: f32 = crate::motion::FAST.as_secs_f32();
+/// How near the window's right edge a vertical scrollbar has to end for its track to reach the
+/// edge when the window is maximized ([`reach_edge`]): the paper's margin, with room to spare.
+fn edge_slack() -> gpui::Pixels {
+    crate::theme::scaled_px(16.)
+}
 
 /// Windows shows scrollbars all the time ("Always show scrollbars", and always on Windows 10):
 /// the resting thumb is then drawn as wide as the hovered one.
@@ -98,6 +114,13 @@ impl ScrollbarState {
 /// A scrollbar's state, shared between its owner and the element that draws it.
 pub type ScrollbarDrag = Rc<ScrollbarState>;
 
+/// Whether a view `viewport` long that scrolls by `max` at most needs a scrollbar. By less than
+/// half a pixel it doesn't scroll at all: that is what adding up scaled widths leaves over
+/// (with the interface at 90 %, a list that fits kept its bar) (#2210).
+fn scrolls(max: Pixels, viewport: Pixels) -> bool {
+    max >= px(0.5) && viewport > px(0.)
+}
+
 /// Thumb start and length along `axis` in the track, and the scroll range; `None` when no
 /// scrolling is needed.
 fn thumb(
@@ -107,7 +130,7 @@ fn thumb(
 ) -> Option<(Pixels, Pixels, Pixels)> {
     let max = handle.max_offset().along(axis);
     let viewport = handle.bounds().size.along(axis);
-    if max <= px(0.) || viewport <= px(0.) {
+    if !scrolls(max, viewport) {
         return None;
     }
     let room = track.size.along(axis);
@@ -139,13 +162,47 @@ fn scroll_to(
 
 /// Scrollbar overlaid on the right of a list. Place it in a `relative()` container after the list;
 /// its edge can be moved (`right`) to sit in a gutter beside the rows.
-pub fn scrollbar(handle: ScrollHandle, drag: ScrollbarDrag) -> gpui::Canvas<Bounds<Pixels>> {
+pub fn scrollbar(handle: ScrollHandle, drag: ScrollbarDrag) -> gpui::Canvas<Hitbox> {
     bar(handle, drag, Axis::Vertical)
         .absolute()
         .top_0()
         .bottom_0()
         .right_0()
         .w(track_w())
+}
+
+/// Marks beside [`scrollbar`], for items of the list worth finding: how far down it each is, as a
+/// part of the whole from top to bottom, and the color of the tag it is marked for. Place it after
+/// the scrollbar, in the same container. Nothing while the list doesn't scroll.
+pub fn marks(handle: ScrollHandle, places: Rc<Vec<(f32, TagColor)>>) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |track: Bounds<Pixels>, (), window, _| {
+            if thumb(track, &handle, Axis::Vertical).is_none() {
+                return;
+            }
+            let size = gpui::size(theme::s_4(), theme::s_2());
+            let room = track.size.height - size.height;
+            let mut last = None;
+            for (down, color) in places.iter() {
+                let y = track.origin.y + room * down.clamp(0., 1.);
+                // Of those on the same pixels one is seen.
+                if last.is_some_and(|last: Pixels| (y - last).abs() < px(1.)) {
+                    continue;
+                }
+                last = Some(y);
+                let mark = Bounds::new(point(track.origin.x, y), size);
+                window.paint_quad(
+                    gpui::fill(mark, theme::tag(*color)).corner_radii(size.height / 2.),
+                );
+            }
+        },
+    )
+    .absolute()
+    .top_0()
+    .bottom_0()
+    .right_0()
+    .w(track_w())
 }
 
 /// Sideways scrollbar along the bottom of a list whose rows are wider than it (Details columns),
@@ -247,16 +304,57 @@ fn parts(
     }
 }
 
-fn bar(handle: ScrollHandle, drag: ScrollbarDrag, axis: Axis) -> gpui::Canvas<Bounds<Pixels>> {
+/// How far right of a vertical scrollbar's `track` the pointer still takes it: with the window
+/// `maximized` and the track ending within [`edge_slack`] of the window's right edge
+/// (`window_w`), up to that edge, which is the screen's. The pointer flung against the screen's
+/// edge then grabs the thumb (Fitts's law, #1141), as the tabs reach its top edge (#1095).
+/// Nothing for a sideways bar, a restored window, or a bar with something beside it (the preview
+/// pane).
+fn reach_edge(track: Bounds<Pixels>, axis: Axis, maximized: bool, window_w: Pixels) -> Pixels {
+    let gap = window_w - (track.origin.x + track.size.width);
+    if matches!(axis, Axis::Vertical) && maximized && gap > px(0.) && gap <= edge_slack() {
+        gap
+    } else {
+        px(0.)
+    }
+}
+
+/// `bounds` widened by `reach` to the right.
+fn widened(bounds: Bounds<Pixels>, reach: Pixels) -> Bounds<Pixels> {
+    Bounds::new(
+        bounds.origin,
+        gpui::size(bounds.size.width + reach, bounds.size.height),
+    )
+}
+
+fn bar(handle: ScrollHandle, drag: ScrollbarDrag, axis: Axis) -> gpui::Canvas<Hitbox> {
     canvas(
-        |bounds, _, _| bounds,
-        move |_, track: Bounds<Pixels>, window, _| {
+        // Where the pointer takes the bar: the track, and maximized up to the screen's edge.
+        move |track, window, _| {
+            let reach = reach_edge(
+                track,
+                axis,
+                window.is_maximized(),
+                window.viewport_size().width,
+            );
+            window.insert_hitbox(widened(track, reach), HitboxBehavior::Normal)
+        },
+        move |track, hitbox: Hitbox, window, _| {
             let Some((start, length, max)) = thumb(track, &handle, axis) else {
                 drag.drag.set(None);
                 return;
             };
+            let hot = hitbox.bounds;
+            let reach = hot.size.width - track.size.width;
             let mouse = window.mouse_position();
-            let active = drag.drag.get().is_some() || track.contains(&mouse);
+            let dragging = drag.drag.get().is_some();
+            let active = dragging || hot.contains(&mouse);
+            // The bar is over what it scrolls, whose cursor (a text's I-beam) isn't for it; a
+            // drag of the thumb keeps the arrow wherever the pointer goes.
+            window.set_cursor_style(CursorStyle::Arrow, &hitbox);
+            if dragging {
+                window.set_window_cursor_style(CursorStyle::Arrow);
+            }
             let (grow, moving) = drag.step(active);
             if moving {
                 window.request_animation_frame();
@@ -265,6 +363,7 @@ fn bar(handle: ScrollHandle, drag: ScrollbarDrag, axis: Axis) -> gpui::Canvas<Bo
             // line; the hit area is always the full track.
             let width = px(THUMB_THIN + (THUMB_WIDE - THUMB_THIN) * grow);
             let (thumb_bounds, hit_bounds, rail) = parts(axis, track, (start, length), width);
+            let hit_bounds = widened(hit_bounds, reach);
             if grow > 0. {
                 let rail_color: Hsla = theme::blend(theme::clear(), theme::wash(), grow).into();
                 let thickness = rail.size.along(axis.invert());
@@ -278,7 +377,7 @@ fn bar(handle: ScrollHandle, drag: ScrollbarDrag, axis: Axis) -> gpui::Canvas<Bo
             window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {
                 if phase != DispatchPhase::Bubble
                     || e.button != MouseButton::Left
-                    || !track.contains(&e.position)
+                    || !hot.contains(&e.position)
                 {
                     return;
                 }
@@ -314,7 +413,7 @@ fn bar(handle: ScrollHandle, drag: ScrollbarDrag, axis: Axis) -> gpui::Canvas<Bo
                     }
                     Some(_) => d.drag.set(None),
                     // Darken the thumb while hovering the track.
-                    None if track.contains(&e.position) != active => window.refresh(),
+                    None if hot.contains(&e.position) != active => window.refresh(),
                     None => {}
                 }
             });
@@ -331,7 +430,46 @@ fn bar(handle: ScrollHandle, drag: ScrollbarDrag, axis: Axis) -> gpui::Canvas<Bo
 
 #[cfg(test)]
 mod tests {
-    use super::{always_shown, target_grow};
+    use gpui::{Axis, Bounds, point, px, size};
+
+    use super::{always_shown, edge_slack, reach_edge, scrolls, target_grow, widened};
+
+    /// What rounding leaves over at 90 % is no scrolling; a pixel is (#2210).
+    #[test]
+    fn a_rounding_error_needs_no_scrollbar() {
+        assert!(!scrolls(px(0.), px(500.)));
+        assert!(!scrolls(px(0.000_06), px(500.)));
+        assert!(!scrolls(px(-3.), px(500.)));
+        assert!(scrolls(px(1.), px(500.)));
+        assert!(!scrolls(px(40.), px(0.)), "not laid out yet");
+    }
+
+    /// Maximized, a vertical bar a margin away from the window's right edge reaches it (#1141);
+    /// restored, sideways, or with something between it and the edge, it keeps its track.
+    #[test]
+    fn a_maximized_windows_scrollbar_reaches_the_screen_edge() {
+        let track = Bounds::new(point(px(988.), px(100.)), size(px(12.), px(500.)));
+        let window_w = px(1004.);
+        let reach = reach_edge(track, Axis::Vertical, true, window_w);
+        assert_eq!(reach, px(4.), "up to the edge");
+        let hot = widened(track, reach);
+        assert!(hot.contains(&point(px(1003.5), px(300.))), "the last pixel");
+        assert_eq!(hot.origin, track.origin);
+        assert_eq!(hot.size.height, track.size.height, "no taller");
+        assert_eq!(reach_edge(track, Axis::Vertical, false, window_w), px(0.));
+        assert_eq!(reach_edge(track, Axis::Horizontal, true, window_w), px(0.));
+        assert_eq!(
+            reach_edge(track, Axis::Vertical, true, px(1000.)),
+            px(0.),
+            "already at the edge"
+        );
+        let far = px(1000.) + edge_slack() + px(1.);
+        assert_eq!(
+            reach_edge(track, Axis::Vertical, true, far),
+            px(0.),
+            "the preview pane beside it"
+        );
+    }
 
     /// Windows 10 has no dynamic scrollbars; Windows 11 follows "Always show scrollbars"
     /// (`DynamicScrollbars` = 0), and a missing value keeps the dynamic default.

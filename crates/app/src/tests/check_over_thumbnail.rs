@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Item check boxes in the Icons view (#746): the box sits in the tile's top-left corner, drawn
 //! over a thumbnail that reaches it like File Explorer's, and a click on it toggles the item at
 //! every icon size.
@@ -74,6 +78,7 @@ fn box_and_under_orders(cx: &mut VisualTestContext, check: Bounds<Pixels>) -> (u
 /// GPUI draws quads before pictures; so a box painted before the picture shares that order too and
 /// is hidden under it, while one painted after it gets a later order than the tile's.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn check_box_draws_over_the_thumbnail(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(DIR, vec![file("photo.png", 100)]);

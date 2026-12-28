@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Final ordering of whole-PC search results: match quality first, then what the user uses.
 //!
 //! The index picks its top hits by fuzzy score (`crate::index`). This pass reorders those hits
@@ -24,7 +28,7 @@ use std::time::SystemTime;
 
 use crate::frecency::FrecencySnapshot;
 use crate::index::{IndexHit, PathMatcher, split_query};
-use crate::index_query::Query;
+use crate::index_query::{BestBy, Query};
 use crate::path::key as path_key;
 
 /// How well a name matches the typed text, best last (so `Ord` sorts by quality).
@@ -175,10 +179,13 @@ fn rank_key(hit: &IndexHit, name_part: &str, signals: &RankSignals) -> Key {
     Reverse((class, adjusted, Reverse(key.len())))
 }
 
-/// Reorders `hits` for `query` (see the module docs). Filters-only queries are left as they are.
+/// Reorders `hits` for `query` (see the module docs). Those of a filters-only query, and those
+/// picked by date or size ([`BestBy`]), stay in the index's order, in which the hits of several
+/// indexes are joined here.
 pub fn rerank(hits: &mut [IndexHit], query: &Query, signals: &RankSignals) {
     let (_, name_part) = split_query(query.text.trim());
-    if name_part.is_empty() {
+    if name_part.is_empty() || query.best != BestBy::Match {
+        hits.sort_by_key(|hit| Reverse(hit.score()));
         return;
     }
     // Stable, and the key (a lowercase copy of the path, a hash lookup) is built once per hit.
@@ -359,6 +366,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn path_bonus_prefers_the_profile_and_shallow_paths() {
         let s = signals(&[]);
         assert_eq!(path_bonus(r"c:\users\me\documents\a.txt", &s), HOME_BONUS);
@@ -399,6 +407,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn use_never_lifts_a_worse_match_above_a_better_one() {
         let mut hits = vec![
             hit(r"C:\x\report.docx", 150),
@@ -436,6 +445,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn profile_beats_system_folders_on_equal_matches() {
         let mut hits = vec![
             hit(r"C:\Windows\System32\notes.txt", 100),
@@ -490,6 +500,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn frecent_hits_match_filter_and_check_the_disk() {
         let mut f = Frecency::default();
         for path in [

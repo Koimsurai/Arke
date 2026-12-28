@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests for presses whose release went to another window (`press_guard.rs`): a program
 //! opened by a double-click that comes up under the cursor, a release outside an inactive window.
 //! The press must not stay armed, so no later move starts a drag and no later click drops one.
@@ -139,6 +143,7 @@ fn a_new_press_ends_a_drag_whose_release_was_lost(cx: &mut TestAppContext) {
 /// Esc ends a right-button drag completely: the next left drag moves as usual rather than
 /// asking what to do.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn escape_ends_a_right_drag_and_the_next_drag_does_not_ask(cx: &mut TestAppContext) {
     let (shell, view, cx, on_sub, on_file) = obsidian_folder(cx);
     press(cx, on_file, MouseButton::Right, 1);

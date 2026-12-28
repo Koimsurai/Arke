@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Folders pinned to Quick Access in Windows' File Explorer also become Arke favorites (#45).
 //!
 //! One way only: Arke reads Explorer's pins and never changes them. A pin that appears in
@@ -13,11 +17,51 @@ use std::time::{Duration, Instant};
 use arke_core::path::key;
 use gpui::{App, Global};
 
-use crate::settings::{PinPlace, Settings, SettingsStore};
+use crate::settings::{Settings, SettingsStore};
 use crate::shell::{Place, Shell};
 
 /// Reads are skipped when the last one ended less than this long ago.
 const MIN_GAP: Duration = Duration::from_secs(2);
+
+/// Windows' own folders as last read with the places (Desktop, Downloads, Documents, Pictures,
+/// Music, Videos, where Windows has them), for the Favorites heading's "Add back default
+/// folders" (#1081), whose menu is built without a window's places.
+pub(crate) struct DefaultFolders(Vec<Place>);
+
+impl Global for DefaultFolders {}
+
+/// Notes Windows' own folders among `places`, just read.
+pub(crate) fn note_default_folders(places: &[Place], cx: &mut App) {
+    use crate::shell::{KnownFolder, PlaceKind};
+    let folders: Vec<Place> = places
+        .iter()
+        .filter(|p| matches!(p.kind, PlaceKind::Folder(kf) if kf != KnownFolder::Profile))
+        .cloned()
+        .collect();
+    if folders.is_empty()
+        || cx
+            .try_global::<DefaultFolders>()
+            .is_some_and(|d| d.0 == folders)
+    {
+        return;
+    }
+    cx.set_global(DefaultFolders(folders));
+}
+
+/// The default folders that aren't favorites now, which "Add back default folders" lists: none
+/// with the default tiles, which are those folders.
+pub(crate) fn default_folders_missing(settings: &Settings, cx: &App) -> Vec<Place> {
+    if settings.favorites.is_none() {
+        return Vec::new();
+    }
+    cx.try_global::<DefaultFolders>()
+        .map_or_else(Vec::new, |d| {
+            d.0.iter()
+                .filter(|p| !is_favorite(settings, &p.path, &d.0))
+                .cloned()
+                .collect()
+        })
+}
 
 /// Whether the folder is already a favorite (on the tiles or in the list), ignoring case.
 pub(crate) fn is_favorite(settings: &Settings, path: &std::path::Path, places: &[Place]) -> bool {
@@ -33,7 +77,9 @@ pub(crate) fn is_favorite(settings: &Settings, path: &std::path::Path, places: &
 /// pinned. Returns whether the settings changed.
 ///
 /// A folder is added when Windows has it pinned, the last sync did not know about it (all of them
-/// on the first sync) and it is not a favorite yet. Nothing is ever removed.
+/// on the first sync) and it is not a favorite yet. It goes to the end of the list under the
+/// tiles, not onto them: a dozen pins from File Explorer filled the tiles with rows of folders the
+/// user never chose for them (#486). Nothing is ever removed.
 pub(crate) fn sync(settings: &mut Settings, windows_pinned: &[PathBuf], places: &[Place]) -> bool {
     // The first sync for someone who already arranged their favorites (upgrading from before
     // the sync): Windows' current pins are only noted, not added all at once; ones pinned later
@@ -54,9 +100,8 @@ pub(crate) fn sync(settings: &mut Settings, windows_pinned: &[PathBuf], places: 
         if seen.contains(&key(path)) || is_favorite(settings, path, places) {
             continue;
         }
-        if settings.pin(path, places) != PinPlace::Already {
-            changed = true;
-        }
+        settings.add_row(path);
+        changed = true;
     }
     if settings.quick_access_seen.as_deref() != Some(windows_pinned) {
         settings.quick_access_seen = Some(windows_pinned.to_vec());
@@ -81,18 +126,23 @@ pub(crate) fn refresh(shell: &Arc<dyn Shell>, places: Vec<Place>, cx: &mut App) 
     if !SettingsStore::global(cx).read(cx).loaded {
         return;
     }
+    // Before the places are read the default tiles (Desktop, Downloads...) aren't known, and
+    // Windows' pins of them would be listed again under their tiles. The read that follows the
+    // places (`explorer/events.rs`) does it.
+    if places.is_empty() {
+        return;
+    }
     let state = cx.default_global::<State>();
     if state.running || state.finished.is_some_and(|t| t.elapsed() < MIN_GAP) {
         return;
     }
     state.running = true;
-    let (tx, rx) = flume::bounded::<Option<Vec<PathBuf>>>(1);
+    // A change of the pins from here on is new to this read (`recent_watch.rs`).
+    crate::recent_watch::pins_reading(cx);
     let shell = Arc::clone(shell);
-    crate::explorer::spawn_thread("quick-access", move || {
-        let _ = tx.send(shell.quick_access_pinned());
-    });
+    let read = crate::ask::on_thread("quick-access", move || shell.quick_access_pinned());
     cx.spawn(async move |cx| {
-        let pinned = rx.recv_async().await.ok().flatten();
+        let pinned = read.await.flatten();
         cx.update(|cx| {
             let state = cx.default_global::<State>();
             state.running = false;
@@ -115,6 +165,19 @@ pub(crate) fn refresh(shell: &Arc<dyn Shell>, places: Vec<Place>, cx: &mut App) 
     })
     .detach();
 }
+
+/// Reads the pins again now, after a command of Windows' own menu ran (it may have pinned a
+/// folder, #1735): the pause after the last read doesn't apply, as the user just did something.
+pub(crate) fn refresh_after_command(shell: &Arc<dyn Shell>, places: Vec<Place>, cx: &mut App) {
+    // A read that is running started before the command ended: the one asked for here would be
+    // dropped, so the caller asks again a little later ([`AFTER_COMMAND_AGAIN`]).
+    cx.default_global::<State>().finished = None;
+    refresh(shell, places, cx);
+}
+
+/// Windows may write a pin a moment after its command returned: the pins are read once more this
+/// long after the command.
+pub(crate) const AFTER_COMMAND_AGAIN: Duration = Duration::from_millis(1500);
 
 #[cfg(test)]
 mod tests {
@@ -140,12 +203,13 @@ mod tests {
         .collect()
     }
 
+    /// What Arke lacks comes in, into the list under the tiles, which stay as they were (#486).
     #[test]
     fn first_sync_imports_what_arke_lacks() {
         let mut st = Settings::default();
         assert!(sync(&mut st, &[p("a"), p("b")], &places()));
-        let tiles = st.tiles(&places());
-        assert!(tiles.contains(&p("a")) && tiles.contains(&p("b")));
+        assert_eq!(st.pinned, vec![p("a"), p("b")]);
+        assert_eq!(st.favorites, None, "the default tiles stay the defaults");
         assert_eq!(st.quick_access_seen, Some(vec![p("a"), p("b")]));
     }
 
@@ -215,7 +279,7 @@ mod tests {
     }
 
     #[test]
-    fn full_tiles_send_it_to_the_list() {
+    fn it_goes_to_the_list_with_full_tiles_too() {
         let mut st = Settings {
             favorites: Some((0..FAVORITES_MAX).map(|i| p(&format!("t{i}"))).collect()),
             // Synced before, with nothing pinned in Windows then: "extra" is new.

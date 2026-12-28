@@ -1,16 +1,21 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests for quiet updates (`update_quiet.rs`): a found update downloads in the background
 //! with nothing popping up, then goes in when Arke quits, or after a while with no window open;
 //! never while file operations run. The network, files and processes are a fake [`Host`].
 
 use std::sync::atomic::AtomicBool;
 
+use super::kit::drawn;
 use super::*;
 use crate::build_info::Channel;
 use crate::op_center::OpCenter;
 use crate::settings::SettingsStore;
 use crate::shell::OpOutcome;
-use crate::update::{Release, UpdateError, UpdateState};
-use crate::update_quiet::{self, Applied, Host, Launch, QuitReason, Report};
+use crate::update::{Release, Stopped, UpdateError, UpdateState};
+use crate::update_quiet::{self, Applied, AsAdmin, Host, Launch, QuitReason, Report};
 
 /// A download the app asked for, which the test finishes.
 struct Asked {
@@ -27,10 +32,16 @@ struct FakeHost {
     shutting_down: AtomicBool,
     /// The new copy doesn't start when put in place in the background (security software).
     background_blocked: AtomicBool,
+    /// The version an installer failed on before Arke started.
+    failed_before: Mutex<Option<String>>,
     /// The channels the app asked GitHub about.
     checks: Mutex<Vec<Channel>>,
     downloads: Mutex<Vec<Asked>>,
     applied: Mutex<Vec<(PathBuf, Launch)>>,
+    /// Installers run as administrator ("Update as administrator").
+    as_admin: Mutex<Vec<PathBuf>>,
+    /// The approval prompt for running as administrator is declined.
+    admin_refused: AtomicBool,
     discarded: Mutex<Vec<PathBuf>>,
 }
 
@@ -60,6 +71,10 @@ impl Host for FakeHost {
         !self.needs_approval.load(Ordering::Relaxed)
     }
 
+    fn failed_before(&self, version: &str) -> bool {
+        self.failed_before.lock().as_deref() == Some(version)
+    }
+
     fn shutting_down(&self) -> bool {
         self.shutting_down.load(Ordering::Relaxed)
     }
@@ -70,6 +85,15 @@ impl Host for FakeHost {
             return Err(UpdateError::NotStarted(std::io::Error::other("blocked")));
         }
         Ok(Applied::Quit)
+    }
+
+    fn apply_as_admin(&self, file: &Path) -> AsAdmin {
+        self.as_admin.lock().push(file.to_path_buf());
+        if self.admin_refused.load(Ordering::Relaxed) {
+            AsAdmin::Declined
+        } else {
+            AsAdmin::Quit
+        }
     }
 
     fn discard(&self, file: &Path) {
@@ -150,10 +174,6 @@ fn download_ready(host: &FakeHost, cx: &mut VisualTestContext, version: &str) ->
     host.report(Report::Done(Ok(file.clone())));
     cx.run_until_parked();
     file
-}
-
-fn drawn(cx: &mut VisualTestContext, id: &'static str) -> bool {
-    cx.debug_bounds(id).is_some()
 }
 
 fn quit_as(cx: &mut VisualTestContext, reason: Option<QuitReason>) {
@@ -425,6 +445,7 @@ fn switching_the_channel_drops_a_download_it_doesnt_offer(cx: &mut TestAppContex
 /// A download left from before a restart waits again, unless the channel no longer offers it or
 /// automatic updates were turned off.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_download_from_before_a_restart_waits_again(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
@@ -548,6 +569,62 @@ fn an_open_window_keeps_it_waiting(cx: &mut TestAppContext) {
         cx.update(update_quiet::apply_when_idle),
         "the last window closed"
     );
+    cx.run_until_parked();
+    assert_eq!(host.applied(), [(file, Launch::Background)]);
+}
+
+/// The update downloaded while a window was open, which is closed now, with Arke staying in the
+/// background. Nothing has gone in yet.
+fn ready_after_the_last_window(cx: &mut TestAppContext, host: &FakeHost) -> PathBuf {
+    update_quiet::mark_resident(true, false);
+    let window = cx.add_empty_window();
+    let channel =
+        window.update(|_, cx| SettingsStore::global(cx).read(cx).settings.update_channel());
+    window.update(|_, cx| crate::update::checked(channel, Ok(Some(release("99.0.0"))), cx));
+    window.run_until_parked();
+    let file = downloaded("99.0.0");
+    host.report(Report::Done(Ok(file.clone())));
+    window.run_until_parked();
+    window.update(|window, _| window.remove_window());
+    cx.run_until_parked();
+    assert!(host.applied().is_empty());
+    file
+}
+
+/// Checking the download, copying it and starting it take seconds where security software looks at
+/// each step: a background thread does it, not the turn of the UI thread that decided it.
+#[gpui::test]
+fn a_background_update_doesnt_hold_up_the_ui_thread(cx: &mut TestAppContext) {
+    let host = fake_host_app(cx);
+    let file = ready_after_the_last_window(cx, &host);
+    assert!(cx.update(update_quiet::apply_when_idle));
+    assert!(
+        host.applied().is_empty(),
+        "handed over, not done in the same turn"
+    );
+    cx.run_until_parked();
+    assert_eq!(host.applied(), [(file, Launch::Background)]);
+}
+
+/// A window asked for once the background thread has the update, before it touched anything: the
+/// update stays out of the way and goes in after that window closes.
+#[gpui::test]
+fn a_window_asked_for_meanwhile_keeps_the_update_waiting(cx: &mut TestAppContext) {
+    let host = fake_host_app(cx);
+    let file = ready_after_the_last_window(cx, &host);
+    assert!(cx.update(update_quiet::apply_when_idle));
+    crate::resident::leave();
+    cx.run_until_parked();
+    assert!(host.applied().is_empty(), "a window is about to open");
+    assert!(matches!(
+        cx.update(|cx| UpdateState::get(cx)),
+        UpdateState::Ready(..)
+    ));
+
+    // It opened and closed again.
+    cx.update(update_quiet::last_window_closed);
+    cx.executor().advance_clock(Duration::from_secs(61));
+    cx.run_until_parked();
     assert_eq!(host.applied(), [(file, Launch::Background)]);
 }
 
@@ -574,6 +651,32 @@ fn a_blocked_background_update_waits_for_the_next_restart(cx: &mut TestAppContex
         cx.update(|cx| UpdateState::get(cx)),
         UpdateState::Ready(..)
     ));
+}
+
+/// An installer that failed on this version before (#1723; Arke was started again since): it isn't
+/// put in by itself again, over and over, and still waits for the next restart.
+#[gpui::test]
+fn an_update_that_failed_to_install_isnt_tried_again_by_itself(cx: &mut TestAppContext) {
+    update_quiet::mark_resident(true, false);
+    let host = fake_host_app(cx);
+    *host.failed_before.lock() = Some("99.0.0".to_owned());
+    let file = ready_in_background(cx, &host);
+    cx.executor().advance_clock(Duration::from_secs(
+        u64::from(update_quiet::IDLE_MINUTES + 3) * 60,
+    ));
+    cx.run_until_parked();
+    assert!(host.applied().is_empty(), "{:?}", host.applied());
+    assert!(host.discarded.lock().is_empty(), "the download is kept");
+    assert!(matches!(
+        cx.update(|cx| UpdateState::get(cx)),
+        UpdateState::Ready(_, ref f) if *f == file
+    ));
+
+    // A later version goes in.
+    *host.failed_before.lock() = Some("98.0.0".to_owned());
+    assert!(cx.update(update_quiet::apply_when_idle));
+    cx.run_until_parked();
+    assert_eq!(host.applied(), [(file, Launch::Background)]);
 }
 
 /// Closing the last window puts the update in a minute later, not at once; a window opened and
@@ -652,6 +755,7 @@ fn nothing_goes_in_without_a_background_download(cx: &mut TestAppContext) {
 /// Started in the background at sign-in (after Windows restarted), an update waiting from before
 /// goes in about a minute later instead of half an hour.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn after_a_background_start_it_goes_in_soon(cx: &mut TestAppContext) {
     update_quiet::mark_resident(true, true);
     let host = fake_host_app(cx);
@@ -762,14 +866,7 @@ fn turning_automatic_updates_on_checks_right_away(cx: &mut TestAppContext) {
 
 /// Waits for the check thread to reach the fake host.
 fn wait_for_check(host: &FakeHost) {
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    while host.checks.lock().is_empty() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "no check was asked for"
-        );
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_shell("no check was asked for", || !host.checks.lock().is_empty());
 }
 
 /// In Settings the switch does it: pressing "Update automatically" on starts a check.
@@ -838,7 +935,11 @@ fn the_card_goes_from_found_to_ready_without_the_available_step(cx: &mut TestApp
 
     host.report(Report::Done(Ok(downloaded("99.0.0"))));
     cx.run_until_parked();
-    let ready = t!("update.ready", version = "99.0.0").into_owned();
+    let ready = format!(
+        "{}\n{}",
+        t!("update.available", version = "99.0.0"),
+        t!("update.ready", version = "99.0.0")
+    );
     assert!(status(cx).contains(&ready), "{:?}", status(cx));
     assert!(buttons(cx).contains(&t!("update.restart").into_owned()));
 }
@@ -868,4 +969,80 @@ fn with_automatic_updates_off_the_card_offers_the_download(cx: &mut TestAppConte
     let buttons = screen::Screen::read(cx).labels("Button");
     assert!(buttons.contains(&t!("update.install").into_owned()));
     assert!(buttons.contains(&t!("update.notes").into_owned()));
+}
+
+/// An installer for a folder that can't be written without approval (#2165, a per-user install
+/// under a Program Files folder): the card says Windows will ask, offers "Update" instead of
+/// "Restart now", and says how to have updates install by themselves when asked. Pressed, the
+/// installer runs as administrator through the host; declined, the card says so and that this
+/// version stays, and offers to try again; done, Arke quits for the new version. Nothing runs it
+/// otherwise, not even quitting.
+#[gpui::test]
+fn an_installer_needing_approval_is_offered_as_administrator(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    let host = fake_host(cx);
+    host.needs_approval.store(true, Ordering::Relaxed);
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.about"));
+    expand_card(cx, &t!("update.title"));
+
+    check_finds(cx, "99.1.0");
+    let setup = PathBuf::from(r"C:\fake\updates\arke-99.1.0-setup.exe");
+    host.report(Report::Done(Ok(setup.clone())));
+    cx.run_until_parked();
+    let shows = |cx: &mut VisualTestContext, title: &str, line: &str| {
+        screen::connect(cx);
+        let status = screen::Screen::read(cx).labels("Status");
+        let expected = format!("{title}\n{line}");
+        assert!(status.contains(&expected), "{expected:?}: {status:?}");
+    };
+    shows(
+        cx,
+        &t!("update.available", version = "99.1.0"),
+        &t!("update.admin_ready"),
+    );
+    assert!(!drawn(cx, "update-admin-reinstall"), "only when asked");
+    press_as(cx, "Link", &t!("update.admin_how"));
+    assert!(drawn(cx, "update-admin-reinstall"));
+    let buttons = screen::Screen::read(cx).labels("Button");
+    assert!(
+        buttons.contains(&t!("update.now").into_owned()),
+        "{buttons:?}"
+    );
+    assert!(
+        !buttons.contains(&t!("update.restart").into_owned()),
+        "{buttons:?}"
+    );
+
+    quit_as(cx, Some(QuitReason::User));
+    assert!(host.applied().is_empty(), "not as Arke quits");
+    assert!(host.as_admin.lock().is_empty(), "not without the button");
+
+    // Declined: nothing changed, and it says so in the same place.
+    host.admin_refused.store(true, Ordering::Relaxed);
+    let bounds = cx.debug_bounds("update-as-admin").expect("the button");
+    cx.simulate_click(bounds.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(*host.as_admin.lock(), std::slice::from_ref(&setup));
+    assert!(host.applied().is_empty(), "never run without approval");
+    assert!(
+        matches!(state(cx), UpdateState::Canceled(ref r, ref f, Stopped::Declined) if r.version == "99.1.0" && *f == setup)
+    );
+    let stays = t!(
+        "update.stays",
+        why = t!("update.declined"),
+        version = crate::build_info::VERSION
+    );
+    shows(cx, &t!("update.canceled", version = "99.1.0"), &stays);
+    assert!(!cx.update(|_, cx| crate::update::admin_setup_running(cx)));
+
+    // Tried again and approved: Arke quits, and the new version starts.
+    host.admin_refused.store(false, Ordering::Relaxed);
+    press_as(cx, "Button", &t!("update.retry"));
+    assert_eq!(*host.as_admin.lock(), [setup.clone(), setup]);
+    assert!(update_quiet::quit_noted());
+    assert!(!cx.update(|_, cx| crate::update::admin_setup_running(cx)));
 }

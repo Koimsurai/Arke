@@ -63,7 +63,6 @@ mod build;
 mod defaults;
 mod delta;
 mod gone;
-#[cfg(target_os = "linux")]
 pub(crate) use build::Boundary;
 mod merge;
 mod pace;

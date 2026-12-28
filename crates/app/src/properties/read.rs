@@ -30,7 +30,13 @@ pub(super) fn read_items(
     ready: &mut dyn FnMut(&[Row], FileDetails, u64),
 ) -> Loaded {
     let shell = &services.shell;
-    let root = targets.first().and_then(|(p, _)| root_of(p));
+    let root = targets.first().and_then(|(p, _)| {
+        if is_drive_root(p) {
+            Some(p.clone())
+        } else {
+            root_of(p)
+        }
+    });
     let volume = root.as_deref().and_then(|r| shell.volume_info(r));
     let cluster = volume.as_ref().map_or(0, |v| v.cluster);
     let mut rows = Vec::new();

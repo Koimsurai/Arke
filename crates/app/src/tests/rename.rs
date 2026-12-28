@@ -1036,7 +1036,8 @@ fn a_folder_still_being_copied_into_is_not_renamed(cx: &mut TestAppContext) {
     });
     assert_eq!(listed(&fs, r"C:\into\Photos"), ["a.jpg", "b.jpg"]);
 
-    // Copied: now it can be renamed.
+    // Copied: now it can be renamed, and nothing waits any more.
+    drop(go_on);
     view.update(cx, |v, cx| {
         let op = FileOp::Rename {
             path: dest.join("Photos"),

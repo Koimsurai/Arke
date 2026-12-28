@@ -741,11 +741,15 @@ struct FakeShell {
 
 impl FakeShell {
     /// A rename refused like a delete is (`fail_delete` names the item), or because something else
-    /// has the name on `disk`: nothing changes.
+    /// has the name on `disk`: nothing changes. Waits for `op_gate` first.
     fn refused_rename(&self, op: &FileOp) -> Option<ShellError> {
         let FileOp::Rename { path, new_name } = op else {
             return None;
         };
+        let gate = self.op_gate.lock().clone();
+        if let Some(gate) = gate {
+            let _ = gate.recv();
+        }
         let failing = self.fail_delete.lock().clone();
         let (reason, holders) = failing
             .into_iter()
@@ -767,17 +771,9 @@ impl FakeShell {
     }
 
     /// Whether something else than `path` has the name `new_name` on `disk`; `false` without one.
-    /// Waits for `op_gate` first.
     fn finds_taken(&self, path: &Path, new_name: &str) -> bool {
         let disk = self.disk.lock().clone();
-        let Some(fs) = disk else {
-            return false;
-        };
-        let gate = self.op_gate.lock().clone();
-        if let Some(gate) = gate {
-            let _ = gate.recv();
-        }
-        taken_name::has_another(&fs, path, new_name)
+        disk.is_some_and(|fs| taken_name::has_another(&fs, path, new_name))
     }
 
     /// A recycle of items that don't all fit the Recycle Bin (`fail_delete` says which), as the

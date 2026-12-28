@@ -1511,6 +1511,31 @@ fn ansi_descriptor_is_read() {
     assert_eq!(std::fs::read(stage.join("old.txt")).unwrap(), b"ansi");
 }
 
+/// A size of -1 says the source doesn't know it (a page dragged out of a PDF editor): the file is
+/// whole when it ends, and isn't counted as that long.
+#[test]
+fn a_size_of_minus_one_is_unknown() {
+    let _com = ComThread::init();
+    let len = CHUNK as u64 + 7;
+    for ansi in [false, true] {
+        let mut source = FakeSource::new(vec![
+            FakeItem::stream("page.pdf", len),
+            FakeItem::memory("note.txt", b"note"),
+        ]);
+        source.ansi = ansi;
+        for item in &mut source.items {
+            item.size = Some(u64::MAX);
+        }
+        let drop = VirtualDrop::take(&source.data()).unwrap();
+        assert!(drop.items.iter().all(|item| item.size.is_none()));
+        let (stage, _guard) = scratch("unknown");
+        let out = extract_on_worker(drop, &stage, &Arc::default());
+        assert!(out.failed.is_none(), "ansi {ansi}: {:?}", out.failed);
+        assert!(std::fs::read(stage.join("page.pdf")).unwrap() == expected_stream(len));
+        assert_eq!(std::fs::read(stage.join("note.txt")).unwrap(), b"note");
+    }
+}
+
 /// An Outlook message comes as a storage and is saved as a compound file.
 #[test]
 fn storage_items_are_saved_as_compound_files() {

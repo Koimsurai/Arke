@@ -928,6 +928,24 @@ sidebar.eject:
   uk: Витягнути
   sk: Vysunúť
   cs: Vysunout
+sidebar.unmount:
+  en: "Unmount"
+  zh-TW: "卸載"
+  zh-CN: "卸载"
+  de: "Aushängen"
+  es: "Desmontar"
+  pt-BR: "Desmontar"
+  ja: "アンマウント"
+  ru: "Размонтировать"
+  fr: "Démonter"
+  ko: "마운트 해제"
+  th: "เลิกเมานต์"
+  vi: "Ngắt gắn"
+  it: "Smonta"
+  pl: "Odmontuj"
+  uk: "Відмонтувати"
+  sk: "Odpojiť"
+  cs: "Odpojit"
 home.title:
   en: Home
   zh-TW: 首頁

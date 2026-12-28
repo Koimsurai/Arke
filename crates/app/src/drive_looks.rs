@@ -3,8 +3,8 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! What each drive's icon shows beyond its being a drive: a disk on a cable, a stick or a disc
-//! (#2421), the icon it was given in Windows (#1882), the lock of a BitLocker drive that is locked
-//! now (#623), the cross of a mapped drive that isn't connected (#1972) or whose server went
+//! (#2421), the icon it was given in Windows (#1882), the lock of an encrypted drive that is locked
+//! now (#623, #1702), the cross of a mapped drive that isn't connected (#1972) or whose server went
 //! away (#3029), and that a disk isn't mounted (#1702).
 //!
 //! The drive list never waits for any of it: it is asked here, on a thread of its own after the
@@ -72,8 +72,9 @@ struct Ask {
     remote: bool,
     /// It said how full it is, so it can be read. A locked drive can't say.
     ready: bool,
-    /// The size of a disk that isn't mounted: there is nothing more to ask about it.
-    unmounted: Option<u64>,
+    /// The size of a disk that isn't mounted, and whether it is encrypted: there is nothing more
+    /// to ask about it.
+    unmounted: Option<(u64, bool)>,
 }
 
 /// The drive at `root`, for drawing: cheap.
@@ -247,11 +248,11 @@ fn asks(places: &[Place]) -> Vec<Ask> {
                 ready: !remote && space.is_some(),
                 unmounted: None,
             }),
-            PlaceKind::Unmounted { size } => Some(Ask {
+            PlaceKind::Unmounted { size, locked } => Some(Ask {
                 root: place.path.clone(),
                 remote: false,
                 ready: false,
-                unmounted: Some(size),
+                unmounted: Some((size, locked)),
             }),
             _ => None,
         })
@@ -260,14 +261,14 @@ fn asks(places: &[Place]) -> Vec<Ask> {
 
 /// Asks everything about one drive. Background thread.
 fn read(shell: &dyn Shell, ask: Ask) -> Look {
-    if ask.unmounted.is_some() {
+    if let Some((size, locked)) = ask.unmounted {
         return Look {
             root: ask.root,
             kind: DriveLook::default(),
             own: None,
-            locked: false,
+            locked,
             unconnected: false,
-            unmounted: ask.unmounted,
+            unmounted: Some(size),
         };
     }
     let own = shell

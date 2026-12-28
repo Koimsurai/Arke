@@ -854,6 +854,8 @@ pub(crate) enum PlaceKind {
     )]
     Unmounted {
         size: u64,
+        /// It is encrypted: a password is asked for first.
+        locked: bool,
     },
 }
 
@@ -2075,6 +2077,10 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = root;
         DiscMedia::NotOptical
     }
+    /// Whether the system has a Format dialog and a Disk Cleanup to open for a drive.
+    fn has_drive_tools(&self) -> bool {
+        cfg!(windows)
+    }
     /// Windows' Format dialog for the drive at `root`, owned by `owner`. Background thread (the
     /// dialog is modal).
     fn format_drive(&self, root: &Path, owner: Option<WindowRef>) -> Result<(), ShellError> {
@@ -2153,6 +2159,16 @@ pub(crate) trait Shell: Send + Sync + 'static {
     fn grant_folder_access(&self, path: &Path) -> Result<AccessGrant, ShellError> {
         let _ = path;
         Err(ShellError::Unsupported)
+    }
+    /// Whether the drive at `root` stays in the computer and [`Self::eject_drive`] only unmounts
+    /// it. Fast enough to call while opening a menu.
+    fn is_unmountable(&self, root: &Path) -> bool {
+        let _ = root;
+        false
+    }
+    /// How to ask for the password of an encrypted disk that is opened.
+    fn ask_passwords_with(&self, ask: crate::archive_password::AskPassword) {
+        let _ = ask;
     }
     /// Ejects a drive (Safely Remove Hardware). Returns the reason if it is in use. Background thread.
     fn eject_drive(&self, root: &Path) -> Result<(), ShellError> {

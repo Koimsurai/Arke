@@ -44,8 +44,13 @@ use crate::shell::{
 const KEEP_TREES: Duration = Duration::from_mins(10);
 
 /// The archives open as folders, for the app: their files taken out go where downloads go, and
-/// passwords are asked for in the window used last.
+/// passwords are asked for in the window used last. So are those of `shell`'s encrypted disks.
 pub(crate) fn start(shell: Arc<dyn Shell>, remotes: &Remotes, cx: &gpui::App) -> Arc<Archives> {
+    let (ask, questions) = flume::unbounded::<PasswordQuestion>();
+    let of_disks = ask.clone();
+    shell.ask_passwords_with(Box::new(move |name, wrong, gone| {
+        wait_for_password(&of_disks, name, wrong, gone)
+    }));
     let ansi = Arc::clone(&shell);
     let archives = Archives::new(ArchiveConfig {
         cache_dir: remotes.cache_dir().to_path_buf(),
@@ -53,9 +58,15 @@ pub(crate) fn start(shell: Arc<dyn Shell>, remotes: &Remotes, cx: &gpui::App) ->
         local_time: Box::new(move |time| shell.local_parts(time)),
         keep_for: KEEP_TREES,
     });
-    let (ask, questions) = flume::unbounded::<PasswordQuestion>();
     archives.set_ask(Box::new(move |question: &Question<'_>| {
-        wait_for_password(&ask, question)
+        let name = place_of(question.archive).map_or_else(
+            || {
+                let name = question.archive.file_name();
+                name.map_or_default(|name| name.to_string_lossy().into_owned())
+            },
+            |place| place.name(),
+        );
+        wait_for_password(&ask, name, question.wrong, question.gone)
     }));
     cx.spawn(async move |cx| {
         while let Ok(question) = questions.recv_async().await {
@@ -74,26 +85,22 @@ pub(crate) fn start(shell: Arc<dyn Shell>, remotes: &Remotes, cx: &gpui::App) ->
     archives
 }
 
-/// Hands `question` to the window and waits for the answer, until it isn't wanted any more.
+/// Asks the window for the password of `name` and waits for the answer, until it isn't wanted any
+/// more.
 fn wait_for_password(
     ask: &flume::Sender<PasswordQuestion>,
-    question: &Question<'_>,
+    name: String,
+    wrong: bool,
+    gone: &dyn Fn() -> bool,
 ) -> Option<String> {
     /// How often a question nobody answers looks whether it is still wanted.
     const LOOK: Duration = Duration::from_millis(100);
     let (reply, answer) = flume::bounded(1);
     // Dropped with this function: the dialog goes then.
     let (_here, waiting) = flume::bounded::<()>(1);
-    let name = place_of(question.archive).map_or_else(
-        || {
-            let name = question.archive.file_name();
-            name.map_or_default(|name| name.to_string_lossy().into_owned())
-        },
-        |place| place.name(),
-    );
     ask.send(PasswordQuestion {
         name,
-        wrong: question.wrong,
+        wrong,
         reply,
         waiting,
     })
@@ -101,7 +108,7 @@ fn wait_for_password(
     loop {
         match answer.recv_timeout(LOOK) {
             Ok(password) => return password,
-            Err(flume::RecvTimeoutError::Timeout) if !(question.gone)() => {}
+            Err(flume::RecvTimeoutError::Timeout) if !gone() => {}
             Err(_) => return None,
         }
     }

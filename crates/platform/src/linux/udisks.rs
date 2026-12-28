@@ -55,11 +55,12 @@ struct Block {
     backing: Option<String>,
     /// Where its file system is mounted.
     mounts: Vec<PathBuf>,
-    /// Whether it is an encrypted device that can be locked.
+    /// Whether it is an encrypted device, which can be locked and unlocked.
     encrypted: bool,
     /// Its device file.
     device: PathBuf,
-    /// The file system on it, when it has one that can be mounted.
+    /// The file system on it, when it has one that can be mounted; on an encrypted device what it
+    /// says of itself while it is locked.
     file_system: Option<FileSystem>,
     /// Marked as not for the user: an EFI or a recovery partition.
     ignored: bool,
@@ -88,6 +89,8 @@ pub struct Volume {
     pub name: Option<String>,
     /// How big it is, in bytes.
     pub size: u64,
+    /// Whether it is encrypted, and takes a password to be opened.
+    pub locked: bool,
 }
 
 /// A physical drive.
@@ -221,19 +224,22 @@ fn fstab(props: &Props, device: &Path) -> Option<Mount> {
     })
 }
 
-/// The file system on a block device, when it can be mounted: not one disk of a pool, which says
-/// it is a `..._member`.
-fn file_system(props: &Props) -> Option<FileSystem> {
-    let mountable = text(props, "IdUsage") == Some("filesystem")
-        && !text(props, "IdType")?.ends_with("_member");
-    mountable.then(|| FileSystem {
+/// Whether the file system on a block device can be mounted: not one disk of a pool, which says it
+/// is a `..._member`.
+fn is_mountable(props: &Props) -> bool {
+    text(props, "IdUsage") == Some("filesystem")
+        && text(props, "IdType").is_some_and(|kind| !kind.ends_with("_member"))
+}
+
+fn file_system(props: &Props) -> FileSystem {
+    FileSystem {
         label: text(props, "IdLabel").unwrap_or_default().to_owned(),
         uuid: text(props, "IdUUID").unwrap_or_default().to_owned(),
         size: match props.get("Size").map(|v| &**v) {
             Some(Value::U64(size)) => *size,
             _ => 0,
         },
-    })
+    }
 }
 
 fn media_compatibility(props: &Props) -> Vec<String> {
@@ -275,16 +281,15 @@ fn model(objects: &Objects) -> Model {
         if let Some(block) = interfaces.get(BLOCK) {
             let device = block.get("Device").and_then(|v| path_of(v));
             let device = device.unwrap_or_default();
+            let encrypted = interfaces.contains_key(ENCRYPTED);
+            let holds_files = interfaces.contains_key(FILESYSTEM) && is_mountable(block);
             model.blocks.push(Block {
                 path: path.as_str().to_owned(),
                 drive: object(block, "Drive"),
                 backing: object(block, "CryptoBackingDevice"),
                 mounts: interfaces.get(FILESYSTEM).map_or_default(mount_points),
-                encrypted: interfaces.contains_key(ENCRYPTED),
-                file_system: interfaces
-                    .contains_key(FILESYSTEM)
-                    .then(|| file_system(block))
-                    .flatten(),
+                encrypted,
+                file_system: (encrypted || holds_files).then(|| file_system(block)),
                 ignored: flag(block, "HintIgnore"),
                 fstab: fstab(block, &device),
                 attached_by: interfaces.get(LOOP).and_then(|props| {
@@ -344,9 +349,17 @@ impl Model {
         })
     }
 
+    /// The unlocked volume of the encrypted device `block`; `None` while it is locked.
+    fn unlocked(&self, block: &Block) -> Option<&Block> {
+        self.blocks
+            .iter()
+            .find(|b| b.backing.as_ref() == Some(&block.path))
+    }
+
     /// The volumes the user could mount and hasn't, by device: those GNOME Files lists. Not what
     /// UDisks marks as the system's, what `fstab` puts where no file manager lists it
-    /// ([`Mount::is_listed`]), nor an image another user (snapd, as root) attached.
+    /// ([`Mount::is_listed`]), nor an image another user (snapd, as root) attached. An encrypted
+    /// one is its device while it is locked, and the volume on it once it isn't.
     fn volumes(&self, home: &Path, uid: u32) -> Vec<Volume> {
         // One file system can be on several disks (btrfs, bcachefs): it is mounted when any of
         // them says so, and is one volume when none does.
@@ -366,6 +379,7 @@ impl Model {
             };
             if !block.mounts.is_empty()
                 || block.ignored
+                || self.unlocked(block).is_some()
                 || seen.contains(&fs.uuid.as_str())
                 || block.fstab.as_ref().is_some_and(|m| !m.is_listed(home))
                 || self.attached_by(block).is_some_and(|by| by != uid)
@@ -380,6 +394,7 @@ impl Model {
                 device: block.device.clone(),
                 name: block.fstab.as_ref().and_then(Mount::name).or(label),
                 size: fs.size,
+                locked: block.encrypted,
             });
         }
         volumes
@@ -402,16 +417,9 @@ impl Model {
             .filter(|b| !b.mounts.is_empty())
             .map(|b| b.path.clone())
             .collect();
-        // Only a volume that has been unlocked has a device on top of it.
         let lock = ours
             .iter()
-            .filter(|b| {
-                b.encrypted
-                    && self
-                        .blocks
-                        .iter()
-                        .any(|o| o.backing.as_ref() == Some(&b.path))
-            })
+            .filter(|b| b.encrypted && self.unlocked(b).is_some())
             .map(|b| b.path.clone())
             .collect();
         let action = if drive.optical {
@@ -428,6 +436,22 @@ impl Model {
             lock,
             drive: drive.path.clone(),
             action,
+        })
+    }
+
+    /// What unmounting the file system at `root` takes, with the others on its drive left as they
+    /// are: an encrypted volume is locked again, as it was before it was opened.
+    fn unmount_plan(&self, root: &Path) -> Result<Plan, EjectError> {
+        let block = self
+            .blocks
+            .iter()
+            .find(|b| b.mounts.iter().any(|m| m == root))
+            .ok_or(EjectError::NotDrive)?;
+        Ok(Plan {
+            unmount: vec![block.path.clone()],
+            lock: block.backing.iter().cloned().collect(),
+            drive: String::new(),
+            action: Action::Nothing,
         })
     }
 }
@@ -550,9 +574,14 @@ fn is_volume_news(signal: &zbus::Message) -> bool {
 }
 
 /// Mounts the volume whose device file is `device` and gives the folder it is at then; the folder
-/// it is at when it is mounted already. `None` when `device` is no such file. The system may ask
-/// for a password, so this can take as long as the user does: a background thread.
-pub fn mount(device: &Path) -> Option<io::Result<PathBuf>> {
+/// it is at when it is mounted already. `None` when `device` is no such file. An encrypted one is
+/// unlocked first with the password `ask` gives, asked again (`true`) after a wrong one; `None`
+/// leaves it locked. The system may ask for a password of its own, so this can take as long as the
+/// user does: a background thread.
+pub fn mount(
+    device: &Path,
+    ask: &dyn Fn(&Volume, bool) -> Option<String>,
+) -> Option<io::Result<PathBuf>> {
     // Also for a link, such as those in `/dev/disk/by-label`.
     let device = std::fs::canonicalize(device).ok()?;
     if !std::fs::metadata(&device)
@@ -562,15 +591,26 @@ pub fn mount(device: &Path) -> Option<io::Result<PathBuf>> {
     {
         return None;
     }
+    // The volume on `device`, or on what it holds unlocked.
     let read = |bus: &Connection| -> zbus::Result<Option<Block>> {
-        let blocks = model(&objects(bus)?).blocks;
-        Ok(blocks.into_iter().find(|b| b.device == device))
+        let model = model(&objects(bus)?);
+        let block = model.blocks.iter().find(|b| b.device == device);
+        Ok(block.map(|b| model.unlocked(b).unwrap_or(b)).cloned())
     };
     let mounted = || -> zbus::Result<Option<PathBuf>> {
         let bus = Connection::system()?;
-        let Some(block) = read(&bus)?.filter(|b| b.file_system.is_some()) else {
+        let Some(mut block) = read(&bus)?.filter(|b| b.file_system.is_some()) else {
             return Ok(None);
         };
+        if block.encrypted {
+            unlock(&bus, &block, ask)?;
+            block = read(&bus)?.unwrap_or(block);
+            if block.encrypted || block.file_system.is_none() {
+                // Nothing to show on it by itself: the volumes of a disk group (LVM) in it are
+                // listed on their own from now on.
+                return Err(declined());
+            }
+        }
         if let Some(point) = block.mounts.into_iter().next() {
             return Ok(Some(point));
         }
@@ -598,6 +638,50 @@ pub fn mount(device: &Path) -> Option<io::Result<PathBuf>> {
     mounted().map_err(|err| mount_error(&err)).transpose()
 }
 
+/// What it is for the user to close the question for a password.
+fn declined() -> zbus::Error {
+    zbus::Error::Failure(DECLINED.to_owned())
+}
+
+/// Not shown: what [`declined`] says, for [`mount_error`] to know it by.
+const DECLINED: &str = "declined";
+
+/// Unlocks the encrypted device `block` with the password `ask` gives.
+fn unlock(
+    bus: &Connection,
+    block: &Block,
+    ask: &dyn Fn(&Volume, bool) -> Option<String>,
+) -> zbus::Result<()> {
+    let about = block.file_system.clone().unwrap_or_default();
+    let volume = Volume {
+        device: block.device.clone(),
+        name: (!about.label.is_empty()).then_some(about.label),
+        size: about.size,
+        locked: true,
+    };
+    let mut wrong = false;
+    loop {
+        let password = ask(&volume, wrong).ok_or_else(declined)?;
+        let options: HashMap<&str, Value<'_>> = HashMap::new();
+        let args = (password.as_str(), options);
+        match bus.call_method(
+            Some(NAME),
+            block.path.as_str(),
+            Some(ENCRYPTED),
+            "Unlock",
+            &args,
+        ) {
+            Ok(_) => return Ok(()),
+            // It has no error of its own for a wrong password.
+            Err(err) if is_error(&err, "Failed") => {
+                log::info!("{} not unlocked: {err}", block.device.display());
+                wrong = true;
+            }
+            Err(err) => return Err(err),
+        }
+    }
+}
+
 /// Has UDisks mount the file system on the block device `path` with `options`; where it is then.
 fn call_mount(bus: &Connection, path: &str, options: &[&str]) -> zbus::Result<PathBuf> {
     let mut args: HashMap<&str, Value<'_>> = HashMap::new();
@@ -617,7 +701,8 @@ fn is_error(error: &zbus::Error, name: &str) -> bool {
 /// Why a volume wasn't mounted, as an error the list of a folder tells the user.
 fn mount_error(error: &zbus::Error) -> io::Error {
     let refused = io::Error::from(io::ErrorKind::PermissionDenied);
-    if is_error(error, "NotAuthorizedDismissed") {
+    let left = matches!(error, zbus::Error::Failure(why) if why == DECLINED);
+    if left || is_error(error, "NotAuthorizedDismissed") {
         // The user closed the question for a password.
         return LocationError {
             message: describe(&refused, false).0,
@@ -686,12 +771,17 @@ fn is_not_mounted(error: &zbus::Error) -> bool {
 /// Ejects the drive the folder mounted at `root` is on: every file system on the drive is
 /// unmounted (the system may ask for the user's password), encrypted volumes are locked, and the
 /// drive is ejected, or powered off when it can be and isn't optical. [`EjectError::Busy`] when a
-/// file system is in use. Asks the system bus; polkit may show its own prompt: a background
-/// thread.
+/// file system is in use. Of a drive that stays in the computer only the file system at `root` is
+/// unmounted: the system runs from the others. Asks the system bus; polkit may show its own
+/// prompt: a background thread.
 pub fn eject(root: &Path) -> Result<(), EjectError> {
     let bus = Connection::system().map_err(|e| eject_error(&e))?;
     let model = model(&objects(&bus).map_err(|e| eject_error(&e))?);
-    let plan = model.plan(root)?;
+    let plan = if is_ejectable(root) {
+        model.plan(root)?
+    } else {
+        model.unmount_plan(root)?
+    };
     for block in &plan.unmount {
         match call(&bus, block, FILESYSTEM, "Unmount") {
             Err(e) if is_not_mounted(&e) => {}
@@ -812,6 +902,15 @@ pub fn is_ejectable(root: &Path) -> bool {
     class_at(root).is_some_and(|c| c.optical || c.removable || c.usb)
 }
 
+/// Whether [`eject`] only unmounts what is mounted at `root`: a disk that stays in the computer,
+/// mounted because the user opened it. Reads the mount table and `/sys`, no bus.
+pub fn is_unmountable(root: &Path) -> bool {
+    mounts::mounts()
+        .iter()
+        .any(|m| m.point == root && m.is_by_udisks())
+        && !is_ejectable(root)
+}
+
 /// Whether the folder at `root` is on an optical drive (`/dev/sr0`). No bus, no disc access.
 pub fn is_optical(root: &Path) -> bool {
     class_at(root).is_some_and(|c| c.optical)
@@ -824,8 +923,8 @@ mod tests {
     use zbus::zvariant::{ObjectPath, Value};
 
     use super::{
-        Action, BLOCK, Block, DriveInfo, FILESYSTEM, LOOP, Model, Objects, PARTITION, Plan, Volume,
-        is_optical_name,
+        Action, BLOCK, Block, DriveInfo, ENCRYPTED, FILESYSTEM, LOOP, Model, Objects, PARTITION,
+        Plan, Volume, is_optical_name,
     };
     use crate::disc::DiscMedia;
     use crate::error::EjectError;
@@ -938,6 +1037,25 @@ mod tests {
             m.plan(Path::new("/media/me/STICK")).unwrap().action,
             Action::Eject
         );
+    }
+
+    /// Unmounting a disk that stays in the computer leaves the others on it as they are, and locks
+    /// it again if it was unlocked.
+    #[test]
+    fn unmounting_one_volume_leaves_the_others_of_its_drive() {
+        let plan = |root: &str| model().unmount_plan(Path::new(root));
+        let only = |block: &str, lock: &[&str]| Plan {
+            unmount: vec![block.to_owned()],
+            lock: lock.iter().map(|&b| b.to_owned()).collect(),
+            drive: String::new(),
+            action: Action::Nothing,
+        };
+        assert_eq!(plan("/media/me/STICK").unwrap(), only("/b/sdb1", &[]));
+        assert_eq!(
+            plan("/media/me/secret").unwrap(),
+            only("/b/dm0", &["/b/sdb2"])
+        );
+        assert!(matches!(plan("/nowhere"), Err(EjectError::NotDrive)));
     }
 
     #[test]
@@ -1081,6 +1199,34 @@ mod tests {
                     unmounted(),
                 ],
             ),
+            // Encrypted: one is locked, one is unlocked and is the volume on it.
+            (
+                "locked",
+                vec![
+                    (BLOCK, block("sdg1", "crypto", "crypto_LUKS", "c1", "Safe")),
+                    (ENCRYPTED, Vec::new()),
+                ],
+            ),
+            (
+                "unlocked",
+                vec![
+                    (BLOCK, block("sdg2", "crypto", "BitLocker", "c2", "")),
+                    (ENCRYPTED, Vec::new()),
+                ],
+            ),
+            (
+                "clear",
+                vec![
+                    (
+                        BLOCK,
+                        with(data("sdz", "c3"), "CryptoBackingDevice", {
+                            let on = ObjectPath::try_from("/block_devices/unlocked").unwrap();
+                            Value::from(on)
+                        }),
+                    ),
+                    unmounted(),
+                ],
+            ),
             (
                 "snap",
                 vec![(BLOCK, data("loop0", "l0")), unmounted(), attached(0)],
@@ -1106,6 +1252,7 @@ mod tests {
             device: device.into(),
             name: name.map(Into::into),
             size: 1_000,
+            locked: device == "/dev/sdg1",
         };
         assert_eq!(
             super::model(&objects).volumes(Path::new("/home/me"), 1000),
@@ -1114,15 +1261,18 @@ mod tests {
                 volume("/dev/sda3", Some("Windows")),
                 volume("/dev/sdd", None),
                 volume("/dev/sdf1", Some("My Backup")),
+                volume("/dev/sdg1", Some("Safe")),
+                volume("/dev/sdz", None),
             ]
         );
     }
 
     #[test]
     fn only_a_device_file_is_mounted() {
-        assert!(super::mount(Path::new("/dev/null")).is_none(), "no disk");
-        assert!(super::mount(Path::new("/")).is_none(), "a folder");
-        assert!(super::mount(Path::new("/dev/none-such")).is_none());
+        let mount = |path: &str| super::mount(Path::new(path), &|_, _| panic!("nothing to ask"));
+        assert!(mount("/dev/null").is_none(), "no disk");
+        assert!(mount("/").is_none(), "a folder");
+        assert!(mount("/dev/none-such").is_none());
     }
 
     /// Closing the question for a password is no failure to tell of.
@@ -1141,6 +1291,8 @@ mod tests {
             describe(&super::mount_error(&error), false)
         };
         assert_eq!(told("NotAuthorizedDismissed").1, FailKind::Declined);
+        let left = super::mount_error(&super::declined());
+        assert_eq!(describe(&left, false).1, FailKind::Declined);
         assert_eq!(
             told("Failed"),
             ("wrong fs type".to_owned(), FailKind::Other)

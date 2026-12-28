@@ -71,9 +71,9 @@ pub trait NetProbe: Send + Sync + 'static {
         None
     }
     /// Mounts the disk whose device file is `path` (`/dev/sdb1`), which isn't a folder itself, and
-    /// gives the folder it is at. `None` when `path` is no such file. The system may ask for a
-    /// password first.
-    fn mount(&self, _path: &Path) -> Option<io::Result<PathBuf>> {
+    /// gives the folder it is at. `None` when `path` is no such file. The user may be asked for a
+    /// password first, until `gone` says that the answer isn't wanted any more.
+    fn mount(&self, _path: &Path, _gone: &dyn Fn() -> bool) -> Option<io::Result<PathBuf>> {
         None
     }
     /// The shares `server` offers, as it reports them (`\\server` is listed with

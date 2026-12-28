@@ -9,8 +9,8 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use arke_platform::linux::apps::{self, DesktopEntry};
@@ -173,16 +173,26 @@ fn volume_places(volumes: Vec<Volume>, mounted: &[Mount]) -> Vec<Place> {
         .into_iter()
         .filter(|v| !mounted.iter().any(|m| Path::new(&m.source) == v.device))
         .map(|volume| Place {
-            // Two without a name are told apart by their size.
-            label: volume.name.unwrap_or_else(|| {
-                let size = arke_core::format::format_size(volume.size);
-                format!("{} ({size})", t!("drive.local"))
-            }),
+            label: volume_name(&volume),
             path: volume.device,
-            kind: PlaceKind::Unmounted { size: volume.size },
+            kind: PlaceKind::Unmounted {
+                size: volume.size,
+                locked: volume.locked,
+            },
         })
         .collect()
 }
+
+/// What `volume` is called: two without a name are told apart by their size.
+fn volume_name(volume: &Volume) -> String {
+    volume.name.clone().unwrap_or_else(|| {
+        let size = arke_core::format::format_size(volume.size);
+        format!("{} ({size})", t!("drive.local"))
+    })
+}
+
+/// How to ask for the password of an encrypted disk (`Shell::ask_passwords_with`).
+static ASK_PASSWORD: OnceLock<crate::archive_password::AskPassword> = OnceLock::new();
 
 /// Mounts disks for the panes that open them. Shares are folders of gvfs here, with nothing to
 /// probe.
@@ -195,9 +205,11 @@ impl arke_core::net::NetProbe for Volumes {
     fn reach(&self, _server: &str) -> arke_core::net::Reach {
         arke_core::net::Reach::Unknown
     }
-    fn mount(&self, path: &Path) -> Option<std::io::Result<PathBuf>> {
+    fn mount(&self, path: &Path, gone: &dyn Fn() -> bool) -> Option<std::io::Result<PathBuf>> {
         debug_assert!(!arke_core::fs::is_ui_thread());
-        udisks::mount(path)
+        udisks::mount(path, &|volume, wrong| {
+            ASK_PASSWORD.get()?(volume_name(volume), wrong, gone)
+        })
     }
 }
 
@@ -526,7 +538,7 @@ impl Shell for SystemShell {
     // (#1791, #2214).
     fn connects_smb(&self) -> bool {
         // Asked as the dialog and the path bar draw: `$PATH` is looked through once.
-        static GIO: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        static GIO: OnceLock<bool> = OnceLock::new();
         *GIO.get_or_init(arke_platform::linux::smb::can_mount)
     }
 
@@ -1340,6 +1352,14 @@ impl Shell for SystemShell {
 
     fn disc_media(&self, root: &Path) -> crate::shell::DiscMedia {
         arke_platform::linux::udisks::disc_media(root)
+    }
+
+    fn is_unmountable(&self, root: &Path) -> bool {
+        udisks::is_unmountable(root)
+    }
+
+    fn ask_passwords_with(&self, ask: crate::archive_password::AskPassword) {
+        let _ = ASK_PASSWORD.set(ask);
     }
 
     fn eject_drive(&self, root: &Path) -> Result<(), ShellError> {

@@ -197,6 +197,8 @@ pub(super) enum SidebarAction {
     DisconnectDrive(PathBuf),
     /// Eject a removable drive.
     EjectDrive(PathBuf),
+    /// Unmount a drive that stays in the computer.
+    UnmountDrive(PathBuf),
     /// Rename a mapped drive or network place in place (the name is Arke's own).
     RenamePlace(PathBuf),
     /// Give a favorite a name of its own, shown on its tile or row (#259).

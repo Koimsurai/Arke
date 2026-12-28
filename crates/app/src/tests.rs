@@ -2234,6 +2234,10 @@ impl Shell for FakeShell {
         self.ejectable.lock().iter().any(|d| d == root)
     }
 
+    fn is_unmountable(&self, root: &Path) -> bool {
+        self.unmountable.lock().iter().any(|d| d == root)
+    }
+
     fn eject_drive(&self, root: &Path) -> Result<(), ShellError> {
         self.ejects.lock().push(root.to_path_buf());
         Err(crate::shell::EjectError::BusyBy {

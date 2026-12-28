@@ -373,6 +373,17 @@ mod access_tests {
             "open_tab fav_remove move_list move_tiles move_group rename change_icon reset_icon disconnect \
          eject format cleanup search_net forget secure terminal open_explorer copy_path props",
         ),
+        // A drive that stays in the computer, on Linux.
+        (
+            "side_unmount",
+            "open_tab fav_add move_list move_tiles rename unmount terminal open_explorer copy_path \
+         props",
+        ),
+        (
+            "side_unmount_rm",
+            "open_tab fav_remove move_list move_tiles move_group rename change_icon reset_icon \
+         unmount terminal open_explorer copy_path props",
+        ),
         (
             "side_subfolder",
             "open_tab fav_add move_list move_tiles rename terminal open_explorer copy_item \
@@ -461,7 +472,7 @@ mod access_tests {
          move_list=sidebar.move_to_list move_tiles=sidebar.move_to_tiles \
          move_group=sidebar.move_to_group \
          change_icon=sidebar.change_icon reset_icon=sidebar.reset_icon \
-         disconnect=sidebar.disconnect_drive eject=sidebar.eject format=menu.format_drive \
+         disconnect=sidebar.disconnect_drive eject=sidebar.eject unmount=sidebar.unmount format=menu.format_drive \
          cleanup=menu.disk_cleanup search_net=sidebar.search_network \
          forget=sidebar.forget_share secure=sidebar.require_secure pin_tab=sidebar.pin_tab \
          dup_tab=sidebar.duplicate_tab close_tab=sidebar.close_tab \

@@ -476,7 +476,7 @@ impl Job {
         if self.is_stale() || crate::site::off_disk(path) {
             return None;
         }
-        self.probe.as_ref()?.mount(path)
+        self.probe.as_ref()?.mount(path, &|| self.is_stale())
     }
 
     /// Reports what the path is instead of a folder to list here, a file or another place
@@ -1915,7 +1915,7 @@ mod tests {
             fn reach(&self, _: &str) -> crate::net::Reach {
                 crate::net::Reach::Unknown
             }
-            fn mount(&self, path: &Path) -> Option<std::io::Result<PathBuf>> {
+            fn mount(&self, path: &Path, _: &dyn Fn() -> bool) -> Option<std::io::Result<PathBuf>> {
                 match path.file_name()?.to_str()? {
                     "sdb1" => Some(Ok(PathBuf::from("/media/me/Data"))),
                     "sdb2" => Some(Err(crate::net::LocationError {

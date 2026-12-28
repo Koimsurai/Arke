@@ -236,10 +236,10 @@ impl Item {
 }
 
 /// The name of [`Takeover::Off`]: File Explorer, or whichever file manager the desktop has.
-pub(crate) const KEEP_TITLE: &str = if cfg!(windows) {
-    "onboarding.takeover_off"
-} else {
+pub(crate) const KEEP_TITLE: &str = if cfg!(target_os = "linux") {
     "onboarding.takeover_off_linux"
+} else {
+    "onboarding.takeover_off"
 };
 
 /// How Arke takes over from File Explorer (the page's third step). The same three switches as

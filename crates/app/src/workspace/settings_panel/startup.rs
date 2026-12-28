@@ -19,15 +19,15 @@ use crate::settings::{Settings, StartLocation};
 
 /// The locale keys of the start at login row and the application menu row: each system's own
 /// words ("Windows sign-in" and "Start menu" are not what Linux calls them).
-pub(in crate::workspace) const AUTOSTART_TITLE: &str = if cfg!(windows) {
-    "settings.autostart"
-} else {
+pub(in crate::workspace) const AUTOSTART_TITLE: &str = if cfg!(target_os = "linux") {
     "settings.autostart_linux"
-};
-pub(in crate::workspace) const START_MENU_TITLE: &str = if cfg!(windows) {
-    "settings.start_menu"
 } else {
+    "settings.autostart"
+};
+pub(in crate::workspace) const START_MENU_TITLE: &str = if cfg!(target_os = "linux") {
     "settings.start_menu_linux"
+} else {
+    "settings.start_menu"
 };
 
 /// `row`, dimmed in a portable copy.

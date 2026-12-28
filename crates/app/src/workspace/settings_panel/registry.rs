@@ -315,10 +315,10 @@ pub(super) static GROUPS: &[GroupDef] = &[
         GroupId::WindowsShell,
         PageId::Integration,
         // Opening folders and the application menu: Windows' there, the desktop's on Linux.
-        Some(if cfg!(windows) {
-            "settings.group_windows_shell"
-        } else {
+        Some(if cfg!(target_os = "linux") {
             "settings.group_desktop_linux"
+        } else {
+            "settings.group_windows_shell"
         }),
     ),
     GroupDef::boxed(

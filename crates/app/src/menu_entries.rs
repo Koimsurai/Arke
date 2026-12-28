@@ -210,7 +210,6 @@ macro_rules! menu_entries {
         }
 
         /// The commands of the entries.
-        #[cfg(test)]
         pub(crate) const COMMAND_DEFS: &[CommandDef] = &[ $( $( $def.of(&$entry), )* )* ];
     };
 }

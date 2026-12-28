@@ -176,7 +176,13 @@ pub(in crate::explorer) fn caption_group(window: &Window) -> gpui::Div {
             .items_center()
             .justify_center()
             .rounded(theme::r_8())
-            .caption_area(area)
+            .map(|button| {
+                #[cfg(target_family = "wasm")]
+                let button = button.on_click(move |_, _, _| crate::web::caption(area));
+                #[cfg(not(target_family = "wasm"))]
+                let button = button.caption_area(area);
+                button
+            })
             .when(!close, |d| d.hover(|s| s.bg(theme::wash_strong())))
             .when(close, |d| d.hover(|s| s.bg(theme::danger())))
             .child(crate::caption::edge_hit(area, close, gap))

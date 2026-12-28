@@ -303,7 +303,8 @@ pub(crate) fn sample(kind: MenuKind, settings: &Settings) -> Vec<Shown> {
         {
             if let Some(at) = submenus.iter().position(|(of, _)| *of == key) {
                 row.inside = Some(submenus.swap_remove(at).1);
-            } else if key == "more_options" {
+            // There are no other programs on the web, so it has nothing to open.
+            } else if key == "more_options" && cfg!(not(target_family = "wasm")) {
                 row.inside = Some(std::mem::take(&mut others));
             }
         }

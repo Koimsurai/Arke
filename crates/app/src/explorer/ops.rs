@@ -1694,6 +1694,17 @@ impl Explorer {
             .collect()
     }
 
+    /// The paths of the first `most` selected items, for the page around a browser's window.
+    #[cfg(target_family = "wasm")]
+    pub(crate) fn selected_paths(&self, most: usize) -> Vec<PathBuf> {
+        let targets = self.selected_targets();
+        targets
+            .into_iter()
+            .take(most)
+            .map(|(path, _)| path)
+            .collect()
+    }
+
     // ───────────────────────── Dual pane ─────────────────────────
 
     /// Alt+C: copy to the other pane.

@@ -192,6 +192,26 @@ jobs:
           cargo nextest run --locked --profile ci -p arke-core -p arke-formats
           -p arke-platform -p arke-app -p arke-video -p arke-video-host -p arke-indexd
 
+  # The website shows Arke built for browsers and builds each release by itself, so what breaks
+  # that build has to show here, in the pull request that does it (web/README.md says what to do).
+  web:
+    name: web build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: web
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: toolchain and changed crates
+        run: bash web/prepare.sh "$RUNNER_TEMP/crates"
+      - name: check
+        run: bash web/cargo.sh "$RUNNER_TEMP/crates" check -p arke-app --lib
+
   # An edit to the copies of GPUI that no patch file records would be lost at the next upgrade.
   gpui-patches:
     name: gpui patches

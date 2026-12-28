@@ -35,7 +35,8 @@ pub(crate) fn open(
     targets: Vec<(PathBuf, bool)>,
     cx: &mut App,
 ) -> Option<WindowHandle<Properties>> {
-    if targets.is_empty() {
+    // It would be a window of its own, and a page has room for one.
+    if targets.is_empty() || cfg!(target_family = "wasm") {
         return None;
     }
     let title = window_title(&targets);

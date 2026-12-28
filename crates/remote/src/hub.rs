@@ -127,8 +127,13 @@ pub fn local_name(name: &str) -> String {
 impl Remotes {
     /// Starts the runtime for SSH (two worker threads, idle until used). Touches no network.
     pub fn new(config: RemotesConfig) -> Arc<Self> {
-        let rt = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
+        #[cfg(target_family = "wasm")]
+        let mut builder = tokio::runtime::Builder::new_current_thread();
+        #[cfg(not(target_family = "wasm"))]
+        let mut builder = tokio::runtime::Builder::new_multi_thread();
+        #[cfg(not(target_family = "wasm"))]
+        builder.worker_threads(2);
+        let rt = builder
             .thread_name("remote-io")
             .enable_all()
             .build()

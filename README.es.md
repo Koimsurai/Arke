@@ -5,6 +5,8 @@
 <p align="center"><b>Un explorador de archivos para Windows que nunca se congela.</b><br>
 Renderizado por GPU, escrito en Rust, un único exe pequeño.</p>
 
+<p align="center"><a href="https://arke.page/es"><b>arke.page</b></a> · <a href="https://arke.page/es/docs">Ayuda</a></p>
+
 <p align="center">
   <a href="https://github.com/Koimsurai/Arke/releases"><img src="https://img.shields.io/github/v/release/Koimsurai/Arke?label=version&color=c2410c" alt="Última versión"></a>
   <a href="https://github.com/Koimsurai/Arke/stargazers"><img src="https://img.shields.io/github/stars/Koimsurai/Arke?style=flat&label=stars&color=c2410c" alt="Estrellas en GitHub"></a>
@@ -41,7 +43,7 @@ Renderizado por GPU, escrito en Rust, un único exe pequeño.</p>
 </div>
 
 > [!IMPORTANT]
-> Arke solo se publica aquí, en [GitHub Releases](https://github.com/Koimsurai/Arke/releases), y en el [bucket de Scoop](https://github.com/Koimsurai/scoop-bucket), con una réplica en [SourceForge](https://sourceforge.net/projects/arke/). Los demás sitios de descarga no son míos y sus archivos no coinciden con las versiones oficiales; `arke-explorer.com` y `github.com/arke-file-explorer` [distribuyen malware](https://github.com/Koimsurai/Arke/issues/1034). Cada versión incluye sumas SHA-256 para comprobarlo, y Arke nunca pide permisos de administrador al abrirse por primera vez.
+> Arke solo se publica aquí, en [GitHub Releases](https://github.com/Koimsurai/Arke/releases), y en el [bucket de Scoop](https://github.com/Koimsurai/scoop-bucket), con una réplica en [SourceForge](https://sourceforge.net/projects/arke/). [arke.page](https://arke.page/es) es el sitio web oficial, y sus botones de descarga llevan a esas mismas versiones de GitHub. Los demás sitios no son míos y sus archivos no coinciden con las versiones oficiales; `arke-explorer.com` y `github.com/arke-file-explorer` [distribuyen malware](https://github.com/Koimsurai/Arke/issues/1034). Cada versión incluye sumas SHA-256 para comprobarlo, y Arke nunca pide permisos de administrador al abrirse por primera vez.
 
 <table align="center">
   <tr>
@@ -62,7 +64,7 @@ Renderizado por GPU, escrito en Rust, un único exe pequeño.</p>
 - **Lo encuentra todo, al instante.** Arke mantiene un índice de nombres de archivo de sus unidades
   locales, al día en cuanto lo abre.
 - **Está pensado para muchas carpetas a la vez.** Pestañas en una barra lateral vertical, espacios de
-  trabajo y dos paneles que navegan sincronizados o comparan su contenido.
+  trabajo a un clic y dos carpetas en paralelo.
 - **Es seguro para su sistema.** Nada cambia en Windows a menos que usted lo pida ([qué puede
   cambiar y cómo se deshace](docs/system-changes.md), en inglés). Las extensiones de shell de otros
   programas se ejecutan en un proceso aparte, así que una con errores no puede derribar a Arke.
@@ -77,23 +79,27 @@ Si Arke le resulta útil, una ⭐ en GitHub ayuda a que otras personas lo encuen
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/photos-dark.webp"><img src=".github/assets/photos.webp" alt="Desplazándose por la vista Fotos, con los meses y los años al lado"></picture><br><b>Vista Fotos</b><br>Las imágenes con su propia forma, sin recortar, y con los meses y los años al lado.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/split-view-dark.webp"><img src=".github/assets/split-view.webp" alt="Una pestaña dividida en dos paneles, detalles a la izquierda e iconos a la derecha"></picture><br><b>Vista dividida</b><br>Dos paneles en una pestaña que navegan sincronizados o comparan su contenido.</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/split-view-dark.webp"><img src=".github/assets/split-view.webp" alt="Dos carpetas en paralelo, detalles a la izquierda e iconos a la derecha"></picture><br><b>Vista dividida</b><br>Dos carpetas en paralelo, para explorarlas sincronizadas o compararlas. Con las pestañas arriba, cada lado tiene las suyas.</td>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/quick-look-dark.webp"><img src=".github/assets/quick-look.webp" alt="La vista rápida mostrando un archivo Markdown"></picture><br><b>Vista rápida</b><br>Con la barra espaciadora se ve una vista previa de imágenes, archivos raw de cámara, PDF, Office, Markdown, código, archivos comprimidos, vídeos y audio.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/context-menu-dark.webp"><img src=".github/assets/context-menu.webp" alt="El menú contextual de Arke"></picture><br><b>Un menú contextual rápido</b><br>El propio de Arke, con el menú completo de Windows a un clic.</td>
-    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/themes-dark.webp"><img src=".github/assets/themes.webp" alt="Configuración del tema y del color de énfasis, claro y oscuro"></picture><br><b>Sus colores</b><br>Temas claro, oscuro y gris oscuro, colores de énfasis y un tinte o una imagen de fondo.</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/context-menu-dark.webp"><img src=".github/assets/context-menu.webp" alt="El menú contextual de Arke"></picture><br><b>Un menú contextual rápido</b><br>En el orden que usted elija y con sus propios programas y scripts. El menú completo de Windows está a un clic.</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/themes-dark.webp"><img src=".github/assets/themes.webp" alt="Configuración del tema y del color de énfasis, claro y oscuro"></picture><br><b>Sus colores</b><br>Temas claro, oscuro, gris oscuro y negro, colores de énfasis y un tinte o una imagen de fondo.</td>
   </tr>
 </table>
 
+- **Etiquetas**: tantas como quiera en un archivo o una carpeta, arrastrándolas o desde el menú. Apunte
+  a una etiqueta para ver qué elementos la tienen, o búsquelos por ella.
+- **Barra lateral**: favoritos en grupos y espacios de trabajo que recuerdan cada uno sus propias
+  pestañas.
 - **Búsqueda**: mientras escribe, en una carpeta o en todo el equipo, con filtros por tipo, tamaño y
   fecha, y dentro de los archivos ([sintaxis de búsqueda](docs/search.md), en inglés).
 - **Vistas**: Detalles, Lista, iconos, columnas y Fotos. Cada carpeta recuerda su vista, su orden, sus
   grupos y sus columnas.
 - **Archivos**: tareas que se pueden pausar una por una, deshacer y rehacer, cambio de nombre por lotes
-  y una bandeja para reunir archivos.
+  y una bandeja para reunir archivos de distintas carpetas.
 - **Lugares**: recursos de red que fallan rápido cuando están sin conexión y reciben muchos archivos
-  pequeños a la vez, estado de OneDrive, teléfonos, SFTP y WebDAV (experimental), y archivos zip, 7z, tar y RAR.
+  pequeños a la vez, estado de OneDrive, teléfonos, SFTP, WebDAV y FTP (experimental), y archivos zip, 7z, tar y RAR.
 - **Windows**: opcionalmente abre las carpetas en lugar del Explorador de archivos, y los scripts y
   lanzadores pueden comunicarse con él ([integración](docs/integration.md), en inglés).
 - **Teclado y lectores de pantalla**: se puede llegar a todo con el teclado, todos los atajos se
@@ -158,7 +164,7 @@ scoop install arke/arke
 
 Arke consulta GitHub en busca de una versión nueva aproximadamente una vez por hora e instala solo
 archivos firmados con su propia clave. Los exe no tienen firma de código para Windows, así que
-SmartScreen puede pedir confirmación la primera vez.
+SmartScreen puede pedir confirmación la primera vez ([paso a paso](https://arke.page/es/docs)).
 
 ### Versión preliminar para Linux
 
@@ -264,14 +270,20 @@ cargo nextest run --workspace  # tests
 [CONTRIBUTING.md](CONTRIBUTING.md) (en inglés) recoge las convenciones y el proceso de publicación, y
 [docs/architecture.md](docs/architecture.md) (en inglés) cómo está organizado el código.
 
-## Política de firma de código
+## Política de firma de código (Code signing policy)
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+Arke está solicitando la firma de código a SignPath Foundation. Las versiones publicadas todavía no
+están firmadas.
+
+Cuando se apruebe: Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
 [SignPath Foundation](https://signpath.org/) (firma de código gratuita de SignPath.io, certificado
-emitido por SignPath Foundation). Commits, revisión y aprobación:
-[Koimsurai](https://github.com/Koimsurai). Solo se firman los exe que compila el flujo de publicación
-de este repositorio en GitHub Actions a partir de un commit con etiqueta, y cada versión se aprueba a
-mano antes de firmarla.
+emitido por SignPath Foundation).
+
+- Commits y revisión: [Koimsurai](https://github.com/Koimsurai)
+- Aprobación: [Koimsurai](https://github.com/Koimsurai)
+
+Solo se firmarán los exe que compile el flujo de publicación de este repositorio en GitHub Actions a
+partir de un commit con etiqueta, y yo apruebo a mano cada versión antes de firmarla.
 
 ## Privacidad
 

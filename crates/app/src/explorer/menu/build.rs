@@ -325,6 +325,10 @@ impl Explorer {
             net_search,
             new_list.as_ref(),
         );
+        #[cfg(target_family = "wasm")]
+        {
+            entries = without_programs(entries);
+        }
         if let Some(kept) = cloud {
             add_cloud_items(&mut entries, kept);
         }
@@ -1581,6 +1585,28 @@ pub(super) fn as_set(
         .cloned()
         .collect();
     part_cloud_items(hide_entries(entries, &hidden))
+}
+
+/// `entries` without what needs other programs or windows: a page has neither.
+#[cfg(target_family = "wasm")]
+fn without_programs(mut entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
+    use MenuCommand as C;
+    entries.retain(|entry| match entry {
+        MenuEntry::Item(item) => !matches!(
+            item.command,
+            C::RevealInExplorer
+                | C::OpenTerminal
+                | C::OpenInNewWindow
+                | C::OpenWith(_)
+                | C::SetBackground
+                | C::ImportSettings
+                | C::ToggleSearchNetwork
+                | C::Properties
+        ),
+        MenuEntry::Submenu { shell, key, .. } => !shell && *key != Some("open_with"),
+        MenuEntry::Actions(_) | MenuEntry::Separator => true,
+    });
+    hide_entries(entries, &[])
 }
 
 /// Removes entries disabled in settings, in the user's submenus and the icon row too (one with

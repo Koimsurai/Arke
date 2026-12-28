@@ -16,6 +16,7 @@
 //! Virtual files, servers, phones and archives get none: the shell has nothing there to hand a
 //! handler.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -30,21 +31,25 @@ use crate::shell::{ShellError, ShellMenu};
 /// One drag-and-drop handler's menu, as it arrives.
 pub(crate) type DropPartResult = Result<(ShellMenu, Duration), ShellError>;
 
+/// The folder `drop` goes into, when it and what is dropped are all files on disk.
+pub(super) fn drop_on_disk(drop: &PendingDrop) -> Option<&Path> {
+    let on_disk = drop.virtual_files.is_none()
+        && !drop.sources.is_empty()
+        && !drop.sources.iter().any(|p| arke_core::site::off_disk(p));
+    drop.dest
+        .as_deref()
+        .filter(|dest| on_disk && matches!(dest_kind(dest), DestKind::Local | DestKind::Unc))
+}
+
 impl Explorer {
     /// The drop menu `menu` is about to show for `drop`: reads, in the menu host, what the
     /// drag-and-drop handlers of the folder dropped on add.
     pub(super) fn request_drop_parts(&self, menu: &mut ContextMenu, drop: &PendingDrop) {
-        let Some(dest) = drop.dest.clone() else {
+        let Some(dest) = drop_on_disk(drop).map(Path::to_path_buf) else {
             return;
         };
-        let on_disk = drop.virtual_files.is_none()
-            && !drop.sources.is_empty()
-            && !drop.sources.iter().any(|p| arke_core::site::off_disk(p));
         // Only out of Arke's process: the handlers are third-party code.
-        if !on_disk
-            || !matches!(dest_kind(&dest), DestKind::Local | DestKind::Unc)
-            || !self.services.shell.shell_menu_prefetch()
-        {
+        if !self.services.shell.adds_to_drop_menu() {
             return;
         }
         let request = next_request();

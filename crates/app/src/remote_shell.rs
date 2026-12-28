@@ -2368,6 +2368,9 @@ impl Shell for RemoteShell {
         self.inner
             .shell_menu_handler(paths, background, extended, handler, group)
     }
+    fn adds_to_drop_menu(&self) -> bool {
+        self.inner.adds_to_drop_menu()
+    }
     fn shell_drop_handlers(
         &self,
         folder: &Path,

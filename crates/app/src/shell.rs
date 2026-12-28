@@ -1926,6 +1926,11 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = (path, fill);
         Err(ShellError::Unsupported)
     }
+    /// Whether other programs add items to the menu of a drop with the right button
+    /// ([`Shell::shell_drop_handlers`]), an archiver's "Extract here" among them.
+    fn adds_to_drop_menu(&self) -> bool {
+        false
+    }
     /// The drag-and-drop handlers of the folder `folder` (`shellex\DragDropHandlers`), whose items
     /// File Explorer adds to the menu of a drop there with the right button. Background thread.
     fn shell_drop_handlers(

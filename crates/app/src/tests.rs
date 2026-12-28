@@ -1987,6 +1987,10 @@ impl Shell for FakeShell {
         Some((target, recorded.then_some(folder)))
     }
 
+    fn adds_to_drop_menu(&self) -> bool {
+        !self.drop_handlers.lock().is_empty()
+    }
+
     fn shell_drop_handlers(
         &self,
         _folder: &Path,

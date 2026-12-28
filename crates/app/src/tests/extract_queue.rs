@@ -101,6 +101,81 @@ fn wait_extractions(
     wait(cx, what, |cx| pred(&extractions(cx)));
 }
 
+/// Opens the menu of a right drag of `names` from `dir`, let go on `dest`.
+fn drop_menu(
+    view: &Entity<Explorer>,
+    cx: &mut VisualTestContext,
+    dir: &Path,
+    names: &[&str],
+    dest: &Path,
+) -> Vec<MenuCommand> {
+    use crate::explorer::drop_policy::{Allowed, Choice, Offers, Transfer};
+    let sources = names.iter().map(|name| dir.join(name)).collect();
+    let drop = crate::explorer::PendingDrop::paths(sources, Some(dest.to_path_buf()));
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            v.open_drop_menu(
+                drop,
+                Choice::Transfer(Transfer::Move),
+                Offers::Transfers(Allowed::ALL),
+                gpui::point(gpui::px(100.), gpui::px(100.)),
+                window,
+                cx,
+            );
+            v.context_menu
+                .open
+                .as_ref()
+                .map_or_default(crate::explorer::ContextMenuForTest::commands)
+        })
+    })
+}
+
+/// #2097: archives let go on a folder with the right button extract into it, by the rows and the
+/// queue of their own menu, whatever is selected in the list.
+#[gpui::test]
+fn archives_dropped_with_the_right_button_extract_there(cx: &mut TestAppContext) {
+    use MenuCommand as C;
+    let dir = sandbox("dropped");
+    make_zip(&dir.join("one.zip"), "one.txt", "first");
+    make_zip(&dir.join("two.zip"), "two.txt", "second");
+    std::fs::write(dir.join("a.txt"), "a").unwrap();
+    let dest = dir.join("dest");
+    std::fs::create_dir(&dest).unwrap();
+    let (view, cx) = open(cx, &dir, &["one.zip", "two.zip", "a.txt"]);
+    let transfers = [C::DropMove, C::DropCopy, C::DropShortcut];
+    let archives = |commands: &[C]| {
+        commands.starts_with(&transfers)
+            && commands[3..] == [C::ExtractToFolder, C::ExtractHere, C::DropCancel]
+    };
+
+    let menu = drop_menu(&view, cx, &dir, &["one.zip", "a.txt"], &dest);
+    assert_eq!(menu, [&transfers[..], &[C::DropCancel]].concat());
+
+    let menu = drop_menu(&view, cx, &dir, &["one.zip"], &dest);
+    assert!(archives(&menu), "{menu:?}");
+    let labels = menu_labels(&view, cx).unwrap();
+    let to = t!("menu.extract_to", name = "one").into_owned();
+    assert!(labels.iter().any(|l| l.contains(&to)), "{labels:?}");
+    run_command(&view, cx, C::ExtractHere);
+    wait_until(cx, &view, "extracted", |v| v.archives.jobs.is_empty());
+    assert_eq!(
+        std::fs::read_to_string(dest.join("one.txt")).unwrap(),
+        "first"
+    );
+
+    let menu = drop_menu(&view, cx, &dir, &["one.zip", "two.zip"], &dest);
+    assert!(archives(&menu), "{menu:?}");
+    run_command(&view, cx, C::ExtractToFolder);
+    wait_until(cx, &view, "both extracted", |v| v.archives.jobs.is_empty());
+    assert_eq!(view.update(cx, |v, _| v.error.clone()), None);
+    let read = |path: &str| std::fs::read_to_string(dest.join(path)).unwrap();
+    assert_eq!(
+        [read("one/one.txt"), read("two/two.txt")],
+        ["first", "second"]
+    );
+    assert!(!dir.join("one").exists() && !dir.join("two").exists());
+}
+
 /// Several archives selected: the menu offers to extract each to its own folder, and each is
 /// extracted into a folder named after it, one after another.
 #[gpui::test]

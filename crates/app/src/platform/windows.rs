@@ -2190,6 +2190,10 @@ impl Shell for WinShell {
         crate::shell_host::query_handler(paths, background, extended, handler, group)
     }
 
+    fn adds_to_drop_menu(&self) -> bool {
+        crate::shell_host::isolated()
+    }
+
     fn shell_drop_handlers(
         &self,
         folder: &Path,

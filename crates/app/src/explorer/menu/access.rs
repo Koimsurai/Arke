@@ -338,6 +338,15 @@ mod access_tests {
             "copy_address copy_as_path edit_address clear_history",
         ),
         ("drop", "drop_move drop_copy drop_shortcut drop_cancel"),
+        // Of archives.
+        (
+            "drop_archive",
+            "drop_move drop_copy drop_shortcut extract_to extract_here drop_cancel",
+        ),
+        (
+            "drop_archives",
+            "drop_move drop_copy drop_shortcut extract_each extract_here drop_cancel",
+        ),
         ("header", "fit_col fit_cols reset_cols"),
         // The status row's, with tags on and off.
         ("status", "tags_off"),

@@ -499,7 +499,18 @@ impl Shell for SystemShell {
             .as_ref()
             .map(|(user, password)| (user.as_str(), password.as_str()));
         let root = arke_platform::linux::gvfs_devices::gvfs_root();
-        arke_platform::linux::smb::mount(&root, &server, &share, credentials)?;
+        arke_platform::linux::smb::mount(&root, &server, &share, credentials).map_err(|err| {
+            use arke_core::net::{CONNECT_TIMEOUT, RESOLVE_BUDGET, describe_reach, tcp_reach};
+            log::info!("{} not mounted: {err}", request.share.display());
+            if err.kind() == std::io::ErrorKind::PermissionDenied {
+                return ShellError::from(crate::shell::NetError::BadLogin);
+            }
+            // gvfs has the same "Invalid argument" for a server that isn't there (#2936).
+            let reach = tcp_reach(&server, RESOLVE_BUDGET, CONNECT_TIMEOUT);
+            describe_reach(reach, &server)
+                .map_or(err, std::io::Error::other)
+                .into()
+        })?;
         // gvfs keeps no password unless the keyring is asked to; nothing to report.
         Ok(None)
     }

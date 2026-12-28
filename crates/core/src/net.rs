@@ -342,6 +342,11 @@ pub fn share_root(unc: &Path) -> Option<PathBuf> {
     }
 }
 
+/// How long a server's name may take to resolve for [`tcp_reach`].
+pub const RESOLVE_BUDGET: Duration = Duration::from_secs(3);
+/// How long one of its addresses may take to answer.
+pub const CONNECT_TIMEOUT: Duration = Duration::from_millis(1500);
+
 /// Tries the SMB port on `server`. Name resolution gets at most `resolve_budget`, each
 /// address at most `connect_timeout`.
 pub fn tcp_reach(server: &str, resolve_budget: Duration, connect_timeout: Duration) -> Reach {

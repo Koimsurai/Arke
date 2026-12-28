@@ -656,8 +656,12 @@ impl Explorer {
                 entries,
                 sorted_by,
                 complete,
+                cached,
                 ..
             } if generation == current => {
+                if complete && !cached {
+                    self.new_names.listed(&node.model.path);
+                }
                 node.model.set_snapshot(entries, sorted_by, complete) == DeltaOutcome::NeedsRescan
             }
             IoEvent::Delta { generation, delta } if generation == current => {
@@ -667,6 +671,7 @@ impl Explorer {
                     .map(|name| core_tree::join(Some(rel), name))
                     .collect();
                 self.selection.remove_names(&removed);
+                self.new_names.heard(&node.model.path, &delta);
                 node.model.apply_delta(delta) == DeltaOutcome::NeedsRescan
             }
             IoEvent::NeedsRescan { generation } if generation == current => true,

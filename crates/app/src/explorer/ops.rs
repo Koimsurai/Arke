@@ -32,6 +32,7 @@ use crate::shell::{
 mod batch_names;
 mod clipboard;
 mod create;
+mod new_names;
 mod rename;
 mod taken_name;
 mod undo;
@@ -40,6 +41,7 @@ use batch_names::BatchRename;
 pub(crate) use clipboard::CutMarks;
 pub(crate) use create::NewItem;
 use create::PendingCreate;
+pub(crate) use new_names::NewNames;
 #[cfg(test)]
 pub(crate) use rename::typing_problem;
 use rename::{RenameAgain, all_failed_for, name_can_be_retyped};
@@ -2375,6 +2377,7 @@ impl Explorer {
         if let Some(deleted) = &follow.deleted {
             self.awaited.reselect = Some(deleted.clone());
         }
+        self.new_names.sent(&op);
         let (job, progress) = self.track_op(op.verb(), op.subject(), op.listed(), cx);
         spawn_thread("file-op", move || {
             let (follow, op) = follow.around_unlisted(op, &*env.fs);
@@ -2577,11 +2580,12 @@ impl Explorer {
             self.notice.undo = undo_id.map(|id| (text.clone(), id));
             self.notice.text = Some(text);
         }
-        self.finish_rename_in_flight(
-            follow.op.as_deref(),
-            matches!(result, Ok(OpOutcome::Done)),
-            cx,
-        );
+        let done = matches!(result, Ok(OpOutcome::Done));
+        if let Some(op) = follow.op.as_deref() {
+            // Search hits take their new names now (`search_rename.rs`), not from a watcher.
+            self.new_names.ended(op, done && !self.search.mode);
+        }
+        self.finish_rename_in_flight(follow.op.as_deref(), done, cx);
         // Tabs on a renamed folder, in any window, and the favorites go on to its new path.
         let renamed = match follow.op.as_deref() {
             Some(op) => renamed_paths(op, follow.undo.as_ref(), &result),

@@ -1099,6 +1099,57 @@ fn a_refused_rename_brings_the_box_back_with_the_typed_name(cx: &mut TestAppCont
     });
 }
 
+/// #3148: from Enter on the item is shown by its new name, selected, though the list only has it
+/// once the watcher tells; a refused rename shows the old one again.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_new_name_shows_while_the_rename_runs(cx: &mut TestAppContext) {
+    let (view, cx, shell) = refusing_rename_setup(cx, &["a.txt"]);
+    let rows = |v: &Explorer| -> Vec<(String, String, bool)> {
+        let entries = v.view().expect("a list");
+        let row = |e: &Entry| {
+            let shown = v.shown_name_of(e).to_string();
+            (e.name.to_string(), shown, v.row_selected(e))
+        };
+        entries.iter().map(row).collect()
+    };
+    let row = |name: &str, shown: &str, selected| (name.to_owned(), shown.to_owned(), selected);
+    let (go, gate) = flume::unbounded();
+    *shell.op_gate.lock() = Some(gate);
+
+    cx.simulate_keystrokes("home f2");
+    cx.simulate_input("aa");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let running = [
+        row("a.txt", "aa.txt", true),
+        row("busy.txt", "busy.txt", false),
+    ];
+    assert_eq!(view.update(cx, |v, _| rows(v)), running);
+    go.send(()).unwrap();
+    let renamed = [
+        row("aa.txt", "aa.txt", true),
+        row("busy.txt", "busy.txt", false),
+    ];
+    wait_until(cx, &view, "listed", |v| rows(v) == renamed);
+
+    cx.simulate_keystrokes("end f2");
+    cx.simulate_input("free");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let shown = |v: &Explorer| rows(v).pop().map(|(_, shown, _)| shown);
+    assert_eq!(
+        view.update(cx, |v, _| shown(v)).as_deref(),
+        Some("free.txt")
+    );
+    go.send(()).unwrap();
+    wait_until(cx, &view, "refused", |v| v.error.is_some());
+    assert_eq!(
+        view.update(cx, |v, _| shown(v)).as_deref(),
+        Some("busy.txt")
+    );
+}
+
 /// The box doesn't come back over something the user went on to: here another item's rename
 /// (Shift+Tab), which keeps its own box and text, and the notice stays.
 #[gpui::test]

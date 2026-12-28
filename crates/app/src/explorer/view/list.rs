@@ -603,7 +603,7 @@ impl Explorer {
                     .as_ref()
                     .filter(|(name, _)| *name == entry.name)
                     .map(|(_, rename)| rename.clone());
-                let is_selected = self.selection.contains(&entry.name);
+                let is_selected = self.row_selected(entry);
                 let is_cursor = has_ring(cursor == Some(ix), is_selected, chosen);
                 let check = self.check_of(ix, is_selected, cx).map(in_row);
                 // Where an input method's composition shows (`typing.rs`).
@@ -1041,7 +1041,7 @@ impl Explorer {
                     .map(|ix| {
                         let entry = &entries[ix];
                         let k = ix - start;
-                        let is_selected = self.selection.contains(&entry.name);
+                        let is_selected = self.row_selected(entry);
                         let is_cursor = has_ring(cursor == Some(ix), is_selected, chosen);
                         let rename_input = renaming
                             .as_ref()

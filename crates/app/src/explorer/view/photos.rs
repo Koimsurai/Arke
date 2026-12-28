@@ -273,7 +273,7 @@ impl Explorer {
             .filter_map(|(k, &ix)| {
                 let entry = entries.get(ix)?;
                 let cell = *laid.wall.cells.get(ix)?;
-                let is_selected = self.selection.contains(&entry.name);
+                let is_selected = self.row_selected(entry);
                 let state = TileState {
                     selected: is_selected,
                     cursor: has_ring(self.cursor == Some(ix), is_selected, chosen),

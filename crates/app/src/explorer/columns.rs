@@ -649,10 +649,14 @@ impl Explorer {
                 entries,
                 sorted_by,
                 complete,
+                cached,
                 ..
             } if generation == current => {
                 listing.failed = None;
                 let outcome = listing.model.set_snapshot(entries, sorted_by, complete);
+                if complete && !cached {
+                    self.new_names.listed(&listing.model.path);
+                }
                 if !column.placed
                     && let Some(ix) = marked.and_then(|name| listing.model.index_of(&name))
                 {
@@ -662,6 +666,7 @@ impl Explorer {
                 outcome == DeltaOutcome::NeedsRescan
             }
             IoEvent::Delta { generation, delta } if generation == current => {
+                self.new_names.heard(&listing.model.path, &delta);
                 listing.model.apply_delta(delta) == DeltaOutcome::NeedsRescan
             }
             IoEvent::NeedsRescan { generation } if generation == current => true,
@@ -847,7 +852,8 @@ impl Explorer {
                     _ => entry,
                 };
                 let spot = Spot::Level(level, ix);
-                let decor = self.decoration(ix - start, entry, &marks);
+                let shown = self.shown_name_in(entry, Some(&dir));
+                let decor = Decoration::of(ix - start, entry, shown.clone(), &marks);
                 let decor = self.hover_info.watch(spot, decor);
                 let name: Arc<str> = Arc::clone(&entry.name);
                 let parent = dir.clone();
@@ -867,7 +873,7 @@ impl Explorer {
                 self.level_row(level, ("row", ix), current, is_picked.then_some(focused), &told)
                     .map(|row| Self::with_level_menu(row, (dir.clone(), Arc::clone(&name)), cx))
                     .a11y_item(ix, current || is_picked, false, || {
-                        crate::a11y::item_label(&self.shown_name_of(entry), &decor.spoken_tags())
+                        crate::a11y::item_label(&shown, &decor.spoken_tags())
                     })
                     // Its item drags like a list row's (#525).
                     .on_drag(

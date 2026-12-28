@@ -291,13 +291,9 @@ impl Explorer {
         .detach();
     }
 
-    /// The name an item is shown by: a folder's localized name (#370), otherwise its own
-    /// (without the extension unless extensions are shown).
+    /// The name an item of the list is shown by ([`Self::shown_name_in`]).
     pub(crate) fn shown_name_of(&self, entry: &Entry) -> SharedString {
-        match &entry.shown {
-            Some(shown) => SharedString::from(shown.to_string()),
-            None => super::view::cells::shown_name(entry, self.display.show_extensions),
-        }
+        self.shown_name_in(entry, None)
     }
 }
 

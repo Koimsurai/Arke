@@ -17,8 +17,8 @@ use crate::explorer::Explorer;
 use crate::shell::{FileOp, OpOutcome, ShellError, Undo};
 use crate::text_input::{InputEvent, TextInput};
 
-/// A rename sent to the copy engine and not finished yet. The list still shows the old name
-/// until the watcher reports the new one, so an item opened in that moment (Enter or a double
+/// A rename sent to the copy engine and not finished yet. The list still has the old name until
+/// the watcher reports the new one (it only shows the new one, `new_names.rs`), so an item opened in that moment (Enter or a double
 /// click right after naming a new folder) would open a path that is about to be gone: it opens
 /// under its new name once the rename is done instead.
 pub(crate) struct RenameInFlight {

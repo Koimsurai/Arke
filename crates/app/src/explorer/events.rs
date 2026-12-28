@@ -340,6 +340,9 @@ impl Explorer {
                     return;
                 };
                 let outcome = model.set_snapshot(entries, sorted_by, complete);
+                if complete && !cached {
+                    self.new_names.listed(&path);
+                }
                 self.hidden_count = hidden_count;
                 self.showing_cached = cached;
                 if complete {
@@ -440,6 +443,7 @@ impl Explorer {
             return;
         }
         let removed = delta.removed.clone();
+        self.new_names.heard(&model.path, &delta);
         if model.apply_delta(delta) == DeltaOutcome::NeedsRescan {
             self.announce_rescan(cx);
             self.reload(cx);
@@ -574,6 +578,7 @@ impl Explorer {
             self.reload(cx);
             return;
         }
+        self.new_names.listed(&model.path);
         self.selection.remove_names(removed);
         self.after_content_change(cx);
         self.restore_scroll_anchor(anchor);

@@ -245,7 +245,7 @@ fn files_in(dirs: impl Iterator<Item = PathBuf>, ext: &str) -> Vec<(PathBuf, Str
 }
 
 /// The groups of a desktop-entry-style file, in order: each `[name]` and its `key=value` lines.
-fn groups(text: &str) -> Vec<(&str, Vec<(&str, &str)>)> {
+pub(super) fn groups(text: &str) -> Vec<(&str, Vec<(&str, &str)>)> {
     let mut out: Vec<(&str, Vec<(&str, &str)>)> = Vec::new();
     for line in text.lines().map(str::trim) {
         if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {

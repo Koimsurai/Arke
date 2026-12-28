@@ -514,7 +514,7 @@ fn expand(
 
 /// `Exec`'s words, quoting undone as the spec says: double quotes group, and inside them `\`
 /// escapes `"`, `` ` ``, `$` and `\`. `None` for an unclosed quote.
-fn split_exec(exec: &str) -> Option<Vec<String>> {
+pub(super) fn split_exec(exec: &str) -> Option<Vec<String>> {
     let mut words = Vec::new();
     let mut word = String::new();
     let mut in_word = false;

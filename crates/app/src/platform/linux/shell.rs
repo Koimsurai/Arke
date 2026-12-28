@@ -186,10 +186,14 @@ fn share_places(gvfs: &Path) -> Vec<Place> {
         .collect()
 }
 
-/// The type of file `path` is, and the app it opens with.
+/// The app the file at `path` opens with; `None` too for a program, which runs.
 fn default_entry(path: &Path) -> Option<DesktopEntry> {
     let db = MimeDb::system();
-    apps::default_for(db, &db.type_of(path))
+    let mime = db.type_of(path);
+    if apps::runs(db, path, &mime) {
+        return None;
+    }
+    apps::default_for(db, &mime)
 }
 
 fn no_app() -> ShellError {
@@ -590,7 +594,13 @@ impl Shell for SystemShell {
         // How long each step took, for the log line below, as on Windows: an open slow in one
         // folder only (#1059) shows whether it waited for the type and its program or the start.
         let started = std::time::Instant::now();
-        let entry = default_entry(path).ok_or_else(no_app)?;
+        let db = MimeDb::system();
+        let mime = db.type_of(path);
+        if apps::runs(db, path, &mime) {
+            log::info!("opened {}: it is a program", path.display());
+            return self.run_with_files(path, &[]);
+        }
+        let entry = apps::default_for(db, &mime).ok_or_else(no_app)?;
         let found = started.elapsed();
         let files = [path.to_path_buf()];
         let opened = open_with(&entry, &files);
@@ -622,22 +632,32 @@ impl Shell for SystemShell {
         _sort: Option<arke_core::SortSpec>,
     ) -> Vec<(PathBuf, ShellError)> {
         let db = MimeDb::system();
+        let mut failed = Vec::new();
         let mut by_type: HashMap<String, Option<DesktopEntry>> = HashMap::new();
-        let mut entry_of = |path: &Path| {
+        let (mut files, mut entries) = (Vec::new(), Vec::new());
+        for path in paths {
             let mime = db.type_of(path);
-            by_type
+            // Programs run each on its own.
+            if apps::runs(db, path, &mime) {
+                if let Err(err) = self.run_with_files(path, &[]) {
+                    failed.push((path.clone(), err));
+                }
+                continue;
+            }
+            let entry = by_type
                 .entry(mime)
                 .or_insert_with_key(|mime| apps::default_for(db, mime))
-                .clone()
-        };
-        let entries: Vec<Option<DesktopEntry>> = paths.iter().map(|p| entry_of(p)).collect();
+                .clone();
+            files.push(path.clone());
+            entries.push(entry);
+        }
+        let paths = files.as_slice();
         let entry_at = |path: &Path| {
             paths
                 .iter()
                 .position(|p| p == path)
                 .and_then(|i| entries[i].clone())
         };
-        let mut failed = Vec::new();
         // One call per program and folder, as before. (On Windows one program gets the files of
         // several folders in one call, #1979.)
         let key = |p: &Path| entry_at(p).map(|e| (p.parent().map(Path::to_path_buf), e.id));

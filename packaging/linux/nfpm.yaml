@@ -152,6 +152,8 @@ overrides:
       - gstreamer1.0-plugins-base
       - gstreamer1.0-plugins-good
       - gstreamer1.0-libav
+      # RAR and the xz, bzip2 and zstd tars.
+      - libarchive13t64 | libarchive13
   rpm:
     depends:
       - libxcb.so.1()(64bit)
@@ -176,6 +178,8 @@ overrides:
       - gstreamer-plugins-libav
       - gstreamer-plugins-bad
       - gstreamer-plugin-openh264
+      # RAR and the xz, bzip2 and zstd tars. (On Arch pacman itself needs it.)
+      - libarchive.so.13()(64bit)
   archlinux:
     depends:
       - glibc

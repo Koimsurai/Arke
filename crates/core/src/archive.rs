@@ -40,10 +40,8 @@ mod bsdtar;
 mod contents;
 mod dates;
 mod edit;
-#[cfg(windows)]
 mod libarchive;
 mod mark;
-#[cfg(windows)]
 mod rar_sums;
 mod records;
 mod sevenz;
@@ -233,8 +231,13 @@ pub enum ArchiveError {
         #[source]
         source: SystemReaderError,
     },
-    /// Neither archiveint.dll nor tar.exe is available, so this format can't be read at all.
-    #[error("{}", t!("archive.system_missing", format = .format))]
+    /// Neither archiveint.dll nor tar.exe is available, or Linux has no libarchive, so this format
+    /// can't be read at all.
+    #[error("{}", if cfg!(windows) {
+        t!("archive.system_missing", format = .format)
+    } else {
+        t!("archive.library_missing", format = .format)
+    })]
     SystemReaderMissing {
         /// Format label (`RAR`, `tar.xz`...).
         format: &'static str,
@@ -564,10 +567,6 @@ fn rar_part(stem: &str) -> Option<RarPart> {
 }
 
 /// Byte range of the last run of ASCII digits in `stem` (at most 9 digits, so it fits a `u64`).
-#[cfg_attr(
-    all(not(windows), not(test)),
-    expect(dead_code, reason = "RAR sets open through libarchive, Windows only")
-)]
 fn last_digit_run(stem: &str) -> Option<(usize, usize)> {
     let bytes = stem.as_bytes();
     let end = bytes.iter().rposition(u8::is_ascii_digit)? + 1;
@@ -581,10 +580,6 @@ fn last_digit_run(stem: &str) -> Option<(usize, usize)> {
 /// Every volume of the RAR set starting at `first` (`x.part1.rar`, `x.part2.rar`... or the older
 /// `x.rar`, `x.r00`, `x.r01`...), in order and stopping at the first missing one. Just `first` for a
 /// single-volume archive.
-#[cfg_attr(
-    all(not(windows), not(test)),
-    expect(dead_code, reason = "RAR sets open through libarchive, Windows only")
-)]
 fn rar_volumes(first: &Path) -> Vec<PathBuf> {
     let mut out = vec![first.to_path_buf()];
     let Some(name) = first.file_name().and_then(|n| n.to_str()) else {
@@ -1844,7 +1839,7 @@ impl<'a> Places<'a> {
     }
 
     /// Everything goes into the folder `dest`, without a mark.
-    #[cfg(all(test, windows))]
+    #[cfg(test)]
     fn everything(dest: &'a Path) -> Self {
         Self::new(Dest::Folder(dest, &mark::NO_MARK), None)
     }
@@ -3378,9 +3373,13 @@ mod tests {
         bsdtar::tar_exe()
     }
 
-    #[cfg(windows)]
+    /// Makes an archive for a test with the system's `tar`.
     fn run_tar(args: &[&std::ffi::OsStr]) -> bool {
-        system_tar().is_some_and(|tar| {
+        #[cfg(windows)]
+        let tar = system_tar();
+        #[cfg(not(windows))]
+        let tar = Some("tar");
+        tar.is_some_and(|tar| {
             std::process::Command::new(tar)
                 .args(args)
                 .output()
@@ -3428,7 +3427,6 @@ mod tests {
     }
 
     /// One pax record (`LEN key=value\n`, where LEN counts the whole record).
-    #[cfg(windows)]
     fn pax_record(key: &str, value: &str) -> Vec<u8> {
         let body = format!(" {key}={value}\n");
         let mut len = body.len() + 1;
@@ -3441,7 +3439,6 @@ mod tests {
         }
     }
 
-    #[cfg(windows)]
     enum Item<'a> {
         Dir(&'a str),
         File(&'a str, &'a [u8]),
@@ -3449,7 +3446,6 @@ mod tests {
     }
 
     /// A pax tar whose names are UTF-8 pax records (what tar.exe and libarchive read as Unicode).
-    #[cfg(windows)]
     fn write_pax_tar(path: &Path, items: &[Item<'_>]) {
         let mut builder = tar::Builder::new(File::create(path).unwrap());
         for item in items {
@@ -3485,7 +3481,6 @@ mod tests {
         builder.into_inner().unwrap().flush().unwrap();
     }
 
-    #[cfg(windows)]
     fn sample_pax_tar(path: &Path, extra_files: usize) {
         let bodies: Vec<(String, Vec<u8>)> = (0..extra_files)
             .map(|i| (format!("bulk/file_{i}.txt"), vec![b'x'; 10_000]))
@@ -3501,11 +3496,10 @@ mod tests {
         write_pax_tar(path, &items);
     }
 
-    #[cfg(windows)]
     #[test]
     fn system_libarchive_keeps_unicode_names() {
         let Some(api) = libarchive::api() else {
-            return; // Before Windows 11 23H2: no archiveint.dll.
+            return; // Before Windows 11 23H2: no archiveint.dll. A Linux without libarchive.
         };
         let sb = Sandbox::new("libarchive");
         // Uncompressed on purpose: libarchive always accepts no compression, so the name handling
@@ -3628,7 +3622,6 @@ mod tests {
         alone.expect("nobody has it open any more");
     }
 
-    #[cfg(windows)]
     #[test]
     fn system_libarchive_reads_real_xz() {
         let Some(api) = libarchive::api() else {

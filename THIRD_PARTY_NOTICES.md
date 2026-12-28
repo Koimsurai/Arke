@@ -91,7 +91,8 @@ unmodified. `cargo deny check licenses` enforces the allowlist in `deny.toml`, a
 
 Arke contains no RAR decoder. RAR, `.tar.xz`, `.tar.bz2` and `.tar.zst` are read by the copy of
 libarchive that ships with Windows (`System32\archiveint.dll`, or `System32\tar.exe` on older
-versions), loaded or run at run time as part of the operating system.
+versions) or that the Linux distribution installs (`libarchive.so.13`), loaded or run at run time as
+part of the operating system.
 
 ## Files app (MIT): design reference and translations
 

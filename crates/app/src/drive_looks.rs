@@ -4,8 +4,8 @@
 
 //! What each drive's icon shows beyond its being a drive: a disk on a cable, a stick or a disc
 //! (#2421), the icon it was given in Windows (#1882), the lock of a BitLocker drive that is locked
-//! now (#623), and the cross of a mapped drive that isn't connected (#1972) or whose server went
-//! away (#3029).
+//! now (#623), the cross of a mapped drive that isn't connected (#1972) or whose server went
+//! away (#3029), and that a disk isn't mounted (#1702).
 //!
 //! The drive list never waits for any of it: it is asked here, on a thread of its own after the
 //! list is in ([`refresh`]), and only of the local drives, but for an icon set in the registry and
@@ -37,6 +37,8 @@ struct Look {
     locked: bool,
     /// A mapped drive Windows remembers but hasn't connected, or one out of reach.
     unconnected: bool,
+    /// The size of a disk that isn't mounted.
+    unmounted: Option<u64>,
 }
 
 /// The icon a drive was given, at [`FRAMES`].
@@ -70,6 +72,8 @@ struct Ask {
     remote: bool,
     /// It said how full it is, so it can be read. A locked drive can't say.
     ready: bool,
+    /// The size of a disk that isn't mounted: there is nothing more to ask about it.
+    unmounted: Option<u64>,
 }
 
 /// The drive at `root`, for drawing: cheap.
@@ -98,10 +102,21 @@ pub(crate) fn shown_space(root: &Path, space: Option<(u64, u64)>) -> Option<(u64
     space.filter(|_| !is_unconnected(root))
 }
 
-/// The words that say so of a drive that isn't connected, `None` for any other: next to its name,
-/// and read out with it.
+/// Whether `root` is the device file of a disk that isn't mounted: opening it mounts it. Cheap: for
+/// drawing.
+pub(crate) fn is_unmounted(root: &Path) -> bool {
+    with_look(root, |look| look.unmounted.is_some()).unwrap_or(false)
+}
+
+/// The words that say so of a drive that isn't connected or mounted, `None` for any other: next to
+/// its name, and read out with it.
 pub(crate) fn state_text(root: &Path) -> Option<String> {
-    is_unconnected(root).then(|| t!("sidebar.drive_unconnected").into_owned())
+    with_look(root, |look| {
+        let size = look.unmounted.map(arke_core::format::format_size);
+        size.map(|size| t!("sidebar.drive_unmounted", size = size))
+            .or_else(|| look.unconnected.then(|| t!("sidebar.drive_unconnected")))
+            .map(std::borrow::Cow::into_owned)
+    })?
 }
 
 /// What the drive at `root` is, as far as is known. Cheap: for drawing.
@@ -164,6 +179,7 @@ fn note(root: &Path, now: bool, field: fn(&mut Look) -> &mut bool) -> bool {
             own: None,
             locked: false,
             unconnected: false,
+            unmounted: None,
         };
         *field(&mut look) = true;
         looks.push(look);
@@ -229,6 +245,13 @@ fn asks(places: &[Place]) -> Vec<Ask> {
                 root: place.path.clone(),
                 remote,
                 ready: !remote && space.is_some(),
+                unmounted: None,
+            }),
+            PlaceKind::Unmounted { size } => Some(Ask {
+                root: place.path.clone(),
+                remote: false,
+                ready: false,
+                unmounted: Some(size),
             }),
             _ => None,
         })
@@ -237,6 +260,16 @@ fn asks(places: &[Place]) -> Vec<Ask> {
 
 /// Asks everything about one drive. Background thread.
 fn read(shell: &dyn Shell, ask: Ask) -> Look {
+    if ask.unmounted.is_some() {
+        return Look {
+            root: ask.root,
+            kind: DriveLook::default(),
+            own: None,
+            locked: false,
+            unconnected: false,
+            unmounted: ask.unmounted,
+        };
+    }
     let own = shell
         .drive_icon(&ask.root, ask.ready)
         .and_then(|(file, index)| own_frames(shell, &file, index));
@@ -252,6 +285,7 @@ fn read(shell: &dyn Shell, ask: Ask) -> Look {
         unconnected: ask.remote
             && (shell.is_drive_unconnected(&ask.root)
                 || is_unconnected(&ask.root) && shell.is_connection_lost(&ask.root)),
+        unmounted: None,
         root: ask.root,
     }
 }
@@ -277,7 +311,13 @@ fn own_frames(shell: &dyn Shell, file: &Path, index: i32) -> Option<OwnIcon> {
 fn keep(new: Look, cx: &mut App) {
     let shows = |look: &Look| {
         let own = look.own.as_ref().map(|own| own.stamp);
-        (look.kind, look.locked, look.unconnected, own)
+        (
+            look.kind,
+            look.locked,
+            look.unconnected,
+            look.unmounted,
+            own,
+        )
     };
     // One not kept yet is drawn as the plain drive.
     if with_look(&new.root, shows).unwrap_or_default() == shows(&new) {
@@ -349,6 +389,7 @@ mod tests {
             root: PathBuf::from(root),
             remote,
             ready,
+            unmounted: None,
         };
         assert_eq!(
             asks(&places),
@@ -392,6 +433,7 @@ mod tests {
             own: None,
             locked: false,
             unconnected,
+            unmounted: None,
         };
         cx.update(|cx| {
             assert_eq!(shown_space(root, Some((1, 2))), Some((1, 2)));
@@ -413,6 +455,7 @@ mod tests {
             own: None,
             locked: false,
             unconnected: false,
+            unmounted: None,
         };
         cx.update(|cx| {
             keep(stick(DriveLook::Stick), cx);

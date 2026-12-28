@@ -16,7 +16,7 @@ use crate::DriveEvent;
 
 /// How long to wait after a change before reading the table: mounting a disk comes as several
 /// changes within a moment (and a stick with partitions as several mounts).
-const SETTLE: Duration = Duration::from_millis(300);
+pub(super) const SETTLE: Duration = Duration::from_millis(300);
 
 /// Starts watching the mount table; the events come on the returned channel, which closes when
 /// the table can't be watched (`/proc` missing) or the receiver is dropped.
@@ -24,6 +24,7 @@ pub fn watch_drives() -> flume::Receiver<DriveEvent> {
     let (tx, rx) = flume::unbounded();
     // Phones are mounted by gvfs inside its own folder, which the mount table doesn't show.
     super::gvfs_devices::watch(tx.clone());
+    super::udisks::watch(tx.clone());
     crate::spawn_thread("mount-watch", move || run(&tx));
     rx
 }

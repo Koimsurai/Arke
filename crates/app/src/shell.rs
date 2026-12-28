@@ -838,6 +838,15 @@ pub(crate) enum PlaceKind {
     Cloud,
     /// A phone or other portable device (`mtp://`, #292).
     Phone,
+    /// A disk that isn't mounted, of `size` bytes: its path is its device file, and opening that
+    /// mounts it (#1702).
+    #[cfg_attr(
+        not(any(target_os = "linux", test)),
+        expect(dead_code, reason = "Windows has no drives that wait to be mounted")
+    )]
+    Unmounted {
+        size: u64,
+    },
 }
 
 /// How cloud files are kept on this machine (`Shell::set_cloud_pin`).

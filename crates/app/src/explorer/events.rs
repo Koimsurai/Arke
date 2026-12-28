@@ -394,7 +394,7 @@ impl Explorer {
             IoEvent::IsFile { generation, path } if generation == current => {
                 self.arrived_at_file(path, cx);
             }
-            IoEvent::InArchive { generation, place } if generation == current => {
+            IoEvent::LeadsTo { generation, place } if generation == current => {
                 self.go_on_to(place, cx);
             }
             IoEvent::FolderShortcut { generation, path } if generation == current => {

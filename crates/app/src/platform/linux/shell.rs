@@ -21,6 +21,7 @@ use arke_platform::linux::mime::{self, MimeDb};
 use arke_platform::linux::mounts::{self, Mount};
 use arke_platform::linux::terminal::Terminal;
 use arke_platform::linux::time::{LocalTime, local_time};
+use arke_platform::linux::udisks::{self, Volume};
 use arke_platform::linux::user_dirs::{UserDir, user_dir};
 use parking_lot::Mutex;
 
@@ -163,6 +164,41 @@ fn drive_places(all: &[Mount], home: &Path) -> Vec<Place> {
             }
         })
         .collect()
+}
+
+/// The disks that aren't mounted, those in `mounted` left out: one mounted just now may not be off
+/// the list yet.
+fn volume_places(volumes: Vec<Volume>, mounted: &[Mount]) -> Vec<Place> {
+    volumes
+        .into_iter()
+        .filter(|v| !mounted.iter().any(|m| Path::new(&m.source) == v.device))
+        .map(|volume| Place {
+            // Two without a name are told apart by their size.
+            label: volume.name.unwrap_or_else(|| {
+                let size = arke_core::format::format_size(volume.size);
+                format!("{} ({size})", t!("drive.local"))
+            }),
+            path: volume.device,
+            kind: PlaceKind::Unmounted { size: volume.size },
+        })
+        .collect()
+}
+
+/// Mounts disks for the panes that open them. Shares are folders of gvfs here, with nothing to
+/// probe.
+struct Volumes;
+
+impl arke_core::net::NetProbe for Volumes {
+    fn unc(&self, _path: &Path) -> Option<PathBuf> {
+        None
+    }
+    fn reach(&self, _server: &str) -> arke_core::net::Reach {
+        arke_core::net::Reach::Unknown
+    }
+    fn mount(&self, path: &Path) -> Option<std::io::Result<PathBuf>> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        udisks::mount(path)
+    }
 }
 
 /// The shares gvfs has mounted in `gvfs`, as network drives named as Windows' network locations
@@ -471,6 +507,10 @@ impl Shell for SystemShell {
         arke_platform::linux::desktop::font_weights(family)
     }
 
+    fn net_probe(&self) -> Option<Arc<dyn arke_core::net::NetProbe>> {
+        Some(Arc::new(Volumes))
+    }
+
     // Shared folders: gvfs mounts them (`gio mount`), as a desktop's "Connect to Server" does
     // (#1791, #2214).
     fn connects_smb(&self) -> bool {
@@ -562,7 +602,9 @@ impl Shell for SystemShell {
         read_actions_soon();
         let home = arke_platform::paths::home();
         let mut places = folder_places(&home);
-        places.extend(drive_places(&mounts::mounts(), &home));
+        let mounted = mounts::mounts();
+        places.extend(drive_places(&mounted, &home));
+        places.extend(volume_places(udisks::volumes(), &mounted));
         places.extend(share_places(
             &arke_platform::linux::gvfs_devices::gvfs_root(),
         ));

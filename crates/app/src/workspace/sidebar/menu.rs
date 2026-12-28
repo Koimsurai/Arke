@@ -769,6 +769,19 @@ impl Workspace {
             t!("menu.open_in_split"),
             SidebarAction::OpenInSplit(place.clone()),
         ));
+        // Opening a disk that isn't mounted mounts it, and it is another place then.
+        if places
+            .iter()
+            .any(|p| p.path == path && matches!(p.kind, PlaceKind::Unmounted { .. }))
+        {
+            if top && !favorite {
+                items.push(row(
+                    t!("sidebar.hide_place"),
+                    SidebarAction::HidePlace(place),
+                ));
+            }
+            return items;
+        }
 
         // Favorites. "Add" and "Remove" take the same row, so it stays put either way.
         items.push(row(

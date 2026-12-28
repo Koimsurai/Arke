@@ -34,7 +34,8 @@ pub struct Mount {
     pub fs_type: String,
     /// What is mounted: the device for a disk.
     pub source: String,
-    /// The mount's options, then those of its file system (`rw`, `subvolid=257`, `x-gvfs-show`).
+    /// The mount's options, then those of its file system (`rw`, `subvolid=257`), then those only
+    /// programs read (`x-gvfs-show`), which the kernel isn't told ([`Mounts::read`]).
     pub options: Vec<String>,
 }
 
@@ -115,9 +116,47 @@ pub struct WalkPlan {
 pub struct Mounts(pub Vec<Mount>);
 
 impl Mounts {
-    /// This process's mounts now.
+    /// This process's mounts now, with the options `mount` keeps for programs beside the kernel's
+    /// table: none of the `x-` ones of `/etc/fstab` are in mountinfo (#2297).
     pub fn read() -> io::Result<Self> {
-        Ok(Self::parse(&std::fs::read("/proc/self/mountinfo")?))
+        let mut mounts = Self::parse(&std::fs::read("/proc/self/mountinfo")?);
+        if let Ok(utab) = std::fs::read("/run/mount/utab") {
+            mounts.add_user_options(&utab);
+        }
+        Ok(mounts)
+    }
+
+    /// Adds the options in `utab`, libmount's table of what the kernel isn't told: a line of
+    /// `KEY=value` for each mount, the values escaped as mountinfo's. A line is the mount's whose
+    /// point, root and source it names; one left from a mount that is gone matches none.
+    fn add_user_options(&mut self, utab: &[u8]) {
+        for line in utab.split(|b| *b == b'\n') {
+            let value = |key: &[u8]| {
+                line.split(|b| *b == b' ')
+                    .find_map(|field| field.strip_prefix(key)?.strip_prefix(b"="))
+                    .map(unescape)
+            };
+            let (Some(point), Some(options)) = (value(b"TARGET"), value(b"OPTS")) else {
+                continue;
+            };
+            let point = PathBuf::from(OsString::from_vec(point));
+            let root = value(b"ROOT").map(|root| PathBuf::from(OsString::from_vec(root)));
+            let source = value(b"SRC").map(|source| String::from_utf8_lossy(&source).into_owned());
+            // The last mounted there is the one in use.
+            let Some(mount) = self.0.iter_mut().rev().find(|m| {
+                m.point == point
+                    && root.as_ref().is_none_or(|root| *root == m.root)
+                    && source.as_ref().is_none_or(|source| *source == m.source)
+            }) else {
+                continue;
+            };
+            mount.options.extend(
+                options
+                    .split(|b| *b == b',')
+                    .filter(|o| !o.is_empty())
+                    .map(|o| String::from_utf8_lossy(o).into_owned()),
+            );
+        }
     }
 
     /// Parses mountinfo; lines it can't read are left out.
@@ -313,6 +352,25 @@ mod tests {
         assert_eq!(m.source, "/dev/sdb1");
         assert!(m.options.iter().any(|o| o == "errors=remount-ro"));
         assert_eq!(unescape(br"a\040b\134c\0"), b"a b\\c\\0");
+    }
+
+    #[test]
+    fn options_for_programs_come_from_libmounts_table() {
+        let mut m = Mounts::parse(
+            b"45 22 8:17 / /var/mnt/my\\040disk rw - ext4 /dev/sdb1 rw\n\
+              46 22 8:33 / /var/mnt/old rw - ext4 /dev/sdc1 rw\n",
+        );
+        m.add_user_options(
+            b"SRC=/dev/sdb1 TARGET=/var/mnt/my\\040disk ROOT=/ OPTS=x-gvfs-show,x-gvfs-name=My%20Disk\n\
+              SRC=/dev/sdz9 TARGET=/var/mnt/old ROOT=/ OPTS=x-gvfs-hide\n\
+              SRC=/dev/sdc1 TARGET=/gone ROOT=/ OPTS=x-gvfs-show\n\
+              ID=46 TARGET=/var/mnt/old\n",
+        );
+        assert_eq!(
+            m.0[0].options,
+            ["rw", "rw", "x-gvfs-show", "x-gvfs-name=My%20Disk"]
+        );
+        assert_eq!(m.0[1].options, ["rw", "rw"], "another disk was there");
     }
 
     #[test]

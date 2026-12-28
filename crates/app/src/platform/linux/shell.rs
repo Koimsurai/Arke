@@ -147,7 +147,7 @@ fn drive_places(all: &[Mount], home: &Path) -> Vec<Place> {
             } else if remote {
                 mount.source.clone()
             } else {
-                mounts::device_label(&mount.source).unwrap_or_else(|| {
+                mount.name().unwrap_or_else(|| {
                     mount.point.file_name().map_or_else(
                         || t!("drive.local").into_owned(),
                         |n| n.to_string_lossy().into_owned(),

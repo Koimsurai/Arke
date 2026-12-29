@@ -1647,7 +1647,7 @@ impl Shell for FakeShell {
     fn staged_copies(
         &self,
         paths: &[PathBuf],
-        _progress: &OpProgress,
+        _progress: &crate::shell::OpProgress,
     ) -> Result<crate::remote_shell::Staged, ShellError> {
         assert!(
             !self.packing_panics.load(Ordering::Relaxed),

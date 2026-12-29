@@ -32,7 +32,7 @@ pub trait JoinName {
 }
 
 impl JoinName for Path {
-    fn join_name(&self, name: impl AsRef<Path>) -> PathBuf {
+    fn join_name(&self, name: impl AsRef<Self>) -> PathBuf {
         let name = name.as_ref();
         if may_leave(self, name) {
             join_inside(self, name)
@@ -41,7 +41,7 @@ impl JoinName for Path {
         }
     }
 
-    fn with_name(&self, name: impl AsRef<Path>) -> PathBuf {
+    fn with_name(&self, name: impl AsRef<Self>) -> PathBuf {
         match (self.file_name(), self.parent()) {
             (Some(_), Some(folder)) => folder.join_name(name),
             _ => self.join_name(name),

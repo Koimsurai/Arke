@@ -20,7 +20,7 @@
 //! - Only places on this PC's file system, and on a network only where thumbnails are read too.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
@@ -286,6 +286,29 @@ fn tells(event: &WatchEvent) -> bool {
     }
 }
 
+impl Watched {
+    /// Watches the records in `folder`.
+    fn of(fs: &dyn Fs, folder: &Path) -> Self {
+        let (changed_tx, changed) = flume::bounded(1);
+        let watch = fs.watch(
+            folder,
+            Box::new(move |event| {
+                if tells(&event) {
+                    // One waiting to be heard says as much as ten.
+                    let _ = changed_tx.try_send(());
+                }
+            }),
+        );
+        if let Err(err) = &watch {
+            log::info!("version control's records not watched: {err}");
+        }
+        Self {
+            watch: watch.ok(),
+            changed,
+        }
+    }
+}
+
 /// Reads the marks of `listings`; the first is the folder shown. What is found goes to `coming`
 /// as soon as it is.
 fn read(
@@ -370,25 +393,7 @@ fn read(
         .ok()
         .and_then(Option::as_ref)
         .filter(|folder| before.watched.as_ref() != Some(*folder))
-        .map(|folder| {
-            let (changed_tx, changed_rx) = flume::bounded(1);
-            let watch = fs.watch(
-                folder,
-                Box::new(move |event| {
-                    if tells(&event) {
-                        // One waiting to be heard says as much as ten.
-                        let _ = changed_tx.try_send(());
-                    }
-                }),
-            );
-            if let Err(err) = &watch {
-                log::info!("version control's records not watched: {err}");
-            }
-            Watched {
-                watch: watch.ok(),
-                changed: changed_rx,
-            }
-        });
+        .map(|folder| Watched::of(fs, folder));
     Found {
         statuses,
         records,

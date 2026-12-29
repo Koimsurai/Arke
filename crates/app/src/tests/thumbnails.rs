@@ -1394,7 +1394,7 @@ fn a_folder_s_icon_is_read_again_when_icons_change(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     names("cover.ico");
-    cx.update(|_, cx| crate::media::MediaStore::reread_icons(cx));
+    cx.update(|_, cx| crate::media::MediaStore::icons_changed(cx));
     let covers = (PathBuf::from(r"C:\art2364\Covers"), MediaKind::FolderIcon);
     let deadline = Instant::now() + Duration::from_secs(20);
     while !loaded_media(&view, cx).contains(&covers) {
@@ -1418,6 +1418,60 @@ fn a_folder_s_icon_is_read_again_when_icons_change(cx: &mut TestAppContext) {
         asks,
         "read once each time"
     );
+}
+
+/// A program that draws the icons of its files and says that icons changed each time it is asked
+/// for one is asked once for each file, not again for its own news (#3172); a program's icon is
+/// read again for it. F5 asks for all of them again.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_program_that_says_icons_changed_when_asked_is_asked_once(cx: &mut TestAppContext) {
+    crate::type_facts::OWN_ICON.start(|ext| ext == "dwf", || {});
+    let fs = FakeFs::new();
+    let names = ["a.dwf", "b.dwf", "plan.lnk", "tool.exe"];
+    fs.insert_dir(r"C:\art3172", names.map(|name| file(name, 10)).to_vec());
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\art3172");
+    wait_until(cx, &view, "load", loaded(r"C:\art3172"));
+    let asked = || {
+        let icons = shell.icons.lock();
+        names.map(|name| {
+            let file = Path::new(r"C:\art3172").join(name);
+            icons.iter().filter(|icon| **icon == file).count()
+        })
+    };
+    // Frames drawn until each file was asked for as often as `wanted` says, the shell's news
+    // following each answer to one of the program's files.
+    let settle = |cx: &mut VisualTestContext, what: &str, wanted: &dyn Fn([usize; 4]) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut told = 0;
+        // Some frames more: the news of the last answer has to come to nothing.
+        let mut after = 10;
+        while after > 0 {
+            assert!(Instant::now() < deadline, "{what}: {:?}", asked());
+            let [a, b, link, _] = asked();
+            if a + b + link > told {
+                told = a + b + link;
+                cx.update(|_, cx| crate::media::MediaStore::icons_changed(cx));
+            }
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(5));
+            if wanted(asked()) {
+                after -= 1;
+            }
+        }
+    };
+    settle(cx, "the first look", &|[a, b, link, tool]| {
+        a > 0 && b > 0 && link > 0 && tool > 1
+    });
+    let [a, b, link, _] = asked();
+    assert_eq!([a, b, link], [1; 3], "not for its own news");
+
+    cx.simulate_keystrokes("f5");
+    settle(cx, "F5", &|[a, b, link, _]| a > 1 && b > 1 && link > 1);
+    let [a, b, link, _] = asked();
+    assert_eq!([a, b, link], [2; 3], "once for F5");
 }
 
 /// An Internet shortcut shows the icon its `[InternetShortcut]` section names (#1286): `IconFile`

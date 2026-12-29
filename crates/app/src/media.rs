@@ -892,6 +892,19 @@ impl MediaKey {
         self.path.to_str()?.strip_prefix(TYPE_ICON_PREFIX)
     }
 
+    /// Whether this is an icon the shell may have another program draw for this one file: of a
+    /// type whose icon is the file's own ([`OWN_ICON`]), or a shortcut's, which may lead to one.
+    /// Programs and icon files have theirs in the file.
+    fn is_drawn_for_its_file(&self) -> bool {
+        self.kind == MediaKind::SystemIcon
+            && self.type_icon_extension().is_none()
+            && self.path.extension().is_none_or(|ext| {
+                !["exe", "ico", "url"]
+                    .iter()
+                    .any(|own| ext.eq_ignore_ascii_case(own))
+            })
+    }
+
     fn thumb_key(&self) -> ThumbKey {
         ThumbKey {
             path: self.path.clone(),
@@ -2059,6 +2072,19 @@ impl MediaStore {
     /// names is written over, so an icon read too early, or not there yet, stayed as it was until
     /// Arke was started again (#2364). What is shown stays until the new icon comes.
     pub(crate) fn reread_icons(cx: &mut App) {
+        Self::reread_icons_of(|_| true, cx);
+    }
+
+    /// Windows says that icons changed: [`Self::reread_icons`], but for those another program may
+    /// draw for one file ([`MediaKey::is_drawn_for_its_file`]). Asked for one, such a program may
+    /// say that icons changed itself; asked again for that, it would say so again, without end, and
+    /// the desktop draws its icons anew each time (#3172). They are read again on F5 and when their
+    /// file changes.
+    pub(crate) fn icons_changed(cx: &mut App) {
+        Self::reread_icons_of(|key| !key.is_drawn_for_its_file(), cx);
+    }
+
+    fn reread_icons_of(which: impl Fn(&MediaKey) -> bool, cx: &mut App) {
         system_look::reread(|_| true, cx);
         let Some(store) = Self::existing(cx) else {
             return;
@@ -2071,15 +2097,15 @@ impl MediaStore {
                         | MediaKind::FolderIcon
                         | MediaKind::AppBadge
                         | MediaKind::Chosen
-                )
+                ) && which(key)
             };
-            store.stale_icons = store
-                .decoded
-                .keys()
-                .filter(|key| icon(key))
-                .map(|key| (key.clone(), false))
-                .chain(store.icons.in_flight().into_iter().map(|key| (key, true)))
-                .collect();
+            // One left out now may still have to be read again since F5.
+            store.stale_icons.retain(|key, _| !icon(key));
+            let kept = store.decoded.keys().map(|key| (key.clone(), false));
+            let being_read = store.icons.in_flight().into_iter().map(|key| (key, true));
+            store
+                .stale_icons
+                .extend(kept.chain(being_read).filter(|(key, _)| icon(key)));
             if !store.stale_icons.is_empty() {
                 store.resend = true;
                 store.open_frame(cx);

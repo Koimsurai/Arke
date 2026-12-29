@@ -499,7 +499,7 @@ fn on_media_inserted(drive: &Path) {
 }
 
 /// The shell's notices this window is registered for, with new delivery: `wparam` is the notice's
-/// handle, `lparam` the id of the process that sent it.
+/// handle, `lparam` what the shell needs with it to hand it over. Neither says who sent it.
 fn on_shell_notice(wparam: WPARAM, lparam: LPARAM) {
     let mut pidls: *mut *mut ITEMIDLIST = std::ptr::null_mut();
     let mut event = 0i32;

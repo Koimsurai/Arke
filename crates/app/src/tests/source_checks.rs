@@ -888,6 +888,12 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
         2,
         "the path bar: \"...\", and a folder in the bar or its menu",
     ),
+    (
+        "explorer/picking.rs",
+        0,
+        1,
+        "a picker, which goes to what is dropped",
+    ),
     ("explorer/view.rs", 0, 1, "the list's background"),
     (
         "explorer/view/context_bar.rs",
@@ -1313,6 +1319,14 @@ const SHARED_STATE: &[(&str, &str)] = &[
     (
         "platform/linux/icons.rs MENU_ICON_PX",
         "the size More options' icons are made at, read when they are made; never drawn",
+    ),
+    (
+        "picker.rs ON_THE_WAY",
+        "answers programs don't have yet, which quitting waits for; never drawn",
+    ),
+    (
+        "picker.rs COMING",
+        "windows about to open, which quitting asks about; never drawn",
     ),
     (
         "platform/linux/instance.rs ACTIVATION_TOKEN",

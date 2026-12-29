@@ -9,6 +9,7 @@
 mod admin;
 mod clipboard;
 mod drag_out;
+pub(crate) mod file_dialogs;
 mod file_ops;
 pub(crate) mod http;
 mod icons;

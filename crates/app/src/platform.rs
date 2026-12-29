@@ -35,6 +35,9 @@
 #[cfg(windows)]
 pub(crate) mod context_menu;
 pub(crate) mod hotkey;
+// Showing the file dialogs of other programs, which only the desktops of Linux let one do.
+#[cfg(target_os = "linux")]
+pub(crate) use linux::file_dialogs;
 pub(crate) mod http;
 pub(crate) mod sys;
 pub(crate) mod takeover;

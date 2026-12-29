@@ -106,6 +106,19 @@ pub(crate) fn folder_name(path: &Path) -> String {
     crate::remote_shell::phone_name(path).unwrap_or_else(|| arke_core::path::shown_name(path))
 }
 
+/// What each of `folders` is called in a list of them all: its name, and where another one has the
+/// same, the name of the folder it is in.
+pub(crate) fn told_apart(folders: &[PathBuf]) -> Vec<(String, Option<String>)> {
+    let names: Vec<String> = folders.iter().map(|path| folder_name(path)).collect();
+    (names.iter().zip(folders))
+        .map(|(name, path)| {
+            let shared = names.iter().filter(|other| *other == name).count() > 1;
+            let of = path.parent().filter(|_| shared).map(folder_name);
+            (name.clone(), of)
+        })
+        .collect()
+}
+
 /// A share's default name: `\\nas\docs` -> "docs (nas)".
 pub(crate) fn share_label(share: &Path) -> String {
     let s = share.to_string_lossy();

@@ -781,7 +781,7 @@ impl Explorer {
         self.pc_query.cancel();
         let serial = self.pc_query.serial;
         // The index has names only: `content:` is left out (the result area says so).
-        let query = iq::without_content(&self.query).trim().to_string();
+        let query = self.pickable_text(iq::without_content(&self.query).trim().to_string());
         // Before the query looks at an index: what is recorded from here on is told.
         let back = self
             .pc_query
@@ -817,7 +817,7 @@ impl Explorer {
         };
         self.pc_query.best = best;
         self.pc_query.task = Some(cx.spawn(async move |this, cx| {
-            let found = search.await;
+            let mut found = search.await;
             let _ = this.update(cx, |this, cx| {
                 if this.pc_query.serial != serial {
                     return;
@@ -831,6 +831,7 @@ impl Explorer {
                     full(found.exact.len()),
                     full(found.similar.as_ref().map_or(0, Vec::len)),
                 );
+                this.keep_pickable_hits(&mut found);
                 let results = to_results(found, this.search.service.current_gen());
                 if this.show_search_results(results, why) {
                     cx.notify();

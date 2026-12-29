@@ -603,6 +603,8 @@ impl Explorer {
         } else if !self.query.is_empty() || self.search.mode {
             self.reset_filter(cx);
             self.resolve_cursor();
+        } else if self.picking.is_some() {
+            cx.emit(ExplorerEvent::PickCancel);
         } else {
             self.selection.clear();
             self.drop_level_pick();
@@ -631,7 +633,9 @@ impl Explorer {
                 .map(|(path, _)| path)
                 .collect();
             if files.len() > 1 {
-                self.open_files(files, cx);
+                if !self.accept_pick(cx) {
+                    self.open_files(files, cx);
+                }
                 return;
             }
         }
@@ -769,6 +773,8 @@ impl Explorer {
         }
         if is_dir {
             self.navigate(path, NavKind::New, cx);
+        } else if self.picking.is_some() {
+            self.pick_index(ix, &path, cx);
         } else if cfg!(target_family = "wasm")
             && !arke_core::archive_path::in_archive(&path)
             && path
@@ -802,6 +808,10 @@ impl Explorer {
     }
 
     fn open_file_sorted(&self, path: PathBuf, sort: Option<arke_core::SortSpec>, cx: &mut App) {
+        // Nothing starts a program from a picker.
+        if self.picking.is_some() {
+            return;
+        }
         if arke_core::archive_path::in_archive(&path) {
             self.open_packed(vec![path], cx);
             return;
@@ -878,6 +888,9 @@ impl Explorer {
     /// window. Shortcuts open one by one (one to a folder opens it in Arke). A single file
     /// takes [`Self::open_file`]'s way.
     pub(crate) fn open_files(&self, mut paths: Vec<PathBuf>, cx: &mut App) {
+        if self.picking.is_some() {
+            return;
+        }
         if paths.len() < 2 {
             if let Some(path) = paths.pop() {
                 self.open_file(path, cx);
@@ -974,6 +987,7 @@ impl Explorer {
             && !event.first_mouse
             && !(m.control || m.shift || m.alt || m.platform)
             && self.renaming.is_none()
+            && self.picking.is_none()
             && !crate::prefs::single_click()
             && let Some(name) = self.hover_key(ix)
             && self.is_only_selected(&name)
@@ -996,11 +1010,7 @@ impl Explorer {
         // Double-click opens. In single-click mode, opening happens on release (`on_row_click`), so
         // don't open again here: the second click would land on whatever is under the cursor in
         // the new folder. Only the even clicks of a quick run are double-clicks.
-        if is_double_click(event.click_count)
-            && !m.control
-            && !m.shift
-            && !crate::prefs::single_click()
-        {
+        if is_double_click(event.click_count) && !m.control && !m.shift && !self.opens_on_click() {
             if m.alt {
                 // Alt+double-click: Properties of the selection it is in, as in File Explorer
                 // (#337). Not again if its first click already opened them (#493).
@@ -1085,12 +1095,7 @@ impl Explorer {
     ) -> bool {
         let m = event.modifiers();
         let previous = self.press.last_open.take();
-        if crate::prefs::single_click()
-            && m.alt
-            && !m.control
-            && !m.shift
-            && self.renaming.is_none()
-        {
+        if self.opens_on_click() && m.alt && !m.control && !m.shift && self.renaming.is_none() {
             // Alt+click: Properties of the selection the press made, not opening it, as in File
             // Explorer. Its double-click is two clicks, and the first one already opened the
             // window (#493).
@@ -1101,8 +1106,7 @@ impl Explorer {
             }
             return true;
         }
-        if !crate::prefs::single_click() || m.control || m.shift || m.alt || self.renaming.is_some()
-        {
+        if !self.opens_on_click() || m.control || m.shift || m.alt || self.renaming.is_some() {
             return false;
         }
         self.press.on_release = None;

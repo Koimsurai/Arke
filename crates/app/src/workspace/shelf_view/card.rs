@@ -39,7 +39,7 @@ use crate::shelf::{Shelf, ShelfItem, ShelfStore};
 use crate::theme;
 use crate::workspace::Workspace;
 use crate::workspace::sidebar::{Sidebar, SidebarAction};
-use crate::workspace::sidebar_keys::{NavRow, Part};
+use crate::workspace::sidebar_keys::{NavRow, Open, Part};
 
 /// What an item's key among the sidebar's rows starts with; its path follows, so the cursor stays
 /// on it when one before it goes.
@@ -586,21 +586,17 @@ impl Sidebar {
                 }),
             );
         let (open, menu) = (item.path.clone(), item.path.clone());
-        let row = self.nav_row(
-            row,
-            item_key(&name),
-            false,
-            move || NavRow {
-                depth: 1,
-                expanded: None,
-                open: Rc::new(move |this, window, cx| this.open_from_shelf(&open, window, cx)),
-                expand: None,
-                menu: Some(Rc::new(move |this, cx| this.shelf_item_menu(&menu, cx))),
-                pin: None,
-                section: None,
-            },
-            self.workspace.clone(),
-        );
+        let row = self.nav_row(row, item_key(&name), false, move || NavRow {
+            depth: 1,
+            expanded: None,
+            open: Open::window(move |this, window, cx| {
+                this.open_from_shelf(&open, window, cx);
+            }),
+            expand: None,
+            menu: Some(Rc::new(move |this, cx| this.shelf_item_menu(&menu, cx))),
+            pin: None,
+            section: None,
+        });
         match self.props.view.as_ref() {
             Some(view) if !item.missing => {
                 let dragged = DraggedFiles::from_shelf(

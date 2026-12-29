@@ -15,11 +15,12 @@
 //! `mimeapps.list`.
 
 use std::ffi::OsStr;
-use std::io::{self, Write as _};
-use std::os::unix::ffi::OsStrExt as _;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+
+use super::desktop_config::{Edits, exec_word, load, read_optional, save, value, write_atomically};
 
 /// The types folders go by: the standard one, and the older name some programs still ask for.
 pub const FOLDER_TYPES: [&str; 2] = [super::mime::DIRECTORY, "x-directory/normal"];
@@ -116,9 +117,9 @@ pub struct Changed {
 /// `exe arg` to answer for the file manager. What it replaces goes in the record first; a
 /// registration that is there already writes nothing. Blocking file work.
 pub fn register(places: &Places, desktop_id: &str, exe: &Path, arg: &str) -> io::Result<Changed> {
-    let mut backup = load(&places.backup)?.unwrap_or_default();
+    let mut backup = load::<Backup>(&places.backup)?.unwrap_or_default();
     let before = backup.clone();
-    let mut edits = Edits::default();
+    let mut edits = Edits::of(DEFAULTS);
     for mime in FOLDER_TYPES {
         let file = places.counting_list(mime)?;
         let text = edits.text(&file)?;
@@ -168,9 +169,9 @@ pub fn register(places: &Places, desktop_id: &str, exe: &Path, arg: &str) -> io:
 /// removes Arke's activation file, and the record. Without a record only Arke's activation file
 /// goes, if it is there. Blocking file work.
 pub fn unregister(places: &Places, desktop_id: &str) -> io::Result<Changed> {
-    let backup = load(&places.backup)?;
+    let backup = load::<Backup>(&places.backup)?;
     let mut changed = Changed::default();
-    let mut edits = Edits::default();
+    let mut edits = Edits::of(DEFAULTS);
     for replaced in backup.iter().flat_map(|b| &b.defaults) {
         let text = edits.text(&replaced.file)?;
         if default_value(text, &replaced.mime).and_then(first_id) == Some(desktop_id) {
@@ -213,70 +214,9 @@ pub fn service_is_ours(places: &Places) -> bool {
         .is_some_and(|text| is_ours(&text))
 }
 
-/// The lists being changed, each read once and written once.
-#[derive(Default)]
-struct Edits(Vec<(PathBuf, String, bool)>);
-
-impl Edits {
-    /// The text of `file` (empty when there is none yet), as changed so far.
-    fn text(&mut self, file: &Path) -> io::Result<&str> {
-        Ok(&self.entry(file)?.1)
-    }
-
-    /// Sets `mime`'s default in `file` to `value`, or takes it out.
-    fn set(&mut self, file: &Path, mime: &str, value: Option<&str>) -> io::Result<()> {
-        let entry = self.entry(file)?;
-        entry.1 = with_default(&entry.1, mime, value);
-        entry.2 = true;
-        Ok(())
-    }
-
-    fn entry(&mut self, file: &Path) -> io::Result<&mut (PathBuf, String, bool)> {
-        let at = if let Some(at) = self.0.iter().position(|(f, _, _)| f == file) {
-            at
-        } else {
-            let text = read_optional(file)?.unwrap_or_default();
-            self.0.push((file.to_path_buf(), text, false));
-            self.0.len() - 1
-        };
-        Ok(&mut self.0[at])
-    }
-
-    /// Writes the lists that changed; how many.
-    fn write(self) -> io::Result<usize> {
-        let mut written = 0;
-        for (file, text, changed) in self.0 {
-            if changed {
-                write_atomically(&file, &text)?;
-                written += 1;
-            }
-        }
-        Ok(written)
-    }
-}
-
-/// The value of `mime` in the defaults group of the `mimeapps.list` text `text`: the last one, as
-/// GLib reads a key given twice.
+/// The default for `mime` in the `mimeapps.list` text `text`.
 fn default_value<'t>(text: &'t str, mime: &str) -> Option<&'t str> {
-    let mut inside = false;
-    let mut found = None;
-    for line in text.lines().map(str::trim) {
-        if line.starts_with('[') {
-            inside = line == DEFAULTS;
-        } else if inside && let Some(value) = value_of(line, mime) {
-            found = Some(value);
-        }
-    }
-    found
-}
-
-/// The value of the line `line` (trimmed) when it sets `key`.
-fn value_of<'l>(line: &'l str, key: &str) -> Option<&'l str> {
-    if line.starts_with('#') {
-        return None;
-    }
-    let (k, v) = line.split_once('=')?;
-    (k.trim() == key).then_some(v.trim())
+    value(text, DEFAULTS, mime)
 }
 
 /// The first desktop file id of a value (`a.desktop;b.desktop;`).
@@ -300,58 +240,6 @@ fn ours_first(current: Option<&str>, id: &str) -> String {
     out
 }
 
-/// `text` with `mime` in the defaults group set to `value`, or taken out for `None`; every other
-/// line stays as it is. A key given twice is left once. The group is added at the end when there
-/// is none.
-fn with_default(text: &str, mime: &str, value: Option<&str>) -> String {
-    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
-    let entry = value.map(|v| format!("{mime}={v}"));
-    match lines.iter().position(|l| l.trim() == DEFAULTS) {
-        None => {
-            if let Some(entry) = entry {
-                if lines.last().is_some_and(|l| !l.trim().is_empty()) {
-                    lines.push(String::new());
-                }
-                lines.push(DEFAULTS.to_owned());
-                lines.push(entry);
-            }
-        }
-        Some(start) => {
-            let end = lines[start + 1..]
-                .iter()
-                .position(|l| l.trim_start().starts_with('['))
-                .map_or(lines.len(), |at| start + 1 + at);
-            let set: Vec<usize> = (start + 1..end)
-                .filter(|&i| value_of(lines[i].trim(), mime).is_some())
-                .collect();
-            if let Some((&first, rest)) = set.split_first() {
-                for &i in rest.iter().rev() {
-                    lines.remove(i);
-                }
-                match entry {
-                    Some(entry) => lines[first] = entry,
-                    None => {
-                        lines.remove(first);
-                    }
-                }
-            } else if let Some(entry) = entry {
-                // After the group's last line, not after the blank lines that part it from the
-                // next group.
-                let at = (start + 1..end)
-                    .rev()
-                    .find(|&i| !lines[i].trim().is_empty())
-                    .map_or(start + 1, |i| i + 1);
-                lines.insert(at, entry);
-            }
-        }
-    }
-    let mut out = lines.join("\n");
-    if !out.is_empty() {
-        out.push('\n');
-    }
-    out
-}
-
 /// The activation file that starts `exe arg` for the file manager's bus name.
 fn service_text(exe: &Path, arg: &str) -> String {
     format!(
@@ -362,79 +250,9 @@ fn service_text(exe: &Path, arg: &str) -> String {
     )
 }
 
-/// `word` for an activation file's `Exec=`, which the bus splits as a shell does: as it is when
-/// that keeps it whole, else in single quotes.
-fn exec_word(word: &OsStr) -> String {
-    let text = String::from_utf8_lossy(word.as_bytes());
-    let plain = !text.is_empty()
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"-_./=:,+@%".contains(&b));
-    if plain {
-        text.into_owned()
-    } else {
-        format!("'{}'", text.replace('\'', r"'\''"))
-    }
-}
-
 /// Whether the activation file text `text` is one Arke wrote.
 fn is_ours(text: &str) -> bool {
     text.lines().next() == Some(MARK)
-}
-
-/// The text of `path`; `None` when there is no such file.
-fn read_optional(path: &Path) -> io::Result<Option<String>> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(err),
-    }
-}
-
-/// Arke's record; `None` when there is none.
-fn load(path: &Path) -> io::Result<Option<Backup>> {
-    let Some(text) = read_optional(path)? else {
-        return Ok(None);
-    };
-    serde_json::from_str(&text)
-        .map(Some)
-        .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))
-}
-
-fn save(path: &Path, backup: &Backup) -> io::Result<()> {
-    let text = serde_json::to_string_pretty(backup)
-        .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
-    write_atomically(path, &text)
-}
-
-/// Writes `text` to `path` through a file beside it renamed over it, so a reader never sees half
-/// of it; with the old file's permissions. A file linked from elsewhere (a dotfiles folder) is
-/// written where it is, so the link stays.
-fn write_atomically(path: &Path, text: &str) -> io::Result<()> {
-    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let dir = path
-        .parent()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no folder to write in"))?;
-    std::fs::create_dir_all(dir)?;
-    let mut temp = path.clone().into_os_string();
-    temp.push(".arke-new");
-    let temp = PathBuf::from(temp);
-    let written = write_over(&temp, &path, text);
-    if written.is_err() {
-        let _ = std::fs::remove_file(&temp);
-    }
-    written
-}
-
-/// Writes `text` to `temp`, then renames it over `path`.
-fn write_over(temp: &Path, path: &Path, text: &str) -> io::Result<()> {
-    let mut file = std::fs::File::create(temp)?;
-    file.write_all(text.as_bytes())?;
-    file.sync_all()?;
-    if let Ok(meta) = std::fs::metadata(path) {
-        std::fs::set_permissions(temp, meta.permissions())?;
-    }
-    std::fs::rename(temp, path)
 }
 
 #[cfg(test)]
@@ -442,6 +260,10 @@ mod tests {
     use super::*;
 
     const ARKE: &str = "io.github.koimsurai.Arke.desktop";
+
+    fn with_default(text: &str, mime: &str, value: Option<&str>) -> String {
+        super::super::desktop_config::with_value(text, DEFAULTS, mime, value)
+    }
 
     fn places(root: &Path, desktops: &[&str]) -> Places {
         Places {

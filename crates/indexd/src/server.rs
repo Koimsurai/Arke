@@ -23,7 +23,9 @@ use crate::proto::{self, Agreed, Reply, Request};
 use crate::sec::{OwnedHandle, SecurityDescriptor, is_plain_sid, token_user_sid};
 use arke_core::journal::Cursor;
 use arke_core::wide;
-use windows::Win32::Foundation::{ERROR_PIPE_CONNECTED, HANDLE, INVALID_HANDLE_VALUE};
+use windows::Win32::Foundation::{
+    ERROR_NO_DATA, ERROR_PIPE_CONNECTED, HANDLE, INVALID_HANDLE_VALUE,
+};
 use windows::Win32::Security::{RevertToSelf, SECURITY_ATTRIBUTES, TOKEN_QUERY};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAGS_AND_ATTRIBUTES, FILE_GENERIC_READ,
@@ -206,16 +208,11 @@ impl Server {
         self.watch_idle()?;
         log::info!("listening on {}", self.config.pipe_name);
         loop {
-            // SAFETY: current is a valid pipe handle in synchronous mode.
-            let connected = unsafe { ConnectNamedPipe(current.0, None) };
+            let came = client_came(&current);
             if self.stopped() {
                 return Ok(());
             }
-            if let Err(err) = connected
-                && err.code() != ERROR_PIPE_CONNECTED.to_hresult()
-            {
-                log::warn!("connect failed: {err}");
-                std::thread::sleep(Duration::from_millis(50));
+            if !came {
                 continue;
             }
             let next = self
@@ -613,6 +610,31 @@ pub(crate) fn profiles_dir() -> Option<PathBuf> {
     })
 }
 
+/// Waits for a client on `pipe`: whether one is there to be served.
+fn client_came(pipe: &OwnedHandle) -> bool {
+    // SAFETY: pipe is a valid pipe handle in synchronous mode.
+    let Err(err) = (unsafe { ConnectNamedPipe(pipe.0, None) }) else {
+        return true;
+    };
+    if err.code() == ERROR_PIPE_CONNECTED.to_hresult() {
+        return true;
+    }
+    if err.code() == ERROR_NO_DATA.to_hresult() {
+        // A client connected and left before this. The instance reports it until it is
+        // disconnected, and takes nobody else meanwhile.
+        log::debug!("a client left before it was served");
+        // SAFETY: pipe is a valid pipe handle.
+        match unsafe { DisconnectNamedPipe(pipe.0) } {
+            Ok(()) => return false,
+            Err(err) => log::warn!("disconnect failed: {err}"),
+        }
+    } else {
+        log::warn!("connect failed: {err}");
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    false
+}
+
 struct PipeIo<'a>(&'a OwnedHandle);
 
 impl PipeIo<'_> {
@@ -823,6 +845,58 @@ mod tests {
         assert!(!PipeIo(&server).client_gone());
         drop(client);
         assert!(PipeIo(&server).client_gone());
+    }
+
+    /// A client that is gone again before the server waits for one costs only its own connection:
+    /// the next one gets in (#2683).
+    #[test]
+    fn a_client_that_leaves_at_once_does_not_keep_others_out() {
+        let name = wide(test_pipe("left"));
+        // SAFETY: name is NUL-terminated; default security.
+        let server = OwnedHandle(unsafe {
+            CreateNamedPipeW(
+                PCWSTR(name.as_ptr()),
+                PIPE_ACCESS_DUPLEX,
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+                1,
+                4096,
+                4096,
+                0,
+                None,
+            )
+        });
+        assert!(!server.0.is_invalid());
+        let connect = || {
+            // SAFETY: name is NUL-terminated and valid for the call.
+            unsafe {
+                CreateFileW(
+                    PCWSTR(name.as_ptr()),
+                    FILE_GENERIC_READ.0 | FILE_WRITE_DATA.0,
+                    FILE_SHARE_MODE(0),
+                    None,
+                    OPEN_EXISTING,
+                    FILE_FLAGS_AND_ATTRIBUTES(0),
+                    None,
+                )
+            }
+            .map(OwnedHandle)
+        };
+        drop(connect().unwrap());
+        assert!(!client_came(&server), "it had left");
+        // Taken only while the server waits: the instance was closed to clients until then.
+        std::thread::scope(|scope| {
+            let waiting = scope.spawn(|| client_came(&server));
+            let started = Instant::now();
+            let next = loop {
+                if let Ok(client) = connect() {
+                    break client;
+                }
+                assert!(started.elapsed() < Duration::from_secs(5), "kept out");
+                std::thread::sleep(Duration::from_millis(10));
+            };
+            assert!(waiting.join().unwrap(), "the next one is taken");
+            drop(next);
+        });
     }
 
     #[test]

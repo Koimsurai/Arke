@@ -96,8 +96,9 @@ pub(crate) fn archive_visual(ext: &str, size: Pixels) -> AnyElement {
 /// icon its file has in the list ([`archive_type`]); a drive is drawn as what it is, or with the
 /// icon it was given in Windows, and with a lock while BitLocker has it locked or a cross while it
 /// isn't connected; a server by what it speaks. With the system's icons
-/// ([`crate::system_look`]) a drive has the system's, which shows all of that itself; only one
-/// that isn't connected keeps Arke's, as the system isn't asked about it.
+/// ([`crate::system_look`]) a drive has the system's, which shows all of that itself; one that
+/// isn't connected has the one File Explorer shows for all of those, as the drive itself isn't
+/// asked about: what was read of it while it was connected says nothing of now (#3029).
 pub(crate) fn place_visual(
     path: &Path,
     icon: Icon,
@@ -110,7 +111,11 @@ pub(crate) fn place_visual(
     let color = color.into();
     if is_drive(path, icon) && system_look::is_on() {
         let root = path.to_path_buf();
-        let drive = SystemIcon::Drive(root.clone());
+        let drive = if drive_looks::is_unconnected(path) {
+            SystemIcon::UnconnectedDrive
+        } else {
+            SystemIcon::Drive(root.clone())
+        };
         return system_look::icon(
             || drive,
             size,

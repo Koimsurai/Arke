@@ -874,6 +874,8 @@ pub(crate) enum SystemIcon {
     Type(String),
     /// The drive with this root.
     Drive(PathBuf),
+    /// Any mapped drive that isn't connected.
+    UnconnectedDrive,
 }
 
 /// The operation that redoes `op` once its undo `undo` has run: it replays what actually completed

@@ -194,6 +194,50 @@ fn a_drive_whose_server_goes_away_is_marked(cx: &mut TestAppContext) {
     wait_for_mark(cx, false);
 }
 
+/// #3029: with the system's icons too, one whose server goes away has the icon File Explorer gives
+/// such drives, in the sidebar and on Home, in place of the one read while it was connected, which
+/// comes back with the server.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
+fn a_drive_whose_server_goes_away_has_the_systems_icon_for_that(cx: &mut TestAppContext) {
+    use crate::shell::SystemIcon;
+
+    /// Waits until as many drives as there are have the icon of `now`, and none that of `other`.
+    fn wait_for_icon(cx: &mut VisualTestContext, now: &SystemIcon, other: &SystemIcon) {
+        let id = |of: &SystemIcon| -> &'static str { format!("system-icon {of:?}").leak() };
+        let (now, other) = (id(now), id(other));
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while cx.debug_bounds(now).is_none() || cx.debug_bounds(other).is_some() {
+            assert!(Instant::now() < deadline, "{now} expected");
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    let Window { shell, cx, .. } = window(cx);
+    let z = PathBuf::from(Z);
+    let (away, here) = (SystemIcon::UnconnectedDrive, SystemIcon::Drive(z.clone()));
+    shell.unconnected_drives.lock().clear();
+    cx.cx.update(crate::workspace::reload_places_everywhere);
+    wait_for_mark(cx, false);
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.file_icons = crate::settings::FileIcons::System, cx);
+        });
+    });
+    open_home(cx, false);
+    wait_for_icon(cx, &here, &away);
+
+    // Windows still says that it is connected; Arke found that it doesn't answer.
+    cx.cx
+        .update(|cx| crate::drive_looks::set_unconnected(&z, true, cx));
+    wait_for_icon(cx, &away, &here);
+    assert!(reads(cx, "TreeItem", &unconnected_name()), "in words too");
+    cx.cx
+        .update(|cx| crate::drive_looks::set_unconnected(&z, false, cx));
+    wait_for_icon(cx, &here, &away);
+}
+
 /// Expanding it in the sidebar connects it; it closes again when that fails, with its arrow, and
 /// the pane says why over the folder it shows.
 #[gpui::test]

@@ -1999,6 +1999,7 @@ impl Shell for WinShell {
             // own icon has the cross for it (#1972).
             SystemIcon::Drive(root) if net::is_unconnected(root) => None,
             SystemIcon::Drive(root) => icons::drive(root, px),
+            SystemIcon::UnconnectedDrive => icons::unconnected_drive(px),
         }
     }
 

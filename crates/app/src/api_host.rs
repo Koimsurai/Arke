@@ -130,6 +130,8 @@ fn api_cli_reply(json: &str) -> Vec<u8> {
         Ok(request) => request,
         Err(error) => return api::error_reply(&error),
     };
+    // The user answers it: no Arke answers it by itself.
+    let asks_user = cfg!(target_os = "linux") && matches!(request, api::Request::Pick(_));
     let message = api::encode_request(&api::absolute(request));
     match instance::ask(&message, instance::CLIENT_TIMEOUT) {
         instance::Asked::Replied(reply) => return reply,
@@ -138,7 +140,7 @@ fn api_cli_reply(json: &str) -> Vec<u8> {
     }
     // Nothing is running: what needs no window is answered here, as are requests that fail.
     let local = api::answer(message.as_bytes(), api::Target::LastUsed, &api::NotRunning);
-    if local.action.is_none() {
+    if local.action.is_none() && !asks_user {
         return local.reply;
     }
     if !start_background_arke() {
@@ -155,10 +157,27 @@ fn api_cli_reply(json: &str) -> Vec<u8> {
     api_unavailable()
 }
 
+/// Asks the user for files, when `json` is a `pick`; `None` for another request, or one that can't
+/// be read. On the thread that answers requests.
+#[cfg(target_os = "linux")]
+pub(crate) fn pick(
+    json: &str,
+    queue: &flume::Sender<crate::picker::Asked>,
+) -> Option<instance::Reply> {
+    let Ok(api::Request::Pick(pick)) = api::parse(json.as_bytes()) else {
+        return None;
+    };
+    let token = platform::sys::take_activation_token();
+    Some(match crate::picker::ask(queue, pick.wish, token) {
+        Some(asking) => instance::Reply::Later(asking),
+        None => instance::Reply::Data(api_unavailable()),
+    })
+}
+
 fn api_unavailable() -> Vec<u8> {
     api::error_reply(&api::ApiError::new(
         api::ErrorCode::Unavailable,
-        "Arke did not answer in time",
+        "Arke did not answer in time, or ended first",
     ))
 }
 

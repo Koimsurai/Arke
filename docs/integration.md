@@ -56,7 +56,8 @@ echo {"v":1,"cmd":"state"} | arke.exe --api -
 - When no Arke is running, `state` replies `{"v":1,"windows":[]}` and `commands` is answered
   without starting Arke. `open` and `run` start Arke in the background first, and then do what
   was asked. `search` needs a running Arke and replies `unavailable` when there is none; it doesn't
-  start Arke. Nor does `rename_text`, which replies `not_renaming`.
+  start Arke. Nor does `rename_text`, which replies `not_renaming`. `pick` starts Arke in the
+  background and opens no other window than its own.
 - `open` and `run` act on the Arke window used last.
 - A relative `path` is taken from the folder the command runs in.
 - `arke.exe "D:\Folder"` keeps working as before (in single window mode it opens a tab in the
@@ -76,6 +77,7 @@ ignored.
 | `run` | `id` (a command id) | Runs a command palette command in the window's active pane |
 | `commands` | none | Lists the ids and names `run` takes, so tools don't have to hard-code them |
 | `search` | `query` (required), `limit` (default `50`, at most `1000`), `path` (a folder, optional), `kind` (`"file"` or `"folder"`, optional), `scope` (optional) | Searches the whole computer's index, as the This PC search does, or everything below the folder `path`, as its Subfolders search does, and replies with the best matches |
+| `pick` | `mode` (required) and more, see below | Linux only so far. Shows Arke's window for choosing files, a folder or where to save, and replies once the user has chosen |
 | `rename_text` | `text` (required), `caret` (default: the end) | Replaces the text in the rename box open in the window's active pane; renames nothing by itself |
 
 `search` details:
@@ -134,6 +136,56 @@ ignored.
 - With no rename box open there the reply is the error `not_renaming`. Clicking into another
   program closes the box, so send it from a hotkey over `WM_COPYDATA`, which keeps the focus in
   Arke, rather than from a console.
+
+`pick` details:
+
+```json
+{
+  "v": 1,
+  "cmd": "pick",
+  "mode": "save",
+  "app": "org.example.Editor",
+  "title": "Save a copy",
+  "parent": "x11:3a00007",
+  "folder": "/home/me/Work",
+  "name": "notes.txt",
+  "extension": "txt",
+  "filters": [
+    { "name": "Text", "patterns": ["*.txt", "*.md"] },
+    { "name": "Images", "mime": ["image/*"] }
+  ],
+  "filter": 0,
+  "choices": [
+    { "id": "encoding", "label": "Encoding", "value": "utf8",
+      "options": [{ "id": "utf8", "label": "UTF-8" }, { "id": "latin1", "label": "Western" }] },
+    { "id": "backup", "label": "Keep a backup", "value": "false" }
+  ],
+  "accept": "Save copy",
+  "confirm_replace": true
+}
+```
+
+| Field | What it is |
+| --- | --- |
+| `mode` | Required. `"open"` (files that exist), `"folder"` or `"save"` (a folder and a name) |
+| `multiple` | `open` and `folder`: several may be chosen. Default `false` |
+| `app` | Your program: the name of its desktop entry without `.desktop`. Its icon and name are shown, and Arke remembers the last folder for it. Left out, nothing is remembered |
+| `title` | The window's title. Default: Arke's own for the mode |
+| `parent` | Your window, which Arke's stays above: `x11:` and the window's id in hexadecimal, or `wayland:` and its handle from the xdg-foreign protocol, as for the desktop portals. Any other text is ignored |
+| `folder` | The full path of the folder to start in. One that doesn't exist is ignored |
+| `name` | `save`: the name it starts with. A name, no path |
+| `names` | `folder`: the names of files your program is going to put in the folder. The reply then has one path for each, in this order, `name (2)` where one is taken |
+| `extension` | `save`: what a name typed without an extension gets. Default: what the chosen type says |
+| `filters` | The types of files to choose from. Each has a `name` and `patterns` (`*` and `?`, `[pP]`), `mime` types or both. Upper and lower case are the same |
+| `filter` | Which of `filters` it starts with, from `0`. Default `0` |
+| `choices` | More settings of yours to show in the window. With `options` it is a list, without a check box whose `value` is `"true"` or `"false"` |
+| `accept` | The text of the button that answers |
+| `confirm_replace` | `save`: ask before a name that is taken is given. Default `true` |
+
+- The command line waits for the user, for as long as they take. Ending it closes the window.
+- Arke neither makes nor writes the file saved; it only gives you the path.
+- Only the command line can ask: over `WM_COPYDATA` the reply is `unavailable`, and on Windows it
+  always is for now.
 
 ## Replies
 
@@ -254,6 +306,16 @@ and `null` for a folder, or when the index doesn't know it. No match is an empty
 when Arke can't tell: a folder that wasn't searched to its end in time, or a query with a folder's
 name in it (`docs\report`).
 
+### `pick`
+
+```json
+{ "v": 1, "paths": ["/home/me/Work/notes.txt"], "filter": 0, "choices": { "encoding": "utf8", "backup": "false" } }
+```
+
+`paths` holds full paths, and is empty when the user cancelled. `filter` is there when the request
+had `filters`, and `choices` when it had some. A name on Linux that isn't valid UTF-8 can't be
+written in JSON: its odd bytes come as `U+FFFD`.
+
 ### Errors
 
 ```json
@@ -262,13 +324,13 @@ name in it (`docs\report`).
 
 | `code` | When |
 | --- | --- |
-| `bad_request` | Not valid JSON, not an object, a field missing or of the wrong type, an `open` path that isn't a full path, a `search` with an empty `query` or a `tag:` in it, a `limit` below 1, an unknown `scope` or `kind` or a `path` that isn't a folder, or a `rename_text` no name can hold |
+| `bad_request` | Not valid JSON, not an object, a field missing or of the wrong type, an `open` path that isn't a full path, a `search` with an empty `query` or a `tag:` in it, a `limit` below 1, an unknown `scope` or `kind` or a `path` that isn't a folder, a `rename_text` no name can hold, or a `pick` with an unknown `mode`, a `folder` that isn't a full path, a path in `name` or `names`, or a `filter` that isn't there |
 | `unknown_command` | An unknown `cmd`, or a `run` id no command has |
 | `unsupported_version` | `v` is not `1` |
 | `not_allowed` | `run` of a command that changes files |
 | `not_found` | `open`, or `search` below, a path that doesn't exist |
 | `not_renaming` | `rename_text` with no rename box open in the window's active pane |
-| `unavailable` | Command line: Arke is running but didn't answer in time. `search`: sent as `WM_COPYDATA`, no Arke is running, the This PC index is off or not built yet, or the search didn't finish in time |
+| `unavailable` | Command line: Arke is running but didn't answer in time. `search`: sent as `WM_COPYDATA`, no Arke is running, the This PC index is off or not built yet, or the search didn't finish in time. `pick`: sent as `WM_COPYDATA`, on Windows, or Arke couldn't show its window or ended before the user chose |
 
 `message` is English text for people; tools should look at `code`.
 

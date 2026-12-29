@@ -1321,6 +1321,14 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "the size More options' icons are made at, read when they are made; never drawn",
     ),
     (
+        "picker.rs ON_THE_WAY",
+        "answers programs don't have yet, which quitting waits for; never drawn",
+    ),
+    (
+        "picker.rs COMING",
+        "windows about to open, which quitting asks about; never drawn",
+    ),
+    (
         "platform/linux/instance.rs ACTIVATION_TOKEN",
         "the token of the request being served, handed to GPUI; never drawn",
     ),

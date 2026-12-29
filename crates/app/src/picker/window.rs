@@ -164,6 +164,7 @@ pub(super) fn open(
         window_decorations: Some(crate::chrome::DECORATIONS),
         focus: true,
         app_id: crate::app_windows::window_app_id(),
+        foreign_parent: request.parent.clone(),
         window_min_size: Some(min),
         is_minimizable: false,
         window_background: if theme::mica() {

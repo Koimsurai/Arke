@@ -17,7 +17,8 @@
 //! left by a crashed Arke, which refuses connections, is replaced only under it.
 //!
 //! On the socket, each part is framed by its length: a request is the activation token its sender
-//! was started with (empty when none), then the message; the reply is one frame.
+//! was started with (empty when none), then the message; the reply is one frame, or two where the
+//! first says that the second takes as long as the user does.
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
@@ -361,6 +362,24 @@ impl Connection {
             .ok_or_else(|| io::ErrorKind::UnexpectedEof.into())
     }
 
+    /// Lets the next [`Self::read_reply`] take any time (client).
+    pub fn wait_without_limit(&self) -> io::Result<()> {
+        self.stream.set_read_timeout(None)
+    }
+
+    /// Tells when the client hangs up, from another thread (server). Its request is read by then.
+    pub fn hang_up_watch(&self) -> io::Result<HangUp> {
+        // The timeout is the socket's, which both handles share.
+        self.stream.set_read_timeout(None)?;
+        self.stream.try_clone().map(HangUp)
+    }
+
+    /// Ends the connection, for a [`HangUp`] as well.
+    pub fn hang_up(self) {
+        // An error: it has ended already.
+        let _ = self.stream.shutdown(std::net::Shutdown::Both);
+    }
+
     /// Reads a client's request (server); `None` when it hung up without sending one, as
     /// [`Endpoint::exists`] does.
     pub fn read_request(&mut self) -> io::Result<Option<Incoming>> {
@@ -372,6 +391,17 @@ impl Connection {
         let mut out = Vec::with_capacity(4 + bytes.len());
         write_frame(&mut out, bytes)?;
         self.stream.write_all(&out)
+    }
+}
+
+/// Waits for the end of a [`Connection`].
+pub struct HangUp(UnixStream);
+
+impl HangUp {
+    /// Blocks until either end hangs up, however the process there ended.
+    pub fn wait(mut self) {
+        // A client says nothing more once it has asked; what it says all the same is ignored.
+        let _ = io::copy(&mut self.0, &mut io::sink());
     }
 }
 

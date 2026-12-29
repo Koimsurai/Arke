@@ -10,7 +10,7 @@ use gpui::Modifiers;
 use super::kit::{draw, drawn, in_w, key, p, refresh, settle};
 use super::screen::Screen;
 use super::*;
-use crate::picker::{self, Answer, Choice, Filter, Mode, Outcome, Picker, Reply, Request};
+use crate::picker::{self, Answer, Choice, Filter, Mode, Outcome, Picker, Request};
 
 const OPEN: Mode = Mode::Open { several: false };
 const FOLDER: Mode = Mode::Folder {
@@ -31,6 +31,7 @@ pub(super) fn request(mode: Mode) -> Request {
         mode,
         app: "org.example.App".into(),
         title: None,
+        parent: None,
         folder: Some(p(r"C:\w")),
         filters: Vec::new(),
         filter: 0,
@@ -66,10 +67,18 @@ fn files() -> Arc<FakeFs> {
 
 pub(super) struct Shown<'a> {
     view: Entity<Explorer>,
-    answer: flume::Receiver<Outcome>,
+    answer: picker::Answers,
     /// The program's end: dropped, it is gone.
     program: Option<flume::Sender<()>>,
     pub(super) cx: &'a mut VisualTestContext,
+}
+
+/// Asks for files as a program does.
+fn ask(cx: &mut TestAppContext, services: Services, request: Request) -> picker::Asking {
+    cx.update(|cx| {
+        let queue = picker::serve(services, cx);
+        picker::ask(&queue, request, None).expect("Arke isn't quitting")
+    })
 }
 
 /// Opens a picker for `request` and waits for its list.
@@ -83,9 +92,7 @@ pub(super) fn show(cx: &mut TestAppContext, fs: Arc<FakeFs>, request: Request) -
         shell: Arc::new(FakeShell::default()),
         remotes: crate::remote_shell::test_remotes(),
     };
-    let (reply, answer) = Reply::new();
-    let (program, gone) = flume::bounded(1);
-    cx.update(|cx| picker::open(services, request, reply, gone, cx));
+    let asking = ask(cx, services, request);
     for _ in 0..2000 {
         cx.run_until_parked();
         if !cx.windows().is_empty() {
@@ -108,8 +115,8 @@ pub(super) fn show(cx: &mut TestAppContext, fs: Arc<FakeFs>, request: Request) -
     super::screen::connect(cx);
     Shown {
         view,
-        answer,
-        program: Some(program),
+        answer: asking.answers,
+        program: Some(asking.wanted),
         cx,
     }
 }
@@ -198,7 +205,7 @@ impl Shown<'_> {
         let mut got = None;
         let answer = self.answer.clone();
         super::kit::wait(self.cx, "the answer", |_| {
-            got = answer.try_recv().ok();
+            got = answer.try_recv().ok().map(|(outcome, _)| outcome);
             got.is_some()
         });
         got.expect("waited for")
@@ -440,18 +447,18 @@ fn a_program_gone_before_the_window_gets_none(cx: &mut TestAppContext) {
         shell: Arc::new(FakeShell::default()),
         remotes: crate::remote_shell::test_remotes(),
     };
-    let (reply, answer) = Reply::new();
-    let (program, gone) = flume::bounded(1);
-    drop(program);
-    cx.update(|cx| picker::open(services, request(OPEN), reply, gone, cx));
+    let picker::Asking {
+        answers, wanted, ..
+    } = ask(cx, services, request(OPEN));
+    drop(wanted);
     for _ in 0..2000 {
         cx.run_until_parked();
-        if !answer.is_empty() {
+        if !answers.is_empty() {
             break;
         }
         std::thread::sleep(Duration::from_millis(5));
     }
-    assert_eq!(answer.try_recv(), Ok(Outcome::Cancelled));
+    assert_eq!(answers.try_recv().unwrap().0, Outcome::Cancelled);
     assert!(cx.windows().is_empty());
 }
 

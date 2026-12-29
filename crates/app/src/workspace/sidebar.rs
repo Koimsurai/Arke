@@ -62,7 +62,7 @@ mod tree;
 mod tree_run;
 
 pub(super) use favorites::{favorite_label, home_favorites, recycle_menu};
-pub(super) use foot::{Place as DrawnAt, Shape, noting};
+pub(super) use foot::{Place as DrawnAt, RESTART_ROW, Shape, noting};
 pub(super) use layout::{SectionRuns, TABS_GIVE_WAY, scrolling};
 pub(super) use menu::{MenuFor, SidebarMenu, file_menu};
 pub(super) use sections::{section_hidden, section_label, section_menu};

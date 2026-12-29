@@ -300,7 +300,7 @@ impl Sidebar {
         let count = if folded { theme::s_20() } else { Pixels::ZERO };
         let chrome = theme::s_8() * 2. + theme::s_4() * 2. + theme::icon_sm() + count;
         let room = self.places_width() - frame_inset() * 2. - chrome;
-        cut_off(name, theme::FW_STRONG, room, cx)
+        cut_off(name, theme::FW_STRONG, theme::fs_14(), room, cx)
     }
 
     /// A group's title. A click folds the group or opens it (remembered), and it drags the group.

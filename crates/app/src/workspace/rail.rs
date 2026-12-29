@@ -1641,17 +1641,16 @@ impl Sidebar {
 }
 
 /// The new-version dot on the Settings button.
-pub(super) fn update_dot(cx: &App) -> Option<AnyElement> {
-    crate::update::UpdateState::has_news(cx).then(|| {
-        div()
-            .absolute()
-            .top(crate::theme::scaled_px(6.))
-            .right(crate::theme::scaled_px(6.))
-            .size(crate::theme::scaled_px(7.))
-            .rounded(theme::R_FULL)
-            .bg(theme::signal())
-            .into_any_element()
-    })
+pub(super) fn update_dot() -> AnyElement {
+    div()
+        .debug_selector(|| "update-dot".to_owned())
+        .absolute()
+        .top(crate::theme::scaled_px(6.))
+        .right(crate::theme::scaled_px(6.))
+        .size(crate::theme::scaled_px(7.))
+        .rounded(theme::R_FULL)
+        .bg(theme::signal())
+        .into_any_element()
 }
 
 #[cfg(test)]

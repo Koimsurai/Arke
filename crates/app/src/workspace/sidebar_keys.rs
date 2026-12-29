@@ -32,7 +32,7 @@ use gpui::{
 };
 
 use super::Workspace;
-use super::sidebar::Run;
+use super::sidebar::{RESTART_ROW, Run};
 use crate::a11y::A11yExt as _;
 use crate::key_reorder::KeyMove;
 use crate::keynav::step_around;
@@ -337,6 +337,20 @@ impl SidebarKeys {
         let rows = self.rows.borrow();
         rows.get(key).is_some_and(|(.., part)| *part == Part::Foot)
             && !super::shelf_view::is_item(key)
+            && key != RESTART_ROW
+    }
+
+    /// Where the row with `key` is among the rows in order, if it is drawn.
+    fn place_of(&self, key: &str) -> Option<usize> {
+        if !self.rows.borrow().contains_key(key) {
+            return None;
+        }
+        self.ordered().iter().position(|(row, _)| row == key)
+    }
+
+    /// Whether the cursor is on the row with `key`.
+    fn cursor_on(&self, key: &str) -> bool {
+        self.cursor.borrow().as_ref().is_some_and(|row| row == key)
     }
 
     /// Where the row with `key` was last drawn.
@@ -746,10 +760,16 @@ impl Workspace {
             return;
         }
         // The bottom row's buttons are side by side: up from any of them is what is above the row,
-        // the last item of the Shelf's card while it is open.
-        if self.cursor_in_foot(cx) {
+        // a waiting update's button, or the last item of the Shelf's card while it is open.
+        let foot = self.cursor_in_foot(cx);
+        let restart = self.sidebar.read(cx).keys.place_of(RESTART_ROW);
+        if let Some(restart) = restart.filter(|_| foot) {
+            self.move_sidebar_cursor(|_, _| Some(restart), cx);
+            return;
+        }
+        if foot || self.sidebar.read(cx).keys.cursor_on(RESTART_ROW) {
             if !self.to_last_on_shelf(cx) {
-                let start = self.foot_start(cx);
+                let start = restart.or_else(|| self.foot_start(cx));
                 self.move_sidebar_cursor(|_, _| start?.checked_sub(1), cx);
             }
             return;
@@ -1116,6 +1136,28 @@ impl super::sidebar::Sidebar {
         row: impl FnOnce() -> NavRow,
         ws: gpui::WeakEntity<Workspace>,
     ) -> Stateful<Div> {
+        self.nav_row_marked(el, key, here, row, ws, |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(theme::r_8())
+                    .border_1()
+                    .border_color(theme::signal_line()),
+            )
+        })
+    }
+
+    /// The same for a row with a shape or an edge of its own: `mark` shows the cursor on it.
+    pub(super) fn nav_row_marked(
+        &self,
+        el: Stateful<Div>,
+        key: SharedString,
+        here: bool,
+        row: impl FnOnce() -> NavRow,
+        ws: gpui::WeakEntity<Workspace>,
+        mark: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
+    ) -> Stateful<Div> {
         let keys = &self.keys;
         if here {
             *keys.here.borrow_mut() = Some(key.clone());
@@ -1155,15 +1197,6 @@ impl super::sidebar::Sidebar {
                 .absolute()
                 .size_full(),
         )
-        .when(cursor, |d| {
-            d.aria_active_descendant().child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .rounded(theme::r_8())
-                    .border_1()
-                    .border_color(theme::signal_line()),
-            )
-        })
+        .when(cursor, |d| mark(d.aria_active_descendant()))
     }
 }

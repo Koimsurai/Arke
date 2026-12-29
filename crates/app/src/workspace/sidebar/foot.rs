@@ -39,6 +39,9 @@ use crate::workspace::sidebar_keys::{Expand, NavRow, Open, RowMenu};
 use crate::workspace::workspace_card::Look;
 use crate::workspace_icon::{self, WorkspaceIcon};
 
+/// The key of the restart button over the row (`Sidebar::foot_restart`), for the keyboard.
+pub(in crate::workspace) const RESTART_ROW: &str = "restart-to-update";
+
 /// Where the buttons are drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::workspace) enum Shape {
@@ -278,10 +281,7 @@ impl Sidebar {
             .gap(theme::s_4())
             // Its bottom lines up with the paper's.
             .pb(theme::paper_gap())
-            // A downloaded update waits: its restart, over the row while it does.
-            .children(crate::workspace::update_page::restart_badge(cx).map(|badge| {
-                div().flex().flex_none().child(badge)
-            }))
+            .children(self.foot_restart(cx))
             .child(
                 marked(div())
                     .debug_selector(|| "sidebar-foot".to_owned())
@@ -341,11 +341,67 @@ impl Sidebar {
         )
     }
 
-    /// Settings: a dot on it says there is news of an update.
+    /// "Restart to update" over the row, while an update downloaded in the background waits. A
+    /// button, not a row like the tabs above it: round ends, its text in the middle, in the
+    /// accent.
+    fn foot_restart(&self, cx: &App) -> Option<AnyElement> {
+        use crate::components::{Button, ButtonVariant};
+        let (label, admin) = crate::workspace::update_page::restart_offer(cx)?;
+        let (inset, pad) = (theme::s_2(), theme::s_8());
+        // Beside the text: the button's edge and padding, and its icon.
+        let chrome = (inset + px(1.) + pad) * 2. + theme::icon() + theme::s_6();
+        let (weight, size) = (theme::FW_STRONG, theme::fs_13());
+        let cut = super::tree::cut_off(&label, weight, size, self.places_width() - chrome, cx);
+        let button = Button::new("update-badge-restart", label)
+            .variant(ButtonVariant::PrimaryOutline)
+            .map(|b| {
+                if admin {
+                    b.uac_shield()
+                } else {
+                    b.icon(Icon::Update)
+                }
+            })
+            .when_some(cut, |b, label| b.tooltip(crate::workspace::tooltip(label)))
+            .on_click(|_, _, cx| {
+                cx.stop_propagation();
+                crate::update_quiet::restart_now(cx);
+            })
+            .w_full()
+            .h(theme::h_ctl_md())
+            .px(pad)
+            .rounded(theme::R_FULL)
+            .text_size(size)
+            .font_weight(weight)
+            .into_div();
+        let row = || NavRow {
+            depth: 0,
+            expanded: None,
+            open: Rc::new(|_, _, cx| crate::update_quiet::restart_now(cx)),
+            expand: None,
+            menu: None,
+            pin: None,
+            section: None,
+        };
+        // The cursor's usual outline would be lost on the button's own.
+        let button = self.nav_row_marked(
+            button,
+            RESTART_ROW.into(),
+            false,
+            row,
+            self.workspace.clone(),
+            |d| d.shadow(theme::focus_ring()),
+        );
+        Some(div().flex_none().px(inset).child(button).into_any_element())
+    }
+
+    /// Settings: a dot on it says there is news of an update, unless [`Self::foot_restart`] over
+    /// the row says it.
     pub(in crate::workspace) fn foot_settings(&self, shape: Shape, cx: &App) -> AnyElement {
         let open = self.props.settings_open;
         let title = t!("settings.title").into_owned();
-        let label = if crate::update::UpdateState::has_news(cx) {
+        let news = crate::update::UpdateState::has_news(cx)
+            && (shape == Shape::Rail || !crate::workspace::update_page::restart_offered(cx));
+        let label = if news {
             crate::a11y::item_label(&title, &[t!("update.badge")])
         } else {
             title
@@ -371,7 +427,7 @@ impl Sidebar {
             lit: open,
         };
         let el = Self::foot_button(button, shape, glyph(Icon::Settings, open))
-            .children(crate::workspace::rail::update_dot(cx))
+            .children(news.then(crate::workspace::rail::update_dot))
             .tooltip(crate::workspace::tooltip(tip))
             .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
                 // Ctrl: a new tab behind, as for a folder (#591), and never closes it.

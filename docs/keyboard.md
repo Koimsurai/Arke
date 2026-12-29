@@ -157,8 +157,8 @@ screen reader announces the row under it.
 | Esc | Go back to the file list without opening anything |
 
 In the row of buttons at the bottom (Settings, the workspaces, the Shelf, the Recycle Bin), Left and
-Right go from button to button, and Up leaves the row: to the last item of the Shelf's card while it
-is open, else to the last row above.
+Right go from button to button, and Up leaves the row: to "Restart to update" while it is shown over
+the row, else to the last item of the Shelf's card while it is open, else to the last row above.
 
 On an item of the Shelf's card:
 

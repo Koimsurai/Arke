@@ -91,7 +91,7 @@ in the module that needs it.
 
 | Component | Sizes | States |
 | --- | --- | --- |
-| `Button` | Small (26, 12 px text), Regular (32, 14 px text); Subtle is always 24 | Primary and Danger filled; Standard and DangerOutline outlined in `line_strong` or `danger`; Subtle, Quiet and QuietDanger without a fill until hovered. Hover `wash` (filled: `accent_hover`), pressed `wash_strong` (`accent_pressed`), disabled gray |
+| `Button` | Small (26, 12 px text), Regular (32, 14 px text); Subtle is always 24 | Primary and Danger filled; Standard and DangerOutline outlined in `line_strong` or `danger`; PrimaryOutline outlined in `signal_line` on `signal_tint`, filled with `signal` when hovered; Subtle, Quiet and QuietDanger without a fill until hovered. Hover `wash` (filled: `accent_hover`), pressed `wash_strong` (`accent_pressed`), disabled gray |
 | `IconButton` | Small 20 (12 px icon), Compact 24, Medium 26, Large 32 (16 px icons) | Hover `wash_strong` (quiet: `wash`, icon lights up), pressed `wash_strong` with the icon in the text color, `selected` stays pressed, disabled `text_disabled` |
 | `Toggle` | 26 high | On: `wash_strong` and the text color; off: subtle icon, `wash` under the pointer |
 | `Switch` | 40 by 20, 14 px thumb | On: accent track; off: `wash_strong` track, `line_strong` edge; disabled gray; the thumb slides over `FAST` |

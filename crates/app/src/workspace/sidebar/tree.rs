@@ -513,7 +513,7 @@ impl Sidebar {
             Pixels::ZERO
         };
         let room = self.places_width() - frame - indent - row_chrome();
-        cut_off(label, gpui::FontWeight::NORMAL, room, cx)
+        cut_off(label, gpui::FontWeight::NORMAL, theme::fs_14(), room, cx)
     }
 
     /// A folder row's icon, its own if it has one. The sidebar draws the active pane's icons, so
@@ -1593,15 +1593,17 @@ fn map_drive_button(cx: &mut Context<Sidebar>) -> impl IntoElement + use<> {
     .tooltip_below(t!("sidebar.add_location"))
 }
 
-/// The whole `label` when a row of the sidebar with `room` for it, in this `weight`, cuts it off.
+/// The whole `label` when a row of the sidebar with `room` for it, in this `weight` and `size`,
+/// cuts it off.
 pub(super) fn cut_off(
     label: &str,
     weight: gpui::FontWeight,
+    size: Pixels,
     room: Pixels,
     cx: &App,
 ) -> Option<SharedString> {
     cx.text_system()
-        .line_wrapper(theme::ui_font_at(weight), theme::fs_14())
+        .line_wrapper(theme::ui_font_at(weight), size)
         .should_truncate_line(label, room, "", gpui::TruncateFrom::End)
         .map(|_| SharedString::from(label.to_owned()))
 }

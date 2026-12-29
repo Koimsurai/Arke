@@ -46,12 +46,38 @@ pub enum ButtonVariant {
     /// Outlined in the danger color: opens something destructive without shouting next to the
     /// other cards ("Remove Arke from this PC").
     DangerOutline,
+    /// Outlined in the accent on a faint tint of it, and filled under the pointer: the one thing
+    /// waiting to be pressed among rows that aren't buttons ("Restart to update" in the sidebar).
+    PrimaryOutline,
 }
 
 impl ButtonVariant {
     /// Whether the button is filled (its text is in the color drawn on the accent).
     const fn filled(self) -> bool {
         matches!(self, Self::Primary | Self::Danger)
+    }
+
+    /// `d` with the fill and the outline the button has at rest.
+    fn at_rest(self, d: Stateful<Div>, enabled: bool) -> Stateful<Div> {
+        let outlined = |d: Stateful<Div>, color| d.border_1().border_color(color);
+        match (self, enabled) {
+            // A filled button that can't be used turns gray rather than fading: a faded accent
+            // lets Mica show through and still reads as the one to press.
+            (Self::Primary | Self::Danger, false) => d.bg(theme::fill_disabled()),
+            (Self::Primary, true) => d.bg(theme::signal()),
+            (Self::Danger, true) => d.bg(theme::danger()),
+            (Self::Standard, true) => outlined(d, theme::line_strong()),
+            (Self::DangerOutline, true) => outlined(d, theme::danger()),
+            (Self::PrimaryOutline, true) => {
+                outlined(d.bg(theme::signal_tint()), theme::signal_line())
+            }
+            // An outline that can't be used keeps its shape, fainter.
+            (Self::Standard | Self::DangerOutline | Self::PrimaryOutline, false) => {
+                outlined(d, theme::line())
+            }
+            (Self::Soft, _) => d.bg(theme::wash()),
+            (Self::Subtle | Self::Quiet | Self::QuietDanger, _) => d,
+        }
     }
 }
 
@@ -266,23 +292,7 @@ impl Button {
             .text_size(look.text_size)
             .text_color(look.text)
             .focus_visible(|s| s.shadow(theme::focus_ring()))
-            .map(|d| match (style, enabled) {
-                // A filled button that can't be used turns gray rather than fading: a faded
-                // accent lets Mica show through and still reads as the one to press.
-                (ButtonVariant::Primary | ButtonVariant::Danger, false) => {
-                    d.bg(theme::fill_disabled())
-                }
-                (ButtonVariant::Primary, true) => d.bg(theme::signal()),
-                (ButtonVariant::Danger, true) => d.bg(theme::danger()),
-                (ButtonVariant::Standard, true) => d.border_1().border_color(theme::line_strong()),
-                (ButtonVariant::DangerOutline, true) => d.border_1().border_color(theme::danger()),
-                // An outline that can't be used keeps its shape, fainter.
-                (ButtonVariant::Standard | ButtonVariant::DangerOutline, false) => {
-                    d.border_1().border_color(theme::line())
-                }
-                (ButtonVariant::Soft, _) => d.bg(theme::wash()),
-                (ButtonVariant::Subtle | ButtonVariant::Quiet | ButtonVariant::QuietDanger, _) => d,
-            })
+            .map(|d| style.at_rest(d, enabled))
             .when(enabled, |d| {
                 d.cursor_pointer()
                     .hover(move |s| s.bg(look.hover).text_color(look.hover_text))
@@ -384,6 +394,7 @@ impl Look {
             }
             ButtonVariant::Standard | ButtonVariant::Soft => (theme::text(), theme::text()),
             ButtonVariant::DangerOutline => (theme::danger(), theme::danger()),
+            ButtonVariant::PrimaryOutline => (theme::signal(), theme::on_signal()),
             ButtonVariant::Subtle | ButtonVariant::Quiet => (theme::text_muted(), theme::text()),
             ButtonVariant::QuietDanger => (theme::text_muted(), theme::danger()),
         };
@@ -405,6 +416,7 @@ impl Look {
                 (theme::wash_strong(), theme::wash_strong())
             }
             ButtonVariant::DangerOutline => (theme::danger_surface(), theme::danger_surface()),
+            ButtonVariant::PrimaryOutline => (theme::signal(), theme::accent_pressed()),
         };
         Self {
             height,

@@ -8,9 +8,9 @@
 //! of one window per file. The verb's own registration (`MultiSelectModel`: Player, Document or
 //! Single) decides how they reach the program: Windows runs a `Single` verb once per file itself.
 //!
-//! The files may be in different folders, as search results are (#1979): they are then asked of
-//! the desktop by their full IDs, the way the context menu asks for them (#413), and the one verb
-//! still gets all of them. Files of one folder are asked of that folder, as before.
+//! The files may be in different folders, as search results are (#1979): the menu is the context
+//! menu's for them (`menu::items_menu`), and the one verb still gets all of them. Files of one
+//! folder are asked of that folder, as before.
 //!
 //! Asked with `CMF_DEFAULTONLY`, which keeps Windows from loading the context-menu extensions
 //! it would otherwise ask for their items: only the file type's own verbs are read, as when
@@ -57,14 +57,12 @@ impl Drop for Pidls {
 /// handed to its program. Background thread: it runs the file types' own Shell code.
 pub fn open_together(files: &[PathBuf]) -> Result<(), PlatformError> {
     debug_assert!(!arke_core::fs::is_ui_thread());
-    // The command runs in the first file's folder, as the context menu's do (`menu_directory`).
-    let Some(folder) = files.first().and_then(|f| f.parent()) else {
+    if files.is_empty() {
         return Err(PlatformError::Unsupported);
-    };
-    let directory = wide(folder.as_os_str());
+    }
     // SAFETY: initializes STA on this dedicated background thread; the Shell needs COM.
     let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
-    let result = invoke_default(files, &directory);
+    let result = invoke_default(files);
     if com.is_ok() {
         // SAFETY: pairs with the successful CoInitializeEx above.
         unsafe { CoUninitialize() };
@@ -89,13 +87,13 @@ fn parse(files: &[PathBuf]) -> Result<Pidls, PlatformError> {
     Ok(pidls)
 }
 
-/// The one menu for all of `files`: of their folder when they share one, else of the desktop by
-/// their full IDs (`menu::items_object`). `pidls` are their absolute IDs and must outlive it.
+/// The one menu for all of `files`, the context menu's own (`menu::items_menu`). `pidls` are their
+/// absolute IDs and must outlive it.
 fn items_menu(files: &[PathBuf], pidls: &Pidls) -> Result<IContextMenu, PlatformError> {
     if pidls.0.is_empty() {
         return Err(PlatformError::Unsupported);
     }
-    Ok(super::menu::items_object(files, &pidls.0, HWND::default())?)
+    Ok(super::menu::items_menu(files, &pidls.0, HWND::default())?)
 }
 
 /// The ID of `menu`'s default command, read into `hmenu`; `Unsupported` when it has none.
@@ -110,7 +108,9 @@ fn default_command(menu: &IContextMenu, hmenu: HMENU) -> Result<u32, PlatformErr
     Ok(id)
 }
 
-fn invoke_default(files: &[PathBuf], directory: &[u16]) -> Result<(), PlatformError> {
+fn invoke_default(files: &[PathBuf]) -> Result<(), PlatformError> {
+    // The command runs where the context menu's do.
+    let directory = super::menu::menu_directory(files, false);
     let pidls = parse(files)?;
     let menu = items_menu(files, &pidls)?;
     // SAFETY: creates an empty popup menu; destroyed below.
@@ -124,7 +124,9 @@ fn invoke_default(files: &[PathBuf], directory: &[u16]) -> Result<(), PlatformEr
             fMask: CMIC_MASK_UNICODE,
             lpVerb: PCSTR(verb as *const u8),
             lpVerbW: PCWSTR(verb as *const u16),
-            lpDirectoryW: PCWSTR(directory.as_ptr()),
+            lpDirectoryW: directory
+                .as_ref()
+                .map_or(PCWSTR::null(), |folder| PCWSTR(folder.as_ptr())),
             nShow: SW_SHOWNORMAL.0,
             ..Default::default()
         };

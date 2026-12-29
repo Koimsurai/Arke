@@ -339,6 +339,16 @@ impl Explorer {
             .into_any_element()
     }
 
+    /// How far above the pane's lower edge the toasts end: over the row with the branch, which most
+    /// of what Git does changes, and never on it.
+    fn toast_bottom(&self) -> gpui::Pixels {
+        if self.git_chip_shown() {
+            theme::s_24() + theme::s_8()
+        } else {
+            theme::s_16()
+        }
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "each toast and its actions, in order"
@@ -512,9 +522,10 @@ impl Explorer {
         }
         Some(
             div()
+                .debug_selector(|| "toasts".to_owned())
                 .absolute()
                 .right(theme::s_16())
-                .bottom(theme::s_16())
+                .bottom(self.toast_bottom())
                 .w(toast_width())
                 .flex()
                 .flex_col()
@@ -690,7 +701,7 @@ impl Explorer {
             div()
                 .absolute()
                 .right(theme::s_16())
-                .bottom(theme::s_16())
+                .bottom(self.toast_bottom())
                 .w(toast_width())
                 .flex()
                 .flex_col()

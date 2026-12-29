@@ -90,28 +90,42 @@ pub(super) fn filtered(
     Ok(None)
 }
 
-/// The first list of such files that differs between the two: which files it is for isn't known
-/// before it is written.
+/// What a `.gitattributes` sends through a program first: the files as it names them (`*.big`).
+/// `[attr]` and a name when it only gives such a rule that name.
+fn sent_through(attributes: &str) -> Option<&str> {
+    let line = (attributes.lines().map(str::trim))
+        .filter(|line| !line.starts_with('#'))
+        .find(|line| line.contains("filter=") || line.contains("working-tree-encoding="))?;
+    match line.strip_prefix('"') {
+        Some(quoted) => quoted.split('"').next(),
+        None => line.split_whitespace().next(),
+    }
+}
+
+/// The first of such files a list that differs between the two is for, as the list has them:
+/// which ones these are isn't known before it is written.
 fn changed_filters(
     repo: &Repository,
     from: Option<&Tree<'_>>,
     to: &Tree<'_>,
 ) -> Result<Option<String>, GitStop> {
-    let sets_one = |id| {
-        repo.find_blob(id).is_ok_and(|blob| {
-            let text = String::from_utf8_lossy(blob.content());
-            text.contains("filter=") || text.contains("working-tree-encoding=")
-        })
-    };
     for delta in repo.diff_tree_to_tree(from, Some(to), None)?.deltas() {
         for file in [delta.old_file(), delta.new_file()] {
-            let Some(path) = file.path() else { continue };
-            if path
-                .file_name()
-                .is_some_and(|name| name == ".gitattributes")
-                && sets_one(file.id())
-            {
-                return Ok(Some(path.display().to_string()));
+            let Some(path) = (file.path()).filter(|path| {
+                path.file_name()
+                    .is_some_and(|name| name == ".gitattributes")
+            }) else {
+                continue;
+            };
+            let Ok(list) = repo.find_blob(file.id()) else {
+                continue;
+            };
+            if let Some(files) = sent_through(&String::from_utf8_lossy(list.content())) {
+                return Ok(Some(if files.starts_with("[attr]") {
+                    path.display().to_string()
+                } else {
+                    files.to_owned()
+                }));
             }
         }
     }

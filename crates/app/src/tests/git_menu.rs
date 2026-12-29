@@ -205,6 +205,8 @@ fn what_cannot_be_merged_is_left_alone(cx: &mut TestAppContext) {
     go_to_menu(cx);
     cx.simulate_keystrokes("up up enter");
     shows(cx, "Button", &t!("menu.open_terminal"));
+    let (toasts, branch) = (kit::bounds(cx, "toasts"), kit::bounds(cx, "git-chip"));
+    assert!(toasts.bottom() < branch.top(), "the branch stays on view");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     let error = view.update(cx, |v, _| v.error.clone()).unwrap();
     assert!(error.contains("a.txt"), "{error}");

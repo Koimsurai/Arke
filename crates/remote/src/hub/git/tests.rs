@@ -409,6 +409,26 @@ fn files_that_go_through_a_program_stop_only_what_moves_them() {
     assert!(filtered(&pair.stops(&switch("main"))));
 }
 
+/// Files that begin to go through a program with what comes are named as the project names them.
+#[test]
+fn new_files_that_go_through_a_program_are_named() {
+    for (list, named) in [
+        ("*.txt text\n# *.no filter=x\n*.bin filter=lfs\n", "*.bin"),
+        (
+            "\"my files/*\" working-tree-encoding=UTF-16\n",
+            "my files/*",
+        ),
+        ("[attr]kept filter=lfs\n*.bin kept\n", ".gitattributes"),
+    ] {
+        let pair = Pair::new();
+        pair.elsewhere(&[(".gitattributes", list)]);
+        let GitStop::Filtered(name) = pair.stops(&GitTask::Pull) else {
+            panic!("{list} doesn't stop it");
+        };
+        assert_eq!(name, named);
+    }
+}
+
 #[test]
 fn settings_arke_cannot_keep_to_stop_it() {
     let pair = Pair::new();

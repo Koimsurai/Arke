@@ -126,7 +126,7 @@ repo.check:
   sk: "Skontrolovať novinky"
   cs: "Zkontrolovat novinky"
 repo.checked:
-  en: "Checked %{when}"
+  en: "Checked: %{when}"
   zh-TW: "%{when} 檢查過"
   zh-CN: "%{when} 检查过"
   de: "Geprüft: %{when}"
@@ -137,7 +137,7 @@ repo.checked:
   fr: "Vérifié : %{when}"
   ko: "%{when} 확인함"
   th: "ตรวจแล้ว %{when}"
-  vi: "Đã kiểm tra %{when}"
+  vi: "Đã kiểm tra: %{when}"
   it: "Controllato: %{when}"
   pl: "Sprawdzono: %{when}"
   uk: "Перевірено: %{when}"

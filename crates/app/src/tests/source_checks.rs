@@ -888,6 +888,12 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
         2,
         "the path bar: \"...\", and a folder in the bar or its menu",
     ),
+    (
+        "explorer/picking.rs",
+        0,
+        1,
+        "a picker, which goes to what is dropped",
+    ),
     ("explorer/view.rs", 0, 1, "the list's background"),
     (
         "explorer/view/context_bar.rs",

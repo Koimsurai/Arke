@@ -46,6 +46,7 @@ impl Render for Workspace {
         if self.squeeze_sidebar(window, cx) {
             cx.defer_in(window, Self::focus_active);
         }
+        self.note_used_tab();
         self.sync_window_title(window, cx);
         self.publish_api_state(window, cx);
         self.drop_stale_menu();

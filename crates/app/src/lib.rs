@@ -149,6 +149,11 @@ mod phone_host;
 // Where Arke keeps its files; part of the platform layer (`platform/src/paths.rs`)
 use platform::paths;
 mod pick_file;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "nothing asks for files through Arke yet")
+)]
+mod picker;
 mod place_names;
 mod platform;
 mod prefs;

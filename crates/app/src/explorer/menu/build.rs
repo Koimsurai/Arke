@@ -375,6 +375,9 @@ impl Explorer {
         if row.is_some_and(|row| row.toggles_folded()) && self.pane.pair_toggles {
             add_rows(&mut entries, self.dual_toggle_items());
         }
+        if self.picking().is_some() {
+            entries = hide_entries(crate::explorer::picking::menu(entries), &[]);
+        }
         let mut menu = ContextMenu::new(position, entries, cx.focus_handle(), targets, Some(&**cx));
         menu.timeline.made = asked;
         menu.mark("Arke's rows built");

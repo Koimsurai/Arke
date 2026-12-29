@@ -104,6 +104,7 @@ mod page_filter;
 mod paste_data;
 mod phone_writes;
 mod photo_wall;
+mod picker;
 mod place_menus;
 mod place_names;
 mod popup_menus;

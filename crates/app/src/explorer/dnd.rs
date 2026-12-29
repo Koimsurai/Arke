@@ -846,6 +846,7 @@ const fn op_icon(op: Op) -> Icon {
         Op::AddTag => Icon::Tag,
         Op::SetIcon => Icon::Image,
         Op::OpenBeside => Icon::Split,
+        Op::Pick => Icon::Check,
         Op::OpenWith => Icon::OpenWith,
         Op::AddFavorite | Op::MoveFavorite => Icon::Pin,
         Op::Nothing
@@ -1539,6 +1540,8 @@ pub(crate) enum Added {
     Icon(PathBuf),
     /// The folders, in the order of the list they came from.
     Beside(Vec<PathBuf>),
+    /// What a picker goes to.
+    Picked(Vec<PathBuf>),
     /// The paths, each with whether it is a folder (when known).
     Shelf(Vec<(PathBuf, bool)>),
     /// The paths, each with whether it is a folder, and where the insertion mark shows.
@@ -1800,6 +1803,13 @@ impl DropPlace {
 
     /// The policy's answer for `drag` over this place, now.
     fn decide(&self, drag: &FileDrag, window: &Window, cx: &App) -> DropDecision {
+        // In a picker nothing is copied or moved: what is dropped is gone to (`picking.rs`).
+        let view = self.tab.as_ref().and_then(|tab| tab.view(cx));
+        if self.target != Target::Picker
+            && view.is_some_and(|view| view.read(cx).picking().is_some())
+        {
+            return policy::refused(None, None);
+        }
         let (target, dest) = self.seen(drag, cx);
         drag.decide(target, self.zone(window, cx), dest.as_deref(), window, cx)
     }
@@ -2321,6 +2331,17 @@ fn carry_out(
                 went_in = true;
             }
         }
+        (Op::Pick, Some(add)) => {
+            finish_drop(cx);
+            let items = Arc::unwrap_or_clone(drag.paths);
+            // As a workspace's icon above: a file made only for the drop is held.
+            let items = if drag.source == Source::External {
+                hold_temp_drop(items).0
+            } else {
+                items
+            };
+            add.as_ref()(Added::Picked(items), window, cx);
+        }
         (Op::OpenBeside, Some(add)) => {
             finish_drop(cx);
             let folders = Arc::unwrap_or_clone(drag.paths);
@@ -2342,7 +2363,10 @@ fn carry_out(
                 .collect();
             add.as_ref()(Added::Favorites { items, at }, window, cx);
         }
-        (Op::AddToShelf | Op::AddTag | Op::SetIcon | Op::AddFavorite | Op::OpenBeside, None) => {}
+        (
+            Op::AddToShelf | Op::AddTag | Op::SetIcon | Op::AddFavorite | Op::OpenBeside | Op::Pick,
+            None,
+        ) => {}
         _ => {
             if let Some(runner) = runner {
                 let dest = dest.as_deref().map(Path::to_path_buf);
@@ -2570,7 +2594,8 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(press) = self.right_press else {
+        // From a picker nothing is dragged.
+        let Some(press) = self.right_press.filter(|_| self.picking().is_none()) else {
             return;
         };
         if event.pressed_button != Some(MouseButton::Right) {
@@ -2826,6 +2851,7 @@ pub(crate) fn apply(
         | Op::AddTag
         | Op::SetIcon
         | Op::OpenBeside
+        | Op::Pick
         | Op::AddFavorite
         | Op::MoveFavorite
         | Op::KeepFavorite

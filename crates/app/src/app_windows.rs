@@ -564,6 +564,10 @@ fn open_workspace_window(
     started_at: Instant,
     received: Option<Instant>,
 ) -> Option<gpui::WindowHandle<Workspace>> {
+    // A page has room for one.
+    if cfg!(target_family = "wasm") && last_window(cx).is_some() {
+        return None;
+    }
     // Opened from the tray or a hotkey, nothing has brought normal priority back yet.
     crate::resident::leave();
     // A benchmark measures the pane's own listing.

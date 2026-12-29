@@ -769,6 +769,17 @@ impl Explorer {
         }
         if is_dir {
             self.navigate(path, NavKind::New, cx);
+        } else if cfg!(target_family = "wasm")
+            && !arke_core::archive_path::in_archive(&path)
+            && path
+                .file_name()
+                .and_then(|name| arke_core::archive::archive_kind(&name.to_string_lossy()))
+                .is_none()
+        {
+            // A page has no programs to open files with; Quick Look shows them.
+            if !self.quick_look.open {
+                self.toggle_quick_look(cx);
+            }
         } else {
             self.open_file(path, cx);
         }

@@ -104,6 +104,15 @@ features = [
     "Win32_UI_WindowsAndMessaging",
 ]
 
+# Arke in a browser, for its website (web/README.md). No other system builds these.
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+# Each version of getrandom in the build has a feature of its own that asks the browser.
+getrandom_02 = { package = "getrandom", version = "0.2", features = ["js"] }
+getrandom_03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
+getrandom_04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+
 [features]
 # A made-up phone for screenshots and recordings (`demo_phone.rs`); never in a release build.
 demo-devices = ["arke-remote/test-support"]

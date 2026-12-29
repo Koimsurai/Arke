@@ -1763,6 +1763,44 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "workspace/tabghost.rs SHOWN",
         "a tab drag; GPUI refreshes the window on every move of a drag",
     ),
+    // Arke in a browser
+    (
+        "platform/web/files.rs BINNED",
+        "what is in the bin and where it was; views list the bin, whose folder tells of changes",
+    ),
+    ("platform/web/files.rs NEXT", "id counter; never drawn"),
+    (
+        "platform/web/shell.rs CLIPBOARD",
+        "asked when something is pasted, like the clipboard of a system",
+    ),
+    (
+        "web.rs APP",
+        "the app itself, for the page's calls; set once",
+    ),
+    (
+        "web.rs ON_CAPTION",
+        "what the page does for the caption buttons; never drawn",
+    ),
+    ("web.rs FONTS", "given by the page before the first window"),
+    ("web.rs LOCALE", "given by the page before the first window"),
+    (
+        "web.rs UTC_OFFSET",
+        "given by the page before the first window",
+    ),
+    (
+        "web/page.rs MANY",
+        "the many files made for the page, which asks for them; never drawn",
+    ),
+    ("web/page.rs JOBS", "threads to start; never drawn"),
+    ("web/page.rs NEW_JOB", "wakes who waits for JOBS"),
+    (
+        "web/page.rs PARALLELISM",
+        "given by the page before the first window",
+    ),
+    (
+        "web/page.rs WORKER",
+        "whether this thread may wait; never drawn",
+    ),
 ];
 
 /// Every static in the app's code outside tests that can change at run time (interior
@@ -2832,6 +2870,11 @@ const WINDOW_REFRESHES: &[(&str, usize, &str)] = &[
         1,
         "the hidden command for screenshot comparisons: drawing every window from nothing is \
          what it is for",
+    ),
+    (
+        "web.rs",
+        1,
+        "the page asks for a frame, to copy the picture of its only window",
     ),
 ];
 

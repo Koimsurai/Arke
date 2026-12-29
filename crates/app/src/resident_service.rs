@@ -86,6 +86,12 @@ pub(crate) fn start_resident_service(
     let (tx, rx) = flume::unbounded::<(Request, Instant, flume::Sender<instance::Reply>)>();
     #[cfg(target_os = "linux")]
     let picks = crate::picker::serve(services.clone(), cx);
+    #[cfg(target_os = "linux")]
+    crate::platform::file_dialogs::follow_setting(
+        &settings::SettingsStore::global(cx),
+        picks.clone(),
+        cx,
+    );
     instance::serve(listener, move |request| {
         // `arke.exe --api`: answered here, from the snapshot, without waiting for the UI thread.
         if let Request::Api(json) = &request {

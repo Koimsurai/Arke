@@ -217,6 +217,25 @@ pub(super) fn takeover(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElem
     ))
 }
 
+/// "Choose files in Arke". Where the desktop can't be told, the line under it says why, and the
+/// switch can't be turned.
+#[cfg(target_os = "linux")]
+pub(super) fn choose_files(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let status = cx.try_global::<crate::platform::file_dialogs::Status>();
+    let status = status.cloned().unwrap_or_default();
+    let on = p.s.choose_files_in_arke && !crate::paths::is_portable();
+    let row = card(
+        Icon::Open,
+        t!("settings.choose_files"),
+        Some(status.says().into()),
+        switch("choose-files", on, |st| {
+            st.choose_files_in_arke = !st.choose_files_in_arke;
+        }),
+    );
+    // Turned again while the last turn is under way, it would ask for the password twice.
+    unless_portable(needs((status.available() || on) && !status.busy, row))
+}
+
 /// `row` with the line about the taskbar's File Explorer icon under it, where Windows sends that
 /// icon straight to File Explorer so the setting can't take it over (#1281). Text only: Windows
 /// lets a program pin itself to the taskbar only by the user's own hand.

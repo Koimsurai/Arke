@@ -96,7 +96,8 @@ fn the_button_is_on_the_pages_too(cx: &mut TestAppContext) {
 }
 
 /// A copy that took a while is said to be done in a status line, which a screen reader reads
-/// without the keyboard going there; a short one isn't.
+/// without the keyboard going there; a short one isn't, nor one that ends while another program is
+/// in front.
 #[gpui::test]
 fn a_screen_reader_hears_that_a_long_copy_is_done(cx: &mut TestAppContext) {
     fn heard(cx: &mut VisualTestContext) -> Vec<String> {
@@ -117,8 +118,14 @@ fn a_screen_reader_hears_that_a_long_copy_is_done(cx: &mut TestAppContext) {
             OpCenter::finish::<String>(cx, id, "op.copy", &Ok(OpOutcome::Done));
         });
     };
+    cx.deactivate_window();
+    copy(cx, Duration::from_secs(30));
+    assert_eq!(heard(cx), Vec::<String>::new(), "in the background");
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    assert_eq!(heard(cx), Vec::<String>::new(), "nor once it is back");
     copy(cx, Duration::from_secs(1));
-    assert_eq!(heard(cx), Vec::<String>::new());
+    assert_eq!(heard(cx), Vec::<String>::new(), "short");
     copy(cx, Duration::from_secs(30));
     let lines = heard(cx);
     assert_eq!(lines.len(), 1, "{lines:?}");

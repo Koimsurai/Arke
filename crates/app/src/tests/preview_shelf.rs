@@ -693,6 +693,8 @@ fn the_shelf_works_from_the_keyboard(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\one");
     super::screen::connect(cx);
+    // What is done is only said while Arke is in front.
+    cx.update(|window, _| window.activate_window());
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\one"));
     let notice = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.notice.text.clone());

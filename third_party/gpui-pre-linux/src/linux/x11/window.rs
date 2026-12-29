@@ -3,7 +3,8 @@ use x11rb::connection::RequestConnection;
 
 use crate::linux::X11ClientStatePtr;
 use gpui::{
-    AnyWindowHandle, Bounds, Decorations, DevicePixels, ForegroundExecutor, GpuSpecs, Modifiers,
+    AnyWindowHandle, Bounds, Decorations, DevicePixels, ForegroundExecutor, ForeignParent,
+    GpuSpecs, Modifiers,
     Pixels, PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler, PlatformWindow,
     Point, PromptButton, PromptLevel, RequestFrameOptions, ResizeEdge, Scene, Size,
     TextInputStateChange, Tiling, WindowAppearance, WindowBackgroundAppearance, WindowBounds,
@@ -917,6 +918,18 @@ impl X11WindowState {
                         ),
                     )?;
                 }
+            }
+
+            // Best effort: another program's window may be gone by now.
+            if let Some(ForeignParent::X11(parent_window)) = params.foreign_parent {
+                xcb.change_property32(
+                    xproto::PropMode::REPLACE,
+                    x_window,
+                    atoms.WM_TRANSIENT_FOR,
+                    xproto::AtomEnum::WINDOW,
+                    &[parent_window],
+                )
+                .log_err();
             }
 
             let parent = if params.kind == WindowKind::Dialog

@@ -1692,6 +1692,13 @@ impl Settings {
         .with_always_first(self.folders == FolderOrder::AlwaysFirst)
     }
 
+    /// Dotfiles and protected system files are hidden as these settings say, in every list. Set
+    /// as the settings are read and changed, not by a pane: Arke may start with none, or with one
+    /// on Home, which hears of no change (#3250).
+    pub(crate) fn apply_hidden_rules(&self) {
+        arke_core::entry::set_hidden_rules(self.hide_dotfiles, self.show_protected);
+    }
+
     /// The grouping of a folder that has none of its own (#1748, #1749). Off, the column is
     /// left out: it only counts while grouped.
     pub(crate) fn default_grouping(&self) -> Grouping {
@@ -1970,6 +1977,7 @@ impl SettingsStore {
             crate::platform::sys::remembered_redirection_policy(loaded.redirection_guard_by_policy);
         let merged = loaded != file;
         self.settings = loaded;
+        self.settings.apply_hidden_rules();
         cx.notify();
         if merged {
             self.schedule_save(cx);
@@ -1986,6 +1994,7 @@ impl SettingsStore {
     pub(crate) fn mark_loaded(&mut self, cx: &mut Context<Self>) {
         self.loaded = true;
         self.state.mark_loaded();
+        self.settings.apply_hidden_rules();
         cx.notify();
     }
 
@@ -1999,6 +2008,7 @@ impl SettingsStore {
         if self.settings == before {
             return;
         }
+        self.settings.apply_hidden_rules();
         cx.notify();
         if self.loaded {
             self.schedule_save(cx);

@@ -1178,6 +1178,26 @@ fn nothing_is_written_before_the_settings_file_is_read(cx: &mut TestAppContext) 
     assert!(!crate::session_state::path_beside(&path).exists());
 }
 
+/// #3250: "Treat items starting with a dot as hidden" holds after Arke is started again, on Home
+/// too: the settings are read before there is a window, and no pane hears of a change. The folder
+/// opened from there first goes by them.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn dotfiles_stay_hidden_after_a_start_on_home(cx: &mut TestAppContext) {
+    let saved = r#"{"hide_dotfiles": true, "start_location": "home_page"}"#;
+    let (path, _guard) = settings_file("dots", saved);
+    let store = cx.update(|cx| SettingsStore::reading_slowly(path.clone(), cx));
+    store.update(cx, |s, cx| s.finish_reading(&path, cx));
+    let fs = fake_fs();
+    fs.insert_dir(r"C:\dots", vec![dir(".config"), dir("sub")]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    open_home(cx, false);
+    view.update(cx, |v, cx| v.navigate(p(r"C:\dots"), NavKind::New, cx));
+    wait_until(cx, &view, "the folder", loaded(r"C:\dots"));
+    assert_eq!(view.update(cx, |v, _| view_names(v)), ["sub"]);
+}
+
 /// An older version's settings file read late: its recent folders move to the session file with
 /// the folders visited before it was read in front, written even when Arke quits right after, and
 /// the settings file keeps its settings without them.

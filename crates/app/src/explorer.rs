@@ -1794,7 +1794,7 @@ impl Explorer {
     fn on_settings_changed(&mut self, settings: Entity<SettingsStore>, cx: &mut Context<Self>) {
         // Every pane of every window runs this at each change: what it needs is read from the
         // shared settings, which are not copied (only the names map, when it changed).
-        let (bar, group, language, remember_views, defaults, show_hidden, hidden_rules) = {
+        let (bar, group, language, remember_views, defaults, show_hidden) = {
             let settings = &settings.read(cx).settings;
             // Saved SFTP locations may sign in with a key file (settings load after startup).
             for place in &settings.remote_places {
@@ -1820,7 +1820,6 @@ impl Explorer {
                     settings.default_icon_size,
                 ),
                 settings.show_hidden,
-                (settings.hide_dotfiles, settings.show_protected),
             )
         };
         if !crate::tags::on(cx) {
@@ -1884,9 +1883,8 @@ impl Explorer {
                 }
             }
         }
-        // Hidden rules (dotfiles, protected system files) live in core; set them and check whether
-        // they changed.
-        arke_core::entry::set_hidden_rules(hidden_rules.0, hidden_rules.1);
+        // The hidden rules (dotfiles, protected system files) live in core, where the settings set
+        // them; check whether they changed.
         let rules = arke_core::entry::hidden_rules_version();
         // Showing hidden items applies to all tabs (global, like Explorer).
         if show_hidden != self.display.show_hidden || rules != self.display.hidden_rules {

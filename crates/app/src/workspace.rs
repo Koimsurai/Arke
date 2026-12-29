@@ -120,6 +120,9 @@ actions!(
         /// A terminal in the current folder, as the menu's "Open in Terminal" with nothing
         /// selected (#632).
         OpenTerminal,
+        /// Shows this folder in another program's Open or Save window (#1740; no key by default,
+        /// and one given to it works in every program).
+        FolderToFileDialog,
         /// Ctrl+N: another Arke window, on the folder of this tab.
         NewWindow,
         OpenPalette,

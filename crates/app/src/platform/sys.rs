@@ -148,6 +148,11 @@ pub(crate) use super::windows::taskbar_progress::set as set_taskbar_progress;
 pub(crate) use super::unported::sys::owns_foreground;
 #[cfg(windows)]
 pub(crate) use super::windows::process::owns_foreground;
+// Another program's Open or Save window, the one in use, to take it to a folder (#1740)
+#[cfg(not(windows))]
+pub(crate) use super::unported::sys::file_dialog_in_use;
+#[cfg(windows)]
+pub(crate) use arke_platform::windows::file_dialog::in_use as file_dialog_in_use;
 // Arke's identity on the taskbar: the process takes it before its first window, and each window
 // as it opens, so that a pin starts a plain Arke (#589)
 #[cfg(not(windows))]

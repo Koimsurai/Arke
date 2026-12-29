@@ -3383,6 +3383,24 @@ cmd.global_search:
   uk: Показати Arke й шукати на цьому ПК
   sk: Preniesť Arke do popredia a hľadať v tomto počítači
   cs: Přenést Arke do popředí a hledat v tomto počítači
+cmd.file_dialog_folder:
+  en: Show Arke's folder in the Open or Save window
+  zh-TW: 讓開啟或儲存視窗跳到 Arke 的資料夾
+  zh-CN: 让打开或保存窗口跳到 Arke 的文件夹
+  de: Den Ordner aus Arke im Öffnen- oder Speichern-Fenster zeigen
+  es: Mostrar la carpeta de Arke en la ventana Abrir o Guardar
+  pt-BR: Mostrar a pasta do Arke na janela Abrir ou Salvar
+  ja: 開く/保存の画面を Arke のフォルダーに切り替え
+  ru: "Показать папку Arke в окне открытия или сохранения"
+  fr: "Afficher le dossier d'Arke dans la fenêtre Ouvrir ou Enregistrer"
+  ko: "열기 또는 저장 창에 Arke의 폴더 표시"
+  th: "แสดงโฟลเดอร์ของ Arke ในหน้าต่างเปิดหรือบันทึก"
+  vi: Hiện thư mục của Arke trong cửa sổ Mở hoặc Lưu
+  it: Mostra la cartella di Arke nella finestra Apri o Salva
+  pl: Pokaż folder z Arke w oknie otwierania lub zapisywania
+  uk: Показати папку Arke у вікні відкриття чи збереження
+  sk: Zobraziť priečinok z Arke v okne otvárania alebo ukladania
+  cs: Zobrazit složku z Arke v okně otevření nebo uložení
 cmd.refresh:
   en: Refresh
   zh-TW: 重新整理

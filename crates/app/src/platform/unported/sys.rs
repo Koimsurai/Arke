@@ -255,6 +255,20 @@ pub(crate) const fn owns_foreground() -> bool {
     true
 }
 
+/// Another program's Open or Save window: none can be reached here.
+pub(crate) enum FileDialog {}
+
+impl FileDialog {
+    pub(crate) fn go_to(&self, _folder: &Path) -> Result<(), ShellError> {
+        match *self {}
+    }
+}
+
+/// The Open or Save window in use: other programs' windows can't be told apart here.
+pub(crate) const fn file_dialog_in_use() -> Option<FileDialog> {
+    None
+}
+
 /// Shows file operations' progress on `window`'s taskbar button: there is no such bar here.
 pub(crate) fn set_taskbar_progress(
     _window: WindowRef,

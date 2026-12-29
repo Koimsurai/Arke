@@ -13,10 +13,10 @@ use gpui::{
 use super::sidebar::SidebarAction;
 use super::tooltips::{note_drop, note_menu_open};
 use super::{
-    ClearShelf, CompareFolders, DraggedTab, DuplicateTab, GoHome, OpenPalette, OpenSetupGuide,
-    OpenTerminal, OpenWorkspaces, SameFolderInOtherPane, SelectDifferences, ShelfCopyHere,
-    ShelfMoveHere, SwapPanes, ToggleSplit, ToggleSyncBrowsing, Workspace, drag_area, sidebar,
-    strip_drag_area, tabmove, tabstrip,
+    ClearShelf, CompareFolders, DraggedTab, DuplicateTab, FolderToFileDialog, GoHome, OpenPalette,
+    OpenSetupGuide, OpenTerminal, OpenWorkspaces, SameFolderInOtherPane, SelectDifferences,
+    ShelfCopyHere, ShelfMoveHere, SwapPanes, ToggleSplit, ToggleSyncBrowsing, Workspace, drag_area,
+    sidebar, strip_drag_area, tabmove, tabstrip,
 };
 use crate::a11y::A11yExt as _;
 use crate::settings::SettingsStore;
@@ -165,6 +165,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &OpenTerminal, _, cx| {
                 let view = this.active_view().clone();
                 view.update(cx, |e, _| e.open_terminal(&[]));
+            }))
+            .on_action(cx.listener(|this, _: &FolderToFileDialog, _, cx| {
+                crate::open_request::show_in_file_dialog(this.folder_for_programs(cx));
             }))
             .on_action(cx.listener(Self::new_window))
             .on_action(cx.listener(Self::toggle_sidebar))

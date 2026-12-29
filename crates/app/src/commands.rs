@@ -415,7 +415,7 @@ pub(crate) static COMMANDS: &[Command] = &[
     // From any program: no key by default, registered with the system (`global_hotkey.rs`, #293).
     // Run from the palette it does what Ctrl+K does.
     Command {
-        id: crate::global_hotkey::COMMAND_ID,
+        id: crate::global_hotkey::SEARCH,
         name: "cmd.global_search",
         contexts: &[],
         keys: &[],
@@ -424,6 +424,20 @@ pub(crate) static COMMANDS: &[Command] = &[
         changes_files: false,
         global: true,
         make: Make::Action(|| Box::new(crate::explorer::FocusComputerSearch)),
+    },
+    // From any program too (#1740). Run from the palette it does the same, with the Open or Save
+    // window behind Arke. Only Windows has such windows Arke can reach.
+    #[cfg(windows)]
+    Command {
+        id: crate::global_hotkey::FILE_DIALOG,
+        name: "cmd.file_dialog_folder",
+        contexts: &[],
+        keys: &[],
+        default_contexts: &[],
+        also: &[],
+        changes_files: false,
+        global: true,
+        make: Make::Action(|| Box::new(crate::workspace::FolderToFileDialog)),
     },
     command!(
         "refresh",
@@ -1178,10 +1192,12 @@ mod global_tests {
     }
 
     #[test]
-    fn the_global_command_has_no_key_and_needs_a_modifier() {
+    fn the_global_commands_have_no_key_and_need_a_modifier() {
         let global = find("global_search").unwrap();
-        assert!(global.global && global.keys.is_empty());
-        assert_eq!(COMMANDS.iter().filter(|c| c.global).count(), 1);
+        assert!(global.global);
+        for command in COMMANDS.iter().filter(|c| c.global) {
+            assert!(command.keys.is_empty(), "{} has a key", command.id);
+        }
         // A function key is a fine shortcut in Arke, but not for every program.
         let refresh = find("refresh").unwrap();
         assert!(assignable_to(refresh, &key("f9")));

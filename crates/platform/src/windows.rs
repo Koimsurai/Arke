@@ -26,6 +26,7 @@ pub mod external_pipe;
 pub mod fast_copy;
 pub(crate) mod fast_move;
 pub mod fast_recycle;
+pub mod file_dialog;
 pub mod fileops;
 pub mod folder_access;
 pub mod folder_visit;

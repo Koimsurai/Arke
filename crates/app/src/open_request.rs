@@ -563,6 +563,39 @@ pub(crate) fn bring_forward_to_search(cx: &mut App, services: &Services) {
     handle_search(cx, services, String::new(), Instant::now());
 }
 
+/// The global hotkey (#1740): the Open or Save window in use shows the folder of the Arke window
+/// used last. That window may be minimized or on another virtual desktop: nothing of Arke is shown.
+pub(crate) fn show_last_folder_in_file_dialog(cx: &App) {
+    let folder = last_window(cx)
+        .and_then(|window| window.read(cx).ok())
+        .and_then(|workspace| workspace.folder_for_programs(cx));
+    show_in_file_dialog(folder);
+}
+
+/// Shows `folder` in the Open or Save window in use. Where there is none, or nothing to show,
+/// nothing happens: a key that works everywhere is also pressed by mistake.
+pub(crate) fn show_in_file_dialog(folder: Option<PathBuf>) {
+    let Some(folder) = folder else {
+        log::info!("file dialog: Arke shows no folder it could open");
+        return;
+    };
+    // Which window is in use is asked now: by the time a slow drive answered it may be another.
+    let Some(dialog) = platform::sys::file_dialog_in_use() else {
+        log::info!("file dialog: no Open or Save window with an address bar is in use");
+        return;
+    };
+    explorer::spawn_thread("file-dialog", move || {
+        let started = Instant::now();
+        match dialog.go_to(&folder) {
+            Ok(()) => log::info!(
+                "file dialog: shows the folder after {:?}",
+                started.elapsed()
+            ),
+            Err(why) => log::info!("file dialog: stayed where it was: {why:?}"),
+        }
+    });
+}
+
 /// Starts a whole computer search for `text` in the window used last.
 pub(crate) fn search_computer(cx: &mut App, text: String) {
     if let Some(host) = last_window(cx) {

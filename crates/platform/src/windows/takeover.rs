@@ -554,7 +554,7 @@ fn above_us(hwnd: HWND) -> bool {
 }
 
 /// The process that owns `hwnd`; 0 for a window that is gone.
-fn window_pid(hwnd: HWND) -> u32 {
+pub(super) fn window_pid(hwnd: HWND) -> u32 {
     let mut pid = 0u32;
     // SAFETY: valid out pointer.
     unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
@@ -671,7 +671,7 @@ fn used_before(opened: HWND) -> Option<HWND> {
 
 /// Whether Windows keeps the window off the screen though it counts as visible (a suspended Store
 /// app, another virtual desktop).
-fn cloaked(hwnd: HWND) -> bool {
+pub(super) fn cloaked(hwnd: HWND) -> bool {
     let mut value = 0u32;
     // SAFETY: value is a valid u32 out buffer of the size passed.
     let read = unsafe {

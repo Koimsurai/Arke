@@ -491,6 +491,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   instead (#1281). A copy you didn't install hands folders back to File Explorer whenever it quits,
   so moving or deleting it never leaves folders that don't open, and renaming or moving Arke's exe
   on its drive while it runs is followed. See [what it changes](system-changes.md#open-folders-in-arke).
+- A shortcut of your choice takes another program's Open or Save window to the folder open in Arke; the
+  file name typed there stays. It needs Windows' own window, the one with an address bar: a window a
+  program draws itself stays as it is, and so does one of a program running as administrator.
 - Launchers and scripts (Listary, ALTRun, AutoHotkey, PowerShell) can read Arke's windows, tabs and
   selection, search the whole computer or one folder, open folders and fill in the name being
   typed while renaming, through one JSON interface ([integration](integration.md)).

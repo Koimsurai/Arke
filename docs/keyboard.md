@@ -267,6 +267,11 @@ the keyboard on its first button: Retry, or Sign in.
 "New tab here", "Workspaces", "Welcome page", "Quit Arke" and "Turn “Open folders in Arke” on or off" have
 no key by default; use the command palette.
 
+"Show Arke's folder in the Open or Save window" has none either. Give it one in Settings › Keyboard
+shortcuts (it needs Ctrl, Alt or Win in the key), and it works while another program's Open or Save
+window is in use: the window goes to the folder open in Arke, and the file name typed there stays. It
+works from Arke too, with the window you left to pick the folder.
+
 ## Path bar
 
 | Keys | Action |

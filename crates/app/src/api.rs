@@ -1311,6 +1311,17 @@ fn location_of(pane: &PaneInput<'_>) -> Location {
     }
 }
 
+/// The folder a pane shows or searches, when it is one other programs can open.
+pub(crate) fn folder_of(pane: &PaneInput<'_>) -> Option<PathBuf> {
+    match location_of(pane) {
+        Location::Folder(path)
+        | Location::Search {
+            path: Some(path), ..
+        } => Some(path).filter(|path| !arke_core::site::off_disk(path)),
+        _ => None,
+    }
+}
+
 /// What a search searches: `None` for the whole PC.
 fn search_root(explorer: &Explorer) -> Option<&Path> {
     match explorer.active_scope() {

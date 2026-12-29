@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::NavKind;
-use gpui::{App, Context, Window};
+use gpui::{App, Context, Entity, Window};
 
 use super::{Pane, Workspace};
 use crate::explorer::{Explorer, Printers};
@@ -208,39 +208,46 @@ impl Workspace {
 
     /// What the integration API reads from each tab and pane.
     fn api_tabs<'a>(&'a self, cx: &'a App) -> Vec<crate::api::TabInput<'a>> {
-        use crate::api::{Page, PaneInput, TabInput};
-        use crate::assets::Icon;
         let beside = self.beside_tab();
         self.tabs
             .iter()
             .enumerate()
-            .map(|(ix, tab)| TabInput {
+            .map(|(ix, tab)| crate::api::TabInput {
                 active_pane: tab.active_pane,
                 beside: beside == Some(ix),
                 panes: tab
                     .panes
                     .iter()
-                    .map(|pane| {
-                        let explorer = pane.view.read(cx);
-                        PaneInput {
-                            explorer,
-                            // Every frame, every pane: which page, not its translated name.
-                            page: self
-                                .page_icon(pane.view.entity_id())
-                                .map(|icon| match icon {
-                                    Icon::KfHome => Page::Home,
-                                    Icon::Trash => Page::RecycleBin,
-                                    _ => Page::Other,
-                                }),
-                            rename: explorer
-                                .renaming
-                                .as_ref()
-                                .map(|r| (r.input.read(cx), r.hidden_ext.as_str())),
-                        }
-                    })
+                    .map(|pane| self.api_pane(&pane.view, cx))
                     .collect(),
             })
             .collect()
+    }
+
+    /// What the integration API reads from one pane.
+    fn api_pane<'a>(&self, view: &Entity<Explorer>, cx: &'a App) -> crate::api::PaneInput<'a> {
+        use crate::api::Page;
+        use crate::assets::Icon;
+        let explorer = view.read(cx);
+        crate::api::PaneInput {
+            explorer,
+            // Every frame, every pane: which page, not its translated name.
+            page: self.page_icon(view.entity_id()).map(|icon| match icon {
+                Icon::KfHome => Page::Home,
+                Icon::Trash => Page::RecycleBin,
+                _ => Page::Other,
+            }),
+            rename: explorer
+                .renaming
+                .as_ref()
+                .map(|r| (r.input.read(cx), r.hidden_ext.as_str())),
+        }
+    }
+
+    /// The folder in front, for another program to open: the one shown, or the one a search looks
+    /// through. `None` on a page, a server and in an archive, whose places only Arke knows.
+    pub(crate) fn folder_for_programs(&self, cx: &App) -> Option<PathBuf> {
+        crate::api::folder_of(&self.api_pane(self.active_view(), cx))
     }
 
     /// The integration API's `open` (`api.rs`): `path` in the active pane, or in a new tab, with

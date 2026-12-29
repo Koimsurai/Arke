@@ -231,7 +231,8 @@ use crate::follow_settings::{
 };
 use crate::instance::{OpenRequest, Page, Request};
 use crate::open_request::{
-    bring_forward_to_search, note_launch, open_target, search_computer, shell_window, unix_ms_now,
+    bring_forward_to_search, note_launch, open_target, search_computer, shell_window,
+    show_last_folder_in_file_dialog, unix_ms_now,
 };
 use crate::platform::SystemShell;
 use crate::resident_service::{HandOff, hand_off, quit_with_last_window, start_resident_service};
@@ -707,13 +708,16 @@ fn app_main(mut args: Args) {
             follow_takeover_setting(&store, &services, cx);
             follow_win_e_hook(&store, &services, cx);
         }
-        // The key that brings Arke forward from any program (#293); none is set by default.
+        // The keys that work in any program (#293, #1740); none is set by default.
         if bench.is_none() {
             let services = services.clone();
             global_hotkey::follow(
                 &store,
                 std::rc::Rc::new(global_hotkey::SystemBackend),
-                move |cx| bring_forward_to_search(cx, &services),
+                move |command, cx| match command {
+                    global_hotkey::FILE_DIALOG => show_last_folder_in_file_dialog(cx),
+                    _ => bring_forward_to_search(cx, &services),
+                },
                 cx,
             );
         }

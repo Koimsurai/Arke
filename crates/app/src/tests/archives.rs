@@ -1502,6 +1502,8 @@ fn a_tool_is_told_the_archive(cx: &mut TestAppContext) {
             };
             assert_eq!(pane.location, location);
             assert_eq!(pane.selection, Vec::<String>::new(), "{root}");
+            let folder = ws.read_with(cx, Workspace::folder_for_programs);
+            assert_eq!(folder, None, "{root}");
         }
     }
 }

@@ -2482,7 +2482,7 @@ impl Explorer {
         }
         let (verb, cancelled, files) = match event {
             AppEvent::OpFinished { verb, result, .. } => {
-                OpCenter::finish(cx, job, *verb, result);
+                OpCenter::finish(cx, job, verb, result);
                 return;
             }
             AppEvent::ExtractDone { result: Ok(s), .. } => ("op.extract", s.cancelled, s.files),

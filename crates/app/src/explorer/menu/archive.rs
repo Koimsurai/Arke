@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use arke_core::archive::{self, ExtractProgress, ExtractSummary, archive_kind, folder_name_for};
 use arke_core::archive_path::{ArchivePath, in_archive};
+use arke_core::path::JoinName;
 use gpui::Context;
 use parking_lot::Mutex;
 
@@ -57,7 +58,7 @@ impl ExtractJob {
                 job: self.job,
                 result: Err(error),
                 name: self.name.clone(),
-                dest: self.pack.parent().join(&self.name),
+                dest: self.pack.parent().join_name(&self.name),
                 placed: Placed::There,
             }
         } else {

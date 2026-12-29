@@ -26,7 +26,7 @@ Arke's default shortcuts do not use Insert or Caps Lock, the modifier keys of NV
 
 | Keys | Action |
 | --- | --- |
-| F6 | Go to the next area: file list, sidebar, path bar, toolbar, search box, the list of tags while tags are turned on, an error message's buttons while one is shown, then back to the list |
+| F6 | Go to the next area: file list, sidebar, path bar, toolbar, search box, the branch menu in a Git project, the list of tags while tags are turned on, an error message's buttons while one is shown, then back to the list |
 | Shift+F6 | Go to the previous area |
 | Tab · Shift+Tab | Go to the next · previous stop: each pane's file list (the other pane of a split view is the next stop), the sidebar, the path bar, each button of the toolbar, the search box and its panel, then back to the list. On the Home page each section (favorites, drives, network, recent files) is a stop; Left from its first card goes to its heading, where Left folds the section and Right opens it. Menus, dialogs, rename and the Settings pages keep their own Tab |
 | Ctrl+B | Show or hide the sidebar (F6 skips the sidebar while it is hidden) |
@@ -202,6 +202,20 @@ moved. Once it closes the keyboard goes back to where it was.
 | Delete | Hide the item (it stays where it is, faded) |
 | Enter or Space | Show the hidden item again; pick the choice; press the button |
 | Esc | Close the editor and put everything back as it was |
+
+## Git branches
+
+In a Git project, F6 opens the menu of the branch in the lower right corner, with the keyboard on the
+current branch. A screen reader reads how many commits there are to pull and to push on the button
+below the menu, and what comes of each action.
+
+| Keys | Action |
+| --- | --- |
+| Up, Down, Tab, Shift+Tab | Previous or next row: "Check for updates", the branches, "New branch…", Pull, Push and Sync |
+| Type letters | Jump to the next branch whose name starts with them |
+| Enter or Space | Switch to the branch, or do what the row says |
+| Delete | Delete the branch |
+| Esc | Close the name field of a new branch, otherwise go back to the file list |
 
 ## Tags
 

@@ -65,6 +65,8 @@ mod focus_back_by_size;
 mod folder_merge;
 mod folder_views;
 mod follow_rename;
+#[cfg(windows)]
+mod git_menu;
 mod held_up;
 mod hover_tip;
 mod idle;

@@ -1,5 +1,7 @@
 # cargo deny check: license allowlist and source restrictions.
-# No GPL dependencies (parts of Zed are GPL-3.0 and are only used as reference).
+# No GPL dependencies (parts of Zed are GPL-3.0 and are only used as reference), but for the C code in
+# `libgit2-sys`: libgit2 is GPL-2.0 with an exception for programs it is linked into, which the
+# crate's own license here doesn't say (THIRD_PARTY_NOTICES.md).
 [graph]
 targets = [
   "x86_64-pc-windows-msvc",

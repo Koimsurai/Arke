@@ -276,6 +276,8 @@ fn tells(event: &WatchEvent) -> bool {
                         "ORIG_HEAD",
                         "MERGE_HEAD",
                         "packed-refs",
+                        // No file's mark, but how far its branch is from the server's.
+                        "FETCH_HEAD",
                         "wc.db",
                     ]
                     .iter()
@@ -415,6 +417,7 @@ impl Explorer {
         let Some(model) = shown else {
             if self.version_marks.dir.is_some() {
                 self.version_marks = VersionMarks::default();
+                self.forget_git();
             }
             return;
         };
@@ -456,6 +459,10 @@ impl Explorer {
                 }
                 return;
             }
+        }
+        // What only changed the listing left the branch as it is; one may be made there, though.
+        if marks.version.is_none() || self.no_git_known() {
+            self.read_git_place(cx);
         }
         self.read_version_marks(version, cx);
     }

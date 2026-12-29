@@ -274,6 +274,7 @@ fn fixture(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContex
         vec![dir("sub"), file("a.txt", 5), file("b.txt", 1)],
     );
     fs.insert_dir(r"C:\w\sub", vec![file("a.txt", 4)]);
+    super::version_marks::add_repository(&fs);
     let shell = Arc::new(FakeShell::default());
     shell.extra_places.lock().push(crate::shell::Place {
         label: "Local Disk (C:)".to_owned(),
@@ -538,6 +539,20 @@ const SURFACES: &[Surface] = &[
             cx.simulate_keystrokes("shift-f10");
         },
         sources: &["menu:explorer/menu/render.rs"],
+    },
+    Surface {
+        name: "Git menu",
+        kind: Kind::Menu,
+        open: |ws, cx| {
+            let view = view_of(ws, cx);
+            view.update(cx, |v, cx| {
+                v.navigate(PathBuf::from(r"C:\repo"), NavKind::New, cx);
+            });
+            wait_until(cx, &view, "the branch", Explorer::git_chip_shown);
+            on_a_file(ws, cx);
+            cx.update(|window, cx| view.update(cx, |v, cx| v.hold_git_menu(window, cx)));
+        },
+        sources: &["menu:explorer/git/menu.rs"],
     },
     Surface {
         name: "Home menu",
@@ -1449,6 +1464,8 @@ keyboard_reach_tests! {
     recycle_sort_flyout_by_keyboard => "Recycle Bin sort flyout",
     view_options_by_keyboard => "view options flyout",
     file_menu_by_keyboard => "file menu",
+    #[cfg_attr(not(windows), ignore = "Git is only read on Windows")]
+    git_menu_by_keyboard => "Git menu",
     home_menu_by_keyboard => "Home menu",
     recycle_menu_by_keyboard => "Recycle Bin menu",
     #[cfg_attr(not(windows), ignore = "written with Windows paths")]
@@ -1513,7 +1530,7 @@ fn sites_in_code() -> BTreeSet<String> {
             if line.contains("Role::Dialog") || line.contains("Role::AlertDialog") {
                 found.insert(format!("dialog-role:{name}"));
             }
-            if line.contains("Role::Menu)") {
+            if line.contains("Role::Menu)") || line.contains("Role::Menu,") {
                 found.insert(format!("menu:{name}"));
             }
             if line.contains("Role::ListBox)") || line.contains("Role::ListBox,") {

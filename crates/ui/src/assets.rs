@@ -85,6 +85,12 @@ icons![
     VersionAdded => "version-added",
     VersionUntracked => "version-untracked",
     VersionConflict => "version-conflict",
+    // The branch a Git repository is on (#268): Git's own sign, a branch, and taking in and sending
+    // commits (THIRD_PARTY_NOTICES.md)
+    Git => "git",
+    GitBranch => "git-branch",
+    GitPull => "git-pull",
+    GitPush => "git-push",
     Shelf => "shelf",
     // Tags (#312): the menu's; an item's, a bookmark, which is 10 by 16; and a folder's that
     // holds tagged items

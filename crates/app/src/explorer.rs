@@ -64,6 +64,7 @@ mod folder_view;
 mod frame;
 mod fresh;
 mod get_access;
+pub(crate) mod git;
 pub(crate) mod groups;
 mod header;
 mod held_up;
@@ -359,6 +360,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     ops::bind_keys(cx);
     confirm::bind_keys(cx);
     tagging::bind_keys(cx);
+    git::bind_keys(cx);
     conflict_dialog::bind_keys(cx);
     menu::bind_keys(cx);
 }
@@ -392,6 +394,8 @@ pub(crate) enum ErrorAction {
     GetAccess { path: PathBuf, asking: bool },
     /// Ask for the password of the archive this is in.
     ArchivePassword(PathBuf),
+    /// Open a terminal in the top folder of this repository, for what Arke doesn't do (#268).
+    GitTerminal(PathBuf),
 }
 
 #[derive(Clone)]
@@ -779,6 +783,10 @@ pub(crate) enum ExplorerEvent {
     ConflictAsked,
     /// Needs a login for this network location (Workspace opens the dialog).
     NetLogin(PathBuf),
+    /// A Git server wants a sign-in before what was begun goes on ([`Explorer::git_sign_in`]).
+    GitSignIn,
+    /// What a sign-in was asked for is over, whether it was done or not.
+    GitSignInOver,
     /// Extracting an archive needs its password (Workspace asks, then calls `extract_archive`).
     ArchivePassword(crate::archive_password::PasswordAsk),
     /// Moved to another folder (recorded in Recent).
@@ -1281,6 +1289,8 @@ pub(crate) struct Explorer {
     pub(crate) cloud: cloud::CloudStates,
     /// What Git or Subversion says of what is shown (`explorer/version_marks.rs`).
     pub(crate) version_marks: version_marks::VersionMarks,
+    /// The branch the folder is on, and its menu (`explorer/git.rs`).
+    pub(crate) git: git::GitCorner,
     /// What other programs mark the items shown with (`explorer/program_marks.rs`).
     program_marks: program_marks::ProgramMarks,
     /// Which tags are lit, and the list of them in the corner (`explorer/tagging.rs`).
@@ -1697,6 +1707,7 @@ impl Explorer {
             preview_edge: preview::PaneEdge::default(),
             cloud: cloud::CloudStates::default(),
             version_marks: version_marks::VersionMarks::default(),
+            git: git::GitCorner::default(),
             program_marks: program_marks::ProgramMarks::default(),
             tagging: tagging::Tagging::default(),
             measured: view::Measured::new(),

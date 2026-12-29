@@ -364,6 +364,13 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   the mark of what is in it, and so has a submodule. Ignored items have none, nor has what can't be
   told for sure. A project has its mark in the folder it is in, too. Arke reads the records itself,
   so neither program has to be installed.
+- In a Git project, the lower right corner shows the branch it is on and how many commits there are to
+  pull and to push. A click on it switches to another branch, makes or deletes one, checks for
+  updates, pulls, pushes, or does both with Sync (Windows only for now). Git doesn't have to be
+  installed, and Arke asks the server only when you say so. It signs in with what Git for Windows
+  or your SSH keys already have, and asks for the rest. What Git would do and Arke can't (run the
+  project's own hooks, sign commits, handle large files kept with LFS), a conflict, or changes that
+  would be overwritten stop it before anything has changed: it says why and offers the terminal.
 - What other programs mark files with in File Explorer (Google Drive's sync state, the lock of a
   program that encrypts files) stands there too. Each program is asked in a process of its own: a
   slow one delays only its own marks, and one that hangs is left out until Arke is started again.

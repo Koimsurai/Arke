@@ -343,6 +343,10 @@ const STAYS_LOCAL: &[&str] = &[
     // The open menu's rows as a screen reader is told them, never drawn: the menu draws its
     // rows with MenuRow in its own window.
     "workspace/sidebar/menu.rs told_menu_rows",
+    // The branch at the end of the status row: a tag with an icon, a name and two counts, as low as
+    // the row, that opens the menu above it. No Button is that low or holds more than one text.
+    "explorer/git/menu.rs render_git_chip",
+    "explorer/git/menu.rs render_git_branch_button",
     // The list's check boxes show only on hover or while something is checked, inside the
     // row's own hit area (the row takes the click); Checkbox draws a box that is always there.
     "explorer/checks.rs item_checkbox",
@@ -1115,6 +1119,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "where dropped files came from, for their transfer to wait for; never drawn",
     ),
     ("explorer/dnd/hold.rs NEXT", "id counter; never drawn"),
+    (
+        "explorer/git.rs WORKING",
+        "how many repositories something is being done to, for quitting to wait; never drawn",
+    ),
     ("explorer/menu/archive.rs NEXT", "id counter; never drawn"),
     (
         "explorer/menu/parts.rs ABSENT",
@@ -2613,7 +2621,7 @@ const ASKS_FOR_A_SERVER: &[(&str, usize, &str)] = &[
     ),
     (
         "app/net_dialog.rs",
-        5,
+        6,
         "the dialog a server is added and signed in with",
     ),
     (

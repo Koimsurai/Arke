@@ -120,6 +120,54 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Whether the network dialog open is the sign-in to a Git server that `view` waits for.
+    fn asks_for_git(&self, view: &Entity<Explorer>, cx: &gpui::App) -> bool {
+        self.dialogs.net.as_ref().is_some_and(|slot| {
+            slot.dialog.read(cx).is_git()
+                && (slot.after.as_ref()).is_some_and(|(waits, _)| waits == view)
+        })
+    }
+
+    /// Asks for the sign-in a Git server wants before what `view` began goes on (#268): in the
+    /// dialog already open when the server didn't take what was typed there.
+    pub(super) fn git_sign_in(
+        &mut self,
+        view: &Entity<Explorer>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((ask, root)) = view.update(cx, |v, _| v.git_sign_in()) else {
+            return;
+        };
+        if !self.asks_for_git(view, cx) {
+            let kind = NetDialogKind::Git {
+                url: ask.url.to_path(),
+                key_file: ask.key_file,
+            };
+            self.open_net_dialog(kind, Some((view.clone(), root)), window, cx);
+        }
+        if let Some(slot) = &self.dialogs.net {
+            (slot.dialog).update(cx, |dialog, cx| dialog.git_asks(ask.why, window, cx));
+        }
+    }
+
+    /// The sign-in did, or the job ended otherwise: its dialog goes.
+    pub(super) fn git_sign_in_over(
+        &mut self,
+        view: &Entity<Explorer>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.asks_for_git(view, cx)
+            && let Some(slot) = self.dialogs.net.take()
+        {
+            slot.dialog.update(cx, NetDialog::leave);
+            Leaving::start(self, slot.dialog, |this| &mut this.dialogs.net_closing, cx);
+            self.focus_active(window, cx);
+            cx.notify();
+        }
+    }
+
     /// Asks for the password of the archive `view` is extracting; that pane then extracts with it.
     pub(super) fn ask_password(
         &mut self,
@@ -271,12 +319,26 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // It stays up until the server took what was typed.
+        if *event == NetDialogEvent::GitTry {
+            let slot = self.dialogs.net.as_ref();
+            if let Some((view, _)) = slot.and_then(|slot| slot.after.clone()) {
+                view.update(cx, |v, cx| v.git_signed_in(window, cx));
+            }
+            return;
+        }
         let Some(slot) = self.dialogs.net.take() else {
             return;
         };
         self.focus_active(window, cx);
         match event {
+            NetDialogEvent::GitTry => {}
             NetDialogEvent::Closed => {
+                if let Some((view, _)) = &slot.after
+                    && slot.dialog.read(cx).is_git()
+                {
+                    view.update(cx, |v, cx| v.stop_git(window, cx));
+                }
                 Leaving::start(
                     self,
                     slot.dialog.clone(),

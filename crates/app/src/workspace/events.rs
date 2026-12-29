@@ -229,6 +229,8 @@ impl Workspace {
             ExplorerEvent::NetLogin(path) if arke_core::remote::is_remote(path) => {
                 self.remote_login(path, source, window, cx);
             }
+            ExplorerEvent::GitSignIn => self.git_sign_in(source, window, cx),
+            ExplorerEvent::GitSignInOver => self.git_sign_in_over(source, window, cx),
             ExplorerEvent::ArchivePassword(ask) => self.ask_password(source, ask, window, cx),
             ExplorerEvent::NetLogin(path) => {
                 // The pane that asked (`locate` found it at tab_ix, pane_ix) reopens the path.

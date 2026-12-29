@@ -275,11 +275,12 @@ pub(crate) fn restart_waiting(cx: &App) -> bool {
     cx.try_global::<Quiet>().is_some_and(|q| q.restart_waiting)
 }
 
-/// Whether a file operation runs or waits for its turn.
+/// Whether a file operation runs or waits for its turn, or something is done to a Git repository.
 pub(crate) fn ops_running(cx: &App) -> bool {
-    crate::op_center::OpCenter::jobs(cx)
-        .iter()
-        .any(crate::op_center::Job::running)
+    crate::explorer::git::working()
+        || crate::op_center::OpCenter::jobs(cx)
+            .iter()
+            .any(crate::op_center::Job::running)
 }
 
 fn visible_on(release: &Release, channel: Channel) -> bool {

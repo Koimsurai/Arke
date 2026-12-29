@@ -474,10 +474,38 @@ fn cmd_licenses() -> Result<()> {
     let app = json("crates/app/Cargo.toml")?;
     let host = json("crates/video-host/Cargo.toml")?;
     let mut text = std::fs::read_to_string(root().join(LICENSES))?;
+    text.push_str(&libgit2_license(&cargo)?);
     text.push_str(&host_only_licenses(&app, &host));
     std::fs::write(root().join(LICENSES), text)?;
     println!("wrote {LICENSES}");
     Ok(())
+}
+
+/// The section of `THIRD_PARTY_LICENSES.md` for libgit2, whose C code the crate `libgit2-sys`
+/// brings under a license other than the crate's own, the only one cargo-about knows of. Its file
+/// has the licenses of what is bundled with libgit2 as well.
+fn libgit2_license(cargo: &str) -> Result<String> {
+    let listed = Command::new(cargo)
+        .args(["metadata", "--locked", "--offline", "--format-version", "1"])
+        .current_dir(root())
+        .output()
+        .with_context(|| format!("running {cargo} metadata"))?;
+    ensure!(listed.status.success(), "cargo metadata failed");
+    let listed: serde_json::Value = serde_json::from_slice(&listed.stdout)?;
+    let package = (listed["packages"].as_array().into_iter().flatten())
+        .find(|package| package["name"] == "libgit2-sys")
+        .context("libgit2-sys is no dependency any more: take libgit2_license out")?;
+    let version = package["version"].as_str().unwrap_or_default();
+    let manifest = Path::new(package["manifest_path"].as_str().unwrap_or_default());
+    let file = manifest.with_file_name("libgit2").join("COPYING");
+    let text = std::fs::read(&file).with_context(|| format!("reading {}", file.display()))?;
+    let text = String::from_utf8_lossy(&text).replace("\r\n", "\n");
+    Ok(format!(
+        "\n## GNU General Public License v2.0 with linking exception (libgit2)\n\nUsed by:\n\n\
+         - libgit2 and what is bundled with it, in libgit2-sys {version} \
+         (https://github.com/libgit2/libgit2)\n\n````text\n{}\n````\n",
+        text.trim_end()
+    ))
 }
 
 /// The section of `THIRD_PARTY_LICENSES.md` for the crates in cargo-about's `host` listing

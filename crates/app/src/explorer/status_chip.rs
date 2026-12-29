@@ -9,8 +9,8 @@
 //! - A row of its own under the list (and the preview pane beside it), so it never covers a row:
 //!   the list ends above it. Each pane of a split tab has its own; it doesn't reach the sidebar.
 //! - Quiet: small subtle text on the paper itself, starting where the Name column does; on the
-//!   right only the tags' corner (`tagging/list.rs`, #312), which a right click on the row turns
-//!   off. Only spacing sets it off from the list: a hairline sat right under the list's sideways
+//!   right only the branch a Git project is on (`git/menu.rs`, #268) and the tags' corner
+//!   (`tagging/list.rs`, #312), which a right click on the row turns off. Only spacing sets it off from the list: a hairline sat right under the list's sideways
 //!   scrollbar and looked cramped, in a split pane most of all. It has no background, so the
 //!   paper's rounded bottom corners stay as they are.
 //! - The size is what the selection's totals already know (`selection_totals.rs`): files, and
@@ -152,7 +152,9 @@ impl Explorer {
             return None;
         }
         let (info, selection) = texts.unwrap_or_default();
-        let corner = self.render_tag_corner(window, cx);
+        let corner: Vec<AnyElement> = (self.render_git_chip(window, cx).into_iter())
+            .chain(self.render_tag_corner(window, cx))
+            .collect();
         // A click on the count shows or hides the folder's size; the tooltip says so.
         let toggle = self.status_total_available().then(|| {
             (
@@ -176,10 +178,10 @@ impl Explorer {
                 .gap(theme::s_16())
                 // Where the Name column starts (the list's inset and the row's padding).
                 .pl(theme::list_inset() + super::layout::row_pad_l())
-                .pr(if corner.is_some() {
-                    theme::s_8()
-                } else {
+                .pr(if corner.is_empty() {
                     theme::s_16()
+                } else {
+                    theme::s_8()
                 })
                 .overflow_hidden()
                 .text_size(theme::fs_12())
@@ -242,7 +244,17 @@ impl Explorer {
                             )
                         })
                 }))
-                .children(corner)
+                .when(!corner.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .ml_auto()
+                            .min_w_0()
+                            .flex()
+                            .items_center()
+                            .gap(theme::s_8())
+                            .children(corner),
+                    )
+                })
                 .into_any_element(),
         )
     }

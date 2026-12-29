@@ -294,6 +294,7 @@ impl Explorer {
         self.count_selection(cx);
         self.sync_cloud_states(window, cx);
         self.sync_version_marks(cx);
+        self.sync_git_menu(window, cx);
         self.sync_program_marks(cx);
         self.sync_tags(window, cx);
         self.sync_menu_tags(window, cx);

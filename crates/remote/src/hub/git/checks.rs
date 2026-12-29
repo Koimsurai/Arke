@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
+use arke_core::path::JoinName as _;
 use git2::{AttrCheckFlags, AttrValue, Commit, Repository, RepositoryState, Tree};
 
 use super::GitStop;
@@ -30,7 +31,7 @@ pub(super) fn no_hooks(repo: &Repository, names: &[&str]) -> Result<(), GitStop>
 }
 
 fn has_hook(folder: &Path, name: &str) -> bool {
-    let Ok(text) = std::fs::read(folder.join(name)) else {
+    let Ok(text) = std::fs::read(folder.join_name(name)) else {
         return folder.join(format!("{name}.exe")).is_file();
     };
     // The one Git's extension for large files puts there only moves those, and they are stopped at
@@ -43,7 +44,7 @@ fn has_hook(folder: &Path, name: &str) -> bool {
     let stands_in = name != "applypatch-msg"
         && std::fs::read(folder.join("applypatch-msg")).is_ok_and(|other| other == text);
     match (stands_in, folder.parent()) {
-        (true, Some(above)) => above.join(name).is_file(),
+        (true, Some(above)) => above.join_name(name).is_file(),
         _ => true,
     }
 }

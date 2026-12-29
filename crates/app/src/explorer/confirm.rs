@@ -285,6 +285,8 @@ pub(crate) enum ConfirmAction {
     /// Give the renamed file the first free name, or merge the renamed folder into the one with
     /// its new name; cancelling brings the rename box back (#2150).
     TakenName(Box<TakenName>),
+    /// Delete this branch with the commits no other one has (#268).
+    DeleteBranch(String),
 }
 
 /// The dialog asking to run a rename or a new item as administrator (#586).
@@ -316,7 +318,8 @@ impl ConfirmAction {
             | Self::Elevate(_)
             | Self::Redirect { .. }
             | Self::Bin(_)
-            | Self::TakenName(_) => t!("confirm.cancel"),
+            | Self::TakenName(_)
+            | Self::DeleteBranch(_) => t!("confirm.cancel"),
         }
         .into_owned()
         .into()
@@ -811,6 +814,7 @@ impl Explorer {
             }
             ConfirmAction::DropProperties(ask) => self.run_without_properties(*ask, cx),
             ConfirmAction::TakenName(taken) => self.taken_name_agreed(*taken, cx),
+            ConfirmAction::DeleteBranch(name) => self.delete_unmerged(name, window, cx),
             // Both answered above.
             ConfirmAction::Elevate(_) | ConfirmAction::Bin(_) => {}
             ConfirmAction::Redirect { path, server } => {
@@ -871,7 +875,8 @@ impl Explorer {
                 ConfirmAction::Op(..)
                 | ConfirmAction::NoBin { .. }
                 | ConfirmAction::Elevate(_)
-                | ConfirmAction::Redirect { .. } => None,
+                | ConfirmAction::Redirect { .. }
+                | ConfirmAction::DeleteBranch(_) => None,
             };
             crate::motion::Leaving::start(
                 self,

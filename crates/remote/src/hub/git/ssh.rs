@@ -11,6 +11,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
+use arke_core::path::JoinName as _;
 use arke_core::remote::{RemoteUrl, Scheme};
 use git2::transport::{Service, SmartSubtransport, SmartSubtransportStream, Transport};
 use git2::{Error, ErrorClass, ErrorCode};
@@ -272,10 +273,12 @@ impl Place {
             let home = folder.parent().unwrap_or(folder);
             keys.extend(set.keys.iter().map(|key| {
                 let below_home = key.strip_prefix("~/").or_else(|| key.strip_prefix("%d/"));
-                below_home.map_or_else(|| PathBuf::from(key), |rest| home.join(rest))
+                below_home.map_or_else(|| PathBuf::from(key), |rest| home.join_name(rest))
             }));
             if keys.is_empty() {
-                keys.extend(["id_ed25519", "id_ecdsa", "id_rsa"].map(|name| folder.join(name)));
+                keys.extend(
+                    ["id_ed25519", "id_ecdsa", "id_rsa"].map(|name| folder.join_name(name)),
+                );
             }
             keys.retain(|key| key.is_file());
         }

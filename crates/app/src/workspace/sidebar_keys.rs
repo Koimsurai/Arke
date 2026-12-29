@@ -385,6 +385,9 @@ impl Workspace {
         if view.error_toast_held(window) {
             return Region::Notice;
         }
+        if view.git_menu_held(window, cx) {
+            return Region::Git;
+        }
         if view.tag_list_held(window, cx) {
             return Region::Tags;
         }
@@ -592,7 +595,9 @@ impl Workspace {
         let page = self.page_focus(cx).is_some();
         let error = self.active_view().read(cx).error_toast_shown();
         let tags = self.active_view().read(cx).tag_corner_shown(cx);
+        let git = self.active_view().read(cx).git_chip_shown();
         let drawn = |region: Region| match region {
+            Region::Git => !page && git,
             Region::Tags => !page && tags,
             Region::Sidebar => sidebar,
             Region::Toolbar => !page || self.recycle_open(),
@@ -659,6 +664,7 @@ impl Workspace {
                     });
                 }
             }
+            Region::Git => view.update(cx, |e, cx| e.hold_git_menu(window, cx)),
             Region::Tags => view.update(cx, |e, cx| e.hold_tag_list(window, cx)),
             Region::Notice => {
                 view.update(cx, |e, cx| {
@@ -1105,6 +1111,8 @@ pub(super) enum Region {
     /// The pane row's buttons, beside the path bar; on the Recycle Bin page, its command bar's.
     Toolbar,
     Search,
+    /// The branch a Git project is on, whose menu opens (#268).
+    Git,
     /// The list of tags in the corner of the status row, which opens (#312).
     Tags,
     /// The error toast's buttons, while one is up (#795).
@@ -1112,12 +1120,13 @@ pub(super) enum Region {
 }
 
 impl Region {
-    const ORDER: [Self; 7] = [
+    const ORDER: [Self; 8] = [
         Self::List,
         Self::Sidebar,
         Self::PathBar,
         Self::Toolbar,
         Self::Search,
+        Self::Git,
         Self::Tags,
         Self::Notice,
     ];

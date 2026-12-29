@@ -239,7 +239,7 @@ fn bring_over(inner: IDataObject, folder: &Path) -> Result<Option<Vec<PathBuf>>,
     let paste = unsafe { windows::core::AsImpl::<PasteData>::as_impl(&data) };
     let brought = paste.brought.lock().take();
     log::info!(
-        "paste: the shell's drop of the clipboard on {} over in {:?}: {}",
+        "paste: the shell's drop of the clipboard on \"{}\" over in {:?}: {}",
         folder.display(),
         started.elapsed(),
         match (&brought, &dropped) {

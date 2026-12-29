@@ -143,7 +143,7 @@ fn count_folder_marked(
     let ms = began.elapsed().as_millis();
     match &space {
         Some(space) => log::info!(
-            "properties: counted {} from the {how} in {ms} ms: {} files, {} folders, {} bytes{}",
+            "properties: counted \"{}\" from the {how} in {ms} ms: {} files, {} folders, {} bytes{}",
             dir.display(),
             space.usage.files,
             space.usage.folders,
@@ -151,7 +151,7 @@ fn count_folder_marked(
             if space.usage.partial { ", partial" } else { "" }
         ),
         None => log::info!(
-            "properties: counting {} stopped after {ms} ms (the {how} was at it)",
+            "properties: counting \"{}\" stopped after {ms} ms (the {how} was at it)",
             dir.display()
         ),
     }

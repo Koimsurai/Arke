@@ -147,8 +147,8 @@ fn note_none(key: &MediaKey, waited: Duration, tries: u32, why: Option<&str>) {
     let why = why.unwrap_or("no answer (stalled or crashed)");
     if LOGGED.first(why) {
         log::info!(
-            "cloud thumbnail: none for {} after {} ms, asked for {tries} times: {why}; asked for \
-             again in {} minutes",
+            "cloud thumbnail: none for \"{}\" after {} ms, asked for {tries} times: {why}; asked \
+             for again in {} minutes",
             key.path.display(),
             waited.as_millis(),
             ASIDE.as_secs() / 60

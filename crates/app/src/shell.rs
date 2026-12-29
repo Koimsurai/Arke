@@ -1094,7 +1094,7 @@ pub(crate) fn run_menu_verb(
         // Logged: the click does nothing then, and only the log can say why (#1188).
         let verbs = menu_verbs(&menu.entries);
         log::info!(
-            "the Windows menu of {} has no \"{verb}\" item ({} items; verbs: {})",
+            "the Windows menu of \"{}\" has no \"{verb}\" item ({} items; verbs: {})",
             paths
                 .first()
                 .map_or_else(String::new, |p| p.display().to_string()),

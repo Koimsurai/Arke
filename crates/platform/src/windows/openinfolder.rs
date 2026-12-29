@@ -758,7 +758,7 @@ fn register_and_wait(
     }
     let registered = Instant::now();
     log::info!(
-        "shell window registered for {} ({} item id lists)",
+        "shell window registered for \"{}\" ({} item id lists)",
         folder.display(),
         registrations.len()
     );

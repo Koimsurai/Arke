@@ -508,7 +508,7 @@ impl GlobalSearch {
         let started = crate::ask::on_thread("index-net", move || {
             let online = awake && (!real || reachable(&root));
             log::info!(
-                "global search: network location {} ({})",
+                "global search: network location \"{}\" ({})",
                 root.display(),
                 match (awake, online) {
                     (false, _) => "not opened yet, using last cache",

@@ -280,14 +280,14 @@ async fn open_unchecked(
     let ms = started.elapsed().as_millis();
     if let Some(why) = why {
         log::info!(
-            "takeover: unchecked folder {} given back to File Explorer after {ms} ms: {why}",
+            "takeover: unchecked folder \"{}\" given back to File Explorer after {ms} ms: {why}",
             folder.display()
         );
         return false;
     }
     if request.reply.is_disconnected() {
         log::info!(
-            "takeover: unchecked folder {} found after {ms} ms, too late: File Explorer has it",
+            "takeover: unchecked folder \"{}\" found after {ms} ms, too late: File Explorer has it",
             folder.display()
         );
         return false;

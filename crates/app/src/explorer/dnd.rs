@@ -2734,8 +2734,10 @@ pub(crate) fn apply(
         "drop {} items ({:?}) on {} (right {}, Alt {}, Ctrl {}, Shift {}; {:?}): {:?}",
         drag.paths.len(),
         drag.source,
-        dest.as_deref()
-            .map_or_else(|| "the Recycle Bin".to_owned(), |d| d.display().to_string()),
+        dest.as_deref().map_or_else(
+            || "the Recycle Bin".to_owned(),
+            |d| format!("\"{}\"", d.display())
+        ),
         drag.button(cx) == Button::Right,
         modifiers.alt,
         modifiers.control,

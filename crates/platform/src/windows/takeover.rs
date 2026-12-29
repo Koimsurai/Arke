@@ -963,7 +963,7 @@ impl Watch {
                 // report needs to tell why File Explorer showed before Arke (#2253).
                 log::info!(
                     "takeover: hiding window {:x} (CabinetWClass of explorer.exe {}) showing \
-                     {parsing}, {} ms after it was found; {}",
+                     \"{parsing}\", {} ms after it was found; {}",
                     c.hwnd,
                     window_pid(hwnd),
                     now.duration_since(c.first_seen).as_millis(),

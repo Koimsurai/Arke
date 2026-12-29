@@ -404,7 +404,7 @@ fn ask(
         // that simply has no picture.
         if MADE_PICTURES.has(&case) && NO_LONGER_MADE.first(&case) {
             log::info!(
-                "thumbnail: {case} made pictures earlier in this run but none for {} now; \
+                "thumbnail: {case} made pictures earlier in this run but none for \"{}\" now; \
                  the thumbnail host may need restarting (gave up: {})",
                 path.display(),
                 why.as_deref()
@@ -528,7 +528,7 @@ fn exchange(
                 Ok(_) => {}
                 Err(flume::RecvTimeoutError::Timeout) => {
                     log::warn!(
-                        "thumbnail host: no thumbnail of {} after {} ms, ending it",
+                        "thumbnail host: no thumbnail of \"{}\" after {} ms, ending it",
                         path.display(),
                         TIMEOUT.as_millis()
                     );
@@ -538,7 +538,7 @@ fn exchange(
                 Err(flume::RecvTimeoutError::Disconnected) => {
                     // Crashed on this file, or its idle exit raced the request: once more.
                     log::info!(
-                        "thumbnail host exited reading {} (try {})",
+                        "thumbnail host exited reading \"{}\" (try {})",
                         path.display(),
                         attempt + 1
                     );

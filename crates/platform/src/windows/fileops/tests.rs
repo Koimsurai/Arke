@@ -656,6 +656,16 @@ fn a_saved_web_page_and_its_folder_are_copied_once() {
     );
     assert_eq!(result.map_err(|e| e.to_string()), Ok(OpOutcome::Done));
     assert_eq!(sb.names("archive"), ["page.html", "page_files", "z.zip"]);
+
+    // Moved, the page takes its folder along too, though a rename would do for the page alone.
+    fs::create_dir_all(sb.0.join("moved")).unwrap();
+    let (result, _) = settled(SettledOp::unchecked(FileOp::Move {
+        sources: vec![sb.0.join(r"pages\page.html")],
+        dest: sb.0.join("moved"),
+    }));
+    assert_eq!(result.map_err(|e| e.to_string()), Ok(OpOutcome::Done));
+    assert_eq!(sb.names("moved"), ["page.html", "page_files"]);
+    assert_eq!(sb.names("pages"), ["other", "z.zip"]);
 }
 
 /// What the conflict dialog settles reaches the engine as it was decided, and Windows asks

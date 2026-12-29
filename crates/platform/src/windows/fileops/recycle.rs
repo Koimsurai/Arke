@@ -143,19 +143,24 @@ fn without_bin(
 fn recycle_many(
     paths: &[PathBuf],
     limits: &mut Limits,
-    batch: Option<Batch>,
+    mut batch: Option<Batch>,
     progress: &OpProgress,
     engine: &mut Engine<'_>,
 ) -> Ended {
-    let started = Instant::now();
+    if let Some(batch) = &batch {
+        batch.count_ahead(paths);
+    }
     let Some(mut sorted) = limits.sort(paths, progress) else {
         return (Ok(OpOutcome::Cancelled), None);
     };
+    if let Some(batch) = &mut batch {
+        batch.weighed_in(sorted.took);
+    }
     if !sorted.over.is_empty() || !sorted.windows.is_empty() {
         log::info!(
             "recycle: {} items weighed in {:?}: {} don't fit, {} are Windows' to ask about",
             paths.len(),
-            started.elapsed(),
+            sorted.took,
             sorted.over.len(),
             sorted.windows.len()
         );
@@ -546,6 +551,7 @@ mod tests {
                     read: None,
                 })
                 .collect(),
+            took: std::time::Duration::ZERO,
         };
         let in_use = |paths: &[PathBuf]| {
             let failed = paths
@@ -599,6 +605,7 @@ mod tests {
                 bytes: 100,
                 read: None,
             }],
+            took: std::time::Duration::ZERO,
         };
         let back = |path: &Path| PutBack {
             now: format!("bin of {}", path.display()),

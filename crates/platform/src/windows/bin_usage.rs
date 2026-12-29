@@ -137,6 +137,11 @@ struct State {
     scan: u64,
     /// While a scan reads the records it doesn't know yet.
     reading: Option<Reading>,
+    /// Deletes waiting for the first scan ([`Bin::usage_by`]): it reads at normal priority for
+    /// them.
+    waiting: usize,
+    /// The pace in `reading` is the one at normal priority: measured since a delete waited.
+    hurried: bool,
     stopped: bool,
 }
 
@@ -175,6 +180,23 @@ impl State {
             self.total = self.total.saturating_sub(old.bytes());
         }
     }
+
+    /// The first delete to wait for a scan already reading has its pace measured anew: until now
+    /// it read in the background, behind whatever else used the disk (#3223). Later ones go by
+    /// that measure.
+    fn measure_anew(&mut self, now: Instant) {
+        if self.hurried {
+            return;
+        }
+        if let Some(reading) = &mut self.reading {
+            self.hurried = true;
+            *reading = Reading {
+                since: now,
+                total: reading.total.saturating_sub(reading.done),
+                done: 0,
+            };
+        }
+    }
 }
 
 /// One bin folder and its thread.
@@ -210,6 +232,12 @@ impl Tracker {
     /// Starts keeping `bin`'s total (once), without waiting for the first scan.
     pub(crate) fn track(&self, bin: &Path) {
         let _ = self.bin(bin);
+    }
+
+    /// Whether `bin` is kept track of and its first scan isn't done.
+    pub(crate) fn is_counting(&self, bin: &Path) -> bool {
+        self.get(bin)
+            .is_some_and(|bin| bin.state.lock().listed.is_none())
     }
 
     /// How much `bin`'s records hold. Until its first scan is done this waits, off the UI thread,
@@ -400,6 +428,31 @@ impl Drop for Tracker {
     }
 }
 
+/// Whether a bin's thread reads at normal priority, for a delete that waits for it. Dropped, it is
+/// a background thread again.
+struct Hurry(bool);
+
+impl Hurry {
+    fn set(&mut self, on: bool) {
+        let changed = std::mem::replace(&mut self.0, on) != on;
+        // Tests' threads are never in the background ([`Tracker::bin`]).
+        if !changed || cfg!(any(test, feature = "test-support")) {
+            return;
+        }
+        if on {
+            crate::windows::normal_io_priority();
+        } else {
+            crate::windows::lower_io_priority();
+        }
+    }
+}
+
+impl Drop for Hurry {
+    fn drop(&mut self) {
+        self.set(false);
+    }
+}
+
 /// The bin's thread: watches the folder, sums it, then sleeps until the watcher names a change.
 fn run(fs: &dyn Fs, bin: &Arc<Bin>, cache: Option<&Path>, save_every: Duration) {
     // Watching first, so nothing that changes during the first scan is missed.
@@ -471,11 +524,21 @@ fn worth_waiting(reading: Option<Reading>, now: Instant, deadline: Instant) -> b
 
 impl Bin {
     /// [`Tracker::usage`] for this bin.
+    fn usage_by(&self, deadline: Instant, stop: &dyn Fn() -> bool) -> Usage {
+        let mut state = self.state.lock();
+        state.waiting += 1;
+        state.measure_anew(Instant::now());
+        drop(state);
+        let usage = self.wait_for_usage(deadline, stop);
+        self.state.lock().waiting -= 1;
+        usage
+    }
+
     #[expect(
         clippy::significant_drop_tightening,
         reason = "the lock is the condition variable's, released while it waits"
     )]
-    fn usage_by(&self, deadline: Instant, stop: &dyn Fn() -> bool) -> Usage {
+    fn wait_for_usage(&self, deadline: Instant, stop: &dyn Fn() -> bool) -> Usage {
         /// How often `stop` is asked while waiting.
         const SLICE: Duration = Duration::from_millis(50);
         let mut state = self.state.lock();
@@ -600,15 +663,22 @@ impl Bin {
                 total: unknown.len(),
                 done: 0,
             });
+            state.hurried = state.waiting > 0;
             drop(guard);
             unknown
         };
         let read = unknown.len();
         let mut saved = (Instant::now(), 0);
+        let mut hurry = Hurry(false);
         for (done, (name, stamp)) in unknown.into_iter().enumerate() {
-            if self.state.lock().stopped {
+            let (stopped, waited_for) = {
+                let state = self.state.lock();
+                (state.stopped, state.waiting > 0)
+            };
+            if stopped {
                 return read;
             }
+            hurry.set(waited_for);
             let head = read_head(fs, &self.path.join(&name));
             let mut state = self.state.lock();
             if let Some(head) = head {
@@ -620,7 +690,7 @@ impl Bin {
                 state.insert(name, rec);
             }
             if let Some(reading) = &mut state.reading {
-                reading.done = done + 1;
+                reading.done += 1;
             }
             drop(state);
             // Arke may close before a scan of a huge bin is done: what it has read so far is kept,
@@ -1070,6 +1140,48 @@ mod tests {
         assert!(worth(1_000, 200, 100), "a second left");
         assert!(worth(1_000, 3, 0), "none read in a second: 3 s at most");
         assert!(!worth(1_000, 10, 0), "none read in a second: 10 s");
+    }
+
+    /// The pace a scan had in the background, behind the delete's own reading, doesn't make the
+    /// delete give up on it: it is measured once more now that somebody waits (#3223).
+    #[test]
+    fn a_scan_is_measured_anew_once_a_delete_waits_for_it() {
+        let start = Instant::now();
+        let window = Duration::from_secs(5);
+        let mut state = State {
+            reading: Some(Reading {
+                since: start,
+                total: 300,
+                done: 30,
+            }),
+            ..State::default()
+        };
+        let now = start + Duration::from_secs(30);
+        assert!(!worth_waiting(state.reading, now, now + window));
+        state.measure_anew(now);
+        assert!(worth_waiting(state.reading, now, now + window));
+        let reading = state.reading.unwrap();
+        assert_eq!((reading.total, reading.done), (270, 0));
+
+        // Still slow: given up on, and the next delete doesn't measure again.
+        let later = now + Duration::from_secs(1);
+        assert!(!worth_waiting(state.reading, later, later + window));
+        state.measure_anew(later);
+        assert!(!worth_waiting(state.reading, later, later + window));
+    }
+
+    #[test]
+    fn a_bin_is_being_counted_until_its_first_scan_is_done() {
+        let fs = fake();
+        add_record(&fs, "AAAAAA", VERSION, 100);
+        fs.hang(bin());
+        let tracker = Tracker::new(Arc::clone(&fs) as Arc<dyn Fs>, None);
+        assert!(!tracker.is_counting(&bin()), "not kept track of");
+        tracker.track(&bin());
+        assert!(tracker.is_counting(&bin()));
+        fs.release_all();
+        assert_eq!(tracker.bytes(&bin()), Some(100));
+        assert!(!tracker.is_counting(&bin()));
     }
 
     /// #1163: Arke may close before a scan of a huge bin is done; what it read so far is kept.

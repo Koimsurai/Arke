@@ -129,6 +129,24 @@ pub fn lower_io_priority() {
     }
 }
 
+/// Gives this thread back what [`lower_io_priority`] took: somebody waits for it now.
+pub(crate) fn normal_io_priority() {
+    use windows::Win32::System::Threading::{THREAD_MODE_BACKGROUND_END, THREAD_PRIORITY_NORMAL};
+    // SAFETY: GetCurrentThread returns a pseudo handle that needs no closing.
+    let thread = unsafe { GetCurrentThread() };
+    // SAFETY: thread is this thread's pseudo handle; only this thread changes.
+    if let Err(err) = unsafe { SetThreadPriority(thread, THREAD_MODE_BACKGROUND_END) } {
+        log::debug!("could not restore I/O priority: {err}");
+    }
+    // SAFETY: as above.
+    if let Err(err) = unsafe { SetThreadPriority(thread, THREAD_PRIORITY_NORMAL) } {
+        log::debug!("could not restore CPU priority: {err}");
+    }
+    if let Err(err) = set_thread_ecoqos(false) {
+        log::debug!("could not turn off EcoQoS: {err}");
+    }
+}
+
 /// Takes this thread out of EcoQoS, which the whole process is in while Arke waits in the
 /// background (`process::set_background_priority`): for a thread that other programs wait on, which
 /// sleeps until they ask and must answer at once then. A hint; `who` names the thread in the log

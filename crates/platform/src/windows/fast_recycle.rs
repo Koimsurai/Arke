@@ -61,10 +61,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::windows::bin_evict::{Evicted, Evictor, delete_for_good};
 use crate::windows::bin_usage::{Stamp, Usage, tracker};
 
-/// How long a delete waits at most for its drive's bin to be counted the first time
+/// How long a delete waits for its drive's bin to be counted the first time
 /// (`windows/bin_usage.rs`), and only while the count would be done by then; past that it goes
 /// through Windows (#1163). Waiting is only worth it when the fast path saves more than this,
 /// which it does for a folder of many files; a few files take Windows a fraction of a second.
+/// Items that took longer than this to weigh are worth a wait as long as that: Windows goes
+/// through all of them again, and more slowly (#3223).
 /// Tests wait as long as before, so the live ones still find the fast path on a big bin.
 const COUNT_PATIENCE: std::time::Duration = if cfg!(any(test, feature = "test-support")) {
     std::time::Duration::from_secs(600)
@@ -154,6 +156,9 @@ fn keeps_back(
     true
 }
 
+/// What [`measure`] found: whether the item is a folder, and its bytes.
+type Measured = Option<(bool, u64)>;
+
 /// Whether the item at `path` is a folder, and the bytes it takes in the bin: from `read` where it
 /// was read before, else read now. `None` (logged) when it stays with the engine ([`keeps_back`]),
 /// is gone or can't be measured ([`item_size`]).
@@ -163,7 +168,7 @@ fn measure(
     path: &Path,
     read: Option<&Read>,
     stop: &dyn Fn() -> bool,
-) -> Option<(bool, u64)> {
+) -> Measured {
     if let Some(read) = read {
         if keeps_back(sync_roots, cloud, path, read.meta.file_attributes()) {
             return None;
@@ -264,6 +269,8 @@ pub(crate) struct Batch {
     sync_roots: std::collections::HashMap<PathBuf, bool>,
     /// Items left to the engine as the sync client's, logged once at the end.
     cloud: usize,
+    /// How long the items took to weigh ([`Limits::sort`]).
+    weighed: std::time::Duration,
     /// Where the time went, logged once at the end.
     steps: Steps,
 }
@@ -382,14 +389,69 @@ impl Batch {
         })
     }
 
+    /// This user's SID, if Group Policy leaves the bin to Arke.
+    fn user(&self) -> Option<&str> {
+        self.user
+            .get_or_init(|| policy_allows().then(user_sid).flatten())
+            .as_deref()
+    }
+
+    /// Has the bins `paths` go to counted from now on, while the items are weighed, rather than
+    /// once the first one is to move (#3223). Nothing is waited for; a bin that was counted
+    /// before costs nothing.
+    pub(crate) fn count_ahead(&self, paths: &[PathBuf]) {
+        let Some(sid) = self.user().filter(|_| counted().allowed()) else {
+            return;
+        };
+        let mut seen = HashSet::new();
+        for root in paths.iter().filter_map(|path| drive_root(path)) {
+            if seen.contains(&root) {
+                continue;
+            }
+            if let Some(own) = OwnBin::check(&root, sid) {
+                tracker().track(&own.folder);
+            }
+            seen.insert(root);
+        }
+    }
+
+    /// The items took this long to weigh ([`Sorted::took`]).
+    pub(crate) const fn weighed_in(&mut self, took: std::time::Duration) {
+        self.weighed = took;
+    }
+
+    /// The bin on the drive at `root` for this batch, its first item there being `path`
+    /// ([`Self::recycle`]). While the bin is still being counted and the item isn't weighed yet,
+    /// it is weighed meanwhile, into `measured`.
+    fn open_drive(
+        &mut self,
+        root: &Path,
+        sid: &str,
+        (path, read): (&Path, Option<&Read>),
+        measured: &mut Option<Measured>,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Drive> {
+        let own = OwnBin::check(root, sid)?;
+        tracker().track(&own.folder);
+        let mut weighed = self.weighed;
+        if read.is_none() && tracker().is_counting(&own.folder) {
+            let started = std::time::Instant::now();
+            *measured = Some(measure(
+                &mut self.sync_roots,
+                &mut self.cloud,
+                path,
+                None,
+                stop,
+            ));
+            weighed = self.steps.lap(Step::Measure, started) - started;
+        }
+        Drive::open(root, own, COUNT_PATIENCE.max(weighed), stop)
+    }
+
     /// One item of the batch: in the bin, too big for it, or for the engine. `read`: what
     /// [`Limits::sort`] read of it, which isn't read again.
     pub(crate) fn recycle(&mut self, path: &Path, read: Option<&Read>) -> Outcome {
-        let Some(sid) = self
-            .user
-            .get_or_init(|| policy_allows().then(user_sid).flatten())
-            .clone()
-        else {
+        let Some(sid) = self.user().map(str::to_owned) else {
             declined(|| format!("{}: policy or user", path.display()));
             return Outcome::UNMEASURED;
         };
@@ -402,20 +464,29 @@ impl Batch {
             declined(|| format!("{}: no drive letter", path.display()));
             return Outcome::UNMEASURED;
         };
-        let progress = self.progress.as_deref();
-        let stop = || progress.is_some_and(|p| p.cancel.load(Ordering::Relaxed));
-        let Some(drive) = self
-            .drives
-            .entry(root.clone())
-            .or_insert_with(|| Drive::check(&root, &sid, &stop))
-            .as_mut()
-        else {
-            declined(|| format!("{}: the drive isn't taken (Drive::check)", path.display()));
-            return Outcome::UNMEASURED;
+        let progress = self.progress.clone();
+        let stop = || {
+            progress
+                .as_ref()
+                .is_some_and(|p| p.cancel.load(Ordering::Relaxed))
         };
-        let started = std::time::Instant::now();
-        let measured = measure(&mut self.sync_roots, &mut self.cloud, path, read, &stop);
-        self.steps.lap(Step::Measure, started);
+        let mut measured = None;
+        if !self.drives.contains_key(&root) {
+            let drive = self.open_drive(&root, &sid, (path, read), &mut measured, &stop);
+            self.drives.insert(root.clone(), drive);
+        }
+        let Some(drive) = self.drives.get_mut(&root).and_then(Option::as_mut) else {
+            declined(|| format!("{}: the drive isn't taken (Drive::open)", path.display()));
+            return Outcome::Engine {
+                size: measured.flatten().map(|(_, size)| size),
+            };
+        };
+        let measured = measured.unwrap_or_else(|| {
+            let started = std::time::Instant::now();
+            let measured = measure(&mut self.sync_roots, &mut self.cloud, path, read, &stop);
+            self.steps.lap(Step::Measure, started);
+            measured
+        });
         let Some((is_dir, size)) = measured else {
             return Outcome::UNMEASURED;
         };
@@ -546,29 +617,59 @@ impl Drop for Drive {
     }
 }
 
-impl Drive {
-    /// The drive's bin, if it can take items directly; `None` leaves the drive to the engine.
-    /// `stop` says the delete was cancelled, which ends a wait for the bin to be counted.
-    fn check(root: &Path, sid: &str, stop: &dyn Fn() -> bool) -> Option<Self> {
+/// A drive's bin that takes items directly, how much it holds aside.
+struct OwnBin {
+    folder: PathBuf,
+    /// [`own_bin`]'s.
+    hold: fs::File,
+    /// Its maximum size, MB.
+    max_mb: u32,
+}
+
+impl OwnBin {
+    /// The bin on the drive at `root`; `None` leaves the drive to the engine.
+    fn check(root: &Path, sid: &str) -> Option<Self> {
         if !local_ntfs(root) {
             return None;
         }
-        let (bin, hold) = own_bin(root, sid)?;
-        if !layout_is_known(&bin) {
+        let (folder, hold) = own_bin(root, sid)?;
+        if !layout_is_known(&folder) {
             return None;
         }
         let (max_mb, nuke) = bin_settings(root)?;
-        if nuke {
-            return None;
-        }
+        (!nuke).then_some(Self {
+            folder,
+            hold,
+            max_mb,
+        })
+    }
+}
+
+impl Drive {
+    /// The bin `own` on the drive at `root`, once it is counted; `None` leaves the drive to the
+    /// engine. The count is waited for up to `patience`; `stop` says the delete was cancelled,
+    /// which ends the wait.
+    fn open(
+        root: &Path,
+        own: OwnBin,
+        patience: std::time::Duration,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Self> {
+        let OwnBin {
+            folder: bin,
+            hold,
+            max_mb,
+        } = own;
         // A big bin on a slow disk can take many minutes to be counted the first time (#1163):
         // only waited for while it would be counted soon, else this delete goes through Windows.
-        let deadline = std::time::Instant::now() + COUNT_PATIENCE;
-        let used = match tracker().usage(&bin, deadline, stop) {
+        let started = std::time::Instant::now();
+        let used = match tracker().usage(&bin, started + patience, stop) {
             Usage::Known(used) => used,
             Usage::Counting => {
                 log::info!(
-                    "fast recycle: {} is still being counted; this delete goes through Windows",
+                    "fast recycle: a bin is still being counted after {:.1?} of up to \
+                     {patience:.1?}; this delete goes through Windows: {}",
+                    started.elapsed(),
                     bin.display()
                 );
                 return None;
@@ -1246,6 +1347,8 @@ pub(crate) struct Sorted {
     pub(crate) windows: Vec<PathBuf>,
     /// Fit, all of them together.
     pub(crate) fits: Vec<Item>,
+    /// How long weighing them took, pauses aside.
+    pub(crate) took: std::time::Duration,
 }
 
 /// What one delete hands to the engine, against what each drive's bin may hold.
@@ -1299,12 +1402,15 @@ impl Limits {
         let mut over = Vec::new();
         let mut unsure = HashSet::new();
         let mut rest = Vec::with_capacity(paths.len());
+        let mut took = std::time::Duration::ZERO;
         for path in paths {
             progress.wait_if_paused();
             if stop() {
                 return None;
             }
+            let started = std::time::Instant::now();
             let (fit, read) = self.weigh_in(path, None, &stop);
+            took += started.elapsed();
             let bytes = match fit {
                 Fit::TooBig => {
                     over.push(path.clone());
@@ -1333,6 +1439,7 @@ impl Limits {
             over,
             windows: windows.into_iter().map(|item| item.path).collect(),
             fits,
+            took,
         })
     }
 
@@ -2051,7 +2158,7 @@ pub mod test_support {
         super::DECLINES.lock().clone()
     }
 
-    /// Why the fast path would leave `path` to the engine, one line per condition `Drive::check`
+    /// Why the fast path would leave `path` to the engine, one line per condition `OwnBin::check`
     /// tests with its value. For the messages of failing live tests only.
     #[cfg_attr(
         not(test),

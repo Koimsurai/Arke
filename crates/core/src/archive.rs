@@ -327,6 +327,13 @@ pub enum ArchiveError {
     /// The changed zip didn't read back as what it should be. The original is as it was.
     #[error("{}", t!("archive.check_failed"))]
     CheckFailed,
+    /// The job's thread panicked: an error of Arke's own, not of the archive.
+    #[error("{source}")]
+    Crashed {
+        /// What is said about it.
+        #[source]
+        source: io::Error,
+    },
 }
 
 impl ArchiveError {

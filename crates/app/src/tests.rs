@@ -390,6 +390,8 @@ struct FakeShell {
     on_op: HookSlot,
     /// Copies and moves count each item they were given as done, as Windows' engine does.
     counts_done: std::sync::atomic::AtomicBool,
+    /// Extracting and compressing panic on their thread.
+    packing_panics: std::sync::atomic::AtomicBool,
     icons: Mutex<Vec<PathBuf>>,
     /// Extensions asked for their registered type icon. Only `dwg` has one (a CAD program's).
     type_icons: Mutex<Vec<String>>,
@@ -1630,6 +1632,28 @@ impl Shell for FakeShell {
 
     fn local_parts(&self, _time: SystemTime) -> Option<[u16; 6]> {
         *self.clock.lock()
+    }
+
+    /// Asked before an extraction starts.
+    fn solid_state(&self, _path: &Path) -> bool {
+        assert!(
+            !self.packing_panics.load(Ordering::Relaxed),
+            "a test's extraction panics"
+        );
+        false
+    }
+
+    /// Asked for before a compression starts.
+    fn staged_copies(
+        &self,
+        paths: &[PathBuf],
+        _progress: &OpProgress,
+    ) -> Result<crate::remote_shell::Staged, ShellError> {
+        assert!(
+            !self.packing_panics.load(Ordering::Relaxed),
+            "a test's compression panics"
+        );
+        Ok(crate::remote_shell::Staged::none_needed(paths.to_vec()))
     }
 
     fn is_local_disk(&self, path: &Path) -> bool {

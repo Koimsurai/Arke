@@ -144,6 +144,45 @@ fn several_archives_extract_each_into_its_own_folder(cx: &mut TestAppContext) {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A job whose thread panics ends as a failed one, and the one behind it gets its turn: no card
+/// stays for ever.
+#[gpui::test]
+fn a_job_that_panics_ends_as_failed(cx: &mut TestAppContext) {
+    let dir = sandbox("panics");
+    make_zip(&dir.join("one.zip"), "one.txt", "first");
+    make_zip(&dir.join("two.zip"), "two.txt", "second");
+    std::fs::write(dir.join("plain.txt"), "plain").unwrap();
+    let fs = FakeFs::new();
+    let names = ["one.zip", "plain.txt", "two.zip"];
+    fs.insert_dir(&dir, names.iter().map(|n| file(n, 100)).collect());
+    let shell = Arc::new(FakeShell::default());
+    shell.packing_panics.store(true, Ordering::Relaxed);
+    let shown = dir.to_string_lossy().into_owned();
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), &shown);
+    wait_until(cx, &view, "load", loaded(&shown));
+
+    menu_on(&view, cx, &["one.zip", "two.zip"]);
+    run_command(&view, cx, MenuCommand::ExtractToFolder);
+    wait_until(cx, &view, "both over", |v| v.archives.jobs.is_empty());
+    let ended = extractions(cx);
+    assert_eq!(ended.len(), 2, "{ended:?}");
+    assert!(
+        ended
+            .iter()
+            .all(|(_, state, _)| matches!(state, JobState::Failed(_))),
+        "{ended:?}"
+    );
+    let said = view.update(cx, |v, _| v.error.take()).unwrap_or_default();
+    assert!(said.contains(&*t!("ops.crashed")), "{said}");
+
+    menu_on(&view, cx, &["plain.txt"]);
+    run_command(&view, cx, MenuCommand::Compress);
+    wait_until(cx, &view, "the zip over", |v| v.archives.jobs.is_empty());
+    let said = view.update(cx, |v, _| v.error.take()).unwrap_or_default();
+    assert!(said.contains(&*t!("ops.crashed")), "{said}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// #1501: with two panes, archives extract into the other pane's folder, each in a folder of its
 /// own, and files compress into a zip there. Neither is offered with one pane, nor extracting for
 /// what isn't an archive.

@@ -45,6 +45,33 @@ pub(crate) struct ExtractJob {
     claim: Option<(PathBuf, String)>,
 }
 
+impl ExtractJob {
+    /// How the job ends when its thread panicked: failed, as with any other error. Without an end
+    /// its card and the jobs waiting behind it would stay for ever.
+    fn crashed(&self) -> AppEvent {
+        let error = archive::ArchiveError::Crashed {
+            source: std::io::Error::other(t!("ops.crashed").into_owned()),
+        };
+        if self.compress {
+            AppEvent::CompressDone {
+                job: self.job,
+                result: Err(error),
+                name: self.name.clone(),
+                dest: self.pack.parent().join(&self.name),
+                placed: Placed::There,
+            }
+        } else {
+            AppEvent::ExtractDone {
+                job: self.job,
+                result: Err(error),
+                folder: None,
+                placed: Placed::There,
+                undo: ExtractUndo::Nothing,
+            }
+        }
+    }
+}
+
 /// What is compressed, and where to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Compression {
@@ -451,6 +478,7 @@ impl Explorer {
         if !self.archives.jobs.is_empty() {
             ops.queued.store(true, Ordering::Relaxed);
         }
+        let crashed = job.crashed();
         self.archives.jobs.push(job);
         self.notice.text = None;
         let tab = self.archives.line;
@@ -481,12 +509,14 @@ impl Explorer {
                     });
                 }
             };
-            let done = work(On {
-                shell: shell.as_ref(),
-                progress: &progress,
-                ops: &ops,
-            });
-            crate::finish_first::deliver(&tx, done);
+            let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                work(On {
+                    shell: shell.as_ref(),
+                    progress: &progress,
+                    ops: &ops,
+                })
+            }));
+            crate::finish_first::deliver(&tx, done.unwrap_or(crashed));
         });
         cx.notify();
     }

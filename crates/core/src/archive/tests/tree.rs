@@ -341,6 +341,26 @@ fn a_compressed_tar_grows_while_it_is_read() {
     assert!(tree.len() < 3007, "{}", tree.len());
 }
 
+/// Asked for no partial trees at all: read to the end, without one.
+#[test]
+fn a_compressed_tar_is_read_without_partial_trees() {
+    let sb = Sandbox::new("tree-no-partial");
+    let path = sb.0.join("few.tar.gz");
+    write_tar_gz(&path, &[("a.txt", b"a"), ("d/b.txt", b"b")]);
+    let cancel = AtomicBool::new(false);
+    let count = std::cell::Cell::new(0);
+    let partial = |_: ArchiveTree| count.set(count.get() + 1);
+    let options = TreeOptions {
+        partial: &partial,
+        partial_every: Duration::MAX,
+        ..tree_opts(&cancel)
+    };
+    let tree = read_tree(&path, ArchiveKind::TarGz, &options).unwrap();
+    assert!(tree.is_complete());
+    assert_eq!(tree.len(), 3);
+    assert_eq!(count.get(), 0);
+}
+
 /// Cancelling doesn't wait for the end of a big item that is only passed over.
 #[test]
 fn cancelling_stops_inside_an_item() {

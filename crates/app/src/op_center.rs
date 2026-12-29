@@ -814,7 +814,11 @@ impl OpCenter {
             loop {
                 cx.background_executor().timer(TICK).await;
                 let more = cx.update(|cx| {
-                    let more = cx.update_global::<Self, _>(|center, _| center.tick());
+                    let away = Self::away(cx);
+                    let more = cx.update_global::<Self, _>(|center, _| {
+                        center.news.set_away(away);
+                        center.tick()
+                    });
                     Self::show_on_taskbar(cx);
                     Self::notify_ended(cx);
                     more
@@ -885,6 +889,13 @@ impl OpCenter {
         }
     }
 
+    /// No window of Arke is in front: whoever waits for a job is in another program.
+    fn away(cx: &App) -> bool {
+        // Tests have no window on the desktop to be in front.
+        let in_front = cfg!(test) || crate::platform::sys::owns_foreground();
+        cx.active_window().is_none() || !in_front
+    }
+
     /// Long jobs that just ended get a notification of the system's when no window of Arke is in
     /// front: whoever waits for them is in another program, where neither the list nor what a
     /// screen reader is told ([`crate::op_news`]) reaches them.
@@ -895,9 +906,7 @@ impl OpCenter {
         {
             return;
         }
-        // Tests have no window on the desktop to be in front.
-        let in_front = cfg!(test) || crate::platform::sys::owns_foreground();
-        let away = cx.active_window().is_none() || !in_front;
+        let away = Self::away(cx);
         cx.update_global::<Self, _>(|center, _| {
             for (title, text) in std::mem::take(&mut center.ended) {
                 if away {
@@ -927,7 +936,9 @@ impl OpCenter {
         if !cx.has_global::<Self>() {
             return;
         }
+        let away = Self::away(cx);
         cx.update_global::<Self, _>(|center, _| {
+            center.news.set_away(away);
             let Some(job) = center.jobs.iter_mut().find(|job| job.id == id) else {
                 return;
             };
@@ -1913,11 +1924,10 @@ mod tests {
         );
     }
 
-    /// A long job is read out once under way, then at every tenth of its work but not more often
-    /// than every ten seconds, and when it is done; a short one, a paused one, and one that gets
-    /// nowhere are not.
+    /// A long job is read out once under way and once when it is done, and not in between: its
+    /// progress bars say how far it got. A short one isn't, nor one while Arke is not in front.
     #[test]
-    fn a_long_job_is_read_out_now_and_then() {
+    fn a_long_job_is_read_out_twice() {
         let progress = Arc::new(OpProgress::default());
         let start = Instant::now();
         let mut job = Job {
@@ -1960,19 +1970,18 @@ mod tests {
             None,
             "it may be over in a moment"
         );
+        crate::op_queue::pause_job(&job.progress, true);
+        assert_eq!(at(&mut news, &job, 5, 6), None, "paused");
+        crate::op_queue::pause_job(&job.progress, false);
         let first = at(&mut news, &job, 5, 8).expect("under way");
         assert!(first.contains("big.iso"), "{first}");
         assert!(
             first.contains(&*t!("ops.state_percent", percent = 8)),
             "{first}"
         );
-        assert_eq!(at(&mut news, &job, 12, 15), None, "too soon");
-        assert!(at(&mut news, &job, 16, 19).is_some(), "the next tenth");
-        assert_eq!(at(&mut news, &job, 60, 19), None, "no further");
-        crate::op_queue::pause_job(&job.progress, true);
-        assert_eq!(at(&mut news, &job, 70, 40), None, "paused");
-        crate::op_queue::pause_job(&job.progress, false);
-        assert!(at(&mut news, &job, 71, 40).is_some());
+        for (secs, done) in [(16, 19), (60, 40), (300, 99)] {
+            assert_eq!(at(&mut news, &job, secs, done), None, "{done} percent");
+        }
 
         job.state = JobState::Done {
             took: Duration::from_secs(90),
@@ -1980,6 +1989,20 @@ mod tests {
         news.finished(&job, Instant::now());
         let (_, done) = news.line().expect("done");
         assert!(done.contains(&job.detail()), "{done}");
+
+        // With another program in front, neither.
+        let mut behind = crate::op_news::OpNews::default();
+        behind.set_away(true);
+        job.state = JobState::Running;
+        assert_eq!(at(&mut behind, &job, 5, 8), None);
+        job.state = JobState::Done {
+            took: Duration::from_secs(90),
+        };
+        behind.finished(&job, Instant::now());
+        assert_eq!(behind.line(), None);
+        // Back in front, only what comes then.
+        behind.set_away(false);
+        assert_eq!(behind.line(), None);
 
         // A short one ends without a word.
         let mut quiet = crate::op_news::OpNews::default();

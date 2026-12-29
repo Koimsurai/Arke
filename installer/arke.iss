@@ -399,6 +399,8 @@ var
   { An Arke of this install mode is there already (set before anything is installed: Setup writes
     its own entry at the end). }
   Updating: Boolean;
+  { What makes Setup update the copy that asked, when that isn't the one it would take. }
+  AnotherCopy: String;
 
 function HasParam(Name: String): Boolean;
 begin
@@ -429,12 +431,11 @@ end;
 
 { Arke up to 0.15.2 doesn't pass the folder it is in. With an Arke listed for this user and one for
   all users, or none listed, Setup then takes this user's usual folder, and the copy that asked
-  stays old. So Setup starts again for that copy. As administrator it doesn't: there the install it
-  goes by is the only one listed. }
+  stays old. So Setup starts again for that copy (`HandOver`). As administrator it doesn't: there
+  the install it goes by is the only one listed. }
 function InitializeSetup: Boolean;
 var
-  Folder, Listed, Params: String;
-  Code: Integer;
+  Folder, Listed: String;
 begin
   Result := True;
   if not WizardSilent or IsAdminInstallMode or HasParam('/DIR=')
@@ -449,12 +450,27 @@ begin
     Exit;
   if RegQueryStringValue(HKLM, UninstallKey, 'Inno Setup: App Path', Listed)
     and (CompareText(Folder, Listed) = 0) then
-    Params := '/ALLUSERS'
+    AnotherCopy := '/ALLUSERS'
   else
-    Params := '/CURRENTUSER "/DIR=' + Folder + '"';
-  Log(Format('The Arke that asked is in %s: starting again with %s', [Folder, Params]));
-  Result := not Exec(ExpandConstant('{srcexe}'), GetCmdTail + ' ' + Params, '', SW_SHOWNORMAL,
-    ewWaitUntilTerminated, Code);
+    AnotherCopy := '/CURRENTUSER "/DIR=' + Folder + '"';
+  Log(Format('The Arke that asked is in %s', [Folder]));
+end;
+
+{ Starts Setup again for the copy that asked, with the same parameters, and waits for it. Returns
+  whether it started. Setup can't start itself before the installation begins. }
+function HandOver: Boolean;
+var
+  Params: String;
+  I, Code: Integer;
+begin
+  Params := AnotherCopy;
+  for I := 1 to ParamCount do
+    { Setup's loader passes this one to Setup, for itself. }
+    if Pos('/SL5=', Uppercase(ParamStr(I))) <> 1 then
+      Params := Params + ' "' + ParamStr(I) + '"';
+  Log('Starting again with ' + Params);
+  Result := Exec(ExpandConstant('{srcexe}'), Params, '', SW_SHOWNORMAL, ewWaitUntilTerminated, Code);
+  Log(Format('Started: %d, code %d', [Ord(Result), Code]));
 end;
 
 { For [Icons]: a Check names a function. }
@@ -629,6 +645,8 @@ var
   Code: Integer;
 begin
   Result := '';
+  if AnotherCopy <> '' then
+    Exit;
   Exe := ExpandConstant('{app}\arke.exe');
   Kept := Exe + '.kept';
   Updating := RegKeyExists(HKA, UninstallKey);
@@ -642,6 +660,20 @@ begin
   else if FileExists(Kept) then
     { The last update left Arke running under this name (AfterFailure). }
     Exec(Kept, '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+{ Nothing is installed yet: this Setup ends here when another one has updated the copy that asked.
+  When that one can't start, this one goes on, as it would have without the copy. }
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  NeedsRestart: Boolean;
+begin
+  if (CurStep <> ssInstall) or (AnotherCopy = '') then
+    Exit;
+  if HandOver then
+    Abort;
+  AnotherCopy := '';
+  PrepareToInstall(NeedsRestart);
 end;
 
 { The new program file is there as arke.exe.new (before [Run]): it takes the place of the old one if

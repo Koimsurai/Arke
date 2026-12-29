@@ -3261,6 +3261,50 @@ mod svg_thumbnail_tests {
     fn something_that_is_not_an_svg_gives_none() {
         assert!(render("not an svg", 96).is_none());
     }
+
+    /// The pictures in the file are drawn, also in a drawing in it; one it only names isn't.
+    #[test]
+    fn an_svg_is_drawn_with_the_pictures_it_has_in_it() {
+        const RED: [u8; 4] = [255, 0, 0, 255];
+        let mut png = Vec::new();
+        image::RgbaImage::from_pixel(8, 8, image::Rgba(RED))
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let beside = dir.path().join("a.png");
+        std::fs::write(&beside, &png).unwrap();
+        let middle = |svg: &str| {
+            let t = render(svg, 64).expect("a picture");
+            let at = ((t.height / 2 * t.width + t.width / 2) * 4) as usize;
+            <[u8; 4]>::try_from(&t.rgba[at..at + 4]).unwrap()
+        };
+        let with = |tag: &str, href: &str| {
+            format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:é="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="8" height="8"><{tag} width="8" height="8" xlink:href="{href}"/></svg>"#
+            )
+        };
+        let base64 = |bytes: &[u8]| {
+            use base64::Engine as _;
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        };
+        let inside = format!("data:image/png;base64,{}", base64(&png));
+        let path = beside.to_str().unwrap();
+        for tag in ["image", "é:image"] {
+            assert_eq!(middle(&with(tag, &inside)), RED, "{tag}");
+            let nested = |href: &str| {
+                let svg = with(tag, href);
+                with(
+                    "image",
+                    &format!("data:image/svg+xml;base64,{}", base64(svg.as_bytes())),
+                )
+            };
+            assert_eq!(middle(&nested(&inside)), RED, "{tag} nested");
+            for named in [path.to_owned(), format!("file:///{path}")] {
+                assert_eq!(middle(&with(tag, &named))[3], 0, "{tag} {named}");
+                assert_eq!(middle(&nested(&named))[3], 0, "{tag} {named} nested");
+            }
+        }
+    }
 }
 
 #[cfg(test)]

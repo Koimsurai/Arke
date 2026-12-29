@@ -205,6 +205,11 @@ impl SvgRenderer {
                 select_font: font_resolver,
                 select_fallback: fallback_selection,
             },
+            image_href_resolver: usvg::ImageHrefResolver {
+                // An image in the document itself. One it names by a path or address isn't read.
+                resolve_data: usvg::ImageHrefResolver::default_data_resolver(),
+                resolve_string: Box::new(|_, _| None),
+            },
             ..Default::default()
         };
         Self {

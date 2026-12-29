@@ -1066,6 +1066,9 @@ Zed's GPUI (Apache-2.0), unchanged except for:
   picture drawn), so a zoomed-in drawing is sharp by its visible part and not bound by the picture's
   size; `MAX_SVG_SIDE` is the 8192 the renderer already capped a picture at, now exported.
   `render_parsed` and the part share `image_of`.
+- `src/svg_renderer.rs` `SvgRenderer::new`: an SVG is drawn with the pictures it has in it
+  (`data:`) and without those it only names; upstream takes such a name for a path and reads it.
+  Tests: `svg_thumbnail_tests` in Arke's `crates/app/src/media.rs`. Worth offering upstream.
 - `src/text_system/line_layout.rs` `LineLayout::split_at` (and a test in `line.rs`): from
   zed-industries/zed#67281, with the right-to-left glyph runs in gpui-pre-windows. It assumed
   glyph byte indices ascend, but a right-to-left run is in visual order, so splitting such a

@@ -234,77 +234,32 @@ pub(super) const SVG_PROBE_SIDE: u32 = 512;
 /// nothing in a preview is worth that.
 pub(super) const SVG_MAX_TAGS: usize = 150_000;
 
-/// Whether an SVG is fine to hand to the renderer: not absurdly complex, and with no `<image>` or
-/// `<feImage>` pointing anywhere but inside the file (`data:` or `#id`). The renderer would read
-/// any other `href` as a local file path, so a downloaded SVG could show another file's picture.
-pub(super) fn svg_is_self_contained(bytes: &[u8]) -> bool {
-    let mut tags = 0;
-    let mut at = 0;
-    while let Some(found) = bytes[at..].iter().position(|&b| b == b'<') {
-        at += found + 1;
-        tags += 1;
-        if tags > SVG_MAX_TAGS {
-            return false;
-        }
-        // The tag's name after any namespace prefix (`<svg:image`).
-        let name_len = bytes[at..]
-            .iter()
-            .take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b':'))
-            .count();
-        let name = &bytes[at..at + name_len];
-        let local = name
-            .iter()
-            .rposition(|&b| b == b':')
-            .map_or(name, |colon| &name[colon + 1..]);
-        if !(local == b"image" || local == b"feImage") {
-            continue;
-        }
-        let rest = &bytes[at..];
-        // The tag's attributes, up to the `>` outside quotes.
-        let mut quote = None;
-        let end = rest
-            .iter()
-            .position(|&b| match (quote, b) {
-                (None, b'"' | b'\'') => {
-                    quote = Some(b);
-                    false
-                }
-                (Some(q), _) if q == b => {
-                    quote = None;
-                    false
-                }
-                (None, b'>') => true,
-                _ => false,
-            })
-            .unwrap_or(rest.len());
-        let tag = &rest[..end];
-        let mut from = 0;
-        while let Some(h) = find(&tag[from..], b"href") {
-            let value = tag[from + h + 4..]
-                .iter()
-                .skip_while(|b| b.is_ascii_whitespace())
-                .skip(1) // `=`
-                .skip_while(|b| b.is_ascii_whitespace())
-                .skip(1) // the opening quote
-                .copied()
-                .take(5)
-                .collect::<Vec<u8>>();
-            if !(value.starts_with(b"#") || value.eq_ignore_ascii_case(b"data:")) {
-                return false;
-            }
-            from += h + 4;
-        }
+/// Whether an SVG is fine to hand to the renderer: not absurdly complex.
+fn svg_is_drawable(text: &[u8]) -> bool {
+    text.iter()
+        .filter(|&&b| b == b'<')
+        .nth(SVG_MAX_TAGS)
+        .is_none()
+}
+
+/// The SVG's text: a compressed one (`.svgz`, whatever it is called) is unpacked. `None` for one
+/// bigger than [`SVG_MAX_SOURCE`] then.
+fn svg_text(bytes: Vec<u8>) -> Option<Vec<u8>> {
+    use std::io::Read as _;
+    if !bytes.starts_with(&[0x1F, 0x8B]) {
+        return Some(bytes);
     }
-    true
+    let mut text = Vec::new();
+    flate2::read::GzDecoder::new(bytes.as_slice())
+        .take(SVG_MAX_SOURCE + 1)
+        .read_to_end(&mut text)
+        .ok()?;
+    (text.len() as u64 <= SVG_MAX_SOURCE).then_some(text)
 }
 
-pub(super) fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack.windows(needle.len()).position(|w| w == needle)
-}
-
-/// The SVG at `path` (`size` bytes) parsed, if it is one the preview draws: not empty or too big,
-/// and nothing in it is fetched from elsewhere. Shared by the preview and Quick Look's zoom, which
-/// draws it again at the size shown.
+/// The SVG at `path` (`size` bytes) parsed, if it is one the preview draws: not empty or too big.
+/// The renderer reads nothing but the file itself: a picture it only links to is left out. Shared
+/// by the preview and Quick Look's zoom, which draws it again at the size shown.
 pub(super) fn parse_svg_file(
     fs: &dyn Fs,
     renderer: &gpui::SvgRenderer,
@@ -314,11 +269,11 @@ pub(super) fn parse_svg_file(
     if size == 0 || size > SVG_MAX_SOURCE {
         return None;
     }
-    let bytes = fs.read(path, SVG_MAX_SOURCE).ok()?;
-    if !svg_is_self_contained(&bytes) {
+    let text = svg_text(fs.read(path, SVG_MAX_SOURCE).ok()?)?;
+    if !svg_is_drawable(&text) {
         return None;
     }
-    renderer.parse_svg(&bytes).ok()
+    renderer.parse_svg(&text).ok()
 }
 
 /// An SVG rendered to `IMAGE_SIDE` on its long side by GPUI's renderer (resvg). It is parsed once
@@ -1765,27 +1720,24 @@ mod pdf_tests {
 
 #[cfg(test)]
 mod svg_guard_tests {
-    use super::svg_is_self_contained as ok;
+    use super::{SVG_MAX_SOURCE, svg_is_drawable as ok, svg_text};
 
     #[test]
-    fn external_images_are_refused() {
-        assert!(ok(
-            b"<svg><rect/><image href=\"data:image/png;base64,AAAA\"/></svg>"
-        ));
-        assert!(ok(
-            b"<svg><image xlink:href='#other'/><a href=\"https://x\"/></svg>"
-        ));
-        assert!(!ok(b"<svg><image href=\"C:\\Users\\a\\b.png\"/></svg>"));
-        assert!(!ok(b"<svg><image xlink:href = 'photo.png'/></svg>"));
-        assert!(!ok(b"<svg><feImage href=\"..\\x.png\"/></svg>"));
-        assert!(!ok(b"<svg><image id=\">\" href=\"x.png\"/></svg>"));
-        assert!(!ok(b"<svg><image href=\"&h;\"/></svg>"));
-        // A namespace prefix is the same tag.
-        assert!(!ok(
-            b"<svg xmlns:s=\"http://www.w3.org/2000/svg\"><s:image href=\"x.png\"/></svg>"
-        ));
-        assert!(!ok(b"<svg><svg:feImage href=\"x.png\"/></svg>"));
-        assert!(ok(b"<svg><imageset/><s:images href=\"x\"/></svg>"));
+    fn a_compressed_svg_is_unpacked_up_to_a_size() {
+        use std::io::Write as _;
+        let packed = |text: &[u8]| {
+            let level = flate2::Compression::fast();
+            let mut gz = flate2::write::GzEncoder::new(Vec::new(), level);
+            gz.write_all(text).unwrap();
+            gz.finish().unwrap()
+        };
+        let svg = b"<svg><g/></svg>".to_vec();
+        assert_eq!(svg_text(svg.clone()), Some(svg.clone()));
+        assert_eq!(svg_text(packed(&svg)), Some(svg));
+        let most = usize::try_from(SVG_MAX_SOURCE).unwrap();
+        assert!(svg_text(packed(&vec![b' '; most])).is_some());
+        assert!(svg_text(packed(&vec![b' '; most + 1])).is_none());
+        assert!(svg_text(vec![0x1F, 0x8B, 0]).is_none());
     }
 
     #[test]

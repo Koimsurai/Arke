@@ -1,0 +1,18 @@
+Arke: an SVG is drawn with the pictures it has in it (`data:`) and without those it only names, which upstream takes for a path to read.
+
+diff --git a/src/svg_renderer.rs b/src/svg_renderer.rs
+index 1774a131193197072628326ea01cb86a299c836b..cf77f9ad7a83fd2bd87e529eb8853544e947ea4e 100644
+--- a/src/svg_renderer.rs
++++ b/src/svg_renderer.rs
+@@ -205,6 +205,11 @@ impl SvgRenderer {
+                 select_font: font_resolver,
+                 select_fallback: fallback_selection,
+             },
++            image_href_resolver: usvg::ImageHrefResolver {
++                // An image in the document itself. One it names by a path or address isn't read.
++                resolve_data: usvg::ImageHrefResolver::default_data_resolver(),
++                resolve_string: Box::new(|_, _| None),
++            },
+             ..Default::default()
+         };
+         Self {

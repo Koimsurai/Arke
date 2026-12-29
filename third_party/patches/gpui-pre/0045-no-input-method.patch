@@ -1,0 +1,159 @@
+Arke (#2686): a text field can go without an input method and still take text itself (`takes_input_method`), so a password never shows in a candidate window.
+
+diff --git a/src/input.rs b/src/input.rs
+index 1ae25c49fb274fb9a82fd4759f0e302df622c201..21987d629556557d3f69c6c6c7de7c032a8c43ba 100644
+--- a/src/input.rs
++++ b/src/input.rs
+@@ -128,6 +128,11 @@ pub trait EntityInputHandler: 'static + Sized {
+         true
+     }
+ 
++    /// See [`InputHandler::takes_input_method`] for details
++    fn takes_input_method(&self, _window: &mut Window, _cx: &mut Context<Self>) -> bool {
++        true
++    }
++
+     /// See [`InputHandler::text_input_configuration`] for details
+     fn text_input_configuration(
+         &mut self,
+@@ -294,6 +299,11 @@ impl<V: EntityInputHandler> InputHandler for ElementInputHandler<V> {
+             .update(cx, |view, cx| view.accepts_text_input(window, cx))
+     }
+ 
++    fn takes_input_method(&mut self, window: &mut Window, cx: &mut App) -> bool {
++        self.view
++            .update(cx, |view, cx| view.takes_input_method(window, cx))
++    }
++
+     fn prefers_ime_for_printable_keys(&mut self, window: &mut Window, cx: &mut App) -> bool {
+         self.view
+             .update(cx, |view, cx| view.accepts_text_input(window, cx))
+@@ -340,6 +350,7 @@ mod tests {
+                 focus_handle: cx.focus_handle(),
+                 configuration: custom,
+                 accepts_text_input: true,
++                takes_input_method: true,
+                 painted: true,
+             }
+         });
+@@ -424,6 +435,7 @@ mod tests {
+             focus_handle: cx.focus_handle(),
+             configuration: TextInputConfiguration::default(),
+             accepts_text_input: true,
++            takes_input_method: true,
+             painted: true,
+         });
+         let view = window.root(cx).unwrap();
+@@ -513,6 +525,7 @@ mod tests {
+             focus_handle: cx.focus_handle(),
+             configuration: TextInputConfiguration::default(),
+             accepts_text_input: true,
++            takes_input_method: true,
+             painted: true,
+         });
+         let view = window.root(cx).unwrap();
+@@ -556,10 +569,45 @@ mod tests {
+         assert!(test_window.take_input_handler().is_none());
+     }
+ 
++    /// Arke: a field that takes no input method has it off, and still takes text itself.
++    #[gpui::test]
++    fn a_field_without_an_input_method_still_takes_text(cx: &mut TestAppContext) {
++        let window = cx.add_window(|_, cx| ConfigurationTestView {
++            focus_handle: cx.focus_handle(),
++            configuration: TextInputConfiguration::default(),
++            accepts_text_input: true,
++            takes_input_method: false,
++            painted: true,
++        });
++        let view = window.root(cx).unwrap();
++        let mut test_window = cx.test_window(window.into());
++        let window = AnyWindowHandle::from(window);
++        let focus = view.read_with(cx, |view, _| view.focus_handle.clone());
++        cx.update_window(window, |_, window, cx| {
++            window.focus(&focus, cx);
++            window.draw(cx).clear(cx);
++        })
++        .unwrap();
++
++        use crate::PlatformWindow as _;
++        let mut handler = test_window.take_input_handler().unwrap();
++        assert!(!handler.query_accepts_text_input());
++        assert!(!handler.query_accepts_focused_text_input());
++        cx.update_window(window, |_, window, cx| {
++            assert!(handler.accepts_text_input(window, cx));
++        })
++        .unwrap();
++        view.update(cx, |view, _| view.takes_input_method = true);
++        assert!(handler.query_accepts_text_input());
++        assert!(handler.query_accepts_focused_text_input());
++    }
++
+     struct ConfigurationTestView {
+         focus_handle: FocusHandle,
+         configuration: TextInputConfiguration,
+         accepts_text_input: bool,
++        /// Arke: whether the input method is on in the field.
++        takes_input_method: bool,
+         /// Arke: whether the field registers its input handler when painted.
+         painted: bool,
+     }
+@@ -592,6 +640,10 @@ mod tests {
+             self.accepts_text_input
+         }
+ 
++        fn takes_input_method(&self, _window: &mut Window, _cx: &mut Context<Self>) -> bool {
++            self.takes_input_method
++        }
++
+         fn text_for_range(
+             &mut self,
+             _range: std::ops::Range<usize>,
+diff --git a/src/platform.rs b/src/platform.rs
+index 0b695e499b70d4cb491af89e18aa6571fcead3a7..97120cfe60dc5027d15419f9f418a191992ce916 100644
+--- a/src/platform.rs
++++ b/src/platform.rs
+@@ -2491,14 +2491,20 @@ impl PlatformInputHandler {
+         self.handler.accepts_text_input(window, cx)
+     }
+ 
++    /// Whether the window's input method is to be on: the handler accepts text input, and by one
++    /// (Arke: [`InputHandler::takes_input_method`]).
+     #[allow(dead_code)]
+     pub fn query_accepts_text_input(&mut self) -> bool {
+         self.cx
+-            .update(|window, cx| self.handler.accepts_text_input(window, cx))
++            .update(|window, cx| {
++                self.handler.accepts_text_input(window, cx)
++                    && self.handler.takes_input_method(window, cx)
++            })
+             .unwrap_or(true)
+     }
+ 
+     /// Checks eligibility against the current focus, including before the next frame is drawn.
++    /// Arke: for the input method too, as [`Self::query_accepts_text_input`].
+     ///
+     /// Unlike the legacy acceptance query, this fails closed when the window cannot
+     /// be updated and requires registration through `Window::handle_input`.
+@@ -2509,6 +2515,7 @@ impl PlatformInputHandler {
+                 focus_id.is_some()
+                     && window.focus == focus_id
+                     && self.handler.accepts_text_input(window, cx)
++                    && self.handler.takes_input_method(window, cx)
+             })
+             .unwrap_or(false)
+     }
+@@ -2717,6 +2724,13 @@ pub trait InputHandler: 'static {
+         true
+     }
+ 
++    /// Arke: whether text may come through an input method, whose windows show it as it is typed.
++    /// `false` for a password: the characters its keys type still reach it, and are preferred
++    /// over key bindings as in any field.
++    fn takes_input_method(&mut self, _window: &mut Window, _cx: &mut App) -> bool {
++        true
++    }
++
+     /// The contiguous range of text, in UTF-16 code units, that platform text
+     /// input may read and edit around the current selection.
+     ///

@@ -1393,6 +1393,12 @@ impl TextInput {
 }
 
 impl EntityInputHandler for TextInput {
+    /// A password is typed without the input method, whose candidate window would show it, as in
+    /// Windows' own password boxes (#2686).
+    fn takes_input_method(&self, _window: &mut Window, _cx: &mut Context<Self>) -> bool {
+        !self.masked
+    }
+
     fn text_for_range(
         &mut self,
         range_utf16: Range<usize>,
@@ -3620,6 +3626,25 @@ mod ime_tests {
                     .bounds_for_range(6..6, bounds, window, cx)
                     .expect("the caret's place");
                 assert!(caret.left() > bounds.left(), "after the dots");
+            });
+        });
+    }
+
+    /// The input method is off in a password field, whose candidate window would show what is
+    /// typed, and on again once it shows its text (#2686); it takes typed characters either way.
+    #[gpui::test]
+    fn a_password_is_typed_without_the_input_method(cx: &mut gpui::TestAppContext) {
+        let (input, cx) = cx.add_window_view(|_, cx| {
+            let mut input = TextInput::new("", cx);
+            input.set_masked(true, cx);
+            input
+        });
+        cx.update(|window, cx| {
+            input.update(cx, |input, cx| {
+                assert!(!input.takes_input_method(window, cx));
+                assert!(input.accepts_text_input(window, cx));
+                input.set_masked(false, cx);
+                assert!(input.takes_input_method(window, cx));
             });
         });
     }

@@ -1283,6 +1283,12 @@ With them, tests read what a screen reader is given through `Window::debug_a11y_
   `PlatformWindow::text_is_alt_code` (default `false`; gpui-pre-windows answers it): text made by
   letting go of Alt after keys of the number pad (#2719). In tests,
   `VisualTestContext::simulate_alt_code_text` hands such text over.
+- `src/platform.rs` and `src/input.rs` `takes_input_method` (default `true`), which
+  `query_accepts_text_input` and `query_accepts_focused_text_input`, what the platforms turn the
+  input method on and off by, ask too: a password field takes text without one, whose candidate
+  window shows what is typed (#2686). `accepts_text_input` as `false` turned it off as well, but
+  a character typed with AltGr then ran a key binding of the same keys instead. Test:
+  `src/input.rs` `a_field_without_an_input_method_still_takes_text`. Worth offering upstream.
 - `src/window.rs` `Window::draw` and `take_unpainted_focused_input_handler`: a text field that
   still has the focus but registered no input handler on a frame (it wasn't painted on it)
   keeps the handler it had. Upstream left the platform with none for that frame, and Windows

@@ -2491,14 +2491,20 @@ impl PlatformInputHandler {
         self.handler.accepts_text_input(window, cx)
     }
 
+    /// Whether the window's input method is to be on: the handler accepts text input, and by one
+    /// (Arke: [`InputHandler::takes_input_method`]).
     #[allow(dead_code)]
     pub fn query_accepts_text_input(&mut self) -> bool {
         self.cx
-            .update(|window, cx| self.handler.accepts_text_input(window, cx))
+            .update(|window, cx| {
+                self.handler.accepts_text_input(window, cx)
+                    && self.handler.takes_input_method(window, cx)
+            })
             .unwrap_or(true)
     }
 
     /// Checks eligibility against the current focus, including before the next frame is drawn.
+    /// Arke: for the input method too, as [`Self::query_accepts_text_input`].
     ///
     /// Unlike the legacy acceptance query, this fails closed when the window cannot
     /// be updated and requires registration through `Window::handle_input`.
@@ -2509,6 +2515,7 @@ impl PlatformInputHandler {
                 focus_id.is_some()
                     && window.focus == focus_id
                     && self.handler.accepts_text_input(window, cx)
+                    && self.handler.takes_input_method(window, cx)
             })
             .unwrap_or(false)
     }
@@ -2714,6 +2721,13 @@ pub trait InputHandler: 'static {
 
     /// Returns whether this handler is accepting text input to be inserted.
     fn accepts_text_input(&mut self, _window: &mut Window, _cx: &mut App) -> bool {
+        true
+    }
+
+    /// Arke: whether text may come through an input method, whose windows show it as it is typed.
+    /// `false` for a password: the characters its keys type still reach it, and are preferred
+    /// over key bindings as in any field.
+    fn takes_input_method(&mut self, _window: &mut Window, _cx: &mut App) -> bool {
         true
     }
 

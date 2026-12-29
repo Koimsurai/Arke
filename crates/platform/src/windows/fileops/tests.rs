@@ -593,7 +593,7 @@ fn a_saved_web_page_and_its_folder_are_copied_once() {
     let sb = Sandbox::new("webpage");
     sb.file(r"src\test\index.html", "<html></html>");
     sb.file(r"src\test\index_files\a.css", "a");
-    for dest in ["dest", "dest2", "alone", "mixed", "pair"] {
+    for dest in ["dest", "dest2", "alone", "mixed", "pair", "archive"] {
         fs::create_dir_all(sb.0.join(dest)).unwrap();
     }
     let copy = |sources: Vec<PathBuf>, dest: PathBuf| {
@@ -644,6 +644,18 @@ fn a_saved_web_page_and_its_folder_are_copied_once() {
     let (result, _) = copy(pair, sb.0.join("pair"));
     assert_eq!(result.map_err(|e| e.to_string()), Ok(OpOutcome::Done));
     assert_eq!(sb.names("pair"), ["other", "page.html", "page_files"]);
+    // An archive, a folder to the shell, is a file here: the page's folder comes along (#2685).
+    // The bytes are an empty archive's end record.
+    let archive = sb.0.join(r"pages\z.zip");
+    let mut empty = b"PK\x05\x06".to_vec();
+    empty.resize(22, 0);
+    fs::write(&archive, empty).unwrap();
+    let (result, _) = copy(
+        vec![sb.0.join(r"pages\page.html"), archive],
+        sb.0.join("archive"),
+    );
+    assert_eq!(result.map_err(|e| e.to_string()), Ok(OpOutcome::Done));
+    assert_eq!(sb.names("archive"), ["page.html", "page_files", "z.zip"]);
 }
 
 /// What the conflict dialog settles reaches the engine as it was decided, and Windows asks

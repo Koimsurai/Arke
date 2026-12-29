@@ -20,14 +20,15 @@ use std::time::{Duration, Instant};
 
 use arke_core::wide;
 use parking_lot::Mutex;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::UI::Controls::{EM_GETSEL, EM_SETSEL};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_RETURN;
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumChildWindows, GUITHREADINFO, GW_HWNDNEXT, GetClientRect, GetForegroundWindow,
     GetGUIThreadInfo, GetParent, GetWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic,
     IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW, SetForegroundWindow,
-    WM_GETTEXT, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NEXTDLGCTL, WM_SETTEXT,
+    WM_GETTEXT, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NEXTDLGCTL, WM_NULL,
+    WM_SETTEXT,
 };
 use windows::core::BOOL;
 
@@ -68,7 +69,7 @@ pub enum Stayed {
 #[derive(Debug)]
 pub struct FileDialog {
     window: isize,
-    /// It lies behind Arke's window, and comes to the front once it shows the folder.
+    /// It lies behind Arke's window, and comes to the front to show the folder.
     behind: bool,
 }
 
@@ -104,6 +105,17 @@ impl FileDialog {
             return Err(Stayed::NoFolder);
         }
         let dialog = self.window();
+        // Asks for nothing, only whether it may be asked.
+        post(dialog, WM_NULL, WPARAM(0), LPARAM(0))?;
+        if self.behind {
+            // To the front first: a window behind has no cursor, and puts it back where it was
+            // only as it comes to the front. Windows says no when the user went to another window
+            // meanwhile, and the dialog then stays behind.
+            // SAFETY: plain Win32 call; a window that is gone is refused.
+            if unsafe { SetForegroundWindow(dialog) }.as_bool() {
+                wait(|| focus_of(dialog));
+            }
+        }
         let cursor = Cursor::of(dialog);
         let address = open_address(dialog)?;
         let path = wide(folder);
@@ -120,11 +132,6 @@ impl FileDialog {
         post(address, WM_KEYUP, enter, LPARAM(up))?;
         wait(|| address_box(dialog).is_none().then_some(()));
         cursor.put_back(dialog);
-        if self.behind {
-            // Ignored: Windows says no when the user went to another window meanwhile.
-            // SAFETY: plain Win32 call; a window that is gone is refused.
-            let _ = unsafe { SetForegroundWindow(dialog) };
-        }
         Ok(())
     }
 
@@ -327,7 +334,13 @@ unsafe fn send(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> Option<LRESU
 
 fn post(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> Result<(), Stayed> {
     // SAFETY: only messages that carry numbers are posted.
-    unsafe { PostMessageW(Some(window), message, w, l) }.map_err(|_refused| Stayed::NotAllowed)
+    unsafe { PostMessageW(Some(window), message, w, l) }.map_err(|err| {
+        if err.code() == ERROR_ACCESS_DENIED.to_hresult() {
+            Stayed::NotAllowed
+        } else {
+            Stayed::NoAnswer
+        }
+    })
 }
 
 /// What `look` finds, looked for until the program's time is up.

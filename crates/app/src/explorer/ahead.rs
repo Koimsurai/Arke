@@ -36,7 +36,7 @@ fn on_this_pc(path: &Path) -> bool {
 
 /// Dotfiles and protected system files are hidden as `settings` say. A pane sets this when the
 /// settings change, so the first listing of a start went by the defaults.
-fn apply_hidden_rules(settings: &Settings) {
+pub(super) fn apply_hidden_rules(settings: &Settings) {
     arke_core::entry::set_hidden_rules(settings.hide_dotfiles, settings.show_protected);
 }
 

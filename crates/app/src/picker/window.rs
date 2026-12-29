@@ -728,6 +728,7 @@ impl Render for Picker {
         let page = self.home_page(window, cx);
         let page = page.unwrap_or_else(|| self.view.clone().into_any_element());
         let strip = self.render_strip(window, cx);
+        let edges = crate::chrome::resize_frame(window);
         div()
             .id("picker")
             .a11y(gpui::Role::Dialog, self.shown_title.clone())
@@ -769,7 +770,12 @@ impl Render for Picker {
                             .child(strip),
                     ),
             )
-            // Over everything: the edges that resize the window where the system doesn't.
-            .children(crate::chrome::resize_frame(window))
+            // Over everything, where the system does neither: a line around the window, which lies
+            // over another one, maybe Arke's own, and the edges that resize it.
+            .children(edges.is_some().then(|| {
+                let line = div().absolute().inset_0();
+                line.border_1().border_color(theme::line_strong())
+            }))
+            .children(edges)
     }
 }

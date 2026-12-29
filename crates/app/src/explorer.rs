@@ -1782,6 +1782,8 @@ impl Explorer {
         let sink: arke_core::service::Sink = Arc::new(move |event| {
             let _ = io_tx.send(AppEvent::Io(event));
         });
+        // The first pane of an Arke started for a file dialog comes without a window of its own.
+        ahead::apply_hidden_rules(&SettingsStore::global(cx).read(cx).settings);
         let mut dir_service = match ahead::take(start_path, cx) {
             Some(ahead) => ahead.hand_over(fs, sink),
             None => DirService::new(fs, sink),

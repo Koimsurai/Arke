@@ -44,12 +44,6 @@ impl Type {
             globs.extend(named);
         }
         let extensions: Vec<Option<String>> = globs.iter().map(|g| extension_of(g)).collect();
-        let pictures = known
-            && !globs.is_empty()
-            && (extensions.iter()).all(|ext| {
-                let last = ext.as_deref().and_then(|ext| ext.rsplit('.').next());
-                last.is_some_and(|ext| kind_for_extension(ext) == FileKind::Image)
-            });
         // What the system says of a MIME type is no wish of the program's.
         let extension = match extensions.as_slice() {
             [Some(first), rest @ ..] if filter.mime.is_empty() => {
@@ -61,14 +55,22 @@ impl Type {
             name: filter.name.clone(),
             only: known.then(|| NameFilter::new(&globs)).flatten(),
             extension,
-            pictures: pictures || (!filter.mime.is_empty() && all_images(filter)),
+            pictures: all_pictures(filter),
         }
     }
 }
 
-/// The program names only MIME types of pictures.
-fn all_images(filter: &Filter) -> bool {
-    filter.patterns.is_empty() && filter.mime.iter().all(|mime| mime.starts_with("image/"))
+/// Whether `filter` takes pictures and nothing else. A MIME type says so itself: the names its
+/// files may have include some Arke doesn't know (`*.jpe`).
+fn all_pictures(filter: &Filter) -> bool {
+    let named = |glob: &String| {
+        let extension = extension_of(glob);
+        let last = extension.as_deref().and_then(|ext| ext.rsplit('.').next());
+        last.is_some_and(|ext| kind_for_extension(ext) == FileKind::Image)
+    };
+    !(filter.patterns.is_empty() && filter.mime.is_empty())
+        && filter.patterns.iter().all(named)
+        && filter.mime.iter().all(|mime| mime.starts_with("image/"))
 }
 
 /// The extension of the files `glob` takes, in lowercase: `*.tar.gz` and `*.[tT][xX][tT]` have
@@ -144,6 +146,9 @@ mod tests {
         assert!(takes(&images, "a.PNG") && !takes(&images, "a.txt"));
         assert!(images.pictures);
         assert!(!of(&["*.png", "*.txt"], &[]).pictures);
+        // What GTK sends.
+        assert!(of(&["*.[pP][nN][gG]"], &["image/jpeg"]).pictures);
+        assert!(!of(&[], &[]).pictures);
         let unknown = of(&["*.png"], &["application/x-what"]);
         assert!(takes(&unknown, "a.txt"));
         assert!(!unknown.pictures);

@@ -92,6 +92,8 @@ pub(super) fn show(cx: &mut TestAppContext, fs: Arc<FakeFs>, request: Request) -
         shell: Arc::new(FakeShell::default()),
         remotes: crate::remote_shell::test_remotes(),
     };
+    // No window of Arke's was open before.
+    arke_core::entry::set_hidden_rules(false, false);
     let asking = ask(cx, services, request);
     for _ in 0..2000 {
         cx.run_until_parked();
@@ -221,6 +223,19 @@ impl Shown<'_> {
     fn unanswered(&self) -> bool {
         self.answer.is_empty() && !self.answer.is_disconnected()
     }
+}
+
+#[gpui::test]
+fn hidden_files_stay_hidden_in_the_first_window(cx: &mut TestAppContext) {
+    let fs = files();
+    fs.insert_dir(r"C:\w", vec![file(".hidden", 1)]);
+    cx.update(|cx| {
+        let store = crate::settings::SettingsStore::global(cx);
+        store.update(cx, |store, cx| store.update(|s| s.hide_dotfiles = true, cx));
+    });
+    let shown = show(cx, fs, request(OPEN));
+    let listed = shown.view.read_with(shown.cx, |view, _| names(view));
+    assert_eq!(listed, ["sub", "a.txt", "b.txt", "c.png", "d.zip"]);
 }
 
 #[gpui::test]

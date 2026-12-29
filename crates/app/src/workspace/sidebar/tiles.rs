@@ -344,9 +344,12 @@ impl Sidebar {
             )
             // Not over its own rename box.
             .when(!renamed, |d| {
-                d.tooltip(crate::workspace::tooltip(
-                    t!("sidebar.tile_tooltip", path = path.display()).to_string(),
-                ))
+                // A picker has no tabs.
+                let tip = match self.pick {
+                    Some(_) => path.display().to_string(),
+                    None => t!("sidebar.tile_tooltip", path = path.display()).into_owned(),
+                };
+                d.tooltip(crate::workspace::tooltip(tip))
             });
         let open = Rc::from(path);
         self.nav_row(

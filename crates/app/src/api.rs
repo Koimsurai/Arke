@@ -514,7 +514,7 @@ fn parse_pick(object: &Map<String, Value>) -> Result<picker::Request, ApiError> 
 
 /// The reply to a `pick` that ended as `outcome`.
 #[cfg_attr(
-    not(target_os = "linux"),
+    not(any(test, target_os = "linux")),
     expect(dead_code, reason = "only Linux lets programs ask for files yet")
 )]
 pub(crate) fn pick_reply(outcome: &picker::Outcome) -> Vec<u8> {

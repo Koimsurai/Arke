@@ -247,6 +247,10 @@ pub(crate) struct Asked {
 /// The program's side of a [`Request`] sent with [`ask`].
 pub(crate) struct Asking {
     /// Gets something once the window is being made.
+    #[cfg_attr(
+        all(test, not(target_os = "linux")),
+        expect(dead_code, reason = "only Linux lets programs ask for files yet")
+    )]
     pub(crate) accepted: flume::Receiver<()>,
     pub(crate) answers: Answers,
     /// Dropped, the program doesn't want the answer any more, and the window goes away.

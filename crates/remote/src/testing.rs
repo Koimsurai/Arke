@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use arke_core::remote::RemoteUrl;
 use russh::client::GexParams;
@@ -37,6 +38,8 @@ struct Ssh {
     channels: HashMap<ChannelId, Channel<Msg>>,
     /// The only prime it has for a group exchange; russh's own choice when there is none.
     group: Option<DhGroup>,
+    /// [`Sftp::ends_at`].
+    ends_at: Arc<AtomicU64>,
 }
 
 impl russh::server::Handler for Ssh {
@@ -90,6 +93,7 @@ impl russh::server::Handler for Ssh {
                     root: self.root.clone(),
                     handles: HashMap::new(),
                     next: 0,
+                    ends_at: Arc::clone(&self.ends_at),
                 };
                 russh_sftp::server::run(channel.into_stream(), sftp).await;
             }
@@ -108,6 +112,8 @@ struct Sftp {
     root: PathBuf,
     handles: HashMap<String, Open>,
     next: u32,
+    /// Files read and written end after this many bytes, as if nothing was wrong.
+    ends_at: Arc<AtomicU64>,
 }
 
 fn ok(id: u32) -> Status {
@@ -134,6 +140,12 @@ impl Sftp {
             out.push(part);
         }
         out
+    }
+
+    /// How many of `len` bytes at `offset` are before the place where files end.
+    fn before_end(&self, offset: u64, len: usize) -> usize {
+        let left = (self.ends_at.load(Ordering::SeqCst)).saturating_sub(offset);
+        usize::try_from(left).map_or(len, |left| left.min(len))
     }
 
     fn handle(&mut self, open: Open) -> String {
@@ -193,11 +205,12 @@ impl russh_sftp::server::Handler for Sftp {
         offset: u64,
         len: u32,
     ) -> Result<Data, Self::Error> {
+        let len = self.before_end(offset, len as usize);
         let Some(Open::File(file)) = self.handles.get_mut(&handle) else {
             return Err(StatusCode::Failure);
         };
         file.seek(SeekFrom::Start(offset)).map_err(|e| code(&e))?;
-        let mut data = vec![0; len as usize];
+        let mut data = vec![0; len];
         let n = file.read(&mut data).map_err(|e| code(&e))?;
         if n == 0 {
             return Err(StatusCode::Eof);
@@ -211,8 +224,9 @@ impl russh_sftp::server::Handler for Sftp {
         id: u32,
         handle: String,
         offset: u64,
-        data: Vec<u8>,
+        mut data: Vec<u8>,
     ) -> Result<Status, Self::Error> {
+        data.truncate(self.before_end(offset, data.len()));
         let Some(Open::File(file)) = self.handles.get_mut(&handle) else {
             return Err(StatusCode::Failure);
         };
@@ -325,7 +339,20 @@ impl russh_sftp::server::Handler for Sftp {
 /// host key comes from `seed`.
 pub fn serve_sftp(root: PathBuf, seed: u8) -> u16 {
     let key = russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&[seed; 32]);
-    serve_with(root, key.into(), russh::Preferred::DEFAULT, None)
+    serve_with(root, key.into(), russh::Preferred::DEFAULT, None, no_end())
+}
+
+/// [`serve_sftp`] whose files, read and written, end after `ends_at` bytes, as if nothing was
+/// wrong; their sizes are given as they are. The number may be changed at any time.
+pub fn serve_sftp_ending(root: PathBuf, ends_at: Arc<AtomicU64>) -> u16 {
+    let key = russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&[11; 32]);
+    let offered = russh::Preferred::DEFAULT;
+    serve_with(root, key.into(), offered, None, ends_at)
+}
+
+/// Files are whole.
+fn no_end() -> Arc<AtomicU64> {
+    Arc::new(AtomicU64::new(u64::MAX))
 }
 
 /// [`serve_sftp`] with the key exchanges `kex` alone, in its order. In a "group exchange", where
@@ -338,7 +365,7 @@ pub fn serve_sftp_kex(root: PathBuf, kex: &'static [russh::kex::Name], small: bo
         ..russh::Preferred::DEFAULT
     };
     let group = if small { DH_GROUP1 } else { DH_GROUP14 };
-    serve_with(root, key.into(), offered, Some(group))
+    serve_with(root, key.into(), offered, Some(group), no_end())
 }
 
 /// [`serve_sftp`] with an RSA host key alone, made for the test; with `sha1`, one it signs with in
@@ -350,7 +377,7 @@ pub fn serve_sftp_rsa(root: PathBuf, sha1: bool) -> u16 {
     if sha1 {
         offered.key = vec![rsa(None)].into();
     }
-    serve_with(root, key, offered, None)
+    serve_with(root, key, offered, None, no_end())
 }
 
 fn serve_with(
@@ -358,6 +385,7 @@ fn serve_with(
     key: PrivateKey,
     preferred: russh::Preferred,
     group: Option<DhGroup>,
+    ends_at: Arc<AtomicU64>,
 ) -> u16 {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -378,6 +406,7 @@ fn serve_with(
                     root: root.clone(),
                     channels: HashMap::new(),
                     group: group.clone(),
+                    ends_at: Arc::clone(&ends_at),
                 };
                 let config = Arc::clone(&config);
                 tokio::spawn(async move {

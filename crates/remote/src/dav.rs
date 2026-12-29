@@ -121,8 +121,8 @@ pub struct DavItem {
     pub path: String,
     /// A collection (folder).
     pub is_dir: bool,
-    /// `getcontentlength`.
-    pub size: u64,
+    /// `getcontentlength`, when the server gives one.
+    pub size: Option<u64>,
     /// `getlastmodified`.
     pub modified: Option<SystemTime>,
 }
@@ -134,7 +134,8 @@ impl DavItem {
         if self.is_dir {
             Entry::new(name, EntryKind::Dir, 0, self.modified, 0)
         } else {
-            Entry::new(name, EntryKind::File, self.size, self.modified, 0)
+            let size = self.size.unwrap_or(0);
+            Entry::new(name, EntryKind::File, size, self.modified, 0)
         }
     }
 }
@@ -175,9 +176,7 @@ pub fn parse_multistatus(xml: &str) -> RemoteResult<Vec<DavItem>> {
         items.push(DavItem {
             path: href_path(href),
             is_dir: child(prop, "resourcetype").is_some_and(|rt| child(rt, "collection").is_some()),
-            size: text("getcontentlength")
-                .and_then(|s| s.parse().ok())
-                .unwrap_or(0),
+            size: text("getcontentlength").and_then(|s| s.parse().ok()),
             modified: text("getlastmodified").and_then(parse_http_date),
         });
     }
@@ -384,6 +383,14 @@ impl DavClient {
             .ok_or(RemoteError::NotFound)
     }
 
+    /// The size of the file at `path`; `None` when the server doesn't say.
+    pub fn size(&self, path: &str) -> RemoteResult<Option<u64>> {
+        self.propfind(path, "0")?
+            .first()
+            .map(|item| item.size)
+            .ok_or(RemoteError::NotFound)
+    }
+
     /// Up to `len` bytes from the start (a Range request; servers that ignore it are cut off).
     pub fn read_head(&self, path: &str, len: u64) -> RemoteResult<Vec<u8>> {
         let mut bytes = Vec::new();
@@ -531,7 +538,7 @@ mod tests {
         let file = &items[2];
         assert_eq!(file.path, "/remote.php/dav/files/bob/報告.txt");
         assert!(!file.is_dir);
-        assert_eq!(file.size, 1234);
+        assert_eq!(file.size, Some(1234));
         assert_eq!(
             file.modified,
             Some(SystemTime::UNIX_EPOCH + Duration::from_secs(784_111_777))
@@ -548,7 +555,7 @@ mod tests {
 </response></multistatus>"#;
         let items = parse_multistatus(xml).unwrap();
         assert_eq!(items[0].path, "/a/b.bin");
-        assert_eq!(items[0].size, 7);
+        assert_eq!(items[0].size, Some(7));
         assert!(parse_multistatus("<not xml").is_err());
     }
 

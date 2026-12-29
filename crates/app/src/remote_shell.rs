@@ -135,11 +135,14 @@ fn local_size(path: &Path) -> u64 {
 
 /// Copies a local file or folder to `url` (which must not exist yet). Whether nothing was left
 /// out: folder links aren't followed, so what they are in must not be deleted after a move.
+/// `checked`, for a move: a file the server doesn't have all of is removed there, and the move
+/// stops with the original kept.
 fn upload_tree(
     remotes: &Remotes,
     local: &Path,
     url: &RemoteUrl,
     sink: &Sink<'_>,
+    checked: bool,
 ) -> Result<bool, RemoteError> {
     if sink.cancelled() {
         return Err(RemoteError::Cancelled);
@@ -151,7 +154,7 @@ fn upload_tree(
         for item in std::fs::read_dir(local)? {
             let item = item?;
             let name = item.file_name().to_string_lossy().into_owned();
-            whole &= upload_tree(remotes, &item.path(), &url.join(&name), sink)?;
+            whole &= upload_tree(remotes, &item.path(), &url.join(&name), sink, checked)?;
         }
         // Once nothing more goes into it; one that was there keeps its date.
         if made && let Ok(time) = meta.modified() {
@@ -166,7 +169,11 @@ fn upload_tree(
     }
     let mut file = std::fs::File::open(local)?;
     let len = file.metadata()?.len();
-    remotes.upload_file(local, url, &mut file, len, sink)?;
+    if checked {
+        remotes.upload_whole(local, url, &mut file, len, sink)?;
+    } else {
+        remotes.upload_file(local, url, &mut file, len, sink)?;
+    }
     sink.item_done();
     Ok(true)
 }
@@ -194,22 +201,19 @@ fn download_tree(
     fetch_tree(remotes, url, entry, local, sink, false)
 }
 
-/// [`download_tree`] for a move off a device: each file must come out of the size the device
-/// gives it, or it is removed and the move stops there, the original kept (#737), and so is a
-/// file here it was to take the place of. Only for a
-/// move: a device may hand a photo over in another format than it holds it in, which a copy
-/// takes as it comes.
-fn download_whole(
-    remotes: &Remotes,
-    url: &RemoteUrl,
-    entry: &Entry,
-    local: &Path,
-    sink: &Sink<'_>,
-) -> Result<bool, RemoteError> {
-    fetch_tree(remotes, url, entry, local, sink, true)
+/// The items of the server's folder `url`; with `checked`, all of them or none.
+fn items_of(remotes: &Remotes, url: &RemoteUrl, checked: bool) -> Result<Vec<Entry>, RemoteError> {
+    if checked {
+        remotes.list_whole(url)
+    } else {
+        remotes.list(url)
+    }
 }
 
-/// [`download_tree`], with each file's size `checked`.
+/// [`download_tree`]; `checked`, for a move: a file not all of which arrived is removed and the
+/// move stops there, the original kept (#737), and so is a file here it was to take the place of.
+/// Only for a move: a device may hand a photo over in another format than it holds it in, which a
+/// copy takes as it comes.
 fn fetch_tree(
     remotes: &Remotes,
     url: &RemoteUrl,
@@ -227,7 +231,7 @@ fn fetch_tree(
             let made = std::fs::symlink_metadata(local).is_err();
             std::fs::create_dir_all(local)?;
             let mut taken = local_names(local);
-            for child in remotes.list(url)? {
+            for child in items_of(remotes, url, checked)? {
                 if child.kind == EntryKind::File {
                     sink.add_total(child.size);
                 }
@@ -261,7 +265,7 @@ fn fetch_file(
     checked: bool,
 ) -> Result<(), RemoteError> {
     if checked {
-        remotes.download_whole(url, local, file_date(entry), entry.size, sink)
+        remotes.download_whole(url, local, file_date(entry), entry, sink)
     } else {
         remotes.download_file(url, local, file_date(entry), sink)
     }
@@ -293,8 +297,8 @@ fn own_place(entry: &Entry, dir: &Path, taken: &mut HashSet<String>) -> PathBuf 
 
 /// Copies a remote file or folder to `to` on a server (which must not exist yet), each file
 /// through the local folder `stage`, so every item keeps the name the server gave it. Whether
-/// nothing was left out, as for [`upload_tree`]. With `checked`, for a move off a device, each
-/// file must arrive in the stage whole first ([`download_whole`]).
+/// nothing was left out, as for [`upload_tree`]. With `checked`, for a move, each file must arrive
+/// whole in the stage ([`fetch_tree`]) and on the server after it.
 fn copy_between(
     remotes: &Remotes,
     from: &RemoteUrl,
@@ -311,7 +315,7 @@ fn copy_between(
         EntryKind::Dir => {
             let made = make_folder(remotes, to)?;
             let mut whole = true;
-            for child in remotes.list(from)? {
+            for child in items_of(remotes, from, checked)? {
                 if child.kind == EntryKind::File {
                     sink.add_total(child.size);
                 }
@@ -330,7 +334,7 @@ fn copy_between(
             let local = stage.join("file");
             // The upload dates the copy by this one.
             fetch_file(remotes, from, entry, &local, sink, checked)?;
-            let whole = upload_tree(remotes, &local, to, sink)?;
+            let whole = upload_tree(remotes, &local, to, sink, checked)?;
             std::fs::remove_file(&local)?;
             Ok(whole)
         }
@@ -1442,7 +1446,8 @@ impl RemoteShell {
             // Not settled with the user: every item under its own name, and one whose name is
             // taken is refused.
             FileOp::Copy { .. } | FileOp::Move { .. } => {
-                self.transfer(&SettledOp::unchecked(op.clone()), owner, progress)
+                let op = SettledOp::unchecked(op.clone());
+                self.transfer(&op, op.is_move(), owner, progress)
             }
             FileOp::Delete { paths, .. } => {
                 for path in paths {
@@ -1544,6 +1549,8 @@ impl RemoteShell {
     /// where it was settled (`explorer/conflicts.rs`), and one whose target is taken by
     /// anything but a file the user chose to replace, still as they saw it, is refused and
     /// reported. Items from here to here go through the Windows shell, settled the same way.
+    /// `checked`: the originals go once their copies are there, here or by the caller, so each
+    /// copy is made sure of first ([`fetch_tree`], [`upload_tree`]).
     #[expect(
         clippy::too_many_lines,
         reason = "one item at a time, whichever way it goes: up, down, across or on one server"
@@ -1551,6 +1558,7 @@ impl RemoteShell {
     fn transfer(
         &self,
         op: &SettledOp,
+        checked: bool,
         owner: Option<WindowRef>,
         progress: &Arc<OpProgress>,
     ) -> Result<(), ShellError> {
@@ -1633,7 +1641,7 @@ impl RemoteShell {
                 (None, Some(folder), _) => {
                     let url = folder.join(&name);
                     let whole = put_remote(remotes, &url, replacing && found.is_some(), |to| {
-                        upload_tree(remotes, &item.source, to, &sink)
+                        upload_tree(remotes, &item.source, to, &sink, checked)
                     })?;
                     if is_move && whole {
                         moved_local.push(item.source.clone());
@@ -1655,9 +1663,7 @@ impl RemoteShell {
                         continue;
                     }
                     // Between servers (or a copy on one server: SFTP has no server-side copy, and a
-                    // device's own isn't used, see `mtp.rs`): through a local staging folder. A
-                    // move off a device checks each file on its way.
-                    let checked = is_move && from.scheme.is_mtp();
+                    // device's own isn't used, see `mtp.rs`): through a local staging folder.
                     let stage = stage_dir(remotes)?;
                     let cleanup = StageGuard(Some(stage.clone()));
                     let result = put_remote(remotes, &url, replace, |to| {
@@ -1672,13 +1678,8 @@ impl RemoteShell {
                     }
                 }
                 (Some(from), None, Some(entry)) => {
-                    // A file here is replaced once the new one is complete (`download_file`). One
-                    // moved off a device goes there only once its copy here is whole.
-                    let whole = if is_move && from.scheme.is_mtp() {
-                        download_whole(remotes, &from, &entry, &target, &sink)?
-                    } else {
-                        download_tree(remotes, &from, &entry, &target, &sink)?
-                    };
+                    // A file here is replaced once the new one is complete (`download_file`).
+                    let whole = fetch_tree(remotes, &from, &entry, &target, &sink, checked)?;
                     if is_move && whole {
                         remotes.delete(&from, &sink)?;
                     } else if is_move {
@@ -1872,7 +1873,8 @@ impl Shell for RemoteShell {
         }
         if Self::touches_remote(&op.op) {
             // No undo on servers, as above.
-            return (outcome(self.transfer(op, owner, progress)), None);
+            let done = self.transfer(op, op.is_move(), owner, progress);
+            return (outcome(done), None);
         }
         self.inner.file_op_settled(op, owner, progress)
     }

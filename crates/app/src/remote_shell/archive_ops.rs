@@ -32,7 +32,7 @@ use arke_remote::hub::local_name;
 
 use super::unpack::{Meter, place_of};
 use super::{
-    RemoteShell, Sink, StageGuard, download_tree, free_name, kept_for_links, outcome, remote,
+    RemoteShell, Sink, StageGuard, fetch_tree, free_name, kept_for_links, outcome, remote,
     stage_dir,
 };
 use crate::shell::{
@@ -475,7 +475,7 @@ impl<'a> Work<'a> {
             .map(|item| item.source.as_path())
             .collect();
         // Kept until the zip has them.
-        let staged = self.stage(&outside)?;
+        let staged = self.stage(&outside, is_move)?;
         let mut copies = staged.paths.iter();
         let mut incoming = Vec::with_capacity(op.items.len());
         for item in &op.items {
@@ -649,14 +649,16 @@ impl<'a> Work<'a> {
         let sources: Vec<PathBuf> = items.iter().map(|item| item.source.clone()).collect();
         let paths: Vec<&Path> = sources.iter().map(PathBuf::as_path).collect();
         // Kept until the server has them.
-        let staged = self.stage(&paths)?;
+        let is_move = op.is_move();
+        let staged = self.stage(&paths, is_move)?;
         for (item, copy) in items.iter_mut().zip(&staged.paths) {
             item.source.clone_from(copy);
         }
         // A server has nothing to undo with.
         self.lost = true;
         let part = part(op, items, false);
-        match self.shell.transfer(&part, self.owner, self.progress) {
+        // A copy from the staging folder, but what is in the archive goes after it.
+        match (self.shell).transfer(&part, is_move, self.owner, self.progress) {
             Ok(()) => Ok(sources),
             Err(ShellError::Items { failed }) => {
                 // Which ones is told by where they were to go: none is deleted then.
@@ -802,8 +804,9 @@ impl<'a> Work<'a> {
     }
 
     /// `sources` as files on the disk, which a zip can be given: what isn't there is brought to a
-    /// staging folder, each in one of its own, so none loses its name.
-    fn stage(&self, sources: &[&Path]) -> Result<Brought, ShellError> {
+    /// staging folder, each in one of its own, so none loses its name. `checked`: the sources go
+    /// afterwards ([`fetch_tree`]).
+    fn stage(&self, sources: &[&Path], checked: bool) -> Result<Brought, ShellError> {
         let mut brought = Brought::default();
         let mut packed = Vec::new();
         for (n, source) in sources.iter().enumerate() {
@@ -833,7 +836,7 @@ impl<'a> Work<'a> {
                     sink.add_total(entry.size);
                 }
                 let to = own.join(local_name(&entry.name));
-                if !download_tree(&self.shell.remotes, &url, &entry, &to, &sink)? {
+                if !fetch_tree(&self.shell.remotes, &url, &entry, &to, &sink, checked)? {
                     brought.partly.insert(source.to_path_buf());
                 }
                 brought.paths.push(to);

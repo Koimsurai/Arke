@@ -46,6 +46,9 @@ impl SftpConn {
     pub(crate) async fn stat(&self, _path: &str) -> RemoteResult<Entry> {
         match *self {}
     }
+    pub(crate) async fn size(&self, _path: &str) -> RemoteResult<Option<u64>> {
+        match *self {}
+    }
     pub(crate) async fn open(&self, _path: &str) -> RemoteResult<File> {
         match *self {}
     }

@@ -513,6 +513,58 @@ impl Remotes {
         })
     }
 
+    /// [`Self::list`] for a move, which deletes the folder afterwards: one with an item that would
+    /// be skipped can't be copied whole.
+    pub fn list_whole(&self, url: &RemoteUrl) -> RemoteResult<Vec<Entry>> {
+        let entries = self.list_as_given(url)?;
+        if let Some(entry) = entries.iter().find(|entry| !plain_name(&entry.name)) {
+            log::warn!(
+                "{}: can't copy an item listed as {:?}",
+                url.host,
+                &*entry.name
+            );
+            return Err(RemoteError::Incomplete);
+        }
+        Ok(entries)
+    }
+
+    /// The size the server or device gives the contents of the file at `url` now, those a link
+    /// leads to included; `None` when it doesn't say.
+    fn size_now(&self, url: &RemoteUrl) -> RemoteResult<Option<u64>> {
+        if url.scheme.is_mtp() {
+            return Ok(Some(self.portable.stat(&url.host, &url.path)?.size));
+        }
+        if url.scheme.is_dav() {
+            return self.dav(url).size(&url.path);
+        }
+        if url.scheme.is_ftp() {
+            return self.ftp_run(url, true, &|| false, |s| s.size(&url.path, &|| false));
+        }
+        let path = url.path.clone();
+        self.with_sftp(url, |c| {
+            let path = path.clone();
+            async move { c.size(&path).await }
+        })
+    }
+
+    /// Whether `got` bytes are all of the file listed as `entry`. A device's size is the one to
+    /// match: it may hand a photo over in another format than it holds it in. A server's listing
+    /// may be older than the file, or have no size for it (a link, some WebDAV servers), so it is
+    /// asked again before a download is taken for short.
+    fn is_all_of(&self, url: &RemoteUrl, entry: &Entry, got: u64) -> RemoteResult<bool> {
+        if entry.kind == EntryKind::File && got == entry.size {
+            return Ok(true);
+        }
+        if url.scheme.is_mtp() {
+            return Ok(false);
+        }
+        let size = self.size_now(url)?.unwrap_or(entry.size);
+        if got < size {
+            log::warn!("{}: {got} bytes of a file of {size} arrived", url.host);
+        }
+        Ok(got >= size)
+    }
+
     /// Up to `len` bytes from the start of a file (text previews).
     pub fn read_head(&self, url: &RemoteUrl, len: u64) -> RemoteResult<Vec<u8>> {
         if url.scheme.is_mtp() {
@@ -669,18 +721,18 @@ impl Remotes {
         self.download_as(url, dest, modified, None, sink)
     }
 
-    /// [`Self::download_file`] for one whose original goes once it is here: with another size
-    /// than `size`, which the device gives the original, it is [`RemoteError::Incomplete`], and a
-    /// file already at `dest` stays as it was (#2684).
+    /// [`Self::download_file`] for one whose original, listed as `entry`, goes once it is here:
+    /// when not all of it arrived it is [`RemoteError::Incomplete`], and a file already at `dest`
+    /// stays as it was (#2684).
     pub fn download_whole(
         &self,
         url: &RemoteUrl,
         dest: &Path,
         modified: Option<SystemTime>,
-        size: u64,
+        entry: &Entry,
         sink: &dyn TransferSink,
     ) -> RemoteResult<()> {
-        self.download_as(url, dest, modified, Some(size), sink)
+        self.download_as(url, dest, modified, Some(entry), sink)
     }
 
     fn download_as(
@@ -688,7 +740,7 @@ impl Remotes {
         url: &RemoteUrl,
         dest: &Path,
         modified: Option<SystemTime>,
-        size: Option<u64>,
+        whole: Option<&Entry>,
         sink: &dyn TransferSink,
     ) -> RemoteResult<()> {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -709,8 +761,10 @@ impl Remotes {
         };
         let result = self
             .download_to(url, &mut out, sink)
-            .and_then(|()| match size {
-                Some(size) if out.metadata()?.len() != size => Err(RemoteError::Incomplete),
+            .and_then(|()| match whole {
+                Some(entry) if !self.is_all_of(url, entry, out.metadata()?.len())? => {
+                    Err(RemoteError::Incomplete)
+                }
                 _ => Ok(()),
             });
         // Once it is all written, while it is still open. A drive that can't take the date
@@ -803,6 +857,31 @@ impl Remotes {
             self.set_modified(url, time);
         }
         Ok(())
+    }
+
+    /// [`Self::upload_file`] for a file that goes once it is there: one the server holds less of
+    /// than `len` is removed, and is [`RemoteError::Incomplete`]. (More is fine: some servers
+    /// write into documents they are given.) An FTP server and a device were asked already.
+    pub fn upload_whole(
+        &self,
+        source: &Path,
+        url: &RemoteUrl,
+        reader: &mut dyn std::io::Read,
+        len: u64,
+        sink: &dyn TransferSink,
+    ) -> RemoteResult<()> {
+        self.upload_file(source, url, reader, len, sink)?;
+        if url.scheme.is_mtp() || url.scheme.is_ftp() {
+            return Ok(());
+        }
+        match self.size_now(url)? {
+            Some(size) if size < len => {
+                log::warn!("{}: sent {len} bytes, the server has {size}", url.host);
+                let _ = self.delete(url, &NoProgress);
+                Err(RemoteError::Incomplete)
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Dates an item on an SFTP or FTP server (one with `MFMT`). WebDAV has no standard way to,
@@ -1078,6 +1157,51 @@ mod tests {
         hub.set_redirect_allowed(&file, CDN, false);
         assert!(hub.redirects_allowed(&file).is_empty());
         let _ = std::fs::remove_dir_all(cache);
+    }
+
+    /// A server with an item whose name is no name on Windows.
+    struct Backslash;
+
+    impl Transport for Backslash {
+        fn send(
+            &self,
+            _: crate::dav::Request<'_>,
+            out: &mut dyn std::io::Write,
+            _: crate::dav::Progress<'_>,
+        ) -> RemoteResult<u16> {
+            let item = |href: &str| {
+                format!(
+                    "<d:response><d:href>{href}</d:href><d:propstat><d:prop/>\
+                     <d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+                )
+            };
+            let items = ["/files", "/files/a.txt", "/files/b%5Cc.txt"].map(item);
+            let items = items.concat();
+            write!(
+                out,
+                r#"<d:multistatus xmlns:d="DAV:">{items}</d:multistatus>"#
+            )?;
+            Ok(207)
+        }
+    }
+
+    /// A folder is shown without an item that can't be named here, but it isn't one to move:
+    /// that item would go with it.
+    #[test]
+    fn a_folder_isnt_whole_without_an_item_that_cant_be_named() {
+        let hub = Remotes::new(RemotesConfig {
+            known_hosts: None,
+            cache_dir: std::env::temp_dir().join("arke-hub-names-test"),
+            secrets: Arc::new(crate::creds::NoSecrets),
+            transport: Arc::new(Backslash),
+            portable: Arc::new(crate::mtp::NoDevices),
+        });
+        let url = RemoteUrl::from_path(Path::new("https://u@nas.example.com/files")).unwrap();
+        let shown = hub.list(&url).unwrap();
+        assert_eq!(shown.len(), 1);
+        assert_eq!(&*shown[0].name, "a.txt");
+        let whole = hub.list_whole(&url);
+        assert!(matches!(whole, Err(RemoteError::Incomplete)), "{whole:?}");
     }
 
     #[test]

@@ -125,6 +125,7 @@ mod quiet_toasts;
 mod quiet_update;
 mod remembered_drives;
 mod remote;
+mod remote_moves;
 mod row_marquee;
 mod scale;
 mod screen;

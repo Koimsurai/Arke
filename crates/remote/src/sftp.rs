@@ -492,6 +492,13 @@ impl SftpConn {
         Ok(entry_of(name, &meta, link_is_dir))
     }
 
+    /// The size of the file at `path`, of what it leads to for a link; `None` when the server
+    /// doesn't say.
+    pub(crate) async fn size(&self, path: &str) -> RemoteResult<Option<u64>> {
+        let meta = self.sftp.metadata(path).await.map_err(sftp_error)?;
+        Ok(meta.size)
+    }
+
     /// Opens for reading.
     pub(crate) async fn open(&self, path: &str) -> RemoteResult<russh_sftp::client::fs::File> {
         self.sftp.open(path).await.map_err(sftp_error)

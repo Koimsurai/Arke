@@ -413,7 +413,7 @@ fn panel(
     max_h: gpui::Pixels,
     cx: &mut Context<Explorer>,
 ) -> gpui::Stateful<gpui::Div> {
-    let any_finished = rows.iter().any(|row| row.state != JobState::Running);
+    let any_finished = rows.iter().any(|row| !row.state.unfinished());
     let any_running = rows.iter().any(|row| row.state == JobState::Running);
     let paused = crate::op_queue::paused();
     let mut list: Vec<AnyElement> = Vec::with_capacity(rows.len() * 2);
@@ -508,7 +508,7 @@ fn job_row(ix: usize, mut row: Row, cx: &mut Context<Explorer>) -> AnyElement {
     if let Some(ask) = row.admin.take() {
         return admin_row(ix, row, &ask, cx);
     }
-    let running = row.state == JobState::Running;
+    let unfinished = row.state.unfinished();
     let failed = matches!(row.state, JobState::Failed(_));
     let trailing = match &row.state {
         JobState::Running if !row.stopping => Some(
@@ -590,7 +590,7 @@ fn job_row(ix: usize, mut row: Row, cx: &mut Context<Explorer>) -> AnyElement {
                     d.child(failures_toggle(ix, job, &list, cx))
                         .when(list.open, |d| d.child(failures_list(job, &list)))
                 })
-                .when(running, |d| {
+                .when(unfinished, |d| {
                     d.child(
                         div()
                             .id("op-center-progress")

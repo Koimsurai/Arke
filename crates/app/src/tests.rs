@@ -95,6 +95,7 @@ mod menu_parts;
 mod motion;
 mod narrow_window;
 mod notice_timeout;
+mod op_let_go;
 mod op_pause;
 mod open_ahead;
 mod open_many;
@@ -725,6 +726,8 @@ struct FakeShell {
     on_elevated: HookSlot,
     /// While set, a file operation waits for a message on it before it does anything.
     op_gate: Mutex<Option<flume::Receiver<()>>>,
+    /// A recycle ends as cancelled after this many of its items went.
+    recycles_only: Mutex<Option<usize>>,
     /// When set, putting files on the clipboard waits for a message on it.
     clipboard_gate: Mutex<Option<flume::Receiver<()>>>,
     /// While set, an operation run as administrator reports its first item done and waits for a
@@ -836,6 +839,23 @@ impl FakeShell {
         owner: Option<WindowRef>,
         progress: &Arc<crate::shell::OpProgress>,
     ) -> (Result<OpOutcome, ShellError>, Option<crate::shell::Undo>) {
+        let only = *self.recycles_only.lock();
+        if let (
+            Some(count),
+            FileOp::Delete {
+                paths,
+                recycle: true,
+            },
+        ) = (only, op)
+        {
+            let went = FileOp::Delete {
+                paths: paths[..count].to_vec(),
+                recycle: true,
+            };
+            let (_, undo) = self.file_op_undoable(&went, owner);
+            progress.done.fetch_add(count as u64, Ordering::Relaxed);
+            return (Ok(OpOutcome::Cancelled), undo);
+        }
         let out = self.file_op_undoable(op, owner);
         if self.counts_done.load(Ordering::Relaxed)
             && let FileOp::Copy { sources, .. } | FileOp::Move { sources, .. } = op

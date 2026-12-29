@@ -2123,6 +2123,7 @@ impl Explorer {
             });
             if left.is_err() {
                 log::debug!("the pane a drop was downloaded for is gone");
+                cx.update(|cx| crate::op_center::OpCenter::finish(cx, job, VERB, &result));
             }
         })
         .detach();
@@ -2455,6 +2456,50 @@ impl Explorer {
             AppEvent::CompressDone { result, .. } => result.is_err(),
             _ => false,
         }
+    }
+
+    /// An operation whose tab closed was cancelled and is back, maybe long after its queue let it
+    /// go: its card says how it ended (#3222). Nothing for one that wasn't cancelled.
+    pub(crate) fn end_cancelled(event: &AppEvent, cx: &mut App) {
+        use crate::op_center::OpCenter;
+        let (job, refused) = match event {
+            AppEvent::OpFinished { follow, .. } => (follow.job, follow.refused),
+            AppEvent::ExtractDone { job, placed, .. }
+            | AppEvent::CompressDone { job, placed, .. } => {
+                (Some(*job), *placed == super::menu::Placed::Refused)
+            }
+            _ => (None, false),
+        };
+        let Some(job) = job else {
+            return;
+        };
+        let Some(progress) = OpCenter::cancel_unanswered(cx, job) else {
+            return;
+        };
+        if refused {
+            OpCenter::admin_refused(cx, job);
+            return;
+        }
+        let (verb, cancelled, files) = match event {
+            AppEvent::OpFinished { verb, result, .. } => {
+                OpCenter::finish(cx, job, *verb, result);
+                return;
+            }
+            AppEvent::ExtractDone { result: Ok(s), .. } => ("op.extract", s.cancelled, s.files),
+            AppEvent::CompressDone { result: Ok(s), .. } => ("op.compress", s.cancelled, s.files),
+            // A failure needs the user ([`Self::needs_user`]).
+            _ => return,
+        };
+        // The count it ends with, as when its tab is there.
+        progress
+            .done
+            .store(files, std::sync::atomic::Ordering::Relaxed);
+        let end = if cancelled {
+            OpOutcome::Cancelled
+        } else {
+            OpOutcome::Done
+        };
+        OpCenter::finish::<ShellError>(cx, job, verb, &Ok(end));
     }
 
     /// Takes over what an operation reports after its own tab closed (`finish_first.rs`).

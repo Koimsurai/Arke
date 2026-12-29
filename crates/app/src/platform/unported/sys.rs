@@ -351,6 +351,11 @@ pub(crate) fn run_elevated(_exe: &Path, _args: &str) -> io::Result<u32> {
     Err(io::ErrorKind::Unsupported.into())
 }
 
+/// The folders the installer has Arke down as installed in: it is for Windows only.
+pub(crate) fn setup_folders() -> [Option<std::path::PathBuf>; 2] {
+    [None, None]
+}
+
 /// Whether running something as administrator failed because the answer was no.
 pub(crate) fn elevation_declined(err: &io::Error) -> bool {
     err.kind() == io::ErrorKind::PermissionDenied

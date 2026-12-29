@@ -17,6 +17,7 @@ pub(crate) mod pipe;
 pub(crate) mod placeholders;
 mod remote_clip;
 mod remote_drop;
+pub(crate) mod setup_entry;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

@@ -10,7 +10,8 @@
 ; Arke's own updater runs a newer setup with /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ; /NOREDIRECTIONGUARD, and /LAUNCH to start Arke again when it is done (with /BACKGROUND: in the
 ; background, no window). Without /LAUNCH (Arke was quit) nothing starts; the next start is the new
-; version.
+; version. /DIR=<its folder> and /CURRENTUSER or /ALLUSERS say which copy to update; for an Arke
+; that doesn't say (0.15.2 and older) see `InitializeSetup`.
 ;
 ; RedirectionGuard (#406): Inno Setup 6.7.0 and later turn on this Windows mitigation for Setup,
 ; and a process with it can't follow junctions a standard user made (Scoop's `current`: os error
@@ -402,6 +403,58 @@ var
 function HasParam(Name: String): Boolean;
 begin
   Result := Pos(Uppercase(Name), Uppercase(GetCmdTail)) > 0;
+end;
+
+{ The folder of the Arke that started this update: Arke's log says it just before (`setup_args` in
+  crates/app/src/update.rs). Empty when it doesn't. }
+function CopyThatAsked: String;
+var
+  Bytes: AnsiString;
+  Text: String;
+  At: Integer;
+begin
+  Result := '';
+  if not LoadStringFromLockedFile(ExpandConstant('{localappdata}\Arke\arke.log'), Bytes) then
+    Exit;
+  Text := UTF8Decode(Bytes);
+  repeat
+    At := Pos(' for the copy at ', Text);
+    if At = 0 then
+      Break;
+    Delete(Text, 1, At + Length(' for the copy at ') - 1);
+    Result := Copy(Text, 1, Pos(' (installed by', Text) - 1);
+  until False;
+  Result := ExtractFileDir(Result);
+end;
+
+{ Arke up to 0.15.2 doesn't pass the folder it is in. With an Arke listed for this user and one for
+  all users, or none listed, Setup then takes this user's usual folder, and the copy that asked
+  stays old. So Setup starts again for that copy. As administrator it doesn't: there the install it
+  goes by is the only one listed. }
+function InitializeSetup: Boolean;
+var
+  Folder, Listed, Params: String;
+  Code: Integer;
+begin
+  Result := True;
+  if not WizardSilent or IsAdminInstallMode or HasParam('/DIR=')
+    or (Pos('\arke\updates\', Lowercase(ExpandConstant('{srcexe}'))) = 0) then
+    Exit;
+  Folder := CopyThatAsked;
+  if (Folder = '') or not FileExists(AddBackslash(Folder) + 'unins000.exe') then
+    Exit;
+  if not RegQueryStringValue(HKCU, UninstallKey, 'Inno Setup: App Path', Listed) then
+    Listed := ExpandConstant('{autopf}\Arke');
+  if CompareText(Folder, Listed) = 0 then
+    Exit;
+  if RegQueryStringValue(HKLM, UninstallKey, 'Inno Setup: App Path', Listed)
+    and (CompareText(Folder, Listed) = 0) then
+    Params := '/ALLUSERS'
+  else
+    Params := '/CURRENTUSER "/DIR=' + Folder + '"';
+  Log(Format('The Arke that asked is in %s: starting again with %s', [Folder, Params]));
+  Result := not Exec(ExpandConstant('{srcexe}'), GetCmdTail + ' ' + Params, '', SW_SHOWNORMAL,
+    ewWaitUntilTerminated, Code);
 end;
 
 { For [Icons]: a Check names a function. }

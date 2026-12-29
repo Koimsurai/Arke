@@ -1659,23 +1659,52 @@ pub(crate) fn setup_flags(per_user: bool) -> Vec<&'static str> {
     flags
 }
 
-/// The installer `setup` with [`setup_flags`], as both [`run_setup`] and an update going in by
-/// itself start it. Says in the log which copy it updates and how, for a report of an update that
-/// didn't go in (#2165): the installer goes by the install it finds, which may be in a folder
-/// this user can't write to without approval.
+/// Tells the installer which copy to update: the one in `folder`, in the mode it was installed in.
+/// Left to itself it goes by the install Windows has listed, and with one listed for this user and
+/// one for all users, or with none, it takes the usual folder for this user: the copy that asked
+/// stays old and a second one appears.
+///
+/// `listed`: the folders listed for this user and for all users. A copy that is in neither, or in
+/// both, goes by whether its folder can be written without approval (`per_user`).
+fn setup_place(folder: &Path, listed: &[Option<PathBuf>; 2], per_user: bool) -> [String; 2] {
+    let [user, all] = listed.each_ref().map(|listed| {
+        listed
+            .as_deref()
+            .is_some_and(|listed| crate::instance::same_file(listed, folder))
+    });
+    let for_user = if user == all { per_user } else { user };
+    let mode = if for_user {
+        "/CURRENTUSER"
+    } else {
+        "/ALLUSERS"
+    };
+    [mode.to_owned(), format!("/DIR={}", folder.display())]
+}
+
+/// The installer `setup` with [`setup_args`], as both [`run_setup`] and an update going in by
+/// itself start it.
 pub(crate) fn setup_command(setup: &Path, per_user: bool) -> std::process::Command {
     let mut command = std::process::Command::new(setup);
     command.args(setup_args(setup, per_user, false));
     command
 }
 
-/// [`setup_flags`] for running `setup`, said in the log with the copy it updates, as this user or
-/// as administrator (`elevated`, "Update as administrator"). Every way of running the installer
-/// for an update goes through here, so a report shows how it ran.
-pub(crate) fn setup_args(setup: &Path, per_user: bool, elevated: bool) -> Vec<&'static str> {
-    let flags = setup_flags(per_user);
-    let exe =
-        std::env::current_exe().map_or_else(|_| "?".to_owned(), |exe| exe.display().to_string());
+/// [`setup_flags`] and [`setup_place`] for running `setup`, said in the log with the copy it
+/// updates, as this user or as administrator (`elevated`, "Update as administrator"), for a report
+/// of an update that didn't go in (#2165). Every way of running the installer for an update goes
+/// through here, so a report shows how it ran. `installer/arke.iss` (`CopyThatAsked`) reads the
+/// line too, for the versions that didn't say the place.
+pub(crate) fn setup_args(setup: &Path, per_user: bool, elevated: bool) -> Vec<String> {
+    let mut flags: Vec<String> = setup_flags(per_user)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    let exe = crate::paths::own_exe();
+    if let Some(folder) = exe.as_ref().ok().and_then(|exe| exe.parent()) {
+        let listed = crate::platform::sys::setup_folders();
+        flags.extend(setup_place(folder, &listed, per_user));
+    }
+    let exe = exe.map_or_else(|_| "?".to_owned(), |exe| exe.display().to_string());
     log::info!(
         "update: running {} {} {} for the copy at {exe} (installed by the installer: {}, its \
          folder writable without approval: {per_user}); a failure is kept in {}",
@@ -2064,6 +2093,30 @@ mod tests {
             setup_flags(false),
             ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
         );
+    }
+
+    /// The installer is told the folder of the copy that updates, and the mode it is listed in.
+    #[test]
+    fn an_update_goes_where_the_running_copy_is() {
+        let ours = Path::new("/apps/Arke");
+        let other = || Some(PathBuf::from("/home/Arke"));
+        let us = || Some(ours.to_path_buf());
+        let mode = |listed: [Option<PathBuf>; 2], per_user| {
+            let [mode, folder] = setup_place(ours, &listed, per_user);
+            assert_eq!(folder, "/DIR=/apps/Arke");
+            mode
+        };
+        assert_eq!(mode([us(), None], true), "/CURRENTUSER");
+        assert_eq!(mode([None, us()], false), "/ALLUSERS");
+        // An administrator can write to an all-users copy too: the list says what it is, also
+        // beside another copy for this user.
+        assert_eq!(mode([None, us()], true), "/ALLUSERS");
+        assert_eq!(mode([other(), us()], true), "/ALLUSERS");
+        // A folder of this user's own that needs approval stays this user's.
+        assert_eq!(mode([us(), other()], false), "/CURRENTUSER");
+        // Not listed: whoever may write there.
+        assert_eq!(mode([None, None], true), "/CURRENTUSER");
+        assert_eq!(mode([other(), None], false), "/ALLUSERS");
     }
 
     #[test]

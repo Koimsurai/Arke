@@ -181,6 +181,12 @@ pub(crate) use super::windows::{
 #[cfg(windows)]
 pub(crate) use super::windows::{connection_metered, shutting_down};
 
+// The folders Windows has Arke listed as installed in, for an update
+#[cfg(not(windows))]
+pub(crate) use super::unported::sys::setup_folders;
+#[cfg(windows)]
+pub(crate) use super::windows::setup_entry::setup_folders;
+
 // Drives
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::{dos_device, fixed_drive_roots, network_drive_roots};

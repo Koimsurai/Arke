@@ -1063,9 +1063,13 @@ impl Host for RealHost {
             Err(err) => return AsAdmin::NotInstalled(err.to_string()),
         };
         // The flags of any other run, without /LAUNCH: what the installer started would run as
-        // administrator. The install mode stays the one Arke was installed in: the installer goes
-        // by the install it finds; approval only lets it write to the folder.
-        let args = update::setup_args(file, self.installs_silently(), true).join(" ");
+        // administrator. The install mode stays the one Arke was installed in; approval only lets
+        // the installer write to the folder. No path has a quote in it.
+        let args = update::setup_args(file, self.installs_silently(), true)
+            .iter()
+            .map(|arg| format!("\"{arg}\""))
+            .collect::<Vec<_>>()
+            .join(" ");
         let ran = crate::platform::sys::run_elevated(file, &args);
         drop(checked);
         match ran {

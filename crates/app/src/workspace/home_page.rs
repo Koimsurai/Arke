@@ -575,10 +575,10 @@ impl Workspace {
         }
     }
 
-    /// A folder picked on Home that doesn't open under it: in a pinned tab, which keeps Home, it
-    /// opens in a new tab; with one tab per folder, a tab already showing it comes forward and
-    /// Home gives way (a Home tab of its own, from Ctrl+T or "+", closes). Returns whether it was
-    /// handled.
+    /// A folder or the Recycle Bin picked on Home that doesn't open under it: in a pinned tab,
+    /// which keeps Home, it opens in a new tab; with one tab per folder, a tab already showing a
+    /// folder comes forward and Home gives way (a Home tab of its own, from Ctrl+T or "+",
+    /// closes). Returns whether it was handled.
     fn home_opens_elsewhere(
         &mut self,
         event: &HomeEvent,
@@ -591,6 +591,11 @@ impl Workspace {
                 Some((parent, name)) => (parent, vec![std::sync::Arc::from(name)]),
                 None => return false,
             },
+            // Asked while Home still shows: a pinned tab keeps it (#3210).
+            HomeEvent::OpenRecycle if self.active_keeps_folder(cx) => {
+                self.open_recycle(false, window, cx);
+                return true;
+            }
             HomeEvent::OpenRecycle
             | HomeEvent::OpenInNewTab { .. }
             | HomeEvent::Menu { .. }

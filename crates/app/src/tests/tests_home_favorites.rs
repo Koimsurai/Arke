@@ -813,3 +813,51 @@ fn a_drive_in_use_offers_only_retry_without_a_system_eject(cx: &mut TestAppConte
     });
     assert_eq!(labels, [t!("toast.retry").into_owned()]);
 }
+
+/// #3210: the Recycle Bin opened from Home in a pinned tab gets a tab of its own, and the pinned
+/// tab keeps Home, as with a folder.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_recycle_bin_from_a_pinned_home_opens_beside_it(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\w", vec![dir("a")]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\w");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\w"));
+    // The bin has a card on Home while it isn't pinned to the sidebar.
+    change(cx, |st| st.recycle_pinned = false);
+    open_home(cx, false);
+    ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
+    refresh(cx);
+
+    let at = cx
+        .debug_bounds("home-card Recycle Bin")
+        .expect("card drawn")
+        .center();
+    for click_count in [1, 2] {
+        cx.simulate_event(MouseDownEvent {
+            button: MouseButton::Left,
+            position: at,
+            modifiers: Modifiers::none(),
+            click_count,
+            first_mouse: false,
+        });
+        cx.simulate_event(MouseUpEvent {
+            button: MouseButton::Left,
+            position: at,
+            modifiers: Modifiers::none(),
+            click_count,
+        });
+        cx.run_until_parked();
+    }
+
+    assert_eq!(
+        tab_names(cx),
+        [
+            t!("home.title").into_owned(),
+            t!("recycle.title").into_owned()
+        ]
+    );
+    assert_eq!(ws.update(cx, |ws, cx| pinned_tabs(ws, cx)), [true, false]);
+}

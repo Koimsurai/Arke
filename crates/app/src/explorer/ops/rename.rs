@@ -10,7 +10,9 @@ use std::sync::Arc;
 
 use arke_core::failure::FailReason;
 use arke_core::path::NameError;
-use gpui::{AppContext, Context, Entity, Focusable, ScrollStrategy, Subscription, Window};
+use gpui::{
+    App, AppContext, Context, Entity, FocusHandle, Focusable, ScrollStrategy, Subscription, Window,
+};
 
 use super::{BatchRename, OpFollowUp, RenameFile, RenameNext, RenamePrev};
 use crate::explorer::Explorer;
@@ -512,13 +514,31 @@ impl Explorer {
         {
             return self.commit_rename_inner(moving_on, window, cx);
         }
-        self.renaming = None;
-        // As when a name is committed (#565).
-        if !self.confirm_dialog.is_open() {
-            window.focus(&self.list_focus, cx);
+        // As when a name is committed.
+        let list_focus = self
+            .renaming
+            .take()
+            .and_then(|renaming| self.list_to_focus(&renaming.input, window, cx));
+        if let Some(list) = list_focus {
+            window.focus(&list, cx);
         }
         cx.notify();
         true
+    }
+
+    /// The list's focus, for the keyboard to go back to as the rename box closes: while it is
+    /// still on the box (Enter, Tab) or on nothing. Whatever else took it (the other pane, the
+    /// sidebar, a search box, the path bar) keeps it (#3181), and so does a dialog opened over
+    /// the rename (#565).
+    fn list_to_focus(
+        &self,
+        input: &Entity<TextInput>,
+        window: &Window,
+        cx: &App,
+    ) -> Option<FocusHandle> {
+        let own = input.read(cx).focus_handle(cx);
+        let free = window.focused(cx).is_none_or(|held| held == own);
+        (free && !self.confirm_dialog.is_open()).then(|| self.list_focus.clone())
     }
 
     /// Commits the rename in progress. `moving_on`: another item is renamed next, so the renamed
@@ -534,9 +554,8 @@ impl Explorer {
         let Some(mut renaming) = self.renaming.take() else {
             return false;
         };
-        // A dialog opened over the rename took the focus, which is what ended it: the keyboard
-        // stays with the dialog (#565).
-        let list_focus = (!self.confirm_dialog.is_open()).then(|| self.list_focus.clone());
+        // Asked before anything here moves the focus.
+        let list_focus = self.list_to_focus(&renaming.input, window, cx);
         let focus_list = |window: &mut Window, cx: &mut Context<Self>| {
             if let Some(list) = &list_focus {
                 window.focus(list, cx);

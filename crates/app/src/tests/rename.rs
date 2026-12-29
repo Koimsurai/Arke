@@ -4,6 +4,7 @@
 
 //! GPUI tests: renaming: the inline box, its checks and click to rename.
 
+use super::tabs::split_to;
 use super::*;
 
 #[gpui::test]
@@ -731,6 +732,59 @@ fn clicking_another_item_while_renaming_selects_it(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(renaming(&view, cx), None, "committed");
     assert_eq!(view.update(cx, |v, _| selected_names(v)), ["a.txt"]);
+}
+
+/// #3181: in split view, a click in the other pane while renaming commits the rename and leaves
+/// that pane active with the keyboard, on an item as on empty space.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_click_in_the_other_pane_while_renaming_keeps_the_keyboard_there(cx: &mut TestAppContext) {
+    use gpui::{Focusable as _, Modifiers};
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\t", vec![dir("one"), dir("two")]);
+    fs.insert_dir(r"C:\t\one", vec![file("a.txt", 1)]);
+    fs.insert_dir(r"C:\t\two", vec![file("b.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    apply_to_fake_fs(&fs, &shell);
+    let (ws, cx) = setup_workspace_with(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\t\one");
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "load", loaded(r"C:\t\one"));
+    let (left, right) = split_to(&ws, cx, r"C:\t\two");
+    wait_watcher(&fs, Path::new(r"C:\t\one"));
+    wait_watcher(&fs, Path::new(r"C:\t\two"));
+    cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(700.)));
+    // The box only hears that it lost the keyboard in the active window.
+    cx.update(|window, _| window.activate_window());
+    left.update(cx, |_, cx| cx.emit(ExplorerEvent::Activated));
+    cx.run_until_parked();
+    let has_keys = |view: &Entity<Explorer>, cx: &mut VisualTestContext| {
+        cx.update(|window, cx| view.read(cx).focus_handle(cx).is_focused(window))
+    };
+
+    cx.simulate_keystrokes("home f2");
+    cx.simulate_input("notes");
+    let b = name_at(cx, "name:b.txt");
+    cx.simulate_click(b, Modifiers::none());
+    wait_until(cx, &left, "the new name", |v| {
+        v.renaming.is_none() && names(v) == ["notes.txt"]
+    });
+    cx.run_until_parked();
+    assert_eq!(ws.update(cx, |ws, _| ws.active_pane()), 1);
+    assert_eq!(right.update(cx, |v, _| selected_names(v)), ["b.txt"]);
+    assert!(has_keys(&right, cx), "the right pane has the keyboard");
+
+    // And back, onto empty space of the left pane.
+    cx.simulate_keystrokes("f2");
+    assert_eq!(renaming(&right, cx).as_deref(), Some("b.txt"));
+    cx.simulate_input("memo");
+    let below = name_at(cx, "name:notes.txt") + gpui::point(gpui::px(0.), gpui::px(250.));
+    cx.simulate_click(below, Modifiers::none());
+    wait_until(cx, &right, "the new name", |v| {
+        v.renaming.is_none() && names(v) == ["memo.txt"]
+    });
+    cx.run_until_parked();
+    assert_eq!(ws.update(cx, |ws, _| ws.active_pane()), 0);
+    assert!(has_keys(&left, cx), "the left pane has the keyboard");
 }
 
 /// A folder `C:\x` with the given entries, with "Show file extensions" on or off.

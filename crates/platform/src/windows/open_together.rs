@@ -191,13 +191,16 @@ fn call_size(count: usize, mut takes: impl FnMut(usize) -> bool) -> Option<usize
 fn invoke_default(files: &[PathBuf]) -> Result<usize, PlatformError> {
     let pidls = parse(files)?;
     let ids = pidls.0.as_slice();
-    match Command::opening(files, ids) {
+    // For too many, the Shell has another default command, has none, or says that nothing opens the
+    // type.
+    let refused = match Command::opening(files, ids) {
         Ok(command) => return command.run(files).map(|()| files.len()),
-        Err(PlatformError::Unsupported) => {}
-        Err(error) => return Err(error),
-    }
+        Err(error) => error,
+    };
     let takes = |count: usize| Command::opening(&files[..count], &ids[..count]).is_ok();
-    let size = call_size(files.len(), takes).ok_or(PlatformError::Unsupported)?;
+    let Some(size) = call_size(files.len(), takes) else {
+        return Err(refused);
+    };
     let mut opened = 0;
     for (files, ids) in files.chunks(size).zip(ids.chunks(size)) {
         match Command::opening(files, ids).and_then(|command| command.run(files)) {

@@ -26,12 +26,17 @@
 //!
 //! Everything here reads the disk: background threads only.
 
+mod branch;
 mod git;
 mod objects;
 mod sqlite;
 mod svn;
 #[cfg(test)]
 mod tests;
+
+pub use branch::{
+    Distance, Ends, GitBranch, GitHead, GitPlace, git_branches, git_distance, git_place,
+};
 
 use std::collections::HashMap;
 use std::io::{ErrorKind, Read as _};
@@ -154,10 +159,13 @@ enum Top {
 fn top(fs: &dyn Fs, root: &Path) -> Result<Top, Unread> {
     let git = root.join(".git");
     if let Ok(entry) = fs.stat(&git) {
-        let records = git::records(fs, root, git, &entry)?;
-        return Ok(records.map_or(Top::Elsewhere, |records| {
-            Top::Records(Records::Git(records))
-        }));
+        match git::records(fs, root, git, &entry)? {
+            None => return Ok(Top::Elsewhere),
+            Some(records) if git::is_repository(fs, &records)? => {
+                return Ok(Top::Records(Records::Git(records)));
+            }
+            Some(_) => {}
+        }
     }
     let svn = root.join(".svn");
     Ok(if fs.stat(&svn.join(svn::DATABASE)).is_ok() {

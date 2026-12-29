@@ -5,6 +5,8 @@
 //! The marks next to what the programs themselves say: Git's repositories are made with `git`, and
 //! Subversion's database in the form Subversion 1.14 writes it.
 
+mod branches;
+
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
@@ -638,9 +640,9 @@ fn only_new_folders_are_looked_into() {
     let outer = PathBuf::from(if cfg!(windows) { r"C:\all" } else { "/all" });
     for name in ["new", "same", "plain", "none"] {
         let records = outer.join(name).join(".git");
-        let index = vec![listed("index", EntryKind::File)];
+        let listing = ["HEAD", "index"].map(|name| listed(name, EntryKind::File));
         if name != "none" {
-            fs.insert_dir(&records, index);
+            fs.insert_dir(&records, listing.to_vec());
             fs.set_content(records.join("index"), index_of(&["a.txt"]));
         }
         fs.insert_dir(outer.join(name), vec![listed("a.txt", EntryKind::File)]);
@@ -914,7 +916,13 @@ fn scan_with_none_known(fs: &FakeFs, dir: &Path, entries: &[Entry]) -> VcsScan {
 fn records_that_cant_be_read_now_are_told_from_none() {
     let fs = FakeFs::new();
     let records = top().join(".git");
-    fs.insert_dir(&records, vec![listed("index", EntryKind::File)]);
+    fs.insert_dir(
+        &records,
+        vec![
+            listed("HEAD", EntryKind::File),
+            listed("index", EntryKind::File),
+        ],
+    );
     let entries = [listed("a.txt", EntryKind::File)];
     let look = || scan(&*fs, &top(), &entries, &mut Compared::default());
     assert_eq!(look().unwrap_err(), Unread);

@@ -163,7 +163,10 @@ impl<'a> Objects<'a> {
         let file = self
             .folders
             .iter()
-            .find_map(|folder| self.fs.open(&folder.join(&hex[..2]).join(&hex[2..])).ok())?;
+            .map(|folder| folder.join(&hex[..2]).join(&hex[2..]))
+            // Reading one kept in the cloud would download it.
+            .filter(|path| (self.fs.stat(path)).is_ok_and(|entry| !entry.is_cloud_placeholder()))
+            .find_map(|path| self.fs.open(&path).ok())?;
         let mut bytes = Vec::new();
         ZlibDecoder::new(file)
             .take(MAX_OBJECT)

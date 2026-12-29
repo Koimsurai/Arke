@@ -31,7 +31,7 @@ use super::super::{item_list, scrolled};
 use super::{Explorer, GitCorner, Job};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
-use crate::components::{Button, ButtonVariant, IconButton, IconButtonSize, MenuRow};
+use crate::components::{Button, ButtonSize, ButtonVariant, IconButton, IconButtonSize, MenuRow};
 use crate::keynav::step_around;
 use crate::motion::Leaving;
 use crate::text_input::{InputEvent, TextInput};
@@ -549,7 +549,13 @@ impl Explorer {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let line = || div().my(theme::s_4()).h(px(1.)).bg(theme::line());
+        let line = || {
+            div()
+                .mx(theme::s_16())
+                .my(theme::s_4())
+                .h(px(1.))
+                .bg(theme::line())
+        };
         let server = place
             .has_server
             .then(|| self.render_git_server(menu, place, cx));
@@ -910,6 +916,7 @@ impl Explorer {
 /// `button` as the last row of the menu, which keeps the keyboard itself: `at` when it is on it.
 fn last_row(button: Button, label: String, enabled: bool, at: bool) -> Stateful<Div> {
     button
+        .size(ButtonSize::Regular)
         .w_full()
         .into_div()
         .a11y_menu_item(label, enabled, false, at)

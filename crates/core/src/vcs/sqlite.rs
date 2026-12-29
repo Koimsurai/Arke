@@ -9,6 +9,7 @@
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::Path;
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 /// `sqlite3` and `sqlite3_stmt` (opaque).
 type Raw = *mut c_void;
@@ -24,6 +25,9 @@ const OPEN_TO_MAKE: c_int = 0x2 | 0x4;
 const COPIED: isize = -1;
 /// How long another program's change is waited for before giving up.
 const BUSY_MS: c_int = 2000;
+/// How long one read may keep the others from writing ([`Database::rows_from`]): little of the ten
+/// seconds Subversion waits before it gives up, and less than it sleeps between two tries.
+const HELD: Duration = Duration::from_millis(50);
 
 /// Where the functions are.
 #[cfg(windows)]
@@ -229,6 +233,45 @@ impl Database {
         // SAFETY: the database is open.
         unsafe { (api.busy_timeout)(raw, BUSY_MS) };
         Some(database)
+    }
+
+    /// Gives `each` the rows of `query` from `from` on and before `to`, its `?1` and `?2`: it has
+    /// them in the order of their first column, a text.
+    ///
+    /// While a query runs nobody can write, and the rows may be millions. So it ends after
+    /// [`HELD`] and another one goes on from there; a program waiting to write gets in between.
+    /// Rows with the same text are read by the same query. What is written meanwhile may be in the
+    /// rest and not in what was read before.
+    pub(super) fn rows_from(
+        &self,
+        query: &CStr,
+        from: &str,
+        to: &str,
+        mut each: impl FnMut(&Row<'_>) -> Option<()>,
+    ) -> Option<()> {
+        let mut from = from.to_owned();
+        loop {
+            let began = Instant::now();
+            let mut last: Option<String> = None;
+            let mut next = None;
+            let read = self.rows(query, &[&from, to], |row| {
+                let text = row.text(0)?;
+                if last.as_deref() != Some(text) {
+                    if last.is_some() && began.elapsed() >= HELD {
+                        next = Some(text.to_owned());
+                        return None;
+                    }
+                    let last = last.get_or_insert_default();
+                    last.clear();
+                    last.push_str(text);
+                }
+                each(row)
+            });
+            match next {
+                Some(next) => from = next,
+                None => return read,
+            }
+        }
     }
 
     /// Runs `query` with `words` for its `?1`, `?2`..., and gives `each` its rows. `None` when it

@@ -12,8 +12,9 @@
 //!   in them. When the folder changes, only those that did are read again. One without folders is
 //!   looked at once and left alone.
 //! - What takes long to read (a large project, or many) is shown as far as it is known.
-//! - Records that can't be read for a moment (another program holds them) take nothing away: what
-//!   was shown stays until the next read, for one of the reasons above.
+//! - Records that can't be read for a moment (another program holds them, or Subversion is in the
+//!   middle of an update) take nothing away: what was shown stays until the next read, for one of
+//!   the reasons above.
 //! - The next read waits as long as the last one took, so a huge repository keeps no more than
 //!   half a processor busy while it is built in; and the thread that reads lets others go first.
 //! - Only places on this PC's file system, and on a network only where thumbnails are read too.
@@ -157,6 +158,8 @@ struct Before {
     watched: Option<PathBuf>,
     /// Only the listing is known to have changed since.
     listing_only: bool,
+    /// The marks of the folder shown were read before.
+    known: bool,
 }
 
 impl Before {
@@ -301,6 +304,9 @@ fn read(
     let mut unread = false;
     let mut any = false;
     let mut compared = compared.lock();
+    if !before.known {
+        compared.marks_gone();
+    }
     let mut scanner = Scanner::new(fs, &mut compared, &stale);
     for listing in listings {
         let seen = |entry: &Entry| before.seen(&listing.row_of(&entry.name), entry);
@@ -476,6 +482,7 @@ impl Explorer {
             looked: Arc::clone(&marks.looked),
             watched: marks.records.as_ref().map(|records| records.folder.clone()),
             listing_only: marks.version.is_some(),
+            known: marks.records_known,
         };
         marks.version = Some(version);
         let compared = Arc::clone(&marks.compared);

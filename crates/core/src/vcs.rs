@@ -101,7 +101,20 @@ pub enum Told<'a> {
 /// Files read and compared before, so a file whose date changed and nothing else (a large one, or
 /// one of many) isn't read again each time its folder is looked at.
 #[derive(Debug, Default)]
-pub struct Compared(HashMap<PathBuf, Answer>);
+pub struct Compared {
+    files: HashMap<PathBuf, Answer>,
+    /// The folders whose marks were asked of a Subversion database, and which of its changes was
+    /// the last one then ([`svn`]).
+    asked: HashMap<PathBuf, svn::Change>,
+}
+
+impl Compared {
+    /// The marks told before are not shown any more: the next ones are read even while Subversion
+    /// is at work, when [`Unread`] would leave nothing to show.
+    pub fn marks_gone(&mut self) {
+        self.asked.clear();
+    }
+}
 
 #[derive(Debug)]
 struct Answer {
@@ -111,8 +124,9 @@ struct Answer {
     same: bool,
 }
 
-/// The records of a working copy couldn't be read now (another program holds them, their drive is
-/// busy), or nobody waits any more: what they told before still is the best that is known.
+/// The records of a working copy couldn't be read now (another program holds them or is changing
+/// them, their drive is busy), or nobody waits any more: what they told before still is the best
+/// that is known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Unread;
 
@@ -613,7 +627,7 @@ impl Look<'_> {
 
     /// What `entry`, the file at `path`, is by its content.
     fn content(&mut self, path: &Path, entry: &Entry, recorded: Recorded) -> Option<VcsStatus> {
-        let known = self.compared.0.get(path).filter(|known| {
+        let known = self.compared.files.get(path).filter(|known| {
             known.size == entry.size
                 && known.modified == entry.modified
                 && known.recorded == recorded
@@ -623,7 +637,7 @@ impl Look<'_> {
         } else {
             // Can't be read, or nobody waits: nothing is known of it, and nothing claimed.
             let same = self.same_content(path, entry.size, recorded)?;
-            self.compared.0.insert(
+            self.compared.files.insert(
                 path.to_path_buf(),
                 Answer {
                     size: entry.size,

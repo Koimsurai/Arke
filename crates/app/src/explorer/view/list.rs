@@ -15,7 +15,7 @@ use std::time::{Instant, SystemTime};
 use arke_core::archive_path::in_archive;
 use arke_core::filetype::{FileKind, file_kind, maybe_transport_stream};
 use arke_core::format::format_size;
-use arke_core::path::NameError;
+use arke_core::path::{JoinName as _, NameError};
 use arke_core::{Entry, NavKind, SearchHit};
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, KeyBinding, MouseButton,
@@ -746,7 +746,7 @@ impl Explorer {
                 continue;
             };
             if crate::media::is_file_link(entry) {
-                let path = dir.join(&*entry.name);
+                let path = dir.join_name(&*entry.name);
                 let key = self
                     .media
                     .update(cx, |media, cx| media.shown_key(path, entry, px, cx));
@@ -759,7 +759,7 @@ impl Explorer {
             if entry.extension() != "lnk" {
                 continue;
             }
-            let path = dir.join(&*entry.name);
+            let path = dir.join_name(&*entry.name);
             if let Some(key) = self
                 .media
                 .update(cx, |media, cx| media.shortcut_key(&path, entry, px, cx))
@@ -788,7 +788,9 @@ impl Explorer {
         items
             .map(|ix| {
                 let entry = link(ix)?;
-                media.link_target(&dir.join(&*entry.name), entry).cloned()
+                media
+                    .link_target(&dir.join_name(&*entry.name), entry)
+                    .cloned()
             })
             .collect()
     }
@@ -870,7 +872,7 @@ impl Explorer {
                 if !(by_ini && marked) {
                     return None;
                 }
-                let path = dir.join(&*entry.name);
+                let path = dir.join_name(&*entry.name);
                 // The place a known folder left is an ordinary folder, whatever it says (#1820).
                 if self.known.is_vacated(&path) {
                     return None;

@@ -43,6 +43,7 @@ use crate::fs::{Change, ChangeEvent, DirIter, Fs, Listed, Outdated};
 use crate::model::Delta;
 use crate::net::{FailKind, NetProbe};
 use crate::pace::Pace;
+use crate::path::JoinName as _;
 use crate::sort::SortSpec;
 
 /// Request generation; bumped by every navigation so stale results can be dropped.
@@ -963,7 +964,7 @@ impl Job {
                 }
                 Change::Unknown(path) => {
                     if let Some(name) = path.file_name() {
-                        let there = self.stat_into(&dir.join(name), show_hidden, &mut delta);
+                        let there = self.stat_into(&dir.join_name(name), show_hidden, &mut delta);
                         unnamed |= !there && gone_unnamed(name);
                     }
                 }

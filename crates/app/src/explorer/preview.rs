@@ -59,6 +59,7 @@ use arke_core::archive::ArchiveListing;
 use arke_core::exif::PhotoInfo;
 use arke_core::format::format_size;
 use arke_core::highlight::Token;
+use arke_core::path::JoinName as _;
 use arke_core::text::TextEncoding;
 use gpui::{
     AnyElement, Context, Entity, MouseDownEvent, MouseMoveEvent, Pixels, RenderImage, SharedString,
@@ -458,7 +459,7 @@ impl Explorer {
                 return None;
             }
             let root = &self.search.results.as_ref()?.root;
-            return Some((root.join(&*hit.rel), hit.entry.clone()));
+            return Some((root.join_name(&*hit.rel), hit.entry.clone()));
         }
         let model = self.model.as_ref()?;
         let view = self.view()?;
@@ -471,7 +472,7 @@ impl Explorer {
                 view.iter().find(|e| e.name == *name)?
             }
         };
-        Some((model.path.join(&*entry.name), entry.clone()))
+        Some((model.path.join_name(&*entry.name), entry.clone()))
     }
 
     /// What the preview draws from this pane's state.

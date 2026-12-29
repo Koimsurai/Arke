@@ -11,6 +11,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use arke_core::path::JoinName as _;
 use arke_core::{SearchHit, SearchResults, SearchService, SearchSort};
 use gpui::{Context, ScrollStrategy, UniformListScrollHandle};
 
@@ -292,7 +293,7 @@ impl Explorer {
 
     /// Whether the hit (below `root`) was deleted or moved away.
     pub(super) fn hit_gone(&self, root: &Path, hit: &arke_core::SearchHit) -> bool {
-        let path = root.join(&*hit.rel);
+        let path = root.join_name(&*hit.rel);
         self.search
             .gone
             .iter()

@@ -355,7 +355,8 @@ impl ArchivePath {
                 .is_some_and(looks_like_archive)
         };
         // Without a separator at its end: Windows finds no file by `pack.zip\`.
-        let shown: PathBuf = shown.components().collect();
+        // Not collected into a new path, which a name that reads as a drive would take the place of.
+        let shown = shown.components().as_path();
         // The outermost first: what is in an archive isn't on the disk.
         let on_disk: Vec<&Path> = shown.ancestors().filter(|path| named_so(path)).collect();
         let file = on_disk.into_iter().rev().find(|path| is_file(path))?;

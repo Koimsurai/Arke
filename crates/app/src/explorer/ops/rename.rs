@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::failure::FailReason;
-use arke_core::path::NameError;
+use arke_core::path::{JoinName as _, NameError};
 use gpui::{
     App, AppContext, Context, Entity, FocusHandle, Focusable, ScrollStrategy, Subscription, Window,
 };
@@ -279,7 +279,7 @@ impl Explorer {
             return;
         };
         if let Some(root) = self.rename_root(level.as_deref()) {
-            let path = root.join(&*name);
+            let path = root.join_name(&*name);
             // The top of a drive has no name to change.
             let Some(folder) = path.parent() else {
                 return;
@@ -636,7 +636,7 @@ impl Explorer {
             select_if_still: true,
             ..self.rename_follow_up(&renaming, visible, &new_name, select)
         };
-        let path = dir.join(&*renaming.name);
+        let path = dir.join_name(&*renaming.name);
         // Confirm extension changes on files (can be disabled in settings). Folders have no
         // extension.
         let is_file = entry.is_some_and(|e| !e.is_dir_like());

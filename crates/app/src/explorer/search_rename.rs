@@ -14,6 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use arke_core::path::JoinName as _;
 use arke_core::{Entry, SearchHit, SearchResults};
 use gpui::Context;
 
@@ -31,7 +32,7 @@ pub(super) struct RenamedHit {
 
 /// `hit` (below `root`) as `renames` leave it; `None` when it was not renamed.
 fn renamed(root: &Path, hit: &SearchHit, renames: &Renames) -> Option<SearchHit> {
-    let now = renames.rebased(&root.join(&*hit.rel))?;
+    let now = renames.rebased(&root.join_name(&*hit.rel))?;
     let rel = now.strip_prefix(root).ok()?.to_string_lossy();
     Some(SearchHit {
         rel: Arc::from(rel.as_ref()),

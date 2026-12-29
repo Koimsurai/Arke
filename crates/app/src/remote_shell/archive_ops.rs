@@ -26,6 +26,7 @@ use arke_core::archive::{
 use arke_core::archive_path::{ArchivePath, in_archive};
 use arke_core::archive_service::{Job, TakeError, fixed_by_name};
 use arke_core::failure::FailReason;
+use arke_core::path::JoinName as _;
 use arke_remote::NoProgress;
 use arke_remote::hub::local_name;
 
@@ -796,7 +797,7 @@ impl<'a> Work<'a> {
             None => ZipChange::NewFolder { path: to },
         };
         self.change(&place, &mut |_| Ok(vec![change.clone()]))?;
-        self.created.push(parent.join(name));
+        self.created.push(parent.join_name(name));
         Ok(OpOutcome::Done)
     }
 
@@ -988,7 +989,7 @@ impl Plan {
                     name
                 }
             };
-            let target = item.folder.join(&name);
+            let target = item.folder.join_name(&name);
             let to = joined(folder.inner(), &name);
             let there = tree
                 .find(&to)

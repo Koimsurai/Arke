@@ -27,6 +27,7 @@ use arke_core::archive::{ArchiveError, ExtractProgress};
 use arke_core::archive_path::{ArchivePath, in_archive};
 use arke_core::archive_service::{ArchiveConfig, Archives, Job, Question, TakeError};
 use arke_core::failure::FailReason;
+use arke_core::path::JoinName as _;
 use arke_core::site::{Site, off_disk, site_of};
 use arke_remote::hub::local_name;
 use arke_remote::{RemoteError, Remotes};
@@ -279,7 +280,7 @@ impl RemoteShell {
             // As Windows can have it.
             let name = super::free_name(&local_name(&place.name()), false, &taken);
             taken.insert(name.to_lowercase());
-            let to = folder.join(name);
+            let to = folder.join_name(name);
             out.push(to.clone());
             wanted.push((place, to));
         }
@@ -417,7 +418,7 @@ impl RemoteShell {
                     failure.path = if rest.as_os_str().is_empty() {
                         source.clone()
                     } else {
-                        source.join(rest)
+                        source.join_name(rest)
                     };
                 }
             }
@@ -501,7 +502,7 @@ impl RemoteShell {
                 Landing::Renamed(name) => name.clone(),
                 Landing::Free | Landing::Replaces | Landing::Duplicate => local_name(&place.name()),
             };
-            let target = item.folder.join(name);
+            let target = item.folder.join_name(name);
             let found = self.found_at(&target);
             let agreed = item.landing == Landing::Replaces;
             let replaced: &[Seen] = if agreed { &op.replaced } else { &[] };
@@ -544,7 +545,7 @@ fn got_there(items: &[Placed], copies: &[Placed], failed: &[ItemFailure]) -> Vec
             Landing::Free | Landing::Replaces | Landing::Duplicate => copy.source.file_name(),
         };
         name.is_some_and(|name| {
-            let target = copy.folder.join(name);
+            let target = copy.folder.join_name(name);
             let refused =
                 |f: &ItemFailure| f.path.starts_with(&item.source) || f.path.starts_with(&target);
             !failed.iter().any(refused) && is_at(&copy.source, &target)
@@ -571,7 +572,7 @@ fn is_at(from: &Path, to: &Path) -> bool {
         there.is_dir()
             && std::fs::read_dir(from).is_ok_and(|mut items| {
                 items.all(|item| {
-                    item.is_ok_and(|item| is_at(&item.path(), &to.join(item.file_name())))
+                    item.is_ok_and(|item| is_at(&item.path(), &to.join_name(item.file_name())))
                 })
             })
     } else {

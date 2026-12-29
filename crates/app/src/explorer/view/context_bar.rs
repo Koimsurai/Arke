@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use arke_core::format::format_count;
+use arke_core::path::JoinName as _;
 use arke_core::search::MAX_HITS;
 use arke_remote::mtp::Access;
 use gpui::{
@@ -997,15 +998,15 @@ impl Explorer {
         let model = self.model.as_ref()?;
         let entry = self.view()?.get(ix)?.clone();
         if entry.is_dir_like() {
-            return Some((model.path.join(&*entry.name), true));
+            return Some((model.path.join_name(&*entry.name), true));
         }
         // By the name first: this is asked for each row drawn.
         if is_zip(&entry.name)
-            && let Some(zip) = into_zip(&model.path.join(&*entry.name))
+            && let Some(zip) = into_zip(&model.path.join_name(&*entry.name))
         {
             return Some((zip, true));
         }
-        arke_core::tree::parent(&entry.name).map(|parent| (model.path.join(parent), false))
+        arke_core::tree::parent(&entry.name).map(|parent| (model.path.join_name(parent), false))
     }
 
     /// Item `ix` as a place to drop on, if it is a program, a shortcut or a script, which opens
@@ -1022,7 +1023,7 @@ impl Explorer {
         let takes_files = super::super::dnd::runs_dropped_files(&entry.name)
             || crate::type_facts::TAKES_FILES.of(entry.extension());
         (!entry.is_dir_like() && takes_files)
-            .then(|| DropPlace::program(model.path.join(&*entry.name), Self::drop_tab(cx)))
+            .then(|| DropPlace::program(model.path.join_name(&*entry.name), Self::drop_tab(cx)))
     }
 
     /// Total size of the selection: its files, and its folders whose size is known (see

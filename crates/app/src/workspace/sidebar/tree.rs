@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use arke_core::archive_path::{holding_file, in_archive};
 use arke_core::filetype::FileKind;
+use arke_core::path::JoinName as _;
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, Pixels,
     SharedString, div, prelude::*, relative, svg,
@@ -391,7 +392,7 @@ impl Tree {
             Some(if rest.as_os_str().is_empty() {
                 to.to_path_buf()
             } else {
-                arke_core::site::canonical(to.join(rest))
+                arke_core::site::canonical(to.join_name(rest))
             })
         };
         for paths in [
@@ -1463,7 +1464,7 @@ fn list_subfolders(
     folders.sort_by(arke_core::sort::name_cmp);
     let dirs: Vec<PathBuf> = folders
         .iter()
-        .map(|e| arke_core::site::canonical(dir.join(&*e.name)))
+        .map(|e| arke_core::site::canonical(dir.join_name(&*e.name)))
         .collect();
     // Subfolders without nested folders get no chevron.
     let checked = if local { look.of(dir, &dirs) } else { 0..0 };
@@ -1738,7 +1739,7 @@ impl Workspace {
             .collect();
         let new: Vec<PathBuf> = new
             .iter()
-            .map(|n| arke_core::site::canonical(dir.join(&**n)))
+            .map(|n| arke_core::site::canonical(dir.join_name(&**n)))
             .collect();
         self.tree_folders_changed(&gone, &new, cx);
     }

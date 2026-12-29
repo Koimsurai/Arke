@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use arke_core::archive_path::ArchivePath;
+use arke_core::path::JoinName as _;
 use gpui::{App, Context, Entity};
 
 use super::Workspace;
@@ -41,14 +42,11 @@ impl Renames {
         let (ancestor, to) = path
             .ancestors()
             .find_map(|a| Some((a, self.0.get(&arke_core::path::key(a))?)))?;
-        let rest: PathBuf = path
-            .components()
-            .skip(ancestor.components().count())
-            .collect();
+        let rest = path.strip_prefix(ancestor).ok()?;
         Some(if rest.as_os_str().is_empty() {
             to.clone()
         } else {
-            arke_core::site::canonical(to.join(rest))
+            arke_core::site::canonical(to.join_name(rest))
         })
     }
 

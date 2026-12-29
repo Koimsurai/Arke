@@ -14,6 +14,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use arke_core::path::JoinName as _;
 use gpui::{Context, Window};
 
 use super::search_select::Fresh;
@@ -85,7 +86,7 @@ impl Explorer {
         };
         view.iter()
             .filter(|e| self.selection.contains(&e.name))
-            .map(|e| (model.path.join(&*e.name), e.is_dir_like()))
+            .map(|e| (model.path.join_name(&*e.name), e.is_dir_like()))
             .collect()
     }
 
@@ -172,7 +173,7 @@ impl Explorer {
         }
         view.iter()
             .filter(|e| self.selection.contains(&e.name))
-            .map(|e| (model.path.join(&*e.name), e.is_dir_like()))
+            .map(|e| (model.path.join_name(&*e.name), e.is_dir_like()))
             .collect()
     }
 

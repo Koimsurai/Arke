@@ -39,6 +39,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use arke_core::filetype::FileKind;
+use arke_core::path::JoinName as _;
 use arke_core::{DeltaOutcome, DirModel, DirService, Entry, IoEvent, NavKind, service};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, ElementId, Entity, MouseButton, MouseDownEvent,
@@ -491,7 +492,7 @@ impl Explorer {
     /// [`Self::level_pick`]'s path, and whether it is a folder.
     pub(super) fn level_pick_item(&self) -> Option<(PathBuf, bool)> {
         let (model, entry) = self.level_pick()?;
-        Some((model.path.join(&*entry.name), entry.is_dir_like()))
+        Some((model.path.join_name(&*entry.name), entry.is_dir_like()))
     }
 
     /// The folder the items the commands are for are in: the level's of [`Self::level_pick`], or
@@ -507,7 +508,7 @@ impl Explorer {
         let Some(picked) = &mut self.column_view.picked else {
             return;
         };
-        if let Some(now) = renames.rebased(&picked.dir.join(&*picked.name))
+        if let Some(now) = renames.rebased(&picked.dir.join_name(&*picked.name))
             && let (Some(dir), Some(name)) = (now.parent(), now.file_name())
         {
             picked.name = Arc::from(name.to_string_lossy().as_ref());
@@ -772,7 +773,7 @@ impl Explorer {
         let keys: Vec<Option<MediaKey>> = range
             .map(|ix| {
                 let entry = entries.get(ix)?;
-                let path = dir.join(&*entry.name);
+                let path = dir.join_name(&*entry.name);
                 let key = self
                     .media
                     .update(cx, |media, cx| media.shown_key(path, entry, None, cx))?;
@@ -838,7 +839,7 @@ impl Explorer {
         range
             .filter_map(|ix| entries.get(ix).map(|e| (ix, e)))
             .map(|(ix, entry)| {
-                let path = dir.join(&*entry.name);
+                let path = dir.join_name(&*entry.name);
                 let current = marked == path;
                 let is_dir = entry.is_dir_like();
                 // A known folder here (Downloads, wherever the user put it) has its own name, as
@@ -1600,14 +1601,17 @@ impl Explorer {
     pub(super) fn level_item(&self, level: usize, ix: usize) -> Option<(PathBuf, bool)> {
         let listing = self.column_view.levels.get(level)?.listing.as_ref()?;
         let entry = listing.model.entries.get(ix)?;
-        Some((listing.model.path.join(&*entry.name), entry.is_dir_like()))
+        Some((
+            listing.model.path.join_name(&*entry.name),
+            entry.is_dir_like(),
+        ))
     }
 
     /// The same item whole, for the tip on it (`hover_info.rs`).
     pub(super) fn level_entry(&self, level: usize, ix: usize) -> Option<(Entry, PathBuf)> {
         let listing = self.column_view.levels.get(level)?.listing.as_ref()?;
         let entry = listing.model.entries.get(ix)?;
-        Some((entry.clone(), listing.model.path.join(&*entry.name)))
+        Some((entry.clone(), listing.model.path.join_name(&*entry.name)))
     }
 
     /// The kind of row `ix` in `level`'s column, for the drag card's icon.

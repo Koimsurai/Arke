@@ -36,7 +36,7 @@ use arke_core::NavKind;
 use arke_core::archive_path::ArchivePath;
 use arke_core::entry::Entry;
 use arke_core::filetype::FileKind;
-use arke_core::path::{folder_of, shown_name, shown_text};
+use arke_core::path::{JoinName as _, folder_of, shown_name, shown_text};
 use gpui::{
     AnimationExt as _, AnyElement, App, Bounds, ClickEvent, Context, Entity, FocusHandle,
     KeyBinding, MouseDownEvent, Pixels, SharedString, Window, actions, anchored, canvas, deferred,
@@ -760,7 +760,7 @@ impl Explorer {
                 .filter(|e| !e.concealed(show_hidden))
                 .map(|e| {
                     let name = e.name.to_string();
-                    let path = dir.join(&name);
+                    let path = dir.join_name(&name);
                     PopupItem::folder(name, path)
                 })
                 .chain(popup.current.as_deref().and_then(PopupItem::archive))
@@ -873,12 +873,12 @@ impl Explorer {
                 let exact = folders
                     .iter()
                     .find(|e| e.name.to_lowercase() == lower)
-                    .map(|e| dir.join(&*e.name));
+                    .map(|e| dir.join_name(&*e.name));
                 self.path_bar.suggest.exact = exact;
                 self.path_bar.suggest.items = matching(names, &prefix)
                     .into_iter()
                     .map(|n| {
-                        let path = dir.join(&n);
+                        let path = dir.join_name(&n);
                         (n, path)
                     })
                     .collect();

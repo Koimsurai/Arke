@@ -20,6 +20,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::entry::{Entry, EntryKind};
 use crate::fs::{DirIter, Fs, HeldUp, WatchCallback, WatchEvent, is_ui_thread};
+use crate::path::JoinName as _;
 
 #[derive(Default)]
 struct State {
@@ -194,7 +195,7 @@ impl FakeFs {
                 .strip_prefix(from)
                 .ok()
                 .filter(|rest| !rest.as_os_str().is_empty())
-                .map_or_else(|| to.to_path_buf(), |rest| to.join(rest));
+                .map_or_else(|| to.to_path_buf(), |rest| to.join_name(rest));
             state.dirs.insert(moved, list);
         }
         if let (Some(parent), Some(name), Some(entry)) = (to.parent(), to.file_name(), entry) {
@@ -325,7 +326,7 @@ impl FakeFs {
 
     /// Sends a change event to watchers of `dir`.
     pub fn emit_changed(&self, dir: &Path, names: &[&str]) {
-        let paths: Vec<PathBuf> = names.iter().map(|n| dir.join(n)).collect();
+        let paths: Vec<PathBuf> = names.iter().map(|n| dir.join_name(n)).collect();
         self.emit(dir, &WatchEvent::Changed(paths));
     }
 

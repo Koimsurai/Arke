@@ -28,6 +28,7 @@ use std::time::{Duration, Instant};
 
 use arke_core::archive_path::in_archive;
 use arke_core::index_query::{Clock, Kind, NameMatch, Query};
+use arke_core::path::JoinName as _;
 use arke_core::site::{Site, off_disk, site_of};
 use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
@@ -929,7 +930,7 @@ fn search_below(
         .map(|hit| {
             let is_dir = hit.entry.is_dir_like();
             Hit {
-                path: folder.join(&*hit.rel),
+                path: folder.join_name(&*hit.rel),
                 is_dir,
                 size: (!is_dir).then_some(hit.entry.size),
             }
@@ -1405,7 +1406,7 @@ fn selection_of(pane: &PaneInput<'_>) -> Vec<String> {
     }
     names
         .into_iter()
-        .map(|name| path_text(&model.path.join(&**name)))
+        .map(|name| path_text(&model.path.join_name(&**name)))
         .collect()
 }
 

@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use arke_core::failure::FailReason;
+use arke_core::path::JoinName as _;
 
 pub(crate) use crate::platform::menu_handler;
 pub(crate) use menu_handler::{
@@ -881,7 +882,7 @@ pub(crate) enum SystemIcon {
 pub(crate) fn redo_of(op: &FileOp, undo: &Undo) -> Option<FileOp> {
     use std::collections::HashSet;
     let done: Vec<PathBuf> = match undo {
-        Undo::PutBack(items) => items.iter().map(|i| i.parent.join(&i.name)).collect(),
+        Undo::PutBack(items) => items.iter().map(|i| i.parent.join_name(&i.name)).collect(),
         Undo::Remove(_) => Vec::new(),
     };
     // Looked up once per source, in a set: in the list, recycling 20,000 files held the UI thread

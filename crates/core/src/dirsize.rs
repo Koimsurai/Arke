@@ -16,6 +16,7 @@ use std::time::SystemTime;
 
 use crate::entry::{Entry, EntryKind};
 use crate::fs::{Fs, SizeItem};
+use crate::path::JoinName as _;
 
 /// Size of one folder.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -86,7 +87,7 @@ fn scan(
             total.bytes += bytes;
             total.files += 1;
         }
-        SizeItem::Dir { name, modified } => dirs.push((dir.join(name), modified)),
+        SizeItem::Dir { name, modified } => dirs.push((dir.join_name(name), modified)),
         SizeItem::Unreadable => total.partial = true,
         // Links are skipped; the target is counted wherever it lives.
         SizeItem::Link | SizeItem::Skip => {}
@@ -395,7 +396,7 @@ pub fn count_file(total: &mut Usage, entry: &Entry, cluster: u64) {
 pub fn count_file_in(total: &mut Usage, entry: &Entry, dir: &Path, cluster: u64) {
     let mut on_disk = file_on_disk(entry, cluster);
     if takes_less_than_its_size(entry) {
-        on_disk = stored_on_disk(&dir.join(&*entry.name), cluster).unwrap_or(on_disk);
+        on_disk = stored_on_disk(&dir.join_name(&*entry.name), cluster).unwrap_or(on_disk);
     }
     count_with(total, entry, on_disk);
 }
@@ -450,7 +451,7 @@ pub fn usage(
                         EntryKind::File => count_file_in(&mut space.usage, &e, root, cluster),
                         EntryKind::Dir => {
                             space.usage.folders += 1;
-                            let path = root.join(&*e.name);
+                            let path = root.join_name(&*e.name);
                             space.children.push((path.clone(), 0));
                             todo.push((path, space.children.len() - 1));
                         }
@@ -679,7 +680,7 @@ fn walker(fs: &dyn Fs, cluster: u64, cancel: &AtomicBool, walk: &Walk) {
                             }
                             EntryKind::Dir => {
                                 usage.folders += 1;
-                                found.push((dir.join(&*e.name), child));
+                                found.push((dir.join_name(&*e.name), child));
                             }
                             EntryKind::Link { .. } => {}
                         },
@@ -891,7 +892,7 @@ pub fn usage_from_listing(
                 if is_dir {
                     space.usage.folders += 1;
                     here_slot = if parent_slot == TARGET {
-                        space.children.push((dir.join(&item.name), 0));
+                        space.children.push((dir.join_name(&item.name), 0));
                         u32::try_from(space.children.len() - 1).unwrap_or(OUT)
                     } else {
                         parent_slot
@@ -963,7 +964,7 @@ pub fn usage_from_listing(
         if cancel.load(Ordering::Relaxed) {
             return Err(std::io::ErrorKind::Interrupted.into());
         }
-        let path = listed_path(dir, target_ix, &dirs, parent).join(name);
+        let path = listed_path(dir, target_ix, &dirs, parent).join_name(name);
         if let Some(real) = stored_on_disk(&path, cluster) {
             space.usage.on_disk = space.usage.on_disk.saturating_sub(estimate) + real;
         }
@@ -991,7 +992,10 @@ fn listed_path(
         names.push(name.as_str());
         at = *parent;
     }
-    names.iter().rev().fold(dir.to_path_buf(), |p, n| p.join(n))
+    names
+        .iter()
+        .rev()
+        .fold(dir.to_path_buf(), |at, name| at.join_name(name))
 }
 
 /// Walks folders and adds them to `space`, each to its child of the folder counted (`slot`).

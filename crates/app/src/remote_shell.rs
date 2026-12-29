@@ -40,6 +40,7 @@ use arke_core::archive_fs::ArchiveFs as _;
 use arke_core::archive_path::{ArchivePath, in_archive};
 use arke_core::archive_service::Archives;
 use arke_core::failure::FailReason;
+use arke_core::path::JoinName as _;
 use arke_core::remote::RemoteUrl;
 use arke_core::site::{Site, off_disk, site_of};
 use arke_core::{Entry, EntryKind};
@@ -277,7 +278,7 @@ fn own_place(entry: &Entry, dir: &Path, taken: &mut HashSet<String>) -> PathBuf 
             taken,
         );
         taken.insert(name.to_lowercase());
-        let place = dir.join(name);
+        let place = dir.join_name(name);
         if std::fs::symlink_metadata(&place).is_err() {
             return place;
         }
@@ -886,7 +887,7 @@ impl RemoteItems {
             .iter()
             .filter(|top| !top.range.is_empty())
             .filter_map(|top| listing.items.get(top.range.start))
-            .map(|item| dir.join(&item.rel))
+            .map(|item| dir.join_name(&item.rel))
             .collect();
         Some((dir, paths))
     }
@@ -929,7 +930,7 @@ impl RemoteItems {
                 let place = if below.is_empty() {
                     path.clone()
                 } else {
-                    path.join(below)
+                    path.join_name(below)
                 };
                 match &item.url {
                     None => {
@@ -1613,7 +1614,7 @@ impl RemoteShell {
                 }
                 Landing::Free | Landing::Replaces => own,
             };
-            let target = item.folder.join(&name);
+            let target = item.folder.join_name(&name);
             let found = self.found_at(&target);
             let replacing = item.landing == Landing::Replaces;
             let replaced: &[Seen] = if replacing { &op.replaced } else { &[] };

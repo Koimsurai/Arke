@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use arke_core::path::JoinName as _;
 use gpui::{Context, Window};
 
 use super::{NewFolder, OpFollowUp, made_item};
@@ -234,7 +235,7 @@ impl Explorer {
         };
         let mut mv = FileOp::Move {
             sources,
-            dest: parent.join(&name),
+            dest: parent.join_name(&name),
         };
         let shell = Arc::clone(&self.services.shell);
         let env = self.job_env(false, cx);

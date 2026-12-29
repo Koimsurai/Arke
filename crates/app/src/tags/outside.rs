@@ -26,6 +26,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant, SystemTime};
 
+use arke_core::path::JoinName as _;
 use arke_core::tags::{CaughtUp, FileId, Item, Line, Mark, lines_text, row_key};
 use arke_core::{Entry, Fs};
 use gpui::Context;
@@ -157,7 +158,7 @@ impl Filling {
         let Some((changed, name)) = self.left.pop() else {
             return false;
         };
-        let path = self.folder.join(&*name);
+        let path = self.folder.join_name(&*name);
         let marks = shell.kept_tags(&path);
         if !marks.is_empty() {
             self.found.push((path, marks));

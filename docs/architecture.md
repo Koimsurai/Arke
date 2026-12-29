@@ -88,6 +88,11 @@ integration API asks `arke_core::site` first:
 `RemoteShell` (the app) lets only paths on the disk through to the system. People see a place in an
 archive as a path through the archive file (`arke_core::path::shown`).
 
+The name of an item is joined to its folder with `join_name` (and `with_name` for the item beside
+another), from `arke_core::path::JoinName`. `Path::join` takes a name such as `D:`, which a server
+can have, for a path of its own and drops the folder: what was meant for the server would then be
+done to this PC's drive.
+
 ## Shared helpers
 
 Use these instead of writing another copy:
@@ -196,7 +201,8 @@ it can't be used; the others take `wash` under the pointer and `wash_strong` whi
 - **Source checks** (`crates/app/src/tests/source_checks.rs`): shared app code names neither the
   `windows` crate nor `platform::windows`; no `#[path]`; no other copy of `wide()`; nothing starts
   PowerShell but "Open in Terminal"; what asks whether a path is on a server is listed with its
-  reason, and `RemoteShell` asks where each path is; UI text comes from the locales; colors and
+  reason, and `RemoteShell` asks where each path is; an item's name is joined with `join_name`, but
+  in the code listed with its reason; UI text comes from the locales; colors and
   sizes come from the theme; controls come from the components (a function named like a control draws one, or
   is on the list of those that stay local, with its reason); no source names one particular
   third-party program.

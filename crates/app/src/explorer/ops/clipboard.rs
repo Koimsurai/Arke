@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::archive_path::in_archive;
+use arke_core::path::JoinName as _;
 use arke_core::site::off_disk;
 use gpui::{App, Context, Global, Window};
 
@@ -38,7 +39,7 @@ impl CutMarks {
             let marks = cx.global_mut::<Self>();
             marks.seq = seq;
             let Self { parent, names, .. } = marks;
-            names.retain(|name| left.contains(&parent.join(&**name)));
+            names.retain(|name| left.contains(&parent.join_name(&**name)));
         }
     }
 }
@@ -421,7 +422,7 @@ impl Explorer {
                 let (result, undo) = new_file_in_zip(&dest, &name, &bytes, &env, &progress);
                 (result, OpFollowUp { undo, ..follow })
             } else {
-                let made = dest.join(&name);
+                let made = dest.join_name(&name);
                 let op = FileOp::NewFile { parent: dest, name };
                 let (result, undo, _, _, reruns) = env.run(&op, &progress);
                 // The new file is empty until its bytes are in; if they can't be written, say so
@@ -621,7 +622,7 @@ fn new_file_in_zip(
         Ok(stage) => stage,
         Err(error) => return (Err(error.into()), None),
     };
-    let file = stage.join(name);
+    let file = stage.join_name(name);
     let made = match std::fs::write(&file, bytes) {
         Ok(()) => {
             let op = FileOp::Move {

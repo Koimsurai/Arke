@@ -54,6 +54,7 @@ use crate::filter::entry_accepted;
 use crate::fs::Fs;
 use crate::index::{IndexedTree, ItemSink, TreeItem};
 use crate::index_query::{Clock, NameMatch, Query, exact_text, fuzzy_text, plain_text};
+use crate::path::JoinName as _;
 use crate::service::Gen;
 use found::{Found, Kept};
 
@@ -968,7 +969,7 @@ fn walk_tree(
                     if cancel.load(Ordering::Relaxed) {
                         return;
                     }
-                    let (path, size) = (spec.root.join(&file.0), file.2.size);
+                    let (path, size) = (spec.root.join_name(&file.0), file.2.size);
                     let outcome = reader.read(&**fs, path, size, file, cancel);
                     take_read(reader, outcome, sink, progress);
                 }
@@ -1230,7 +1231,7 @@ fn walk_items(
                 && !(skip_snapshots && crate::index::is_skipped_dir(&entry.sort_key))
             {
                 pending += 1;
-                let _ = work_tx.send(rel_dir.join(&*entry.name));
+                let _ = work_tx.send(rel_dir.join_name(&*entry.name));
             }
             progress.scanned.fetch_add(1, Ordering::Relaxed);
             if (!filtered || entry_accepted(&spec.query, &entry))
@@ -1280,7 +1281,7 @@ fn spawn_listers(
                     let listed = if stop.load(Ordering::Relaxed) || cancel.load(Ordering::Relaxed) {
                         Some(Vec::new())
                     } else {
-                        fs.read_dir(&root.join(&rel_dir))
+                        fs.read_dir(&root.join_name(&rel_dir))
                             .ok()
                             .map(Iterator::collect)
                     };

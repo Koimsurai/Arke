@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use arke_core::path::JoinName as _;
 use gpui::{App, Context, Global, Window};
 
 use super::{OpFollowUp, RedoFileOp, UndoFileOp};
@@ -410,8 +411,8 @@ pub(super) fn renames_undone(undo: &Undo) -> Vec<(PathBuf, PathBuf)> {
                 return None;
             }
             // Its folder as the list has it: the engine may say it in another form.
-            let now = item.parent.join(now.file_name()?);
-            Some((now, item.parent.join(&item.name)))
+            let now = item.parent.join_name(now.file_name()?);
+            Some((now, item.parent.join_name(&item.name)))
         })
         .collect()
 }

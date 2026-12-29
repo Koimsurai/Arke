@@ -34,7 +34,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use arke_core::path::is_within;
+use arke_core::path::{JoinName as _, is_within};
 use parking_lot::Mutex;
 
 use crate::explorer::late_files::{self, PATIENCE, SETTLED, find_written, is_missing, measure};
@@ -130,7 +130,7 @@ fn hold_in(paths: Vec<PathBuf>, temp: &Path, root: &Path) -> (Vec<PathBuf>, bool
             let (true, Some(name)) = (volatile(&path), path.file_name()) else {
                 return path;
             };
-            let held = dir.join(name);
+            let held = dir.join_name(name);
             let taken = link_tree(&path, &held).or_else(|e| {
                 let _ = remove_tree(&held);
                 // A copy of a file still being written would end short: it is waited for where
@@ -304,7 +304,7 @@ fn link_new(from: &Path, to: &Path) -> std::io::Result<()> {
     if std::fs::symlink_metadata(from)?.is_dir() {
         for entry in std::fs::read_dir(from)? {
             let entry = entry?;
-            link_new(&entry.path(), &to.join(entry.file_name()))?;
+            link_new(&entry.path(), &to.join_name(entry.file_name()))?;
         }
     }
     Ok(())
@@ -322,7 +322,7 @@ fn keep_spare(items: &[Dropped]) -> Option<Spare> {
         .ok()?;
     for item in items.iter().filter(|item| item.is_held()) {
         if let Some(name) = item.at.file_name()
-            && let Err(e) = link_tree(&item.at, &dir.join(name))
+            && let Err(e) = link_tree(&item.at, &dir.join_name(name))
         {
             log::info!("can't keep {}: {e}", item.at.display());
         }
@@ -350,7 +350,7 @@ impl Settled {
             let Some(size) = self.sizes.get(source) else {
                 continue;
             };
-            let target = dest.join(&**name);
+            let target = dest.join_name(&**name);
             // Not there for this process to see (a server's folder): nothing can be told. A
             // folder that merged into another holds more.
             let (items, bytes) = measure(std::slice::from_ref(&target));
@@ -375,7 +375,7 @@ fn link_tree(from: &Path, to: &Path) -> std::io::Result<()> {
         std::fs::create_dir(to)?;
         for entry in std::fs::read_dir(from)? {
             let entry = entry?;
-            link_tree(&entry.path(), &to.join(entry.file_name()))?;
+            link_tree(&entry.path(), &to.join_name(entry.file_name()))?;
         }
         Ok(())
     } else {
@@ -389,7 +389,7 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
         std::fs::create_dir(to)?;
         for entry in std::fs::read_dir(from)? {
             let entry = entry?;
-            copy_tree(&entry.path(), &to.join(entry.file_name()))?;
+            copy_tree(&entry.path(), &to.join_name(entry.file_name()))?;
         }
         Ok(())
     } else {

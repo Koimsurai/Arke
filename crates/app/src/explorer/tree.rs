@@ -25,6 +25,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use arke_core::path::JoinName as _;
 use arke_core::tree::{self as core_tree, Expansion, TreeRow};
 use arke_core::{
     DeltaOutcome, DirModel, DirService, Entry, Gen, IoEvent, ListOptions, Selection, service,
@@ -369,7 +370,7 @@ impl Explorer {
             return;
         };
         // Off the disk in one spelling, as `navigate` does (`Path::join` adds a backslash).
-        let path = arke_core::site::canonical(dir.join(&*entry.name));
+        let path = arke_core::site::canonical(dir.join_name(&*entry.name));
         let id = self.tree.next_id;
         self.tree.next_id += 1;
         let tx = self.events_tx.clone();

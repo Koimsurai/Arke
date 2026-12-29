@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use arke_core::Entry;
+use arke_core::path::JoinName as _;
 use arke_core::photo_meta::PhotoMeta;
 
 use super::super::{AppEvent, spawn_thread};
@@ -217,7 +218,8 @@ fn read_all(
         left -= 1;
         cursor = k + 1;
         let (_, name, modified, size) = &items[k];
-        let meta = arke_core::photo_meta::load(cache, fs, &dir.join(&**name), *modified, *size);
+        let meta =
+            arke_core::photo_meta::load(cache, fs, &dir.join_name(&**name), *modified, *size);
         batch.push((Arc::clone(name), *modified, *size, meta));
         if batch.len() >= BATCH_MAX || last_batch.elapsed() >= BATCH_EVERY {
             if !send(std::mem::take(&mut batch)) {

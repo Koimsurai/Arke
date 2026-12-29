@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use arke_core::content::{ContentReader, Outcome, worth_reading};
 use arke_core::filter::{NameHits, filter_by_query};
 use arke_core::index_query::Query;
+use arke_core::path::JoinName as _;
 use arke_core::search::MAX_HITS;
 use arke_core::tags::{TagId, TagItems, named, row_key};
 use arke_core::{Entry, EntryKind, Fs, Gen, SearchHit, SearchResults};
@@ -271,7 +272,8 @@ impl Looking {
             .take(most)
             .map(|(path, entry, line)| {
                 // The root may be written another way than where the item was tagged.
-                let rel: PathBuf = path.components().skip(depth).collect();
+                let below = path.components().skip(depth);
+                let rel = below.fold(PathBuf::new(), |rel, name| rel.join_name(name));
                 Arc::new(SearchHit {
                     rel: Arc::from(rel.to_string_lossy()),
                     entry: entry.clone(),

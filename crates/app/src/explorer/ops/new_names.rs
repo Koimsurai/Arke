@@ -11,6 +11,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use arke_core::path::JoinName as _;
 use arke_core::{Delta, Entry};
 use gpui::SharedString;
 
@@ -99,7 +100,7 @@ impl Explorer {
             None if self.search.mode => &self.search.results.as_ref()?.root,
             None => self.current_path()?,
         };
-        let new = self.new_names.0.get(&root.join(&*entry.name))?;
+        let new = self.new_names.0.get(&root.join_name(&*entry.name))?;
         let parent = arke_core::tree::parent(&entry.name);
         Some(entry.renamed(&arke_core::tree::join(parent, &new.name)))
     }

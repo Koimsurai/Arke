@@ -24,6 +24,7 @@ use std::sync::Arc;
 
 use arke_core::Fs;
 use arke_core::failure::FailReason;
+use arke_core::path::JoinName as _;
 use gpui::{Context, ScrollStrategy, Window};
 
 use super::{JobEnv, OpFollowUp, RenameAgain, RenameInFlight, all_failed_for, still_busy};
@@ -68,7 +69,7 @@ fn instead(fs: &dyn Fs, path: &Path, name: &str, wanted: &str) -> Option<Instead
         return None;
     }
     if item.is_dir_like() {
-        return conflicts::can_merge(fs, path, &folder.join(&*existing.name))
+        return conflicts::can_merge(fs, path, &folder.join_name(&*existing.name))
             .then(|| Instead::Merge(existing.name.to_string()));
     }
     if existing.is_dir_like() && name == wanted {
@@ -102,7 +103,7 @@ fn merge_op(fs: &dyn Fs, path: &Path, into: &Path) -> Result<FileOp, ShellError>
     }
     let sources = conflicts::items(fs, path)?
         .iter()
-        .map(|entry| path.join(&*entry.name))
+        .map(|entry| path.join_name(&*entry.name))
         .collect();
     Ok(FileOp::Move {
         sources,
@@ -146,7 +147,7 @@ impl Explorer {
     ) {
         self.rename_in_flight = Some(RenameInFlight {
             from: path.clone(),
-            to: path.with_file_name(&new_name),
+            to: path.with_name(&new_name),
             open: None,
         });
         self.run_op(FileOp::Rename { path, new_name }, follow, cx);
@@ -275,7 +276,7 @@ impl Explorer {
         follow: OpFollowUp,
         cx: &mut Context<Self>,
     ) {
-        let into = path.with_file_name(name);
+        let into = path.with_name(name);
         let env = JobEnv {
             merged: Some(path.clone()),
             ..self.job_env(false, cx)

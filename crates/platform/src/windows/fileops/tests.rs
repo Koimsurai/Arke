@@ -1371,6 +1371,51 @@ fn recycle_keeps_going_and_names_what_failed() {
     assert!(a.exists() && c.exists());
 }
 
+/// #3222: the engine can finish an item after a cancel and say nothing of it but "cancelled". What
+/// is in the bin all the same counts and is recorded for undo; with all of it there, it is done.
+#[test]
+fn what_went_to_the_bin_after_a_cancel_is_found() {
+    let sb = Sandbox::new("late-recycle");
+    let gone = sb.file(r"in\gone.txt", "1");
+    let stays = sb.file(r"in\stays.txt", "2");
+    let began = crate::windows::recycle::now();
+    run(&FileOp::Delete {
+        paths: vec![gone.clone()],
+        recycle: true,
+    });
+    let stopped = |paths: &[PathBuf]| {
+        let progress = Arc::new(crate::types::OpProgress::default());
+        progress.request_cancel();
+        let sink = Recorder {
+            done: std::cell::RefCell::new(Vec::new()),
+            progress: Some(Arc::clone(&progress)),
+            failed: std::cell::RefCell::new(Vec::new()),
+            top: Some(TopItems::new(paths, &[])),
+            guard: None,
+        };
+        let (mut done, mut failed) = (Vec::new(), Vec::new());
+        let ended = super::engine::recycle_stopped(paths, began, &sink, &mut done, &mut failed);
+        assert!(failed.is_empty());
+        let found: Vec<(PathBuf, bool)> = done
+            .into_iter()
+            .filter_map(|done| match done {
+                super::recorder::Done::Relocated { from, now } => {
+                    Some((from, in_recycle_bin(Path::new(&now))))
+                }
+                super::recorder::Done::Created(_) => None,
+            })
+            .collect();
+        (ended, found, progress.done.load(Ordering::Relaxed))
+    };
+    let found = vec![(gone.clone(), true)];
+    assert_eq!(
+        stopped(&[gone.clone(), stays.clone()]),
+        (OpOutcome::Cancelled, found.clone(), 1)
+    );
+    assert_eq!(stopped(&[gone]), (OpOutcome::Done, found, 1));
+    assert_eq!(stopped(&[stays]), (OpOutcome::Cancelled, Vec::new(), 0));
+}
+
 /// The copy engine gives up silently on a folder holding names like `x.` or `con`. That is
 /// reported as a failure saying why, not as "cancelled".
 #[test]

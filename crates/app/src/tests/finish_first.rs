@@ -92,6 +92,32 @@ fn closing_the_last_window_finishes_the_copy_first(cx: &mut TestAppContext) {
     assert!(cx.windows().is_empty(), "nothing to show: no window");
 }
 
+/// #3222: a copy cancelled and let go, which Windows still has, holds up no quit. Back after its
+/// tab closed, its card says how it ended.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_copy_let_go_holds_up_no_quit_and_tells_its_end(cx: &mut TestAppContext) {
+    use crate::op_center::{JobState, OpCenter};
+    fn state(cx: &mut TestAppContext) -> JobState {
+        cx.update(|cx| OpCenter::jobs(cx).last().expect("the copy").state.clone())
+    }
+    let (shell, go) = copying(cx, false);
+    until(cx, "the copy starts", |_| !shell.settled.lock().is_empty());
+    cx.update(|cx| {
+        let job = OpCenter::jobs(cx).last().expect("the copy");
+        job.progress.request_cancel();
+        OpCenter::backdate_cancels(cx);
+    });
+    until(cx, "let go", |cx| state(cx) == JobState::LetGo);
+    close_windows(cx);
+    until(cx, "quits", |_| update_quiet::quit_noted());
+    assert_eq!(state(cx), JobState::LetGo, "Windows still has it");
+    go.send(()).unwrap();
+    until(cx, "its end is told", |cx| {
+        matches!(state(cx), JobState::Done { .. })
+    });
+}
+
 /// Quit in the notification area closes the windows, finishes the copy, then quits.
 #[gpui::test]
 fn tray_quit_closes_the_windows_and_finishes_the_copy(cx: &mut TestAppContext) {

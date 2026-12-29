@@ -418,6 +418,14 @@ fn full_name(display: String, now: &Path, is_dir: bool) -> String {
     }
 }
 
+/// Now, by the clock deletions are stamped with. `SystemTime::now` runs a few milliseconds ahead
+/// of it, so an item deleted right after could seem older.
+pub(crate) fn now() -> SystemTime {
+    // SAFETY: no preconditions.
+    let ft = unsafe { windows::Win32::System::SystemInformation::GetSystemTimeAsFileTime() };
+    system_time(ft).unwrap_or_else(SystemTime::now)
+}
+
 /// FILETIME (100 ns ticks since 1601, UTC) to `SystemTime`.
 fn system_time(ft: FILETIME) -> Option<SystemTime> {
     time_from_ticks((u64::from(ft.dwHighDateTime) << 32) | u64::from(ft.dwLowDateTime))

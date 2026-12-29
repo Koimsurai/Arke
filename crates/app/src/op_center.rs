@@ -98,9 +98,21 @@ const ETA_MIN_ELAPSED: Duration = Duration::from_secs(3);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum JobState {
     Running,
-    Done { took: Duration },
+    /// Cancelled and not stopped in time ([`LET_GO_AFTER`]): the queue goes on without it, and
+    /// nothing waits for it. Windows still has it, so what became of it is told when it comes back.
+    LetGo,
+    Done {
+        took: Duration,
+    },
     Cancelled,
     Failed(String),
+}
+
+impl JobState {
+    /// The job runs, or Windows still has it after a cancel ([`Self::LetGo`]).
+    pub(crate) fn unfinished(&self) -> bool {
+        matches!(self, Self::Running | Self::LetGo)
+    }
 }
 
 pub(crate) struct Job {
@@ -134,6 +146,8 @@ pub(crate) struct Job {
     /// When Cancel was seen while it ran. A job not stopped [`LET_GO_AFTER`] later is let go
     /// ([`OpCenter::tick`]).
     stopping_since: Option<Instant>,
+    /// It told how it ended ([`OpCenter::finish`]), which it does once.
+    reported: bool,
     /// Since when it is paused, as the last poll saw: the time it stays paused counts for neither
     /// the speed nor the time left ([`OpCenter::tick`]).
     paused_at: Option<Instant>,
@@ -218,6 +232,12 @@ pub(crate) fn item_count(op: &crate::shell::FileOp) -> usize {
 impl Job {
     pub(crate) fn running(&self) -> bool {
         self.state == JobState::Running
+    }
+
+    /// It stays in the list however long the list gets, and when the finished ones are cleared:
+    /// it isn't over, or its card asks about permission and waits on the user.
+    fn stays(&self) -> bool {
+        self.state.unfinished() || self.admin.is_some()
     }
 
     /// Its card asks to run items as administrator (#586).
@@ -461,6 +481,7 @@ impl Job {
             JobState::Running if self.progress.cancel.load(Ordering::Relaxed) => {
                 t!("ops.state_stopping").into_owned()
             }
+            JobState::LetGo => t!("ops.state_stopping").into_owned(),
             // Paused: said first, with how far it got (the bar, greyed, shows it too); under it,
             // where the speed was, how much of how much is done.
             JobState::Running if self.paused() => {
@@ -772,6 +793,7 @@ impl OpCenter {
             was_queued: false,
             pace_from: Instant::now(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         });
@@ -926,18 +948,18 @@ impl OpCenter {
             // What the operation did, from the platform layer: one line, for the copies, moves and
             // deletes that leave one (`arke_platform::op_summary`).
             let summary = job.progress.log.take_line();
-            // Let go while stuck (`tick`): it stays cancelled, as its card has said since.
-            if !job.running() && job.stopping_since.is_some() {
-                log::info!(
-                    "op {id} ({verb}): let go before, came back at last: {outcome}{after_cancel}"
-                );
-                if let Some(summary) = summary {
-                    log::info!("op {id} ({verb}): {summary}");
-                }
+            if std::mem::replace(&mut job.reported, true) {
+                log::warn!("op {id} ({verb}): {outcome}, but it ended before");
                 return;
             }
+            // Let go while stuck (`tick`): it ends here like any other, only later.
+            let late = if job.state == JobState::LetGo {
+                ", let go before"
+            } else {
+                ""
+            };
             log::info!(
-                "op {id} ({verb}): {outcome} in {:?}{after_cancel}",
+                "op {id} ({verb}): {outcome} in {:?}{after_cancel}{late}",
                 job.started.elapsed()
             );
             if let Some(summary) = summary {
@@ -967,6 +989,14 @@ impl OpCenter {
             center.trim();
         });
         Self::notify_ended(cx);
+    }
+
+    /// The progress of job `id` if it was cancelled and hasn't told how it ended.
+    pub(crate) fn cancel_unanswered(cx: &App, id: u64) -> Option<Arc<OpProgress>> {
+        Self::jobs(cx)
+            .iter()
+            .find(|job| job.id == id && job.stopping_since.is_some() && !job.reported)
+            .map(|job| Arc::clone(&job.progress))
     }
 
     /// Drops a job that stopped only to ask something (an archive's password, #346): the retry
@@ -1114,6 +1144,7 @@ impl OpCenter {
             job.samples.clear();
             job.was_queued = false;
             job.stopping_since = None;
+            job.reported = false;
             job.paused_at = None;
             Some(AdminRun {
                 op,
@@ -1292,8 +1323,9 @@ impl OpCenter {
                 continue;
             }
             // Cancelled, and not stopped a while later: it is stuck in Windows (a drive that
-            // doesn't answer), which may never return. The card says it is cancelled and the
-            // jobs behind it on its drives go on; its thread stays until Windows lets go.
+            // doesn't answer), which may never return. The card goes on saying that it is
+            // stopping, until its thread comes back and tells how it ended ([`Self::finish`]);
+            // the jobs behind it on its drives go on, and nothing else waits for it.
             if job.progress.cancel.load(Ordering::Relaxed) {
                 let id = job.id;
                 let since = *job.stopping_since.get_or_insert_with(|| {
@@ -1307,7 +1339,7 @@ impl OpCenter {
                         now.duration_since(since)
                     );
                     crate::op_queue::let_go(&job.progress);
-                    job.state = JobState::Cancelled;
+                    job.state = JobState::LetGo;
                     continue;
                 }
             }
@@ -1364,6 +1396,18 @@ impl OpCenter {
         });
     }
 
+    /// The cancelled jobs were cancelled long enough ago to be let go at the next poll (tests).
+    #[cfg(test)]
+    pub(crate) fn backdate_cancels(cx: &mut App) {
+        cx.update_global::<Self, _>(|center, _| {
+            for job in center.jobs.iter_mut().filter(|job| job.running()) {
+                if job.progress.cancel.load(Ordering::Relaxed) {
+                    job.stopping_since = Instant::now().checked_sub(LET_GO_AFTER);
+                }
+            }
+        });
+    }
+
     /// What a screen reader is to be told of the jobs now, with the line's number
     /// ([`crate::op_news`]).
     pub(crate) fn news(cx: &App) -> Option<(usize, String)> {
@@ -1373,12 +1417,10 @@ impl OpCenter {
 
     /// Keep only the latest finished jobs.
     fn trim(&mut self) {
-        // A card asking about permission waits on the user, like a running job.
-        let kept = |job: &Job| job.running() || job.admin.is_some();
-        let finished = self.jobs.iter().filter(|job| !kept(job)).count();
+        let finished = self.jobs.iter().filter(|job| !job.stays()).count();
         let mut drop = finished.saturating_sub(HISTORY_MAX);
         self.jobs.retain(|job| {
-            if drop > 0 && !kept(job) {
+            if drop > 0 && !job.stays() {
                 drop -= 1;
                 false
             } else {
@@ -1403,14 +1445,12 @@ impl OpCenter {
         }
     }
 
-    /// Remove finished jobs from the list (running ones stay, and so do cards asking about
-    /// permission).
+    /// Remove finished jobs from the list (running ones stay, and so do cancelled ones Windows
+    /// still has and cards asking about permission).
     pub(crate) fn clear_finished(cx: &mut App) {
         if cx.has_global::<Self>() {
             cx.update_global::<Self, _>(|center, _| {
-                center
-                    .jobs
-                    .retain(|job| job.running() || job.admin.is_some());
+                center.jobs.retain(Job::stays);
                 center.unseen = None;
             });
         }
@@ -1501,6 +1541,7 @@ mod tests {
             was_queued: false,
             pace_from: Instant::now(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         };
@@ -1539,6 +1580,7 @@ mod tests {
             was_queued: false,
             pace_from: Instant::now(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         };
@@ -1580,6 +1622,7 @@ mod tests {
             was_queued: false,
             pace_from: Instant::now(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         };
@@ -1611,6 +1654,7 @@ mod tests {
             was_queued: false,
             pace_from: now.checked_sub(Duration::from_secs(20)).unwrap(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         };
@@ -1717,6 +1761,7 @@ mod tests {
             was_queued: false,
             pace_from: Instant::now(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         };
@@ -1731,9 +1776,9 @@ mod tests {
         assert_eq!(center.jobs[1].id, 6, "the oldest are evicted");
     }
 
-    /// A cancelled job that doesn't stop (stuck in Windows) is let go after a few seconds: its card
-    /// says cancelled and it no longer counts as running (a quit waits no more); one that stops in
-    /// time isn't.
+    /// A cancelled job that doesn't stop (stuck in Windows) is let go after a few seconds: it no
+    /// longer counts as running (a quit waits no more), while its card says that it is stopping
+    /// (#3222) and stays; one that stops in time isn't.
     #[test]
     fn a_cancelled_job_stuck_in_windows_is_let_go() {
         let mut center = OpCenter::default();
@@ -1754,6 +1799,7 @@ mod tests {
             was_queued: false,
             pace_from: Instant::now(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         });
@@ -1765,7 +1811,10 @@ mod tests {
         assert!(center.jobs[0].stopping_since.is_some());
         center.jobs[0].stopping_since = Instant::now().checked_sub(LET_GO_AFTER);
         assert!(!center.tick(), "nothing runs once it is let go");
-        assert_eq!(center.jobs[0].state, JobState::Cancelled);
+        let job = &center.jobs[0];
+        assert_eq!(job.state, JobState::LetGo);
+        assert!(!job.running() && job.stays());
+        assert_eq!(job.detail(), t!("ops.state_stopping"));
     }
 
     /// Time spent waiting in the queue doesn't count toward the job's duration or speed.
@@ -1791,6 +1840,7 @@ mod tests {
             was_queued: false,
             pace_from: Instant::now(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         });
@@ -1832,6 +1882,7 @@ mod tests {
             was_queued: false,
             pace_from: long_ago,
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         });
@@ -1885,6 +1936,7 @@ mod tests {
             was_queued: false,
             pace_from: start.checked_sub(Duration::from_secs(60)).unwrap(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         };
@@ -1966,6 +2018,7 @@ mod tests {
             was_queued: false,
             pace_from: long_ago,
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         });
@@ -2046,6 +2099,7 @@ mod tests {
             was_queued: false,
             pace_from: Instant::now(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         };
@@ -2081,6 +2135,7 @@ mod tests {
             was_queued: false,
             pace_from: Instant::now(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         };
@@ -2126,6 +2181,7 @@ mod tests {
                 was_queued: false,
                 pace_from: Instant::now(),
                 stopping_since: None,
+                reported: false,
                 paused_at: None,
                 samples: VecDeque::new(),
             });

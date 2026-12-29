@@ -657,14 +657,11 @@ impl Workspace {
             .tabs
             .clone()
             .map(|ix| {
-                // Pinned tabs are as wide as their title needs and don't shrink, like a
-                // browser's (#1513).
-                let pinned = self.tabs[ix].pinned;
-                let pinned_w = if pinned && !in_title {
-                    Some(self.pinned_tab_width(side, ix, window, cx))
-                } else {
-                    None
-                };
+                // Pinned tabs are as wide as their title needs, and in a row of their own they
+                // don't shrink, like a browser's (#1513).
+                let pinned_w = self.tabs[ix]
+                    .pinned
+                    .then(|| self.pinned_tab_width(side, ix, window, cx));
                 div()
                     // Both sides' tabs on one strip: a line where the right side's start.
                     .when(part.line_at == Some(ix), |d| {
@@ -679,10 +676,10 @@ impl Workspace {
                                 .bg(theme::line_strong()),
                         )
                     })
-                    .when_some(pinned_w, |d, w| d.w(w).flex_none())
+                    .when_some(pinned_w.filter(|_| !in_title), |d, w| d.w(w).flex_none())
                     // Down to a width that keeps the titles apart (#533); past that the strip
                     // scrolls.
-                    .when(!pinned && !in_title, |d| {
+                    .when(pinned_w.is_none() && !in_title, |d| {
                         d.w(self.unpinned_tab_width(side))
                             .min_w(crate::theme::scaled_px(tabstrip::TAB_MIN_W))
                             .flex_shrink(1.)
@@ -690,11 +687,7 @@ impl Workspace {
                     // In the title bar every tab gives way, down to its icon, before the "All
                     // tabs" list shows (U-2-4).
                     .when(in_title, |d| {
-                        d.w(if pinned {
-                            crate::theme::scaled_px(tabstrip::PINNED_TAB_W)
-                        } else {
-                            self.unpinned_tab_width(side)
-                        })
+                        d.w(pinned_w.unwrap_or_else(|| self.unpinned_tab_width(side)))
                             .min_w(crate::theme::scaled_px(tabstrip::TITLE_TAB_MIN_W))
                             .flex_shrink(1.)
                     })
@@ -724,7 +717,9 @@ impl Workspace {
         // Tabs cut off: scroll buttons at both ends of the tabs say so and step to them (#541).
         // In the title bar the "All tabs" list after them does instead (`title_bar.rs`).
         let edges = tabstrip::StripEdges::of(scroll);
-        let strip_w = in_title.then(|| self.title_strip_width(part)).flatten();
+        let strip_w = in_title
+            .then(|| self.title_strip_width(part, window, cx))
+            .flatten();
         let right = part.is_right();
         let two = part.two;
         let strip = div()

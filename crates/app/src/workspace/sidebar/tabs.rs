@@ -625,6 +625,7 @@ impl Sidebar {
             // In the sidebar the space under the tab is of the group too (`Self::with_gap`).
             .when(horizontal, |d| d.group(group.clone()))
             .h(row_h)
+            .text_size(super::super::tabstrip::title_size())
             .flex()
             .flex_none()
             .items_center()

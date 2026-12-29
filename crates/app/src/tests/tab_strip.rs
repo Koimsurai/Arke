@@ -102,11 +102,6 @@ fn strip_with_names<'a>(
 
 /// How wide `text` is in the UI font at the tabs' size.
 fn text_width(cx: &mut VisualTestContext, text: &str) -> Pixels {
-    text_width_at(cx, text, theme::fs_14())
-}
-
-/// How wide `text` is in the UI font at `size`.
-fn text_width_at(cx: &mut VisualTestContext, text: &str, size: Pixels) -> Pixels {
     cx.update(|window, _| {
         let run = gpui::TextRun {
             len: text.len(),
@@ -120,7 +115,7 @@ fn text_width_at(cx: &mut VisualTestContext, text: &str, size: Pixels) -> Pixels
             .text_system()
             .shape_line(
                 gpui::SharedString::from(text.to_owned()),
-                size,
+                theme::fs_14(),
                 &[run],
                 None,
             )
@@ -430,21 +425,26 @@ fn a_tab_on_the_strip_shows_its_path_on_hover(cx: &mut TestAppContext) {
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_pinned_tab_on_top_shows_its_whole_title_while_there_is_room(cx: &mut TestAppContext) {
+    use crate::settings::TabStripPlace;
     const TITLE: &str = "Reports 2026";
     let (ws, cx) = strip_with_names(cx, TITLE, 2, 2, 1400.);
     ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
-    settle(cx);
-    // Pinned tabs are drawn smaller than the others.
-    let wanted = text_width_at(cx, TITLE, theme::fs_13());
-    let title = bounds(cx, tab_part("tab-title", 0)).size.width;
-    assert!(
-        title >= wanted - px(0.5),
-        "the pinned tab's title has {title:?}, the whole name takes {wanted:?}"
-    );
-    assert!(
-        title <= wanted + px(4.),
-        "and no more than it needs: {title:?} for {wanted:?}"
-    );
+    // The size it is drawn in, the same as the other tabs' (#3229: it was measured in a smaller
+    // one, and in the title bar it had the fixed width still).
+    let wanted = text_width(cx, TITLE);
+    for place in [TabStripPlace::OwnRow, TabStripPlace::TitleBar] {
+        super::kit::change(cx, |st| st.tab_strip_place = place);
+        settle(cx);
+        let title = bounds(cx, tab_part("tab-title", 0)).size.width;
+        assert!(
+            title >= wanted - px(0.5),
+            "{place:?}: the pinned tab's title has {title:?}, the whole name takes {wanted:?}"
+        );
+        assert!(
+            title <= wanted + px(4.),
+            "{place:?}: and no more than it needs: {title:?} for {wanted:?}"
+        );
+    }
 }
 
 /// Splitting and unsplitting a tab, at any window width, never moves the tabs off the top: only

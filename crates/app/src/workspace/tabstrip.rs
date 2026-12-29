@@ -36,8 +36,11 @@ pub(super) const TAB_MIN_W: f32 = 160.;
 /// button shows (U-2-4): its icon and, on the active one, its close button.
 pub(super) const TITLE_TAB_MIN_W: f32 = 56.;
 
-/// The width of a pinned tab on top (logical pixels at 100%).
-pub(super) const PINNED_TAB_W: f32 = 132.;
+/// The size a tab's title is drawn in, which a pinned tab's width is measured with
+/// ([`Workspace::pinned_tab_width`]).
+pub(super) fn title_size() -> Pixels {
+    theme::fs_14()
+}
 
 /// The least room the title bar keeps empty to drag the window by, with the tabs in it: about a
 /// button and a half, enough to grab the window. The tabs take the rest at their normal width
@@ -427,10 +430,9 @@ impl Workspace {
                 underline: None,
                 strikethrough: None,
             };
-            // Pinned tabs are drawn in the smaller size (`TabRow` in `render_tab`).
             window
                 .text_system()
-                .shape_line(title, theme::fs_13(), &[run], None)
+                .shape_line(title, title_size(), &[run], None)
                 .width
         };
         // As `render_tab` lays a tab out: the padding, the icon, the title between gaps, the pin.

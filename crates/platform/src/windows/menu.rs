@@ -194,7 +194,8 @@ struct Session {
     /// folder), NUL-terminated: passed when invoking, like File Explorer does. A command
     /// registered only for folder backgrounds (`Directory\Background\shell`, e.g. Everything's
     /// "Search Everything...") fails without it, as if nothing could open the folder (#184).
-    directory: Vec<u16>,
+    /// `None` for items of several folders ([`menu_directory`]).
+    directory: Option<Vec<u16>>,
     /// Submenus to fill when opened, by the index sent with the menu.
     lazy: Vec<Lazy>,
 }
@@ -1049,10 +1050,9 @@ pub(crate) fn items_object<T: Interface>(
     pidls: &[*mut ITEMIDLIST],
     owner: HWND,
 ) -> windows::core::Result<T> {
-    let one_folder = paths
-        .windows(2)
-        .all(|pair| pair[0].parent() == pair[1].parent());
-    if one_folder && let Some(&first) = pidls.first() {
+    if in_one_folder(paths)
+        && let Some(&first) = pidls.first()
+    {
         // SAFETY: first is a valid absolute PIDL.
         let folder: IShellFolder = unsafe { SHBindToParent(first, None) }?;
         let children: Vec<*const ITEMIDLIST> = pidls
@@ -1070,18 +1070,23 @@ pub(crate) fn items_object<T: Interface>(
     unsafe { desktop.GetUIObjectOf(owner, &full, None) }
 }
 
+/// Whether all of `paths` are in the same folder.
+fn in_one_folder(paths: &[PathBuf]) -> bool {
+    paths
+        .windows(2)
+        .all(|pair| pair[0].parent() == pair[1].parent())
+}
+
 /// The folder a menu for `paths` is for: the folder itself for its background, else the items'
-/// folder. NUL-terminated, for [`Session::directory`].
-fn menu_directory(paths: &[PathBuf], background: bool) -> Vec<u16> {
-    let first = paths
-        .first()
-        .map_or_else(|| Path::new(""), PathBuf::as_path);
-    let folder = if background {
-        first
-    } else {
-        first.parent().unwrap_or(first)
-    };
-    wide(folder.as_os_str())
+/// folder. NUL-terminated, for [`Session::directory`]. `None` for items of several folders:
+/// File Explorer names none in search results (measured), and an archiver given one extracted all
+/// of them there rather than each beside its archive (#3198).
+fn menu_directory(paths: &[PathBuf], background: bool) -> Option<Vec<u16>> {
+    let first = paths.first()?;
+    if background {
+        return Some(wide(first.as_os_str()));
+    }
+    in_one_folder(paths).then(|| wide(first.parent().unwrap_or(first).as_os_str()))
 }
 
 /// A menu whose entries are already known (one command read on its own, `one.rs`) as this
@@ -1090,7 +1095,7 @@ fn fill_single(
     menu: IContextMenu,
     owner: HWND,
     pidls: Pidls,
-    directory: Vec<u16>,
+    directory: Option<Vec<u16>>,
     entries: Vec<ShellMenuEntry>,
 ) -> Result<ShellMenu, PlatformError> {
     // SAFETY: creates an empty popup menu; Session calls DestroyMenu.
@@ -1134,7 +1139,7 @@ fn fill_timed(
     menu: IContextMenu,
     owner: HWND,
     pidls: Pidls,
-    directory: Vec<u16>,
+    directory: Option<Vec<u16>>,
     flags: u32,
     defer: &[String],
 ) -> Result<(ShellMenu, ReadTiming), PlatformError> {
@@ -1271,7 +1276,7 @@ fn build_drop_handler(
         menu,
         window,
         pidls,
-        wide(folder.as_os_str()),
+        Some(wide(folder.as_os_str())),
         CMF_NORMAL,
         &[],
     );
@@ -1821,7 +1826,10 @@ fn invoke_in(
         // MAKEINTRESOURCE: the low word is the command offset (IDs start at 1 in QueryContextMenu).
         lpVerb: PCSTR(verb as *const u8),
         lpVerbW: PCWSTR(verb as *const u16),
-        lpDirectoryW: PCWSTR(session.directory.as_ptr()),
+        lpDirectoryW: session
+            .directory
+            .as_ref()
+            .map_or(PCWSTR::null(), |folder| PCWSTR(folder.as_ptr())),
         nShow: SW_SHOWNORMAL.0,
         ptInvoke: pt,
         ..Default::default()
@@ -2059,6 +2067,20 @@ mod tests {
             assert!(!give.ends_with("[]"), "{what}: {give}");
             release(menu.session);
         }
+    }
+
+    /// A command is told the items' folder only when they share one (#3198).
+    #[test]
+    fn items_of_several_folders_have_no_menu_directory() {
+        let paths = |names: &[&str]| -> Vec<PathBuf> { names.iter().map(PathBuf::from).collect() };
+        let folder = |text: &str| Some(arke_core::wide(text));
+        let one = paths(&[r"C:\a\1.zip", r"C:\a\2.zip"]);
+        assert_eq!(menu_directory(&one, false), folder(r"C:\a"));
+        let two = paths(&[r"C:\a\1.zip", r"C:\b\2.zip"]);
+        assert_eq!(menu_directory(&two, false), None);
+        let background = paths(&[r"C:\a"]);
+        assert_eq!(menu_directory(&background, true), folder(r"C:\a"));
+        assert_eq!(menu_directory(&paths(&[r"C:\"]), false), folder(r"C:\"));
     }
 
     /// #413: items from two folders (search results) get one Windows menu with the commands for

@@ -1083,15 +1083,7 @@ mod tests {
         };
         let actions = vec![Action::Submenu(named("Tools").into()), missing, asking];
         let menu: IContextMenu = super::single::Single(actions, None).into();
-        let directory = wide("");
-        fill_single(
-            menu,
-            HWND::default(),
-            Pidls(Vec::new()),
-            directory,
-            Vec::new(),
-        )
-        .unwrap();
+        fill_single(menu, HWND::default(), Pidls(Vec::new()), None, Vec::new()).unwrap();
         let session = super::super::CURRENT
             .with(|c| c.borrow_mut().take())
             .unwrap();

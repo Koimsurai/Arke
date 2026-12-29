@@ -21,6 +21,8 @@ pub(crate) struct SshAuth {
     #[expect(dead_code, reason = "no connection is made with it")]
     pub(crate) key_file: Option<PathBuf>,
     #[expect(dead_code, reason = "no connection is made with it")]
+    pub(crate) keys: Vec<PathBuf>,
+    #[expect(dead_code, reason = "no connection is made with it")]
     pub(crate) allow_sha1: bool,
 }
 

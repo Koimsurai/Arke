@@ -101,6 +101,65 @@ impl russh::server::Handler for Ssh {
         }
         Ok(())
     }
+
+    /// `git-upload-pack 'path'` and `git-receive-pack 'path'`, done by the `git` of this PC on a
+    /// repository in the served folder. Nothing else is run.
+    async fn exec_request(
+        &mut self,
+        id: ChannelId,
+        command: &[u8],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        let command = String::from_utf8_lossy(command).into_owned();
+        let asked = (command.strip_prefix("git-")).and_then(|rest| rest.split_once(" '"));
+        let (Some((what, path)), Some(mut channel)) = (asked, self.channels.remove(&id)) else {
+            return session.channel_failure(id);
+        };
+        assert!(matches!(what, "upload-pack" | "receive-pack"), "{what}");
+        let path = self.root.join(path.trim_matches(['/', '\'']));
+        session.channel_success(id)?;
+        let mut program = std::process::Command::new("git")
+            .arg(what)
+            .arg(path)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = program.stdin.take();
+        tokio::spawn(async move {
+            while let Some(message) = channel.wait().await {
+                match message {
+                    russh::ChannelMsg::Data { data } => {
+                        let written = input.as_mut().map(|input| input.write_all(&data));
+                        // It has ended.
+                        if !matches!(written, Some(Ok(()))) {
+                            break;
+                        }
+                    }
+                    russh::ChannelMsg::Eof => input = None,
+                    _ => {}
+                }
+            }
+        });
+        let answers = session.handle();
+        let rt = tokio::runtime::Handle::current();
+        std::thread::spawn(move || {
+            let (mut out, mut said) = (program.stdout.take().unwrap(), Vec::new());
+            let mut part = vec![0; 32 * 1024];
+            while let Ok(len @ 1..) = out.read(&mut part) {
+                let _ = rt.block_on(answers.data(id, part[..len].to_vec()));
+            }
+            let _ = program.stderr.take().unwrap().read_to_end(&mut said);
+            let _ = program.wait();
+            if !said.is_empty() {
+                let _ = rt.block_on(answers.extended_data(id, 1, said));
+            }
+            let _ = rt.block_on(answers.eof(id));
+            let _ = rt.block_on(answers.close(id));
+        });
+        Ok(())
+    }
 }
 
 enum Open {

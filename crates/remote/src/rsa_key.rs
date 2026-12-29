@@ -177,11 +177,15 @@ pub(crate) fn is_rsa(key: &PublicKey) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Makes a key file with OpenSSH's own tool; `None` where it isn't installed.
-    fn make(dir: &std::path::Path, name: &str, more: &[&str]) -> Option<std::path::PathBuf> {
+    pub(crate) fn make(
+        dir: &std::path::Path,
+        name: &str,
+        more: &[&str],
+    ) -> Option<std::path::PathBuf> {
         let file = dir.join(name);
         let status = std::process::Command::new("ssh-keygen")
             .args(["-q", "-f"])

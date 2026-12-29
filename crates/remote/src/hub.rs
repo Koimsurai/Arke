@@ -25,6 +25,7 @@ use crate::known_hosts::KnownHosts;
 use crate::mtp::{AccessBook, Device, Portable};
 use crate::sftp::{self, SftpConn, SshAuth};
 
+pub mod git;
 mod phone;
 
 /// One SFTP request (listing a folder may take a while on slow links).
@@ -95,6 +96,8 @@ pub struct Remotes {
     ftp: Mutex<HashMap<String, Arc<ftp::Server>>>,
     /// The encoding of the system's language ([`Self::set_name_encoding`]).
     name_encoding: OnceLock<&'static encoding_rs::Encoding>,
+    /// Sign-ins typed for Git's servers this session (`hub/git.rs`).
+    git: git::Typed,
 }
 
 async fn timed<T>(limit: Duration, fut: impl Future<Output = RemoteResult<T>>) -> RemoteResult<T> {
@@ -154,6 +157,7 @@ impl Remotes {
             conns: Mutex::default(),
             ftp: Mutex::default(),
             name_encoding: OnceLock::new(),
+            git: git::Typed::default(),
         })
     }
 
@@ -236,6 +240,7 @@ impl Remotes {
         SshAuth {
             secret: typed.or_else(|| self.secrets.load(url)),
             key_file: self.key_files.lock().get(&origin).cloned(),
+            keys: Vec::new(),
             allow_sha1: self.insecure_allowed(url),
         }
     }

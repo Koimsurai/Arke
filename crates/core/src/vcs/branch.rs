@@ -333,6 +333,17 @@ pub fn git_branches(fs: &dyn Fs, root: &Path) -> Result<Vec<GitBranch>, Unread> 
             only_on: None,
         });
     }
+    // Without a commit yet, a branch is only where the working copy says that it is.
+    if let Some(name) = on.as_deref().and_then(|on| on.strip_prefix(LOCAL))
+        && !branches.iter().any(|branch| branch.current)
+    {
+        branches.push(GitBranch {
+            name: name.to_owned(),
+            current: true,
+            committed: None,
+            only_on: None,
+        });
+    }
     let servers = names_under(&home.config, "remote");
     for (full, end) in &ends {
         let there = full.strip_prefix(REMOTE).and_then(|rest| {

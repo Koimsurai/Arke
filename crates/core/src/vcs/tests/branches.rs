@@ -255,6 +255,20 @@ fn branches_are_listed_the_current_one_first_and_the_latest_before_the_others() 
     assert_eq!(listed(), told, "all in one file");
 }
 
+#[test]
+fn a_branch_without_a_commit_is_listed_too() {
+    let made = tempfile::tempdir().unwrap();
+    git(made.path(), &["init", "-q", "-b", "first"]);
+    let branches = git_branches(&RealFs, made.path()).unwrap();
+    let want = GitBranch {
+        name: "first".to_owned(),
+        current: true,
+        committed: None,
+        only_on: None,
+    };
+    assert_eq!(branches, [want]);
+}
+
 /// A folder that is only called `.git` makes none of what it is in (#3187); the project above it
 /// still counts.
 #[test]

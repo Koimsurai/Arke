@@ -97,7 +97,7 @@ pub(super) fn open(dir: &Path, pattern: &[u16]) -> Option<io::Result<HandleEntri
             // rights than CreateFileW asks for.
             let code = win32_code(&err);
             let down = find_failure(code) == FindFailure::Error && !matches!(code, 3 | 5 | 267);
-            return down.then(|| Err(err.into()));
+            return down.then(|| Err(super::listing_error(&err)));
         }
     };
     let mut buffer = Buffer::new();

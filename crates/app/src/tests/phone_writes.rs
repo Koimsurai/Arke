@@ -9,7 +9,7 @@
 
 use super::*;
 use crate::remote_shell::RemoteShell;
-use crate::shell::OpProgress;
+use crate::shell::{Landing, OpProgress, Placed, Seen, SettledOp};
 use arke_remote::RemoteError;
 use arke_remote::mtp::{Access, Device, Object, Portable};
 use arke_remote::testing_mtp::{FakeDevices, Node, Trip};
@@ -324,6 +324,65 @@ fn a_move_off_a_phone_lets_the_original_go_only_once_its_copy_is_whole() {
         b"jpeg bytes"
     );
     assert!(devices.node(PHONE, "/Internal/DCIM/a.jpg").is_none());
+}
+
+/// Cut on the phone and pasted here over a file of the same name: that file stays as it was until
+/// the new one is whole, so a copy that comes out short costs neither of the two (#2684).
+#[test]
+fn a_move_off_a_phone_replaces_a_file_here_only_once_its_copy_is_whole() {
+    let devices = plugged();
+    for (portable, whole) in [
+        (
+            Arc::new(ShortReads(Arc::clone(&devices))) as Arc<dyn Portable>,
+            false,
+        ),
+        (Arc::clone(&devices) as Arc<dyn Portable>, true),
+    ] {
+        let (_local, shell, dir) = phone_as(portable);
+        let folder = dir.path().join("here");
+        std::fs::create_dir(&folder).unwrap();
+        let target = folder.join("a.jpg");
+        std::fs::write(&target, "mine").unwrap();
+        let meta = std::fs::metadata(&target).unwrap();
+        let source = PathBuf::from(DCIM).join("a.jpg");
+        let agreed = SettledOp {
+            items: vec![Placed {
+                source: source.clone(),
+                folder: folder.clone(),
+                landing: Landing::Replaces,
+            }],
+            replaced: vec![Seen {
+                path: target.clone(),
+                size: meta.len(),
+                modified: meta.modified().ok(),
+            }],
+            ..SettledOp::plain(FileOp::Move {
+                sources: vec![source],
+                dest: folder.clone(),
+            })
+        };
+        let result = shell
+            .file_op_settled(&agreed, None, &Arc::new(OpProgress::default()))
+            .0;
+        let here = std::fs::read(&target).unwrap();
+        let on_phone = devices.node(PHONE, "/Internal/DCIM/a.jpg").is_some();
+        if whole {
+            assert!(matches!(result, Ok(OpOutcome::Done)), "{result:?}");
+            assert_eq!(here, b"jpeg bytes");
+        } else {
+            assert!(
+                matches!(result, Err(ShellError::Remote(RemoteError::Incomplete))),
+                "{result:?}"
+            );
+            assert_eq!(here, b"mine");
+        }
+        assert_eq!(on_phone, !whole);
+        assert_eq!(
+            std::fs::read_dir(&folder).unwrap().count(),
+            1,
+            "nothing is left beside it"
+        );
+    }
 }
 
 /// Copies and moves between a phone's folders, and renames, new folders and deletes on it.

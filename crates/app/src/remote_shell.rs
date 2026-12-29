@@ -195,7 +195,8 @@ fn download_tree(
 }
 
 /// [`download_tree`] for a move off a device: each file must come out of the size the device
-/// gives it, or it is removed and the move stops there, the original kept (#737). Only for a
+/// gives it, or it is removed and the move stops there, the original kept (#737), and so is a
+/// file here it was to take the place of. Only for a
 /// move: a device may hand a photo over in another format than it holds it in, which a copy
 /// takes as it comes.
 fn download_whole(
@@ -242,29 +243,34 @@ fn fetch_tree(
         // A folder link on the server is not followed (it may loop).
         EntryKind::Link { is_dir: true } => return Ok(false),
         EntryKind::File | EntryKind::Link { is_dir: false } => {
-            remotes.download_file(url, local, file_date(entry), sink)?;
-            if checked {
-                same_size(local, entry.size)?;
-            }
+            fetch_file(remotes, url, entry, local, sink, checked)?;
         }
     }
     sink.item_done();
     Ok(whole)
 }
 
+/// Downloads the file `entry` to `local`, its size `checked` before it takes the place of a file
+/// there.
+fn fetch_file(
+    remotes: &Remotes,
+    url: &RemoteUrl,
+    entry: &Entry,
+    local: &Path,
+    sink: &Sink<'_>,
+    checked: bool,
+) -> Result<(), RemoteError> {
+    if checked {
+        remotes.download_whole(url, local, file_date(entry), entry.size, sink)
+    } else {
+        remotes.download_file(url, local, file_date(entry), sink)
+    }
+}
+
 /// The date a copy of the file `entry` is to have. A link's is the link's own, not that of the
 /// file its contents come from.
 fn file_date(entry: &Entry) -> Option<SystemTime> {
     entry.modified.filter(|_| entry.kind == EntryKind::File)
-}
-
-/// Removes the copy `local` that didn't come out of `size` bytes, and says so.
-fn same_size(local: &Path, size: u64) -> Result<(), RemoteError> {
-    if std::fs::metadata(local).is_ok_and(|meta| meta.len() == size) {
-        return Ok(());
-    }
-    let _ = std::fs::remove_file(local);
-    Err(RemoteError::Incomplete)
 }
 
 /// Where the server's `entry` goes in the local folder `dir`: under a Windows name that isn't in
@@ -323,10 +329,7 @@ fn copy_between(
         EntryKind::File | EntryKind::Link { is_dir: false } => {
             let local = stage.join("file");
             // The upload dates the copy by this one.
-            remotes.download_file(from, &local, file_date(entry), sink)?;
-            if checked {
-                same_size(&local, entry.size)?;
-            }
+            fetch_file(remotes, from, entry, &local, sink, checked)?;
             let whole = upload_tree(remotes, &local, to, sink)?;
             std::fs::remove_file(&local)?;
             Ok(whole)

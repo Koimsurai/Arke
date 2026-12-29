@@ -666,6 +666,31 @@ impl Remotes {
         modified: Option<SystemTime>,
         sink: &dyn TransferSink,
     ) -> RemoteResult<()> {
+        self.download_as(url, dest, modified, None, sink)
+    }
+
+    /// [`Self::download_file`] for one whose original goes once it is here: with another size
+    /// than `size`, which the device gives the original, it is [`RemoteError::Incomplete`], and a
+    /// file already at `dest` stays as it was (#2684).
+    pub fn download_whole(
+        &self,
+        url: &RemoteUrl,
+        dest: &Path,
+        modified: Option<SystemTime>,
+        size: u64,
+        sink: &dyn TransferSink,
+    ) -> RemoteResult<()> {
+        self.download_as(url, dest, modified, Some(size), sink)
+    }
+
+    fn download_as(
+        &self,
+        url: &RemoteUrl,
+        dest: &Path,
+        modified: Option<SystemTime>,
+        size: Option<u64>,
+        sink: &dyn TransferSink,
+    ) -> RemoteResult<()> {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let new = |path: &Path| {
             std::fs::File::options()
@@ -682,7 +707,12 @@ impl Remotes {
             }
             Err(e) => return Err(e.into()),
         };
-        let result = self.download_to(url, &mut out, sink);
+        let result = self
+            .download_to(url, &mut out, sink)
+            .and_then(|()| match size {
+                Some(size) if out.metadata()?.len() != size => Err(RemoteError::Incomplete),
+                _ => Ok(()),
+            });
         // Once it is all written, while it is still open. A drive that can't take the date
         // (FAT begins in 1980) keeps the file all the same.
         if result.is_ok()

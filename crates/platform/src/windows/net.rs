@@ -354,6 +354,16 @@ fn drive_target(letter: char) -> Option<(PathBuf, bool)> {
     Some((target, connected))
 }
 
+/// The share behind the mapped drive `letter`, whether it is connected or only remembered (empty
+/// when Windows doesn't say); `None` for any other drive. No network access.
+pub(crate) fn share_behind(letter: char) -> Option<PathBuf> {
+    let known = drive_target(letter).map(|(share, _)| share);
+    known.or_else(|| {
+        let root = PathBuf::from(format!("{letter}:\\"));
+        crate::windows::is_network_path(&root).then(PathBuf::new)
+    })
+}
+
 /// What Windows' stored mapping says of drive `letter`: the result of `WNetGetConnectionW` and the
 /// remote name it gave. Whatever network provider made the connection. No network access.
 fn connection_of(letter: char) -> (WIN32_ERROR, PathBuf) {

@@ -1108,18 +1108,28 @@ fn folder_look(
             return known.map(FolderLook::Known);
         }
     }
-    shell
-        .icon_resource(&file, spec.index, px)
+    named_icon(shell, &file, spec.index, dir, px)
         .or_else(|| {
             // Some tools write the file as `@name.ico`.
             let bare = spec.file.strip_prefix('@')?;
-            shell.icon_resource(
-                &crate::localized::icon_file(dir, bare, expand),
-                spec.index,
-                px,
-            )
+            let file = crate::localized::icon_file(dir, bare, expand);
+            named_icon(shell, &file, spec.index, dir, px)
         })
         .map(FolderLook::Icon)
+}
+
+/// The icon `index` of `file`, which something in the folder `dir` names, `px` wide. `None` for a
+/// file that isn't read for that ([`crate::platform::sys::is_within_reach`]).
+fn named_icon(
+    shell: &dyn crate::shell::Shell,
+    file: &Path,
+    index: i32,
+    dir: &Path,
+    px: u32,
+) -> Option<Thumbnail> {
+    crate::platform::sys::is_within_reach(file, dir)
+        .then(|| shell.icon_resource(file, index, px))
+        .flatten()
 }
 
 /// A `.url` file is a few lines; anything far larger isn't one.
@@ -1145,7 +1155,7 @@ fn url_look(
     let spec = arke_core::url_shortcut::icon_of(&bytes, &|b| shell.decode_ansi(b))?;
     let dir = path.parent()?;
     let file = crate::localized::icon_file(dir, &spec.file, |text| shell.expand_env(text));
-    let icon = shell.icon_resource(&file, spec.index, px);
+    let icon = named_icon(shell, &file, spec.index, dir, px);
     if icon.is_none() && URL_ICONS_LOGGED.first("unusable") {
         log::info!(
             "{}: IconFile {} (index {}) can't be used, the type's default icon is shown instead",

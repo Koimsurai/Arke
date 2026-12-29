@@ -31,6 +31,8 @@ use windows::core::{Interface as _, Owned, PCWSTR};
 
 use crate::types::CloudThumb;
 use crate::windows::fileops::Com;
+use crate::windows::link_icon::{self, LinkIcon};
+use crate::windows::system_icons::{self, of_type as type_icon};
 use arke_core::wide;
 
 /// `GetDriveTypeW` results (WinBase.h).
@@ -71,9 +73,29 @@ pub fn is_fixed_disk(path: &Path) -> bool {
     drive_type_of(path) == Some(DRIVE_FIXED)
 }
 
-/// System icon for a file as straight-alpha RGBA. `None` means use the theme icon.
+/// System icon for a file as straight-alpha RGBA. `None` means use the theme icon. A shortcut's
+/// is taken from where [`link_icon`] says.
 pub fn file_icon(path: &Path, size: u32) -> Option<Thumbnail> {
     let _com = Com::init().ok()?;
+    let mut icon = match link_icon::of(path) {
+        LinkIcon::Shell => shell_icon(path, size)?,
+        LinkIcon::File(file, index) => match resource_icon(&file, index, size) {
+            Some(icon) => icon,
+            // Comes with its arrow.
+            None => return type_icon(&path.extension()?.to_string_lossy(), size),
+        },
+        LinkIcon::Folder => system_icons::folder(size)?,
+        LinkIcon::Type(ext) if is_link_extension(ext.as_ref()) => return type_icon(&ext, size),
+        LinkIcon::Type(ext) => type_icon(&ext, size)?,
+    };
+    if path.extension().is_some_and(is_link_extension) {
+        add_link_arrow(&mut icon, size);
+    }
+    Some(icon)
+}
+
+/// The icon the shell makes for the file at `path`. COM must be initialized on this thread.
+fn shell_icon(path: &Path, size: u32) -> Option<Thumbnail> {
     let w = wide(path.as_os_str());
     // SAFETY: COM is initialized on this thread; w is NUL-terminated and outlives the call.
     let factory: IShellItemImageFactory =
@@ -83,11 +105,7 @@ pub fn file_icon(path: &Path, size: u32) -> Option<Thumbnail> {
     let bitmap = unsafe { factory.GetImage(SIZE { cx: edge, cy: edge }, SIIGBF_ICONONLY) }.ok()?;
     // SAFETY: GetImage hands us ownership of the HBITMAP; deleted on drop, after it is read.
     let bitmap = unsafe { Owned::new(bitmap) };
-    let mut icon = bitmap_pixels(*bitmap)?;
-    if path.extension().is_some_and(is_link_extension) {
-        add_link_arrow(&mut icon, size);
-    }
-    Some(icon)
+    bitmap_pixels(*bitmap)
 }
 
 /// [`file_icon`] for a file written over since its icon was last read (#2256). The shell keeps the

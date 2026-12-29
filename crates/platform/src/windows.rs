@@ -35,6 +35,7 @@ pub mod http;
 pub mod icons;
 pub(crate) mod inuse;
 pub mod jumplist;
+mod link_icon;
 pub mod long_path;
 pub mod media_info;
 pub(crate) mod memory;
@@ -833,6 +834,12 @@ pub fn network_drive_roots() -> Vec<PathBuf> {
 /// drive type Windows records, no network access.
 pub fn is_network_path(path: &Path) -> bool {
     arke_core::path::is_network_with(path, |letter| recorded_drive_type(letter) == DRIVE_REMOTE)
+}
+
+/// Whether `file`, which something in the folder `dir` names, is read for showing that folder
+/// ([`arke_core::path::is_within_reach`]). What Windows records about drives, no network access.
+pub fn is_within_reach(file: &Path, dir: &Path) -> bool {
+    arke_core::path::is_within_reach(file, dir, net::share_behind)
 }
 
 /// Names of a registry key's subkeys (empty if it can't be opened). Read only.

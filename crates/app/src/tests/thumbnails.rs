@@ -1486,6 +1486,78 @@ fn internet_shortcuts_show_the_icon_they_name(cx: &mut TestAppContext) {
     );
 }
 
+/// A folder or an Internet shortcut whose icon is on another computer has the ordinary one, and
+/// that file isn't asked for; those beside it that name one here show it.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "desktop.ini and Windows paths")]
+fn an_icon_on_another_computer_isnt_asked_for(cx: &mut TestAppContext) {
+    let elsewhere = [
+        r"\\arke.invalid\s\a.ico",
+        "//arke.invalid/s/a.ico",
+        r"\\?\UNC\arke.invalid\s\a.ico",
+        r"\\.\UNC\arke.invalid\s\a.ico",
+        r"\\arke.invalid@SSL\s\a.ico",
+        r"@\\arke.invalid\s\a.ico",
+    ];
+    let fs = FakeFs::new();
+    let mut entries = vec![
+        Entry::new("Here", EntryKind::Dir, 0, None, 0x11),
+        file("here.url", 100),
+    ];
+    let name_icon = |name: &str, icon: &str| {
+        fs.set_content(
+            format!(r"C:\far\{name}\desktop.ini"),
+            format!("[.ShellClassInfo]\r\nIconResource={icon},0\r\n").into_bytes(),
+        );
+        fs.set_content(
+            format!(r"C:\far\{name}.url"),
+            format!("[InternetShortcut]\r\nURL=https://a.example/\r\nIconFile={icon}\r\n")
+                .into_bytes(),
+        );
+    };
+    for (i, icon) in elsewhere.iter().enumerate() {
+        let name = format!("far{i}");
+        entries.push(Entry::new(name.as_str(), EntryKind::Dir, 0, None, 0x11));
+        entries.push(file(&format!("{name}.url"), 100));
+        name_icon(&name, icon);
+    }
+    name_icon("Here", r"D:\icons\folder.ico");
+    name_icon("here", r"D:\icons\link.ico");
+    fs.set_content(
+        r"C:\far\Here\desktop.ini",
+        b"[.ShellClassInfo]\r\nIconResource=D:\\icons\\folder.ico,0\r\n".to_vec(),
+    );
+    fs.insert_dir(r"C:\far", entries);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\far");
+    wait_until(cx, &view, "load", loaded(r"C:\far"));
+
+    let asked = |file: &str| {
+        let icons = shell.resource_icons.lock();
+        icons.iter().any(|(f, ..)| f == Path::new(file))
+    };
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !(asked(r"D:\icons\folder.ico") && asked(r"D:\icons\link.ico")) {
+        assert!(
+            Instant::now() < deadline,
+            "{:?}",
+            shell.resource_icons.lock()
+        );
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    draw_frames(cx, 20);
+    let icons = shell.resource_icons.lock().clone();
+    // `@\\server` as a name is one in the folder.
+    assert!(
+        icons
+            .iter()
+            .all(|(f, ..)| f.starts_with(r"D:\icons") || f.starts_with(r"C:\far")),
+        "{icons:?}"
+    );
+}
+
 /// With "Thumbnails on network locations" off, network locations get no thumbnails and no system
 /// icons (local disks only); on, they get thumbnails and programs' icons (#2892), and no icon is
 /// read for a shortcut, which may point anywhere.

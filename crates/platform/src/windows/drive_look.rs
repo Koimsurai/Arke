@@ -20,6 +20,7 @@ use crate::drive_look::{DriveKind, DriveLook};
 use crate::windows::eject::{bus_type, is_external_bus, letter, open};
 use crate::windows::fileops::Com;
 use crate::windows::icons::split_icon_reference;
+use crate::windows::link_icon::named_elsewhere;
 use crate::windows::{optical, read_reg_string, shell_new};
 
 const DRIVE_REMOVABLE: u32 = 2;
@@ -54,7 +55,28 @@ pub fn look(root: &Path) -> DriveLook {
 /// (a negative number is a resource id); nothing of that file runs.
 pub fn own_icon(root: &Path, read_drive: bool) -> Option<(PathBuf, i32)> {
     let c = letter(root)?;
-    let set = [
+    if let Some(set) = set_icon(c) {
+        return Some(set);
+    }
+    if !read_drive || named_elsewhere(root, AUTORUN) {
+        return None;
+    }
+    let (file, index) = shell_icon_location(c)?;
+    (!is_windows_own(&file)).then_some((file, index))
+}
+
+/// The file on a drive that names its icon.
+const AUTORUN: &str = "autorun.inf";
+
+/// Whether the drive at `root` names an icon that isn't read for showing it, being on another
+/// computer.
+pub(crate) fn names_icon_elsewhere(root: &Path) -> bool {
+    letter(root).is_some_and(|c| set_icon(c).is_none()) && named_elsewhere(root, AUTORUN)
+}
+
+/// The icon set for the drive letter `c` in the registry.
+fn set_icon(c: char) -> Option<(PathBuf, i32)> {
+    let reference = [
         (
             HKEY_CLASSES_ROOT,
             format!(r"Applications\Explorer.exe\Drives\{c}\DefaultIcon"),
@@ -69,16 +91,9 @@ pub fn own_icon(root: &Path, read_drive: bool) -> Option<(PathBuf, i32)> {
     .iter()
     .find_map(|(root, key)| {
         read_reg_string(*root, key, "").filter(|reference| !reference.trim().is_empty())
-    });
-    if let Some(reference) = set {
-        let (file, index) = split_icon_reference(&reference);
-        return Some((PathBuf::from(shell_new::expand(file)), index));
-    }
-    if !read_drive {
-        return None;
-    }
-    let (file, index) = shell_icon_location(c)?;
-    (!is_windows_own(&file)).then_some((file, index))
+    })?;
+    let (file, index) = split_icon_reference(&reference);
+    Some((PathBuf::from(shell_new::expand(file)), index))
 }
 
 /// Where the shell takes the icon of drive `c` from.

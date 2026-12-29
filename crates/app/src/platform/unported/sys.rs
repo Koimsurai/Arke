@@ -434,6 +434,12 @@ pub(crate) fn is_network_path(_path: &Path) -> bool {
     false
 }
 
+/// Whether `file`, which something in the folder `dir` names, is read for showing that folder:
+/// here a path names no other computer.
+pub(crate) fn is_within_reach(_file: &Path, _dir: &Path) -> bool {
+    true
+}
+
 /// The room left on the drive holding `dir`: not known here.
 pub(crate) fn free_space(_dir: &Path) -> Option<u64> {
     None

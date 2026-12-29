@@ -68,7 +68,7 @@ pub(crate) use arke_remote::creds::CredentialManager as SystemSecrets;
 #[cfg(windows)]
 pub(crate) use super::windows::text::{
     decode as decode_code_page, encode as encode_code_page,
-    resolve_indirect as resolve_indirect_string,
+    resolve_indirect_in as resolve_indirect_string,
 };
 
 // The encoding of the system's language, for bytes that say none (`None`: UTF-8, or not known)
@@ -206,11 +206,12 @@ pub(crate) use super::port::sys::{mount_point_of, mount_points};
 pub(crate) use super::windows::disk_seeks::seeks as drive_seeks;
 #[cfg(windows)]
 pub(crate) use super::windows::{dos_device, fixed_drive_roots, network_drive_roots};
-// Whether a path is on the network (a UNC path or a mapped drive), without network access
+// Whether a path is on the network (a UNC path or a mapped drive), and whether a file a folder
+// names is read to show it, without network access
 #[cfg(not(windows))]
-pub(crate) use super::port::sys::is_network_path;
+pub(crate) use super::port::sys::{is_network_path, is_within_reach};
 #[cfg(windows)]
-pub(crate) use super::windows::is_network_path;
+pub(crate) use super::windows::{is_network_path, is_within_reach};
 
 // Network: where a mapped drive points, whether a server answers
 #[cfg(not(windows))]

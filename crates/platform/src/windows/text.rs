@@ -85,23 +85,51 @@ pub fn encode(text: &str, page: u32) -> Option<Vec<u8>> {
 /// `@file.dll,-123` read from the file's string table (environment variables expanded); any
 /// other value is the name itself.
 pub fn resolve_indirect(value: &str) -> String {
-    use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
-    use windows::Win32::UI::Shell::SHLoadIndirectString;
-    use windows::core::{HSTRING, PCWSTR};
     if !value.starts_with('@') {
         return value.to_owned();
     }
-    let source = HSTRING::from(value);
-    let mut expanded = vec![0u16; 1024];
-    // SAFETY: source is NUL-terminated; the buffer and its length are passed together.
-    let len = unsafe { ExpandEnvironmentStringsW(&source, Some(&mut expanded)) } as usize;
-    let expanded = if len == 0 || len > expanded.len() {
-        source.to_vec()
-    } else {
-        expanded[..len.saturating_sub(1)].to_vec()
-    };
-    let mut wide = expanded;
-    wide.push(0);
+    load_indirect(&expanded(value))
+}
+
+/// [`resolve_indirect`] for a value the folder `dir` gives: empty as well when the file isn't one
+/// to read for showing that folder ([`crate::windows::is_within_reach`]).
+pub fn resolve_indirect_in(value: &str, dir: &std::path::Path) -> String {
+    if !value.starts_with('@') {
+        return value.to_owned();
+    }
+    let expanded = expanded(value);
+    // The file as such, or `{file?resource}`.
+    let file = expanded.trim_start_matches(['@', '{', '"', ' ', '\t']);
+    if !crate::windows::is_within_reach(std::path::Path::new(file), dir) {
+        return String::new();
+    }
+    load_indirect(&expanded)
+}
+
+/// `value` with its environment variables expanded, whatever its length.
+fn expanded(value: &str) -> String {
+    use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
+    let source = windows::core::HSTRING::from(value);
+    let mut buf = vec![0u16; 1024];
+    loop {
+        // SAFETY: source is NUL-terminated; the buffer and its length are passed together.
+        let len = unsafe { ExpandEnvironmentStringsW(&source, Some(&mut buf)) } as usize;
+        if len > buf.len() {
+            buf.resize(len, 0);
+            continue;
+        }
+        return match len.checked_sub(1) {
+            Some(end) => String::from_utf16_lossy(&buf[..end]),
+            None => value.to_owned(),
+        };
+    }
+}
+
+/// The string `source` (`@file,-id`, expanded) names; empty when it can't be read.
+fn load_indirect(source: &str) -> String {
+    use windows::Win32::UI::Shell::SHLoadIndirectString;
+    use windows::core::PCWSTR;
+    let wide = arke_core::wide(source);
     let mut out = vec![0u16; 512];
     // SAFETY: `wide` is NUL-terminated; the output buffer is ours.
     match unsafe { SHLoadIndirectString(PCWSTR(wide.as_ptr()), &mut out, None) } {

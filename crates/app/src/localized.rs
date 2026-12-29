@@ -42,7 +42,7 @@ const MAX_INI: u64 = 64 * 1024;
 pub(crate) fn read(fs: &dyn arke_core::Fs, dir: &Path) -> Option<String> {
     let bytes = fs.read(&dir.join("desktop.ini"), MAX_INI).ok()?;
     let value = name_in(&decode(&bytes, ANSI).0)?;
-    let name = resolve(&value);
+    let name = resolve(&value, dir);
     let name = name.trim();
     (!name.is_empty()).then(|| name.to_owned())
 }
@@ -364,14 +364,14 @@ fn name_in(ini: &str) -> Option<String> {
 }
 
 /// `@file.dll,-123` read from the file's string table (environment variables expanded); any
-/// other value is the name itself.
+/// other value is the name itself. Empty for a file on another computer than the folder `dir`.
 #[cfg(windows)]
-fn resolve(value: &str) -> String {
-    crate::platform::sys::resolve_indirect_string(value)
+fn resolve(value: &str, dir: &Path) -> String {
+    crate::platform::sys::resolve_indirect_string(value, dir)
 }
 
 #[cfg(not(windows))]
-fn resolve(value: &str) -> String {
+fn resolve(value: &str, _: &Path) -> String {
     if value.starts_with('@') {
         String::new()
     } else {
@@ -669,6 +669,12 @@ mod tests {
             docs_name.as_deref().is_some_and(|n| !n.starts_with('@')),
             "{docs_name:?}"
         );
+        for (name, value) in [
+            ("Far", r"@\\arke.invalid\s\a.dll,-1"),
+            ("Pri", r"@{\\arke.invalid\s\a.pri?ms-resource://a/b}"),
+        ] {
+            assert_eq!(read(&fs, &write(name, value)), None, "{value}");
+        }
         assert_eq!(read(&fs, &root), None, "no desktop.ini");
         // Renamed: hidden and system as Windows keeps it, rewritten in place.
         let ini = plain.join("desktop.ini");

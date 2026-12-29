@@ -460,6 +460,81 @@ pub fn is_network_with(path: &Path, remote_drive: impl FnOnce(char) -> bool) -> 
     }
 }
 
+/// Which computer a path is on, by its text ([`whose`]).
+#[derive(Debug, PartialEq, Eq)]
+enum Whose {
+    /// This one.
+    Ours,
+    /// The server of that name (lowercase, with what a WebDAV one has behind it: `nas@ssl`), or a
+    /// mapped drive (`z:`) nothing is known about.
+    Server(String),
+    /// Written in a way that doesn't say.
+    Untold,
+}
+
+/// Which computer `path` is on. `share_of` gives the share behind a mapped drive's letter
+/// (uppercase; empty when it isn't known) and `None` for a drive of this computer. String work
+/// only.
+fn whose(path: &Path, share_of: &dyn Fn(char) -> Option<PathBuf>) -> Whose {
+    let text = path.to_string_lossy().replace('/', r"\");
+    let raw = [r"\\?\", r"\\.\", r"\??\"]
+        .iter()
+        .any(|start| text.starts_with(start));
+    // A step up may leave the drive there: what is before it isn't one.
+    if raw && text.split('\\').any(|part| part == "..") {
+        return Whose::Untold;
+    }
+    match network_hint(path) {
+        NetworkHint::Network => server_in(&text),
+        NetworkHint::Drive(letter) => {
+            share_of(letter).map_or(Whose::Ours, |share| {
+                match server_in(&share.to_string_lossy()) {
+                    Whose::Untold => Whose::Server(format!("{}:", letter.to_ascii_lowercase())),
+                    known => known,
+                }
+            })
+        }
+        NetworkHint::Not if raw => {
+            let volume = text[4..].get(..7);
+            if volume.is_some_and(|v| v.eq_ignore_ascii_case("Volume{"))
+                && !text.starts_with(r"\\.")
+            {
+                Whose::Ours
+            } else {
+                Whose::Untold
+            }
+        }
+        NetworkHint::Not => Whose::Ours,
+    }
+}
+
+/// The server a UNC path (with backslashes) is on.
+fn server_in(text: &str) -> Whose {
+    let rest = match text.get(..8) {
+        Some(head) if head.eq_ignore_ascii_case(r"\\?\UNC\") => &text[8..],
+        _ => text.strip_prefix(r"\\").unwrap_or_default(),
+    };
+    match rest.split('\\').next().map(str::trim) {
+        None | Some("" | "." | "?") => Whose::Untold,
+        Some(server) => Whose::Server(server.to_lowercase()),
+    }
+}
+
+/// Whether a file that something in the folder `dir` names (its icon, its name) is read for it:
+/// one on this computer, or on the server `dir` itself is on. Any other isn't asked for only
+/// because the folder is shown. `share_of` is as for [`whose`]. No disk or network access.
+pub fn is_within_reach(
+    file: &Path,
+    dir: &Path,
+    share_of: impl Fn(char) -> Option<PathBuf>,
+) -> bool {
+    match whose(file, &share_of) {
+        Whose::Ours => true,
+        Whose::Untold => false,
+        server @ Whose::Server(_) => whose(dir, &share_of) == server,
+    }
+}
+
 /// The `\\?\` form of an absolute path, which Windows' file functions take literally: no
 /// 260-character limit, and a trailing period or space, or a device name like `con`, stays part of
 /// the name instead of being stripped or turned into a device. `.` and `..` are resolved first,
@@ -1160,6 +1235,85 @@ mod tests {
             ("", false),
         ] {
             assert_eq!(is_network_with(Path::new(text), remote), network, "{text}");
+        }
+    }
+
+    /// `N` and `M` are mapped to shares of `nas`, `X` to one nothing is known about.
+    fn within_reach(file: &str, dir: &str) -> bool {
+        is_within_reach(Path::new(file), Path::new(dir), |letter| match letter {
+            'N' => Some(PathBuf::from(r"\\nas\public")),
+            'M' => Some(PathBuf::from(r"\\NAS\media")),
+            'X' => Some(PathBuf::new()),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn a_folder_reaches_files_of_this_computer() {
+        for file in [
+            r"C:\a.ico",
+            "d:/a.ico",
+            "C:a.ico",
+            r"\\?\C:\a.ico",
+            r"\\?\Volume{0f1e2d3c-0000-0000-0000-000000000000}\a.ico",
+            "shell32.dll",
+            r"..\a.ico",
+            r"C:\made\..\a.ico",
+            r"C:\??\UNC\nas\public\a.ico",
+        ] {
+            for dir in [r"C:\made", r"N:\made", r"\\nas\public"] {
+                assert!(within_reach(file, dir), "{file} from {dir}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_folder_reaches_its_own_server_alone() {
+        let on_nas = [
+            r"\\nas\public\a.ico",
+            "//NAS/media/a.ico",
+            r"\/nas/public/a.ico",
+            r"\\?\UNC\nas\public\a.ico",
+            r"//?/unc/Nas/public/a.ico",
+            r"N:\a.ico",
+            r"m:\a.ico",
+            r"\\?\N:\a.ico",
+        ];
+        for file in on_nas {
+            for dir in [r"\\nas\public\made", r"\\?\UNC\nas\b", r"N:\made", "m:/"] {
+                assert!(within_reach(file, dir), "{file} from {dir}");
+            }
+            for dir in [
+                r"C:\made",
+                r"\\other\public",
+                r"X:\made",
+                r"\\nas@ssl\public",
+            ] {
+                assert!(!within_reach(file, dir), "{file} from {dir}");
+            }
+        }
+        assert!(within_reach(r"X:\a.ico", r"x:\made"));
+        assert!(!within_reach(r"X:\a.ico", r"C:\made"));
+        assert!(within_reach(r"\\nas@SSL\dav\a.ico", r"\\nas@ssl\dav\made"));
+    }
+
+    #[test]
+    fn a_folder_reaches_no_file_whose_place_isnt_told() {
+        for file in [
+            r"\\.\UNC\nas\public\a.ico",
+            r"\\.\C:\a.ico",
+            r"\\?\GLOBALROOT\Device\Mup\nas\public\a.ico",
+            r"\??\UNC\nas\public\a.ico",
+            "/??/UNC/nas/public/a.ico",
+            r"\??\C:\a.ico",
+            r"\\?\C:\..\UNC\nas\public\a.ico",
+            r"\\?\Volume{0}\..\UNC\nas\public\a.ico",
+            r"\\",
+            r"\\\nas\public\a.ico",
+        ] {
+            for dir in [r"C:\made", r"\\nas\public", r"\\.\UNC\nas\public"] {
+                assert!(!within_reach(file, dir), "{file} from {dir}");
+            }
         }
     }
 

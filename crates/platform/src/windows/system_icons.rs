@@ -79,6 +79,9 @@ pub fn known_folder(id: &GUID, px: u32) -> Option<Thumbnail> {
 /// isn't waited for.
 pub fn drive(root: &Path, px: u32) -> Option<Thumbnail> {
     if !crate::windows::is_network_path(root) {
+        if crate::windows::drive_look::names_icon_elsewhere(root) {
+            return None;
+        }
         return icons::file_icon(root, px);
     }
     let mut info = SHSTOCKICONINFO {

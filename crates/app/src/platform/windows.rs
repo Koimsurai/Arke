@@ -1535,21 +1535,21 @@ impl Shell for WinShell {
                 }
                 continue;
             }
-            if open_group(&group) {
-                continue;
-            }
+            let group = open_group(&group);
             // Files from several folders that couldn't go together: each folder's files in one
             // call, as before #1979, so they never fare worse than they did.
-            let folders = crate::shell::open_groups(&group, |p| p.parent().map(Path::to_path_buf));
+            let folders = crate::shell::open_groups(group, |p| p.parent().map(Path::to_path_buf));
             // One folder: that is what was just tried.
             let several = folders.len() > 1;
             for part in folders {
-                if several && part.len() > 1 && open_group(&part) {
-                    continue;
-                }
+                let part = if several && part.len() > 1 {
+                    open_group(&part)
+                } else {
+                    &part
+                };
                 // No default verb for all of them (or the Shell refused): one by one, as
                 // before, so each gets its own error or "Open with" prompt.
-                for path in &part {
+                for path in part {
                     if let Err(error) = self.open(path, sort) {
                         failed.push((path.clone(), error));
                     }
@@ -4016,21 +4016,26 @@ fn records_as_recent(path: &Path) -> bool {
     !is_lnk(path) && !in_arke_temp(path, &std::env::temp_dir()) && !path.is_dir()
 }
 
-/// Hands `files` to their program in one call (`open_together`) and, when it went, lists them in
-/// Recent items as `open` does. False, with nothing started, when they couldn't go together.
-fn open_group(files: &[PathBuf]) -> bool {
-    if let Err(error) = open_together::open_together(files) {
-        log::debug!("could not open {} files together: {error:?}", files.len());
-        return false;
-    }
-    log::info!("opened {} files together", files.len());
-    for path in files.iter().filter(|p| records_as_recent(p)) {
+/// Hands `files` to their program together (`open_together`) and lists those that went in Recent
+/// items as `open` does. The ones left to open another way: all of them, with nothing started,
+/// when they couldn't go together.
+fn open_group(files: &[PathBuf]) -> &[PathBuf] {
+    let opened = match open_together::open_together(files) {
+        Ok(opened) => opened,
+        Err(error) => {
+            log::debug!("could not open {} files together: {error:?}", files.len());
+            return files;
+        }
+    };
+    log::info!("opened {opened} files together");
+    let (went, left) = files.split_at(opened);
+    for path in went.iter().filter(|p| records_as_recent(p)) {
         // As in `open`: File Explorer lists the files it opens in Recent items.
         let file = wide(path.as_os_str());
         // SAFETY: file is a NUL-terminated wide path that lives past the call.
         unsafe { SHAddToRecentDocs(SHARD_PATHW.0 as u32, Some(file.as_ptr().cast())) };
     }
-    true
+    left
 }
 
 /// Whether `path` is under Arke's folders in `temp`: `Arke` (holds the remote cache, see

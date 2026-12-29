@@ -2729,6 +2729,123 @@ fn only_what_is_about_servers_asks_for_one() {
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
 }
 
+/// The code that may join an item's name with `join` or `with_file_name`: how its files begin, on
+/// how many lines (`None`: on any), and why nothing can lead out of the folder there.
+const JOINS_NAMES_ITSELF: &[(&str, Option<usize>, &str)] = &[
+    (
+        "app/platform/",
+        None,
+        "files the system lists on this device",
+    ),
+    (
+        "app/remote_shell.rs",
+        Some(12),
+        "RemoteUrl::join and ArchivePath::join, which stay on the server and in the archive",
+    ),
+    (
+        "core/archive",
+        None,
+        "a place in an archive, and what is unpacked to the disk under the names \
+         safe_relative_path lets through",
+    ),
+    ("core/index", None, "the drives of this PC"),
+    ("core/link.rs", None, "where a link on the disk leads"),
+    ("core/mounts.rs", None, "where a drive is mounted"),
+    ("core/path.rs", None, "JoinName itself"),
+    ("core/takeover.rs", None, "programs on the disk"),
+    ("core/vcs", None, "working copies on the disk"),
+    ("core/verify.rs", None, "a copy on the disk"),
+    ("core/winfs", None, "what the disk itself lists"),
+    ("genfiles/", None, "a tool, for files on the disk"),
+    ("genicon/", None, "a tool, for files on the disk"),
+    ("indexd/", None, "the drives of this PC"),
+    ("platform/linux/", None, "files the system lists"),
+    ("platform/paths.rs", None, "Arke's own files"),
+    ("platform/windows/", None, "files the system lists"),
+    ("remote/hub.rs", Some(1), "RemoteUrl::join"),
+    ("xtask/", None, "a tool, for files on the disk"),
+];
+
+/// Whether `code` joins what is called like an item's name, or the path of one below a folder,
+/// with `join` or `with_file_name`.
+fn joins_a_name(code: &str) -> bool {
+    const NAMES: &[&str] = &[
+        "below",
+        "exe_name",
+        "file_name",
+        "n",
+        "name",
+        "new_name",
+        "rel",
+        "rest",
+    ];
+    [".join(", ".with_file_name("].into_iter().any(|call| {
+        code.match_indices(call).any(|(at, _)| {
+            let given = code[at + call.len()..].trim_start_matches(['&', '*']);
+            let end = given
+                .find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.'))
+                .unwrap_or(given.len());
+            given[..end]
+                .rsplit('.')
+                .next()
+                .is_some_and(|last| NAMES.contains(&last))
+        })
+    })
+}
+
+/// A server can list a folder called `D:`, and `Path::join` makes this PC's own drive D: of it: what
+/// was done there was done to the user's files. So names are joined with
+/// `arke_core::path::JoinName`, whose paths stay in the folder; code that only ever sees the disk,
+/// or joins with a type of its own, is listed in [`JOINS_NAMES_ITSELF`].
+#[test]
+fn names_are_joined_so_they_stay_in_the_folder() {
+    assert!(joins_a_name("let path = dir.join(&*entry.name);"));
+    assert!(joins_a_name("to: path.with_file_name(new_name),"));
+    assert!(joins_a_name("to.join(entry.file_name())"));
+    assert!(!joins_a_name("let path = dir.join_name(&*entry.name);"));
+    assert!(!joins_a_name("dir.join(local_name(&entry.name))"));
+    assert!(!joins_a_name("names.join(\", \")"));
+    let mut problems = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for (name, path) in workspace_sources() {
+        if name == "app/tests.rs" || name.starts_with("app/tests/") || name.ends_with("/tests.rs") {
+            continue;
+        }
+        let source = std::fs::read_to_string(&path).unwrap();
+        let found: Vec<String> = non_test_lines(&source)
+            .into_iter()
+            .filter(|(_, code, _)| joins_a_name(code))
+            .map(|(no, code, _)| format!("    {}: {}", no + 1, code.trim()))
+            .collect();
+        if found.is_empty() {
+            continue;
+        }
+        let listed = JOINS_NAMES_ITSELF
+            .iter()
+            .find(|(start, _, _)| name.starts_with(*start));
+        if let Some((start, _, _)) = listed {
+            seen.insert(*start);
+        }
+        let most = listed.map_or(Some(0), |(_, count, _)| *count);
+        if most.is_some_and(|count| count != found.len()) {
+            problems.push(format!(
+                "{name}: an item's name joined with join or with_file_name, which lead out of the \
+                 folder when it reads as a drive or a root. Use join_name or with_name \
+                 (arke_core::path::JoinName)\n{}",
+                found.join("\n")
+            ));
+        }
+    }
+    for (start, _, _) in JOINS_NAMES_ITSELF {
+        if !seen.contains(start) {
+            problems.push(format!(
+                "{start}: listed in JOINS_NAMES_ITSELF, but nothing there joins a name"
+            ));
+        }
+    }
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}
+
 /// The functions of `RemoteShell` that take a path and hand it on without asking where it is.
 const HANDED_ON_UNASKED: &[(&str, &str)] = &[
     (

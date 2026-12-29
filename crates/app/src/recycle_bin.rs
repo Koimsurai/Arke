@@ -54,6 +54,7 @@ use arke_core::filetype::{FileKind, kind_for_extension};
 use arke_core::filter::FieldMatch;
 use arke_core::format::{format_count, format_size};
 use arke_core::fs::{Fs, WatchEvent};
+use arke_core::path::JoinName as _;
 use arke_core::sort::{MAX_SORT_KEYS, SortColumn};
 use arke_core::{Entry, Selection};
 
@@ -1287,7 +1288,7 @@ impl RecycleBin {
         let owner = self.owner;
         let count = items.len();
         // Where each item was deleted from, to tell which of them a failed purge still holds.
-        let origins: Vec<PathBuf> = items.iter().map(|i| i.from.join(&i.name)).collect();
+        let origins: Vec<PathBuf> = items.iter().map(|i| i.from.join_name(&i.name)).collect();
         let (center_job, progress) = if job == Job::Purge {
             let subject = items.first().map(|item| (item.name.clone(), count));
             let (id, progress) = OpCenter::begin(cx, PURGE_VERB, subject);

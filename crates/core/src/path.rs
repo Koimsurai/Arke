@@ -11,6 +11,93 @@ use std::path::{Component, Path, PathBuf, Prefix};
 use crate::archive_path::{ArchivePath, in_archive};
 use crate::site::{Site, off_disk, site_of};
 
+/// The path of an item in a folder, from the name the folder lists it by.
+///
+/// `Path::join` takes a name that is a path of its own for one and drops the folder: `D:` listed
+/// by a Windows server would lead to this PC's own drive D:, `/etc` to the root. These never leave
+/// the folder, so they are what joins every name from a listing, a search, an archive or a rename.
+pub trait JoinName {
+    /// The item `name` of this folder; also one further down, by the names on the way with the
+    /// separator between them. What `Path::join` gives, except that a name which reads as a drive
+    /// or a root is a name all the same, `..` goes no higher than the folder, and what is in a
+    /// relative folder `D:` is below it (`D:\x`, not `D:x`). With no folder (an empty path), `name`
+    /// is the whole path.
+    #[must_use]
+    fn join_name(&self, name: impl AsRef<Path>) -> PathBuf;
+
+    /// The item called `name` in the folder this one is in: `Path::with_file_name`, joined as
+    /// [`Self::join_name`] does.
+    #[must_use]
+    fn with_name(&self, name: impl AsRef<Path>) -> PathBuf;
+}
+
+impl JoinName for Path {
+    fn join_name(&self, name: impl AsRef<Path>) -> PathBuf {
+        let name = name.as_ref();
+        if may_leave(self, name) {
+            join_inside(self, name)
+        } else {
+            self.join(name)
+        }
+    }
+
+    fn with_name(&self, name: impl AsRef<Path>) -> PathBuf {
+        match (self.file_name(), self.parent()) {
+            (Some(_), Some(folder)) => folder.join_name(name),
+            _ => self.join_name(name),
+        }
+    }
+}
+
+/// Whether `Path::join` may give a path outside `folder`. Asked for every row, so by the bytes
+/// alone; [`join_inside`] looks closer.
+fn may_leave(folder: &Path, name: &Path) -> bool {
+    let bytes = name.as_os_str().as_encoded_bytes();
+    let rooted = bytes
+        .first()
+        .is_some_and(|first| std::path::is_separator(char::from(*first)))
+        || bytes.get(1) == Some(&b':');
+    rooted || is_bare_drive(folder) || bytes.windows(2).any(|pair| pair == b"..")
+}
+
+/// `D:`, which `Path::join` puts nothing behind: the folder of that name, in a path below another.
+fn is_bare_drive(folder: &Path) -> bool {
+    cfg!(windows) && matches!(folder.as_os_str().as_encoded_bytes(), [_, b':'])
+}
+
+/// [`JoinName::join_name`] for the names `Path::join` may not be asked about.
+fn join_inside(folder: &Path, name: &Path) -> PathBuf {
+    if folder.as_os_str().is_empty() {
+        return name.to_path_buf();
+    }
+    let plain = name
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)));
+    if plain && !is_bare_drive(folder) {
+        return folder.join(name);
+    }
+    let text = name.to_string_lossy();
+    let mut names = Vec::new();
+    for part in text.split(std::path::is_separator) {
+        match part {
+            "" | "." => {}
+            ".." => {
+                names.pop();
+            }
+            part => names.push(part),
+        }
+    }
+    let mut out = folder.as_os_str().to_owned();
+    for part in names {
+        // Not `PathBuf::push`, which is what drops the folder.
+        if !ends_with_separator(Path::new(&out)) {
+            out.push(std::path::MAIN_SEPARATOR_STR);
+        }
+        out.push(part);
+    }
+    PathBuf::from(out)
+}
+
 /// Turns path bar input into an absolute path. String handling only; never touches the
 /// file system (network paths could block). Environment variables are expanded in the app
 /// layer since that needs the Windows API.
@@ -97,6 +184,10 @@ pub fn normalize(path: &Path) -> PathBuf {
                 if out.parent().is_some() {
                     out.pop();
                 }
+            }
+            // A folder `D:` in an archive, in the path people see.
+            Component::Normal(name) if matches!(name.as_encoded_bytes(), [_, b':', ..]) => {
+                out = out.join_name(name);
             }
             other => out.push(other.as_os_str()),
         }
@@ -613,9 +704,10 @@ pub fn path_move(from: &Path, to: &Path) -> Option<PathMove> {
 pub fn apply_move(base: &Path, step: &PathMove) -> Option<PathBuf> {
     let levels = match step {
         PathMove::Down(names) => {
-            let mut out = base.to_path_buf();
-            out.extend(names);
-            return Some(out);
+            let down = names
+                .iter()
+                .fold(base.to_path_buf(), |at, name| at.join_name(name));
+            return Some(down);
         }
         PathMove::Up(levels) => *levels,
     };
@@ -764,6 +856,129 @@ mod tests {
         );
         assert_eq!(split_hidden_extension(".gitignore"), (".gitignore", ""));
         assert_eq!(split_hidden_extension("README"), ("README", ""));
+    }
+
+    /// `folder` and `name` joined, as it is written: comparing paths overlooks some differences.
+    fn joined(folder: &str, name: &str) -> String {
+        let path = Path::new(folder).join_name(name);
+        path.to_str().unwrap().to_owned()
+    }
+
+    #[test]
+    fn a_name_never_leads_out_of_its_folder() {
+        for (name, path) in [
+            ("D:", r"C:\a\D:"),
+            ("D:x", r"C:\a\D:x"),
+            (r"D:\x", r"C:\a\D:\x"),
+            (r"C:\x", r"C:\a\C:\x"),
+            ("/etc", r"C:\a\etc"),
+            (r"\x", r"C:\a\x"),
+            (r"\\srv", r"C:\a\srv"),
+            (r"\\srv\share\x", r"C:\a\srv\share\x"),
+            (r"\\?\C:\x", r"C:\a\?\C:\x"),
+            ("..", r"C:\a"),
+            (r"..\..\x", r"C:\a\x"),
+            (r"b\..\..\x", r"C:\a\x"),
+        ] {
+            assert_eq!(joined(r"C:\a", name), path, "{name}");
+        }
+        assert!(same(
+            &Path::new(r"C:\a").join_name("."),
+            Path::new(r"C:\a\.")
+        ));
+        assert_eq!(joined(r"C:\", "D:"), r"C:\D:");
+        assert_eq!(joined(r"\\nas\share", "D:"), r"\\nas\share\D:");
+        // The folder of that name, on the way to what is in it.
+        assert_eq!(joined("D:", "x"), r"D:\x");
+        // No folder: a hit of a search of the whole PC.
+        assert_eq!(joined("", r"C:\x\y"), r"C:\x\y");
+    }
+
+    #[test]
+    fn ordinary_names_join_as_the_standard_library_does() {
+        for folder in [
+            r"C:\a",
+            r"C:\",
+            r"C:\a\",
+            r"\\nas\share",
+            "sftp://u@h/p",
+            "a",
+            "",
+        ] {
+            for name in [
+                "a.txt",
+                "a b",
+                ".git",
+                "a..b.txt",
+                "...",
+                "字.txt",
+                "é",
+                "😀",
+                "ab:stream",
+                r"sub\a.txt",
+                "sub/a.txt",
+                "a",
+                "",
+            ] {
+                let plain = Path::new(folder).join(name);
+                assert_eq!(
+                    joined(folder, name),
+                    plain.to_str().unwrap(),
+                    "{folder} {name}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_name_beside_another_stays_in_the_folder() {
+        let beside = |path: &str, name: &str| Path::new(path).with_name(name);
+        assert_eq!(beside(r"C:\a\b.txt", "c.txt"), Path::new(r"C:\a\c.txt"));
+        assert_eq!(beside(r"C:\a\b.txt", "D:").to_str(), Some(r"C:\a\D:"));
+        let on_server = beside("sftp://u@h/old", "D:");
+        assert_eq!(
+            crate::site::canonical(on_server),
+            Path::new("sftp://u@h/D:")
+        );
+    }
+
+    /// A Windows server lists its drives as folders (#3225).
+    #[test]
+    fn a_servers_folder_named_like_a_drive_is_on_the_server() {
+        let root = Path::new("sftp://u@h");
+        let drive = crate::site::canonical(root.join_name("D:"));
+        assert_eq!(drive.to_str(), Some("sftp://u@h/D:"));
+        let url = crate::remote::RemoteUrl::from_path(&drive).unwrap();
+        assert_eq!((url.path.as_str(), url.name()), ("/D:", Some("D:")));
+        assert_eq!(url.to_path(), drive);
+        assert_eq!(drive.parent(), Some(root));
+        assert_eq!(parent(&drive).as_deref(), Some(root));
+        assert_eq!(leaf_name(&drive).as_deref(), Some("D:"));
+        assert_eq!(key(&root.join_name("D:")), "sftp://u@h/D:");
+        assert!(is_within(&drive.join_name("x"), &drive));
+        assert_eq!(normalize(&drive), drive);
+        assert_eq!(
+            breadcrumbs(&drive.join_name("x")),
+            [
+                ("h".to_owned(), root.to_path_buf()),
+                ("D:".to_owned(), drive.clone()),
+                ("x".to_owned(), PathBuf::from("sftp://u@h/D:/x")),
+            ]
+        );
+        // Going the same way in the other pane.
+        let step = path_move(root, &drive.join_name("x")).unwrap();
+        assert_eq!(step, down(&["D:", "x"]));
+        let there = apply_move(Path::new("sftp://u@other/p"), &step).unwrap();
+        assert_eq!(there, Path::new("sftp://u@other/p/D:/x"));
+        assert_eq!(apply_move(&drive, &PathMove::Up(1)).as_deref(), Some(root));
+    }
+
+    #[test]
+    fn an_archives_folder_named_like_a_drive_is_in_the_archive() {
+        let folder = Path::new("archive://C:/docs/pack.zip!").join_name("D:");
+        let place = ArchivePath::from_path(&folder).unwrap();
+        assert_eq!(place.name(), "D:");
+        assert_eq!(place.file(), Path::new(r"C:\docs\pack.zip"));
     }
 
     fn down(names: &[&str]) -> PathMove {
@@ -1283,7 +1498,21 @@ mod tests {
 mod unix_tests {
     use std::path::{Path, PathBuf};
 
-    use super::{breadcrumbs, resolve_input};
+    use super::{JoinName as _, breadcrumbs, resolve_input};
+
+    #[test]
+    fn a_name_never_leads_out_of_its_folder() {
+        let folder = Path::new("/home/me");
+        let joined = |name: &str| folder.join_name(name).to_str().unwrap().to_owned();
+        for name in ["a.txt", "D:", "D:x", r"C:\x", r"\\srv", "a..b", "字", ""] {
+            assert_eq!(joined(name), folder.join(name).to_str().unwrap(), "{name}");
+        }
+        assert_eq!(joined("/etc"), "/home/me/etc");
+        assert_eq!(joined(".."), "/home/me");
+        assert_eq!(joined("../../etc"), "/home/me/etc");
+        assert_eq!(Path::new("").join_name("/a/b"), Path::new("/a/b"));
+        assert_eq!(folder.with_name("/etc"), Path::new("/home/etc"));
+    }
 
     #[test]
     fn crumbs_start_at_the_file_system_root() {

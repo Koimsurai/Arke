@@ -31,6 +31,7 @@ use std::time::{Duration, Instant};
 
 use arke_core::Gen;
 use arke_core::entry::{CloudSync, Entry, EntryKind, holds_placeholders};
+use arke_core::path::JoinName as _;
 use gpui::{Context, Task, Window};
 
 use super::{AppEvent, Explorer, spawn_thread};
@@ -688,7 +689,7 @@ impl Explorer {
         spawn_thread("cloud-stat-again", move || {
             let now: Vec<Entry> = names
                 .iter()
-                .filter_map(|name| fs.stat(&dir.join(&**name)).ok())
+                .filter_map(|name| fs.stat(&dir.join_name(&**name)).ok())
                 .collect();
             let upserts = changed_cloud_attributes(&entries, &now, show_hidden);
             if !upserts.is_empty() {

@@ -61,6 +61,7 @@ use arke_core::filetype::{
     sniffed_kind, wants_system_icon, wants_type_icon, wants_url_icon,
 };
 use arke_core::loader::Loader;
+use arke_core::path::JoinName as _;
 use arke_core::recent::Recent;
 use arke_core::thumb_cache::{ThumbCache, ThumbKey};
 use arke_core::thumbs::{
@@ -579,7 +580,7 @@ impl MediaKey {
     /// Like [`Self::for_entry`], with thumbnails decoded at `thumbnail_px` (`None`: no
     /// thumbnails). `entry.name` may be a nested tree row's relative path.
     pub(crate) fn sized(dir: &Path, entry: &Entry, thumbnail_px: Option<u32>) -> Option<Self> {
-        Self::at(dir.join(&*entry.name), entry, thumbnail_px)
+        Self::at(dir.join_name(&*entry.name), entry, thumbnail_px)
     }
 
     /// Key for the file at `path` (whose listing entry is `entry`).
@@ -694,7 +695,7 @@ impl MediaKey {
             && can_device_thumbnail(entry)
             && arke_core::remote::RemoteUrl::from_path(dir).is_some_and(|url| url.scheme.is_mtp())
         {
-            let path = dir.join(&*entry.name);
+            let path = dir.join_name(&*entry.name);
             if !has_no_preview(&path, entry) {
                 return Some(Self {
                     path,
@@ -743,7 +744,7 @@ impl MediaKey {
         if !Self::shows_pictures(entry) {
             return None;
         }
-        let path = dir.join(&*entry.name);
+        let path = dir.join_name(&*entry.name);
         let pictures = !has_no_preview(&path, entry);
         pictures.then_some(Self {
             path,
@@ -1189,7 +1190,7 @@ fn folder_pictures(
         if photos.len() == arke_core::folder_pictures::MAX_PICTURES {
             break;
         }
-        let path = dir.join(&*entry.name);
+        let path = dir.join_name(&*entry.name);
         let by_windows = arke_core::folder_pictures::made_by_windows(entry);
         let key = MediaKey {
             path: path.clone(),

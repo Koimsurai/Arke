@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use arke_core::path::JoinName as _;
 use arke_core::{Entry, NavKind, SearchHit, Selection};
 use gpui::{App, Context, KeyDownEvent, MouseDownEvent, Pixels, ScrollStrategy, Window};
 
@@ -749,12 +750,12 @@ impl Explorer {
         if self.search.mode {
             let results = self.search.results.as_ref()?;
             let hit = results.hits.get(ix)?;
-            Some((results.root.join(&*hit.rel), hit.entry.is_dir_like()))
+            Some((results.root.join_name(&*hit.rel), hit.entry.is_dir_like()))
         } else {
             let model = self.model.as_ref()?;
             let view = self.view()?;
             let entry = view.get(ix)?;
-            Some((model.path.join(&*entry.name), entry.is_dir_like()))
+            Some((model.path.join_name(&*entry.name), entry.is_dir_like()))
         }
     }
 

@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use arke_core::archive::ArchiveError;
+use arke_core::path::JoinName as _;
 use gpui::Context;
 
 use super::{Compression, ExtractJob, Extraction};
@@ -300,7 +301,7 @@ impl Explorer {
             return false;
         }
         let op = FileOp::Move {
-            sources: vec![parent.join(name)],
+            sources: vec![parent.join_name(name)],
             dest: parent,
         };
         let pane = cx.entity_id();
@@ -342,7 +343,7 @@ impl Explorer {
         let name = super::file_name_of(&work.archive);
         let (job, progress) = OpCenter::begin(cx, "op.extract", Some((name.clone(), 1)));
         let op = FileOp::Move {
-            sources: vec![work.parent.join(&name)],
+            sources: vec![work.parent.join_name(&name)],
             dest: work.parent.clone(),
         };
         let pane = cx.entity_id();

@@ -25,7 +25,7 @@ use std::time::SystemTime;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
-use crate::path::{child_key, key};
+use crate::path::{JoinName as _, child_key, key};
 use crate::site::off_disk;
 
 /// Longest name of a tag, in characters: it is read at a glance beside a file's name.
@@ -877,12 +877,9 @@ impl TagItems {
 
 /// `path`, which is `from` or below it, with `to` in the place of `from`.
 fn onto(path: &Path, from: &Path, to: &Path) -> PathBuf {
-    let rest: PathBuf = path.components().skip(from.components().count()).collect();
-    if rest.as_os_str().is_empty() {
-        to.to_path_buf()
-    } else {
-        to.join(rest)
-    }
+    path.components()
+        .skip(from.components().count())
+        .fold(to.to_path_buf(), |at, name| at.join_name(name))
 }
 
 fn line_of(item: &Item) -> Line {

@@ -36,6 +36,7 @@ use arke_core::index::{IndexHit, ItemSink, RootDrive};
 use arke_core::index_query::{self as iq, BestBy, NameMatch, Wanted};
 use arke_core::index_service::{IndexOptions, IndexService, IndexSet, IndexStatus, OpenSearches};
 use arke_core::journal::Journal;
+use arke_core::path::JoinName as _;
 use gpui::{App, AppContext, Context, Entity, Global, Subscription, Task};
 
 use crate::settings::SettingsStore;
@@ -1306,7 +1307,7 @@ pub(crate) fn distinct_volumes(
             };
             // Past `C:` and `\`.
             let rest: PathBuf = folder.components().skip(2).collect();
-            folder = base.join(rest);
+            folder = base.join_name(rest);
         }
         folder
     };

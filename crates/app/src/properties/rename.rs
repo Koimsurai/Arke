@@ -8,6 +8,7 @@
 //! this window, in a dialog with the list's words and keys.
 
 use arke_core::filetype::{FileKind, file_kind};
+use arke_core::path::JoinName as _;
 use gpui::{
     AnyElement, App, ClickEvent, Context, MouseDownEvent, Window, anchored, deferred, point,
     prelude::*, px,
@@ -146,7 +147,7 @@ impl Properties {
         match end.result {
             Ok(OpOutcome::Done) => {
                 self.name_error = None;
-                let to = path.with_file_name(new_name);
+                let to = path.with_name(new_name);
                 // Tabs showing the folder (or one under it) follow it (#690), and so do the
                 // favorites.
                 crate::workspace::follow_own_renames(&[(path.clone(), to.clone())], cx);

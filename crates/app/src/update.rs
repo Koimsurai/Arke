@@ -23,6 +23,7 @@
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 
+use arke_core::path::JoinName as _;
 use gpui::{App, Global};
 use sha2::{Digest, Sha256};
 
@@ -519,7 +520,7 @@ pub(crate) fn download_to(
     progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
 ) -> Result<PathBuf, UpdateError> {
     std::fs::create_dir_all(dir)?;
-    let target = dir.join(&release.exe_name);
+    let target = dir.join_name(&release.exe_name);
     let part = part_path(&target);
     for entry in std::fs::read_dir(dir)?.flatten() {
         let path = entry.path();

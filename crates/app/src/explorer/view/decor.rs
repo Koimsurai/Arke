@@ -27,6 +27,7 @@ use arke_core::entry::CloudStatus;
 use arke_core::filetype::FileKind;
 use arke_core::index_query::{Clock, Query};
 use arke_core::name_words::NameWords;
+use arke_core::path::JoinName as _;
 use arke_core::tags::Tag;
 use arke_core::vcs::VcsStatus;
 use gpui::{
@@ -293,7 +294,7 @@ impl Explorer {
         let keys: Vec<Option<MediaKey>> = hits
             .iter()
             .map(|hit| {
-                let path = root.join(&*hit.name);
+                let path = root.join_name(&*hit.name);
                 // The index may be behind on which files are only in the cloud, and reading one
                 // for its icon would download it: there only the folder shown is sure.
                 let sure = !is_nested(hit) || !self.in_cloud(&path);
@@ -325,7 +326,7 @@ impl Explorer {
         hits.iter()
             .map(|hit| {
                 let name: Arc<str> = Arc::from(arke_core::tree::leaf(&hit.name));
-                root.join(&*hit.name)
+                root.join_name(&*hit.name)
                     .parent()
                     .is_some_and(|dir| self.cut_flags_in(dir, &[name], cx) == [true])
             })

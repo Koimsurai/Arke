@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use arke_core::path::JoinName as _;
 use arke_core::{
     DirModel, DirService, Entry, Fs, Gen, History, IoEvent, ListTiming, NavKind, NavPage,
     SearchResults, SearchService, Selection, SortSpec,
@@ -1479,7 +1480,9 @@ pub(crate) fn short_path(path: &Path) -> String {
     if parts.len() <= 3 {
         return path.display().to_string();
     }
-    let tail: PathBuf = parts[parts.len() - 2..].iter().collect();
+    let tail = parts[parts.len() - 2..]
+        .iter()
+        .fold(PathBuf::new(), |tail, part| tail.join_name(part));
     format!("…{}{}", std::path::MAIN_SEPARATOR, tail.display())
 }
 

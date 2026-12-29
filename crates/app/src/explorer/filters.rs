@@ -28,6 +28,7 @@ use arke_core::filter::NameHits;
 use arke_core::index_query::{
     self as iq, DatePreset, Facet, FacetState, Query, SizePreset, TypeFilter,
 };
+use arke_core::path::JoinName as _;
 use arke_core::site::{Site, site_of};
 use arke_core::{Entry, Gen, SortSpec};
 use gpui::{
@@ -1031,7 +1032,7 @@ impl Reading {
             if self.cancel.load(Ordering::Relaxed) {
                 return None;
             }
-            let (path, size) = (self.dir.join(&*entry.name), entry.size);
+            let (path, size) = (self.dir.join_name(&*entry.name), entry.size);
             let file = Match { similar, at, entry };
             Some(self.reader.read(&*self.fs, path, size, file, &self.cancel))
         })

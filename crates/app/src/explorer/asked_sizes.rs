@@ -20,6 +20,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use arke_core::path::JoinName as _;
 use gpui::Context;
 
 use super::sizes::{FolderSize, Total, TotalWalk};
@@ -106,7 +107,7 @@ impl Explorer {
             self.asked_sizes.dir = Some(dir.clone());
         }
         // A row of an expanded folder is named by its path from the folder shown.
-        let paths: Vec<PathBuf> = names.iter().map(|n| dir.join(&**n)).collect();
+        let paths: Vec<PathBuf> = names.iter().map(|n| dir.join_name(&**n)).collect();
         let by_path: HashMap<PathBuf, Arc<str>> =
             paths.iter().cloned().zip(names.iter().cloned()).collect();
         for name in names {
@@ -144,7 +145,7 @@ impl Explorer {
             return;
         }
         if let Some(bytes) = bytes {
-            let path = dir.join(&*name);
+            let path = dir.join_name(&*name);
             self.preview
                 .update(cx, |p, cx| p.take_folder_total(&path, bytes, cx));
         }
@@ -172,7 +173,7 @@ impl Explorer {
         }
         let name = self.view().and_then(|list| {
             list.iter()
-                .find(|e| e.is_dir_like() && dir.join(&*e.name) == path)
+                .find(|e| e.is_dir_like() && dir.join_name(&*e.name) == path)
                 .map(|e| Arc::clone(&e.name))
         });
         let Some(name) = name else {
@@ -191,7 +192,11 @@ impl Explorer {
     /// takes them up again without a new walk.
     pub(super) fn refresh_asked_sizes(&mut self, cx: &mut Context<Self>) {
         if let Some(dir) = self.asked_sizes.dir.take() {
-            let folders = self.asked_sizes.sizes.keys().map(|name| dir.join(&**name));
+            let folders = self
+                .asked_sizes
+                .sizes
+                .keys()
+                .map(|name| dir.join_name(&**name));
             super::sizes::outdate(folders, cx);
         }
         self.asked_sizes.clear();

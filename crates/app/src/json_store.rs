@@ -26,6 +26,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
+use arke_core::path::JoinName as _;
 use gpui::{App, Context, Entity, Global, Subscription, Task};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -130,7 +131,7 @@ pub(crate) fn keep_aside(path: &Path) -> io::Result<()> {
         .map_or(0, |since| since.as_secs());
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(format!(".unreadable-{secs}"));
-    let copy = path.with_file_name(name);
+    let copy = path.with_name(name);
     match std::fs::copy(path, &copy) {
         Ok(_) => {
             log::warn!(

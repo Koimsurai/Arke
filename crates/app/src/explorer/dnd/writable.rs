@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use arke_core::path::JoinName as _;
+
 /// The most files looked at while a drop is handled: one look is some microseconds on a local
 /// disk, and programs that do this hand over a few.
 const MOST: usize = 64;
@@ -56,7 +58,7 @@ impl Writable {
     /// dropped. `landed` is what the copied items are called there. Background thread.
     pub(crate) fn unlock_copies(&self, dest: &Path, landed: &[Arc<str>]) {
         for name in landed {
-            let copy = dest.join(&**name);
+            let copy = dest.join_name(&**name);
             let ext = copy.extension();
             let Ok(meta) = std::fs::metadata(&copy) else {
                 continue;

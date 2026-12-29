@@ -29,7 +29,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use arke_core::fs::Fs;
-use arke_core::path::{is_within, key as path_key};
+use arke_core::path::{JoinName as _, is_within, key as path_key};
 use arke_core::site::off_disk;
 use arke_core::{Entry, EntryKind};
 
@@ -301,7 +301,7 @@ impl Scanner<'_> {
         existing: &Entry,
         folder: &Path,
     ) -> Option<Node> {
-        let target = folder.join(&*existing.name);
+        let target = folder.join_name(&*existing.name);
         if merges(incoming, existing) && may_enter(self.fs, source, &target, existing) {
             // Both folders must be read to know what meets what inside; one that can't be read
             // is asked about as a whole instead (kept as both or skipped).
@@ -350,8 +350,8 @@ impl Scanner<'_> {
             if self.cancelled() {
                 return None;
             }
-            let child = source.join(&*entry.name);
-            let child_rel = Path::new(rel).join(&*entry.name);
+            let child = source.join_name(&*entry.name);
+            let child_rel = Path::new(rel).join_name(&*entry.name);
             let child_rel = child_rel.to_string_lossy();
             match there.get(&entry.name) {
                 None => {
@@ -559,7 +559,7 @@ impl<'a> Settling<'a> {
                     Choice::Replace => {
                         self.items.push(placed(source, folder, Landing::Replaces));
                         self.replaced.push(Seen {
-                            path: folder.join(&name),
+                            path: folder.join_name(&name),
                             size: conflict.existing.size,
                             modified: conflict.existing.modified,
                         });

@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::NavKind;
-use arke_core::path::{PathMove, apply_move, path_move};
+use arke_core::path::{JoinName as _, PathMove, apply_move, path_move};
 use gpui::{App, ClickEvent, Context, Entity, Subscription, Task, Window, prelude::*};
 
 use super::Workspace;
@@ -923,7 +923,7 @@ fn find_subfolder(
             .ok()?
             .filter_map(Result::ok)
             .find(|e| e.is_dir_like() && *e.sort_key == *want.as_str())?;
-        dir.push(&*found.name);
+        dir = dir.join_name(&*found.name);
     }
     Some(dir)
 }

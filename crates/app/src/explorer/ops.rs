@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use arke_core::Selection;
 use arke_core::archive_path::{holding_file, in_archive};
+use arke_core::path::JoinName as _;
 use arke_core::site::off_disk;
 use gpui::{App, Context, KeyBinding, ScrollStrategy, Window, actions};
 
@@ -1242,7 +1243,7 @@ fn source_of(settled: &SettledOp, path: &Path) -> PathBuf {
             let target = item.target().filter(|target| is_within(path, target))?;
             // Component by component: joining an empty path would end it in a separator.
             let inside = path.components().skip(target.components().count());
-            Some(inside.fold(item.source.clone(), |at, part| at.join(part)))
+            Some(inside.fold(item.source.clone(), |at, part| at.join_name(part)))
         })
         .unwrap_or_else(|| path.to_path_buf())
 }
@@ -1305,8 +1306,9 @@ fn rerun_of(settled: &SettledOp, lost: &[PathBuf]) -> Option<SettledOp> {
                 continue;
             };
             let depth = item.source.components().count();
-            let rel: PathBuf = path.components().skip(depth).collect();
-            let Some(folder) = target.join(rel).parent().map(Path::to_path_buf) else {
+            let inside = path.components().skip(depth);
+            let there = inside.fold(target, |at, part| at.join_name(part));
+            let Some(folder) = there.parent().map(Path::to_path_buf) else {
                 continue;
             };
             if is_move {
@@ -1442,10 +1444,10 @@ fn renamed_paths(
     result: &Result<OpOutcome, ShellError>,
 ) -> Vec<(PathBuf, PathBuf)> {
     let asked = match op {
-        FileOp::Rename { path, new_name } => vec![(path.clone(), path.with_file_name(new_name))],
+        FileOp::Rename { path, new_name } => vec![(path.clone(), path.with_name(new_name))],
         FileOp::RenameMany { items } => items
             .iter()
-            .map(|(path, new_name)| (path.clone(), path.with_file_name(new_name)))
+            .map(|(path, new_name)| (path.clone(), path.with_name(new_name)))
             .collect(),
         _ => return Vec::new(),
     };
@@ -1685,14 +1687,17 @@ impl Explorer {
                 .collect();
         }
         if let Some((model, picked)) = self.level_pick() {
-            return vec![(model.path.join(&*picked.name), Arc::clone(&picked.name))];
+            return vec![(
+                model.path.join_name(&*picked.name),
+                Arc::clone(&picked.name),
+            )];
         }
         let (Some(model), Some(view)) = (self.model.as_ref(), self.view()) else {
             return Vec::new();
         };
         view.iter()
             .filter(|e| self.selection.contains(&e.name))
-            .map(|e| (model.path.join(&*e.name), Arc::clone(&e.name)))
+            .map(|e| (model.path.join_name(&*e.name), Arc::clone(&e.name)))
             .collect()
     }
 
@@ -2403,7 +2408,7 @@ impl Explorer {
             // A new file of a type: given its start before it shows to be renamed (#735).
             if let (Ok(OpOutcome::Done), Some(fill), FileOp::NewFile { parent, name }) =
                 (&result, &follow.fill, &op)
-                && let made = made_item(undo.as_ref(), &parent.join(name))
+                && let made = made_item(undo.as_ref(), &parent.join_name(name))
                 && let Err(e) = env.shell.fill_new_file(&made, fill)
             {
                 log::warn!("new {name}: not filled: {e}");

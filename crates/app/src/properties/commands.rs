@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use arke_core::EntryKind;
+use arke_core::path::JoinName as _;
 use arke_core::takeover::Target;
 use gpui::{App, Context, Window};
 
@@ -349,7 +350,7 @@ fn descendants(fs: &dyn arke_core::Fs, root: &Path) -> Vec<PathBuf> {
             continue;
         };
         for entry in entries.flatten() {
-            let path = dir.join(&*entry.name);
+            let path = dir.join_name(&*entry.name);
             match entry.kind {
                 EntryKind::Dir => {
                     stack.push(path.clone());

@@ -19,6 +19,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use arke_core::path::JoinName as _;
 use arke_core::{Entry, NavKind, SearchHit, SearchResults, Selection};
 use gpui::{Bounds, Context, Modifiers, Pixels, ScrollStrategy, point, px};
 
@@ -185,7 +186,7 @@ impl Explorer {
         let Some(results) = self.search.results.as_ref() else {
             return Vec::new();
         };
-        let at = |hit: &Arc<SearchHit>| (results.root.join(&*hit.rel), Arc::clone(hit));
+        let at = |hit: &Arc<SearchHit>| (results.root.join_name(&*hit.rel), Arc::clone(hit));
         if !self.search_pick.picked {
             return self
                 .search_hit(self.search.cursor)
@@ -612,7 +613,7 @@ impl Explorer {
         let Some(root) = self.search.results.as_ref().map(|r| r.root.clone()) else {
             return;
         };
-        let path = root.join(&*hit.rel);
+        let path = root.join_name(&*hit.rel);
         if let Some(parent) = path.parent() {
             self.navigate_selecting(
                 parent.to_path_buf(),

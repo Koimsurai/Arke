@@ -25,6 +25,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use arke_core::path::JoinName as _;
 use arke_core::recent::Recent;
 use arke_core::{Entry, Gen, SearchColumn};
 use gpui::{
@@ -773,7 +774,7 @@ impl Explorer {
             let found = missing
                 .into_iter()
                 .map(|name| {
-                    let target = fs.read_link(&dir.join(&*name)).ok();
+                    let target = fs.read_link(&dir.join_name(&*name)).ok();
                     (name, target)
                 })
                 .collect();

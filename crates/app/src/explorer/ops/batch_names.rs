@@ -25,6 +25,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::Fs;
+use arke_core::path::JoinName as _;
 use arke_core::site::off_disk;
 use arke_core::tree;
 
@@ -69,7 +70,7 @@ impl BatchRename {
         let items = items
             .into_iter()
             .map(|(row, ext, is_dir)| {
-                let path = dir.join(&*row);
+                let path = dir.join_name(&*row);
                 let parent = tree::parent(&row).unwrap_or_default();
                 let folder = known.get(parent).copied().unwrap_or_else(|| {
                     // The path's own: a search hit's row at the top of a drive says "C:" only.
@@ -134,8 +135,7 @@ impl BatchRename {
             .collect();
         let clash = renames.iter().any(|(path, name)| {
             let folder = path.parent().unwrap_or_else(|| Path::new(""));
-            !own.contains(&(folder, name.to_lowercase()))
-                && fs.stat(&path.with_file_name(name)).is_ok()
+            !own.contains(&(folder, name.to_lowercase())) && fs.stat(&path.with_name(name)).is_ok()
         });
         if !clash {
             return None;

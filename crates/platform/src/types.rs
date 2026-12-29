@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use arke_core::failure::FailReason;
+use arke_core::path::JoinName as _;
 
 /// The window a dialog or an operation belongs to, so the system can parent its dialogs to it and
 /// keep them in front: on Windows, its HWND. Shared code only gets one (`shell::window_ref` in the app) and
@@ -468,7 +469,7 @@ impl Undo {
         match self {
             Self::PutBack(items) => items
                 .iter()
-                .flat_map(|item| [PathBuf::from(&item.now), item.parent.join(&item.name)])
+                .flat_map(|item| [PathBuf::from(&item.now), item.parent.join_name(&item.name)])
                 .collect(),
             Self::Remove(paths) => paths.clone(),
         }
@@ -524,8 +525,10 @@ impl Placed {
     /// Where it lands; `None` for a duplicate, whose name the system picks.
     pub fn target(&self) -> Option<PathBuf> {
         match &self.landing {
-            Landing::Renamed(name) => Some(self.folder.join(name)),
-            Landing::Free | Landing::Replaces => Some(self.folder.join(self.source.file_name()?)),
+            Landing::Renamed(name) => Some(self.folder.join_name(name)),
+            Landing::Free | Landing::Replaces => {
+                Some(self.folder.join_name(self.source.file_name()?))
+            }
             Landing::Duplicate => None,
         }
     }

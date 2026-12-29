@@ -25,6 +25,7 @@
 use std::collections::VecDeque;
 use std::path::PathBuf;
 
+use arke_core::path::JoinName as _;
 use gpui::{
     App, ClickEvent, Context, FocusHandle, KeyBinding, KeyDownEvent, KeyUpEvent, SharedString,
     Window, actions, anchored, deferred, point, prelude::*, px,
@@ -709,7 +710,7 @@ impl Explorer {
         use arke_core::filetype::{FileKind, file_kind, kind_for_extension};
         let (path, name) = match op {
             FileOp::NewFolder { .. } => return FileKind::Folder,
-            FileOp::NewFile { parent, name } => (parent.join(name), name.clone()),
+            FileOp::NewFile { parent, name } => (parent.join_name(name), name.clone()),
             FileOp::Rename { path, .. } => (path.clone(), item_name(path)),
             FileOp::RenameMany { items } => match items.first() {
                 Some((path, _)) => (path.clone(), item_name(path)),

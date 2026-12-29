@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use arke_core::archive::{archive_kind, folder_name_for};
-use arke_core::path::shown_name;
+use arke_core::path::{JoinName as _, shown_name};
 use arke_remote::mtp::Access;
 use gpui::{App, Context, MouseDownEvent, Pixels, Point, Window, point};
 
@@ -161,7 +161,7 @@ impl Explorer {
         };
         view.iter()
             .filter(|e| self.selection.contains(&e.name))
-            .map(|e| (model.path.join(&*e.name), e.is_dir_like()))
+            .map(|e| (model.path.join_name(&*e.name), e.is_dir_like()))
             .collect()
     }
 

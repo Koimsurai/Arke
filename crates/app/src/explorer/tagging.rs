@@ -31,6 +31,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
+use arke_core::path::JoinName as _;
 use arke_core::tags::{Tag, TagColor, TagId, TagItems, row_key};
 use arke_core::{Entry, Gen, Location};
 use gpui::{App, Context, SharedString, Window};
@@ -282,7 +283,10 @@ impl Explorer {
             TagStore::try_global(cx),
         ) && !arke_core::site::off_disk(folder)
         {
-            let paths = delta.upserts.iter().map(|entry| folder.join(&*entry.name));
+            let paths = delta
+                .upserts
+                .iter()
+                .map(|entry| folder.join_name(&*entry.name));
             let paths = paths.collect();
             store.update(cx, |store, cx| store.appeared(paths, cx));
         }

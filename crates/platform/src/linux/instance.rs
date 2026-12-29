@@ -100,10 +100,29 @@ fn check_private(is_dir: bool, owner: u32, mode: u32, uid: u32) -> io::Result<()
 /// The display this process's windows open on: `$WAYLAND_DISPLAY`, else `$DISPLAY`, as GPUI
 /// picks them.
 pub fn display() -> Option<OsString> {
-    ["WAYLAND_DISPLAY", "DISPLAY"]
-        .into_iter()
-        .filter_map(std::env::var_os)
-        .find(|value| !value.is_empty())
+    display_of(
+        std::env::var_os("WAYLAND_DISPLAY"),
+        std::env::var_os("DISPLAY"),
+    )
+}
+
+/// [`display`] with these values of the two variables. An X11 display is the same with and
+/// without `.0` for its first screen (`:0.0`, `:0`), and one desktop starts programs with both
+/// (#3264): it is always without. Another screen (`:0.1`) is another display. A Wayland one is a
+/// file's name, where a dot means nothing.
+fn display_of(wayland: Option<OsString>, x11: Option<OsString>) -> Option<OsString> {
+    let set = |value: &OsString| !value.is_empty();
+    wayland.filter(set).or_else(|| {
+        let x11 = x11.filter(set)?;
+        let name = x11.as_bytes();
+        // The host before the colon may be an address, with dots of its own.
+        let number = name.iter().rposition(|&b| b == b':').map(|at| at + 1);
+        let screen = number.and_then(|at| name[at..].strip_suffix(b".0").map(|n| at + n.len()));
+        Some(match screen {
+            Some(end) => OsStr::from_bytes(&name[..end]).to_owned(),
+            None => x11,
+        })
+    })
 }
 
 /// The name (without extension) of the socket of the Arke whose settings are in `config_dir`,
@@ -617,6 +636,25 @@ mod tests {
         // Short enough for a socket path in any runtime folder.
         let path = Endpoint::in_dir(Path::new("/run/user/4294967294/arke"), &name);
         assert!(path.socket().as_os_str().len() < 100);
+    }
+
+    /// `:0` and `:0.0` are one X11 display, so one Arke serves both (#3264).
+    #[test]
+    fn the_first_screen_of_an_x11_display_is_the_display() {
+        let x11 = |name: &str| display_of(None, Some(name.into()));
+        let socket = |name: &str| socket_name(false, None, x11(name).as_deref());
+        assert_eq!(socket(":0"), socket(":0.0"));
+        assert_eq!(socket("host:10"), socket("host:10.0"));
+        assert_ne!(socket(":0"), socket(":0.1"), "another screen");
+        assert_ne!(socket(":1"), socket(":1.10"), "screen 10, not screen 0");
+        assert_eq!(x11(":10").as_deref(), Some(OsStr::new(":10")));
+        assert_eq!(x11("10.0.0.0:2").as_deref(), Some(OsStr::new("10.0.0.0:2")));
+        assert_eq!(x11(""), None);
+        // Wayland's comes first, as it is written.
+        let wayland = display_of(Some("nested.0".into()), Some(":0.0".into()));
+        assert_eq!(wayland.as_deref(), Some(OsStr::new("nested.0")));
+        let unset = display_of(Some("".into()), Some(":0.0".into()));
+        assert_eq!(unset.as_deref(), Some(OsStr::new(":0")));
     }
 
     #[test]

@@ -2452,10 +2452,10 @@ fn ctrl_b_collapses_the_sidebar(cx: &mut TestAppContext) {
 fn ctrl_b_slides_the_sidebar(cx: &mut TestAppContext) {
     crate::motion::force_for_test(true);
     let fs = FakeFs::new();
-    fs.insert_many(r"C:", 1);
-    let (ws, cx) = setup_workspace(cx, fs, r"C:");
+    fs.insert_many(r"C:\", 1);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
-    wait_until(cx, &view, "load", loaded(r"C:"));
+    wait_until(cx, &view, "load", loaded(r"C:\"));
     let width = |cx: &mut VisualTestContext| cx.debug_bounds("sidebar-column").unwrap().size.width;
     let expanded =
         |cx: &mut VisualTestContext| ws.update(cx, |ws, cx| ws.sidebar().read(cx).expand_serial());

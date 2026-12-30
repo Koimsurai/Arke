@@ -442,9 +442,13 @@ fn split_input(base: &Path, text: &str) -> Option<(PathBuf, String)> {
     if text.is_empty() {
         return None;
     }
-    // Drive letter only: list the drive root.
-    if text.len() == 2 && text.ends_with(':') {
-        return Some((PathBuf::from(format!("{text}\\")), String::new()));
+    // A drive letter with or without the start of a name, and no `\` yet: list the drive's root.
+    if let [drive, b':', ..] = text.as_bytes()
+        && drive.is_ascii_alphabetic()
+        && !text.contains('\\')
+    {
+        let (drive, name) = text.split_at(2);
+        return Some((PathBuf::from(format!("{drive}\\")), name.to_owned()));
     }
     match text.rfind('\\') {
         Some(i) => {
@@ -2291,6 +2295,10 @@ mod tests {
         assert_eq!(
             split_input(base, "D:"),
             Some((PathBuf::from(r"D:\"), String::new()))
+        );
+        assert_eq!(
+            split_input(base, "D:pro"),
+            Some((PathBuf::from(r"D:\"), "pro".to_owned()))
         );
         assert_eq!(
             split_input(base, "docs"),

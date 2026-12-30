@@ -446,13 +446,13 @@ fn dragging_files_onto_a_tab_switches_to_it_after_a_pause(cx: &mut TestAppContex
 fn dragging_a_tile_reorders_the_tiles_live(cx: &mut TestAppContext) {
     use gpui::{Modifiers, MouseButton, point, px};
     let fs = FakeFs::new();
-    fs.insert_dir(r"C:", vec![dir("a"), dir("b"), dir("c"), dir("d")]);
-    let (ws, cx) = setup_workspace(cx, fs, r"C:");
+    fs.insert_dir(r"C:\", vec![dir("a"), dir("b"), dir("c"), dir("d")]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
-    wait_until(cx, &view, "load", loaded(r"C:"));
+    wait_until(cx, &view, "load", loaded(r"C:\"));
     let tiles: Vec<PathBuf> = ["a", "b", "c", "d"]
         .iter()
-        .map(|n| PathBuf::from(r"C:").join(n))
+        .map(|n| PathBuf::from(r"C:\").join(n))
         .collect();
     let order = |names: &[usize]| -> Option<Vec<PathBuf>> {
         Some(names.iter().map(|&i| tiles[i].clone()).collect())
@@ -501,7 +501,7 @@ fn dragging_a_tile_reorders_the_tiles_live(cx: &mut TestAppContext) {
     assert_eq!(settings(cx).favorites, order(&[1, 2, 0, 3]));
     assert_eq!(
         view.read_with(cx, |v, _| v.display_path().map(Path::to_path_buf)),
-        Some(PathBuf::from(r"C:")),
+        Some(PathBuf::from(r"C:\")),
         "dropping a tile does not open it"
     );
 }

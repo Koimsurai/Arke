@@ -345,7 +345,7 @@ fn a_new_folder_shows_without_a_change_notice(cx: &mut TestAppContext) {
 #[gpui::test]
 fn renaming_several_items_names_them_all(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
-    let dir_path = Path::new(r"C:b");
+    let dir_path = Path::new(r"C:\b");
     fs.insert_dir(
         dir_path,
         vec![
@@ -357,15 +357,15 @@ fn renaming_several_items_names_them_all(cx: &mut TestAppContext) {
     );
     let shell = Arc::new(FakeShell::default());
     apply_to_fake_fs(&fs, &shell);
-    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:b");
-    wait_until(cx, &view, "load", loaded(r"C:b"));
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\b");
+    wait_until(cx, &view, "load", loaded(r"C:\b"));
     wait_watcher(&fs, dir_path);
     // Album, a.jpg, b.png: select the first three with the cursor on b.png.
     cx.simulate_keystrokes("down shift-down shift-down f2 ctrl-a");
     cx.simulate_input("trip.jpg");
     cx.simulate_keystrokes("enter");
     wait_shell("batch rename", || !shell.ops().is_empty());
-    let b = PathBuf::from(r"C:b");
+    let b = PathBuf::from(r"C:\b");
     assert_eq!(
         shell.ops(),
         [FileOp::RenameMany {

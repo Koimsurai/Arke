@@ -59,12 +59,14 @@ pub fn site_of(path: &Path) -> Site {
 }
 
 /// `path` in the one spelling of its kind, for comparing it: `Path::join` adds the system's
-/// separator to a URL. Paths on the disk come back unchanged.
+/// separator to a URL. Paths on the disk come back unchanged, but for the `\` one on a drive may
+/// miss ([`rooted`](crate::path::rooted)).
 pub fn canonical(path: PathBuf) -> PathBuf {
     match site_of(&path) {
         Site::Server(url) => url.to_path(),
         Site::Archive(place) => place.to_path(),
-        Site::Disk | Site::Unknown => path,
+        Site::Disk => crate::path::rooted(path),
+        Site::Unknown => path,
     }
 }
 
@@ -129,6 +131,26 @@ mod tests {
         }
         for same in [r"C:\docs\..\x", "sftp://", "relative"] {
             assert_eq!(canonical(PathBuf::from(same)).to_str(), Some(same));
+        }
+    }
+
+    /// #3314: a path on a drive without the `\` after it leads from the drive's root.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "Windows drive letters")]
+    fn a_path_on_a_drive_starts_at_its_root() {
+        for (given, place) in [
+            ("F:", r"F:\"),
+            ("F:agent", r"F:\agent"),
+            (r"f:agent\sub", r"f:\agent\sub"),
+            (r"F:\agent", r"F:\agent"),
+            ("F:/agent", "F:/agent"),
+            (r"\\?\F:\agent", r"\\?\F:\agent"),
+        ] {
+            assert_eq!(
+                canonical(PathBuf::from(given)).to_str(),
+                Some(place),
+                "{given}"
+            );
         }
     }
 }

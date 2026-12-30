@@ -1535,6 +1535,8 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        // As every folder gone to later (`navigation.rs`): this one may be from a saved session.
+        let start_path = arke_core::site::canonical(start_path);
         let (events_tx, dir_service, search, event_loop) =
             Self::start_services(&services, &start_path, cx);
 

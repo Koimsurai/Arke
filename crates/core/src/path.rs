@@ -98,6 +98,30 @@ fn join_inside(folder: &Path, name: &Path) -> PathBuf {
     PathBuf::from(out)
 }
 
+/// `path` with the `\` its drive misses: `F:agent` is `F:\agent` and `F:` is `F:\`. Windows reads
+/// them from the current folder a program has on that drive, which nobody who writes one means:
+/// such a folder can be listed, but the shell and every file operation refuse it (#3314). Any other
+/// path comes back unchanged, also one elsewhere than on Windows, where they are names.
+pub fn rooted(path: PathBuf) -> PathBuf {
+    let on_drive = match path.as_os_str().as_encoded_bytes() {
+        [drive, b':', rest @ ..] if cfg!(windows) && drive.is_ascii_alphabetic() => rest
+            .first()
+            .is_none_or(|b| !std::path::is_separator(char::from(*b))),
+        _ => false,
+    };
+    if !on_drive {
+        return path;
+    }
+    let mut parts = path.components();
+    let Some(drive) = parts.next() else {
+        return path;
+    };
+    let mut out = drive.as_os_str().to_owned();
+    out.push(std::path::MAIN_SEPARATOR_STR);
+    out.push(parts.as_path());
+    PathBuf::from(out)
+}
+
 /// Turns path bar input into an absolute path. String handling only; never touches the
 /// file system (network paths could block). Environment variables are expanded in the app
 /// layer since that needs the Windows API.
@@ -130,17 +154,10 @@ pub fn resolve_input(current: &Path, input: &str) -> Option<PathBuf> {
     }
     // Windows takes either slash; a backslash elsewhere is part of a name.
     #[cfg(windows)]
-    let s = {
-        let mut s = trimmed.replace('/', "\\");
-        // "C:" -> "C:\"; bare "C:" means the drive's current directory, which is surprising.
-        if s.len() == 2 && s.ends_with(':') {
-            s.push('\\');
-        }
-        s
-    };
+    let s = trimmed.replace('/', "\\");
     #[cfg(not(windows))]
     let s = trimmed.to_owned();
-    let p = PathBuf::from(&s);
+    let p = rooted(PathBuf::from(&s));
     let joined = if p.is_absolute() || (cfg!(windows) && s.starts_with("\\\\")) {
         p
     } else {
@@ -1123,6 +1140,14 @@ mod tests {
     fn resolve() {
         let cur = Path::new(r"C:\Users\me");
         assert_eq!(resolve_input(cur, "D:"), Some(PathBuf::from(r"D:\")));
+        // #3314: no place of its own without the `\`.
+        for typed in ["F:agent", "\"F:agent\"", "F:agent/", r"F:x\..\agent"] {
+            assert_eq!(
+                resolve_input(cur, typed),
+                Some(PathBuf::from(r"F:\agent")),
+                "{typed}"
+            );
+        }
         assert_eq!(
             resolve_input(cur, "..\\you"),
             Some(PathBuf::from(r"C:\Users\you"))

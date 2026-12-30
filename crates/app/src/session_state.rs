@@ -115,7 +115,23 @@ impl SessionState {
         take(&mut keys, "shelf_hints", &mut state.shelf_hints);
         state.other = keys;
         state.drop_empty_places();
+        state.root_recent();
         state
+    }
+
+    /// Recent folders an earlier version kept without the `\` after their drive (`F:agent`) get it
+    /// (#3314). The tabs' folders do as they open.
+    fn root_recent(&mut self) {
+        for path in &mut self.recent {
+            *path = arke_core::path::rooted(std::mem::take(path));
+        }
+        self.keep_recent_once();
+    }
+
+    /// Of the recent folders that are the same one, only the newest stays.
+    fn keep_recent_once(&mut self) {
+        let mut seen = std::collections::HashSet::new();
+        self.recent.retain(|p| seen.insert(arke_core::path::key(p)));
     }
 
     /// Drops the places without a size that 0.14.2-rc.1 saved for a window closed from its title
@@ -210,8 +226,7 @@ impl SessionState {
             }
         }
         if followed {
-            let mut seen = std::collections::HashSet::new();
-            self.recent.retain(|p| seen.insert(arke_core::path::key(p)));
+            self.keep_recent_once();
         }
         followed
     }
@@ -915,6 +930,23 @@ mod tests {
         assert!(
             state.properties_window.is_some(),
             "what it didn't write stays"
+        );
+    }
+
+    /// #3314: recent folders kept as `F:agent` are the folders they were meant as, each once.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "Windows drive letters")]
+    fn recent_folders_without_the_drives_root_are_put_right() {
+        let (_dir, _, path) = dir();
+        std::fs::write(
+            &path,
+            br#"{"recent": ["F:Agent", "F:", "C:\\a", "F:agent", "F:agent\\sub", "F:\\"]}"#,
+        )
+        .unwrap();
+        let state = read_at_start(&path, None).state;
+        assert_eq!(
+            state.recent,
+            [p(r"F:\Agent"), p(r"F:\"), p(r"C:\a"), p(r"F:\agent\sub")]
         );
     }
 

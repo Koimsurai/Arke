@@ -598,10 +598,10 @@ fn the_search_panel_shows_the_scope_keys(cx: &mut TestAppContext) {
 fn ctrl_k_searches_the_whole_computer(cx: &mut TestAppContext) {
     use crate::explorer::scope::Scope;
     let fs = FakeFs::new();
-    fs.insert_dir(r"C:	", vec![file("a.txt", 1)]);
-    let (ws, cx) = setup_workspace(cx, fs, r"C:	");
+    fs.insert_dir(r"C:\t", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\t");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
-    wait_until(cx, &view, "load", loaded(r"C:	"));
+    wait_until(cx, &view, "load", loaded(r"C:\t"));
     let in_box = in_search_box;
     assert!(!in_box(cx));
     cx.simulate_keystrokes("ctrl-k");

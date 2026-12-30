@@ -681,7 +681,10 @@ impl Explorer {
         )
         .track_scroll(&open.scroll)
         .size_full();
-        let list_h = row_h() * count.min(ROWS_SHOWN) as f32;
+        // Its lines above and below are part of its height: without them the last row is cut and
+        // a list with room for all of its rows scrolls.
+        let lines = px(2.);
+        let list_h = row_h() * count.min(ROWS_SHOWN) as f32 + lines;
         let dialog = crate::components::Dialog::new("conflict-dialog", open.title.clone())
             .message(open.body.clone())
             .viewport(viewport)
@@ -731,7 +734,7 @@ impl Explorer {
                     .relative()
                     .w_full()
                     .h(list_h)
-                    .min_h(row_h())
+                    .min_h(row_h() + lines)
                     .flex_shrink(1.)
                     .border_t_1()
                     .border_b_1()
@@ -759,7 +762,7 @@ impl Explorer {
         let single = open.single();
         let unanswered = open.unanswered();
         let chosen = open.choices.len() - unanswered;
-        let mut button = |id: &'static str, press: Press, label: std::borrow::Cow<'_, str>| {
+        let button = |id: &'static str, press: Press, label: std::borrow::Cow<'_, str>| {
             Button::new(id, label.into_owned())
                 .track_focus(&open.key(press, cx))
                 .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
@@ -870,7 +873,7 @@ impl Explorer {
                 let label = {
                     let name = conflict.rel.to_string();
                     let (incoming, existing) = (incoming.clone(), existing.clone());
-                    let choice = choice.map(choice_label).unwrap_or_default();
+                    let choice = choice.map_or_default(choice_label);
                     move || crate::a11y::item_label(&name, &[incoming, existing, choice])
                 };
                 let row = div()
@@ -879,7 +882,9 @@ impl Explorer {
                     .a11y_item(ix, false, at_cursor, label)
                     .w_full()
                     .h(row_h())
-                    .px(theme::s_8())
+                    .pl(theme::s_8())
+                    // Clear of the scrollbar of a long list.
+                    .pr(theme::s_12())
                     .flex()
                     .items_center()
                     .gap(theme::s_12())

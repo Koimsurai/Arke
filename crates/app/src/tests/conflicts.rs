@@ -500,7 +500,7 @@ fn a_merging_move_asks_inside_and_empties_its_folders(cx: &mut TestAppContext) {
     wait_until(cx, &view, "asks", |v| v.conflict_rows().is_some());
     assert_eq!(
         rows(&view, cx),
-        [(r"Docs\sub\deep.txt".to_owned(), true, Choice::KeepBoth)]
+        [(r"Docs\sub\deep.txt".to_owned(), true, None)]
     );
     cx.simulate_keystrokes("2 enter");
     wait_until(cx, &view, "runs", |v| v.running.count() == 0);

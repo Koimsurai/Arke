@@ -134,6 +134,9 @@ pub(in crate::explorer) enum Part {
     List,
 }
 
+/// How many items have each tag.
+type Totals = Rc<HashMap<TagId, usize>>;
+
 /// The list of tags, and the box in it.
 #[derive(Default)]
 pub(super) struct TagList {
@@ -155,7 +158,7 @@ pub(super) struct TagList {
     scroll: ScrollHandle,
     bar: crate::scrollbar::ScrollbarDrag,
     /// How many items have each tag, of this state of the list of tagged items.
-    counts: RefCell<Option<(u64, Rc<HashMap<TagId, usize>>)>>,
+    counts: RefCell<Option<(u64, Totals)>>,
     /// What screen readers were told last, and how often they were told anything.
     said: (usize, Option<String>),
     /// The tags picked, by name, with where a Shift span starts: the file list's own selection.

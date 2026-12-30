@@ -642,6 +642,37 @@ fn hovering_the_more_button_in_a_drag_lists_levels_to_drop_on(cx: &mut TestAppCo
     assert!(!menu_open(&view, cx), "closed once the drag ended");
 }
 
+/// Over that list, the drag's card names the level the drop goes to, not the smaller row of the
+/// column the list covers, and the folder of that row doesn't open.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_levels_list_answers_for_the_column_it_covers(cx: &mut TestAppContext) {
+    let (_shell, view, _ws, cx) = drop_columns(cx);
+    start_drag(&view, cx);
+    // The list opens under the pointer, in the path bar over the column.
+    let covered = cx.debug_bounds("parent-row-0").expect("drawn");
+    let bar = cx.debug_bounds("path-bar").expect("drawn").center().y;
+    let above = point(covered.center().x, bar);
+    cx.simulate_mouse_move(above, MouseButton::Left, Modifiers::none());
+    let level = PathBuf::from(r"C:\level");
+    let levels = crate::spring::Action::Levels(vec![("level".to_owned(), level.clone())]);
+    hover_more(&view, cx, levels, true);
+    assert!(menu_open(&view, cx));
+    let row = cx.debug_bounds("path-drop-row-0").expect("drawn");
+    let both = row.intersect(&covered);
+    assert!(
+        both.size.width > px(4.) && both.size.height > px(4.),
+        "the list covers the folder: {row:?} {covered:?}"
+    );
+    cx.simulate_mouse_move(both.center(), MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    let named = cx.update(|window, cx| {
+        crate::explorer::hovered_at(window.mouse_position(), cx).and_then(|p| p.dest.clone())
+    });
+    assert_eq!(named, Some(level));
+    assert_eq!(cx.update(|_, cx| crate::spring::pending_key(cx)), None);
+}
+
 /// #430: the list closes when the drag is cancelled, with nothing moved.
 #[gpui::test]
 fn the_levels_list_closes_when_the_drag_is_cancelled(cx: &mut TestAppContext) {

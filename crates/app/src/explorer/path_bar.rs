@@ -1616,7 +1616,7 @@ impl Explorer {
                     .icon_element(icon)
                     .selector(format!("path-drop-row-{ix}"))
                     .into_div();
-                let place = DropPlace::folder(dest, Role::Levels, Self::drop_tab(cx));
+                let place = DropPlace::folder(dest, Role::Levels, Self::drop_tab(cx)).above();
                 Some(row.drop_target(place))
             });
         Some(

@@ -870,6 +870,8 @@ pub(crate) struct DropHover {
 #[derive(Clone)]
 pub(crate) struct HoveredPlace {
     area: f32,
+    /// The place's [`DropPlace::above`].
+    above: bool,
     /// The place's [`DropPlace::key`].
     pub(crate) key: SharedString,
     /// The place's [`DropPlace::item`].
@@ -998,8 +1000,8 @@ pub(crate) fn drop_hover_for_test(cx: &App) -> bool {
 type Answer<'a> = (Zone, DropDecision, Option<&'a Path>);
 
 /// Records `place`'s answer for the move of `e`, if the pointer is in it and it is the smallest
-/// place so far. For a drag from another program, the cursor shows what the smallest place under
-/// the pointer answered (none: nothing takes the drop there).
+/// place so far, or lies over the ones so far. For a drag from another program, the cursor shows
+/// what the place recorded answered (none: nothing takes the drop there).
 fn report<T: 'static>(
     place: &DropPlace,
     answer: Option<Answer<'_>>,
@@ -1028,10 +1030,11 @@ fn report<T: 'static>(
         if hover
             .place
             .as_ref()
-            .is_none_or(|p| area < p.area || p.key == place.key)
+            .is_none_or(|p| p.key == place.key || (place.above, -area) > (p.above, -p.area))
         {
             hover.place = Some(HoveredPlace {
                 area,
+                above: place.above,
                 key: place.key.clone(),
                 item: place.item,
                 zone,
@@ -1579,6 +1582,8 @@ pub(crate) struct DropPlace {
     /// It is this shortcut: the folder it leads to, if it does, and `target` and `dest` only if
     /// not ([`Self::seen`]).
     shortcut: Option<Rc<Path>>,
+    /// It lies over other places: see [`Self::above`].
+    above: bool,
 }
 
 impl DropPlace {
@@ -1652,6 +1657,7 @@ impl DropPlace {
             for_favorites: true,
             on_add: None,
             shortcut: None,
+            above: false,
         }
     }
 
@@ -1671,7 +1677,15 @@ impl DropPlace {
             for_favorites: false,
             on_add: None,
             shortcut: None,
+            above: false,
         }
+    }
+
+    /// It is drawn over the list or the sidebar (the path bar's list of levels, the shelf's card):
+    /// it answers for the places it covers, also for smaller ones, and none of them opens.
+    pub(crate) const fn above(mut self) -> Self {
+        self.above = true;
+        self
     }
 
     pub(crate) fn look(mut self, look: Look) -> Self {
@@ -2047,6 +2061,10 @@ fn moved<T: 'static>(
     let (target, dest) = place.seen(&drag, cx);
     let decision = drag.decide(target, zone, dest.as_deref(), window, cx);
     report(place, Some((zone, decision, dest.as_deref())), e, cx);
+    if place.above {
+        // What it covers heard the move first, and may have started to open.
+        crate::spring::leave_others(&place.key, window, cx);
+    }
     if drag.source == Source::External
         && hovered_at(pos, cx).is_some_and(|answers| answers.key == place.key)
     {

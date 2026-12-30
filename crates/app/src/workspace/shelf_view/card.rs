@@ -386,10 +386,9 @@ impl Sidebar {
                     this.open_shelf_menu(e.position, cx);
                 }),
             )
-            .drop_target(Workspace::shelf_drop_place(
-                "shelf-card",
-                self.workspace.clone(),
-            ))
+            .drop_target(
+                Workspace::shelf_drop_place("shelf-card", self.workspace.clone()).above(),
+            )
             .child(self.shelf_title(items))
             .map(|d| {
                 if items == 0 {

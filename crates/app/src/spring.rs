@@ -187,10 +187,20 @@ pub(crate) fn hover_at(
 /// The place `key` doesn't spring for the drag over it now (it would add to the favorites, say):
 /// its countdown, if one runs, stops.
 pub(crate) fn leave(key: &str, window: &mut Window, cx: &mut App) {
+    stop(|pending| pending == key, window, cx);
+}
+
+/// The place `key` covers the others under the pointer: the countdown of one of them stops.
+pub(crate) fn leave_others(key: &str, window: &mut Window, cx: &mut App) {
+    stop(|pending| pending != key, window, cx);
+}
+
+/// Stops the countdown that runs, if it is that of a place `of` says.
+fn stop(of: impl FnOnce(&str) -> bool, window: &mut Window, cx: &mut App) {
     let running = cx
         .try_global::<SpringState>()
         .and_then(|s| s.pending.as_ref())
-        .is_some_and(|p| p.key == key);
+        .is_some_and(|p| of(&p.key));
     if running {
         cx.global_mut::<SpringState>().pending = None;
         window.refresh();

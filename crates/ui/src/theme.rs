@@ -1852,6 +1852,11 @@ pub fn text_muted() -> Rgba {
 pub fn text_subtle() -> Rgba {
     alpha(p().ink, p().a_subtle)
 }
+/// How much of the ink part of a text loses to be [`text_subtle`] beside the rest: a highlight's
+/// color is laid over the text's own, so a see-through one changes nothing.
+pub fn subtle_fade() -> f32 {
+    1. - p().a_subtle
+}
 /// Tertiary text on floating surfaces (Quick Look's details line and key hints): the dark
 /// overlay is lighter than the paper, so the subtle ink is lifted a little to keep 4.5:1.
 pub fn text_subtle_raised() -> Rgba {

@@ -148,6 +148,7 @@ mod pinyin;
 pub mod rank;
 pub mod recent;
 pub mod remote;
+pub mod rename_order;
 pub mod scrub;
 pub mod search;
 pub mod selection;

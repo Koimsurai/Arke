@@ -225,6 +225,8 @@ pub(crate) enum MenuCommand {
     Compress,
     /// Move the selection into a new folder.
     MoveToNewFolder,
+    /// The page the selected items are renamed on, two or more (Ctrl+M).
+    BatchRename,
     /// Split view: copy the selection to the other pane's folder (Alt+C).
     CopyToPeer,
     /// Split view: move the selection to the other pane's folder (Alt+M).

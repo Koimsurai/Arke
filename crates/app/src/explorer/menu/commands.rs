@@ -18,7 +18,8 @@ use super::archive::is_archive;
 use super::side::RunBy;
 use super::{MenuCommand, open_with_list};
 use crate::explorer::ops::{
-    CutFiles, DeleteFiles, DeletePermanently, NewFolder, PasteFiles, PasteShortcut, RenameFile,
+    BatchRenameFiles, CutFiles, DeleteFiles, DeletePermanently, NewFolder, PasteFiles,
+    PasteShortcut, RenameFile,
 };
 use crate::explorer::preview::PreviewPane;
 use crate::explorer::{
@@ -255,6 +256,7 @@ impl Explorer {
             C::OpenTerminal => self.open_terminal(&targets),
             C::Compress => self.start_compress(&targets, cx),
             C::MoveToNewFolder => self.move_into_new_folder(cx),
+            C::BatchRename => self.batch_rename(&BatchRenameFiles, window, cx),
             C::CopyToPeer | C::MoveToPeer => self.transfer_to_peer(command == C::MoveToPeer, cx),
             C::OpenInNewWindow => {
                 // Several folders: as many windows as "Open in new tab" opens tabs.

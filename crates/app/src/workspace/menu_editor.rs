@@ -3135,7 +3135,7 @@ mod tests {
             ),
             (
                 K::Several,
-                "open new_tab - extract - archive move_new_folder - panes \
+                "open new_tab - extract - archive move_new_folder batch_rename - panes \
                  - new_window tags shelf cloud copy_path relative_path reveal - properties \
                  - more_options",
             ),
@@ -3188,7 +3188,7 @@ mod tests {
             ),
             (
                 K::Several,
-                "open new_tab new_window - extract - archive move_new_folder - panes \
+                "open new_tab new_window - extract - archive move_new_folder batch_rename - panes \
                  - reveal tags shelf cloud copy_path relative_path properties more_options",
             ),
             (

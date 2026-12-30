@@ -42,8 +42,14 @@ fn renames(op: &FileOp) -> Vec<(&Path, &str)> {
 }
 
 impl NewNames {
-    /// `op` was sent.
+    /// `op` was sent. Items that swap names keep the old ones until the list says otherwise: files
+    /// alike in everything but their names leave it as it was, with nothing to tell of.
     pub(super) fn sent(&mut self, op: &FileOp) {
+        if let FileOp::RenameMany { items } = op
+            && arke_core::rename_order::steps(items).is_some_and(|steps| !steps.aside.is_empty())
+        {
+            return;
+        }
         for (path, name) in renames(op) {
             let name = NewName {
                 name: name.to_owned(),

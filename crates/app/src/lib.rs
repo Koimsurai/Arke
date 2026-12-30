@@ -658,6 +658,15 @@ fn app_main(mut args: Args) {
             },
             cx,
         );
+        // How several items were renamed before
+        explorer::used_renames::UsedRenames::init(
+            if bench.is_some() {
+                None
+            } else {
+                explorer::used_renames::default_path()
+            },
+            cx,
+        );
         // Saved workspaces, next to the settings file too
         saved_workspaces::WorkspaceStore::init(
             if bench.is_some() {

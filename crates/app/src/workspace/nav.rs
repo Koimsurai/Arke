@@ -158,6 +158,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The rename page is no step of the timeline: back from it is its list.
+        let view = self.active_view().clone();
+        if back && view.update(cx, |e, cx| e.close_batch_rename(window, cx)) {
+            return;
+        }
         loop {
             let step = if back {
                 self.nav.timeline.back()
@@ -403,7 +408,8 @@ impl Workspace {
             cx,
         );
         let view = self.active_view();
-        if !view.read(cx).can_go(back) {
+        let shown = view.read(cx);
+        if !shown.can_go(back) || (back && shown.renaming_many()) {
             return plain;
         }
         let pane = view.entity_id();

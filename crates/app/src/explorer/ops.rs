@@ -33,15 +33,17 @@ use crate::shell::{
 mod batch_names;
 mod clipboard;
 mod create;
+mod in_order;
 mod new_names;
 mod rename;
 mod taken_name;
 mod undo;
 
-use batch_names::BatchRename;
+pub(crate) use batch_names::{BatchRename, TakenNames};
 pub(crate) use clipboard::CutMarks;
 pub(crate) use create::NewItem;
 use create::PendingCreate;
+use in_order::{run_in_order, undo_in_order};
 pub(crate) use new_names::NewNames;
 #[cfg(test)]
 pub(crate) use rename::typing_problem;
@@ -63,6 +65,8 @@ actions!(
         DeleteFiles,
         DeletePermanently,
         RenameFile,
+        /// The page several items are renamed on (`batch_rename.rs`).
+        BatchRenameFiles,
         /// Tab in the rename box: commits and renames the next item.
         RenameNext,
         /// Shift+Tab in the rename box: commits and renames the previous item.
@@ -832,7 +836,9 @@ impl JobEnv {
         op: &FileOp,
         progress: &Arc<OpProgress>,
     ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
-        let (result, undo) = self.shell.file_op_tracked(op, self.owner, progress);
+        let (result, undo) = run_in_order(op, |op| {
+            self.shell.file_op_tracked(op, self.owner, progress)
+        });
         self.tell_tags(&SettledOp::plain(op.clone()), &result, undo.as_ref());
         (result, undo)
     }
@@ -920,7 +926,13 @@ impl JobEnv {
                 Names::Ask(_) => SettledOp::plain(op.clone()),
             };
             turn.makes(&settled);
-            let result = self.shell.file_op_elevated(&settled, self.owner, progress);
+            let elevated = |op: &SettledOp| self.shell.file_op_elevated(op, self.owner, progress);
+            let result = if matches!(settled.op, FileOp::RenameMany { .. }) {
+                let run = |op: &FileOp| (elevated(&SettledOp::plain(op.clone())), None);
+                run_in_order(&settled.op, run).0
+            } else {
+                elevated(&settled)
+            };
             self.tell_tags(&settled, &result, None);
             (result, Some(landed(&settled, &[])))
         }))
@@ -989,7 +1001,9 @@ impl JobEnv {
                 Ok(turn) => turn,
                 Err(outcome) => return Ok(outcome),
             };
-            let result = self.shell.undo_tracked(undo, self.owner, progress);
+            let result = undo_in_order(undo, |undo| {
+                self.shell.undo_tracked(undo, self.owner, progress)
+            });
             self.tags.undone(undo, &result);
             result
         }))

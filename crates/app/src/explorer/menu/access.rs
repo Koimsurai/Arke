@@ -289,8 +289,13 @@ mod access_tests {
         ),
         (
             "files_archives",
-            "open compress move_new tags shelf copy_path reveal props more cut copy rename delete \
-         extract_each extract_here copy_rel keep free",
+            "open compress move_new batch_rename tags shelf copy_path reveal props more cut copy \
+         rename delete extract_each extract_here copy_rel keep free",
+        ),
+        (
+            "folders",
+            "open open_tab compress move_new batch_rename new_window tags shelf copy_path reveal \
+         props more cut copy rename delete copy_rel keep free",
         ),
         (
             "file_image",
@@ -469,9 +474,10 @@ mod access_tests {
     /// The pane row's "⋯" adds to a menu (#474): "Sort by" to the selection's, and in a split
     /// tab synchronized browsing and compare to it or to the folder's.
     fn more_menus() -> Vec<(String, String)> {
-        const SELECTION: [&str; 7] = [
+        const SELECTION: [&str; 8] = [
             "folder",
             "folder_rm",
+            "folders",
             "file_archive",
             "files_archives",
             "file_image",

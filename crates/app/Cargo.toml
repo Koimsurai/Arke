@@ -45,6 +45,7 @@ image.workspace = true
 base64.workspace = true
 parking_lot.workspace = true
 percent-encoding.workspace = true
+regex.workspace = true
 thiserror.workspace = true
 # The interface texts (`texts.rs`): unpacked, and looked up as rust-i18n does, which brings it
 flate2.workspace = true

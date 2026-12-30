@@ -747,7 +747,9 @@ fn several() -> Vec<MenuEntry> {
         row(C::ExtractHere),
         MenuEntry::Separator,
     ];
-    rows.extend(moving_rows());
+    let [compress, move_new, rest @ ..] = moving_rows();
+    rows.extend([compress, move_new, row(C::BatchRename)]);
+    rows.extend(rest);
     rows.extend([MenuEntry::Separator, row(C::OpenInNewWindow)]);
     closing_rows(&mut rows, true);
     rows

@@ -1917,6 +1917,24 @@ menu.move_to_new_folder:
   uk: Перемістити до нової папки
   sk: Presunúť do nového priečinka
   cs: Přesunout do nové složky
+menu.batch_rename:
+  en: Batch rename
+  zh-TW: 批次改名
+  zh-CN: 批量改名
+  de: Mehrere umbenennen
+  es: Cambiar varios nombres
+  pt-BR: Renomear vários
+  ja: 名前の一括変更
+  ru: "Групповое переименование"
+  fr: "Renommer par lots"
+  ko: "일괄 이름 바꾸기"
+  th: "เปลี่ยนชื่อหลายรายการ"
+  vi: Đổi tên hàng loạt
+  it: Rinomina in blocco
+  pl: Zmień nazwy zbiorczo
+  uk: Перейменувати групою
+  sk: Hromadné premenovanie
+  cs: Hromadné přejmenování
 menu.extract_to_other_pane:
   en: Extract to other pane
   zh-TW: 解壓縮到另一個窗格
@@ -3714,6 +3732,24 @@ access.compress:
   uk: О
   sk: K
   cs: K
+access.batch_rename:
+  en: "N"
+  zh-TW: "N"
+  zh-CN: "N"
+  de: "N"
+  es: "N"
+  pt-BR: "V"
+  ja: "N"
+  ru: "Н"
+  fr: "N"
+  ko: "N"
+  th: "N"
+  vi: "I"
+  it: "B"
+  pl: "B"
+  uk: "Н"
+  sk: "E"
+  cs: "J"
 access.move_new:
   en: "F"
   zh-TW: "F"

@@ -23,7 +23,7 @@ use crate::theme;
 #[must_use]
 pub struct Toggle {
     id: ElementId,
-    icon: Icon,
+    face: Face,
     label: SharedString,
     on: bool,
     disabled: bool,
@@ -34,6 +34,13 @@ pub struct Toggle {
     refine: StyleRefinement,
 }
 
+/// What a toggle shows.
+enum Face {
+    Icon(Icon),
+    /// A sign made of letters.
+    Sign(SharedString),
+}
+
 impl Toggle {
     /// A toggle showing `icon`, read as `label`, now `on` or off.
     pub fn new(
@@ -42,10 +49,25 @@ impl Toggle {
         label: impl Into<SharedString>,
         on: bool,
     ) -> Self {
+        Self::with_face(id.into(), Face::Icon(icon), label.into(), on)
+    }
+
+    /// One showing a `sign` of a few letters instead of an icon, as text boxes have it for what
+    /// they look for: "Aa" for the case of letters, ".*" for a regular expression.
+    pub fn sign(
+        id: impl Into<ElementId>,
+        sign: impl Into<SharedString>,
+        label: impl Into<SharedString>,
+        on: bool,
+    ) -> Self {
+        Self::with_face(id.into(), Face::Sign(sign.into()), label.into(), on)
+    }
+
+    fn with_face(id: ElementId, face: Face, label: SharedString, on: bool) -> Self {
         Self {
-            id: id.into(),
-            icon,
-            label: label.into(),
+            id,
+            face,
+            label,
             on,
             disabled: false,
             key_stop: false,
@@ -91,7 +113,7 @@ impl Toggle {
     pub fn into_div(self) -> Stateful<Div> {
         let Self {
             id,
-            icon,
+            face,
             label,
             on,
             disabled,
@@ -102,6 +124,13 @@ impl Toggle {
             refine,
         } = self;
         let enabled = !disabled;
+        let color = if disabled {
+            theme::text_disabled()
+        } else if on {
+            theme::text()
+        } else {
+            theme::text_subtle()
+        };
         let selector = selector.unwrap_or_else(|| id.to_string());
         let mut el = div()
             .id(id)
@@ -127,19 +156,23 @@ impl Toggle {
                         d.on_click(move |_, window, cx| handler(!on, window, cx))
                     })
             })
-            .child(
-                svg()
-                    .path(icon.path())
-                    .flex_none()
-                    .size(theme::icon())
-                    .text_color(if disabled {
-                        theme::text_disabled()
-                    } else if on {
-                        theme::text()
-                    } else {
-                        theme::text_subtle()
-                    }),
-            )
+            .map(|d| match face {
+                Face::Icon(icon) => d.child(
+                    svg()
+                        .path(icon.path())
+                        .flex_none()
+                        .size(theme::icon())
+                        .text_color(color),
+                ),
+                Face::Sign(sign) => d.child(
+                    div()
+                        .min_w(theme::icon())
+                        .text_center()
+                        .text_size(theme::fs_12())
+                        .text_color(color)
+                        .child(sign),
+                ),
+            })
             .when_some(tooltip, |d, build| {
                 d.tooltip(move |window, cx| build(window, cx))
             });

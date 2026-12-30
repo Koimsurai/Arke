@@ -14,7 +14,7 @@
 //!   word is in there.
 //! - A glyph that draws several letters (a ligature, an emoji of several parts) is marked whole.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -32,11 +32,30 @@ pub(crate) struct NameText {
     found: Vec<Range<usize>>,
     wash: gpui::Rgba,
     whole: Option<Rc<Cell<bool>>>,
+    place: Option<NamePlace>,
+}
+
+/// Where a name was drawn ([`NameText::placed_in`]), to find the letter under the pointer.
+#[derive(Clone, Default)]
+pub(crate) struct NamePlace(Rc<RefCell<Option<TextLayout>>>);
+
+impl NamePlace {
+    /// The place between two letters of `name` nearest to `x`, in bytes; before the "…" of a name
+    /// cut off. For a name on one line.
+    pub(crate) fn offset_at(&self, name: &str, x: Pixels) -> Option<usize> {
+        let layout = self.0.borrow();
+        let layout = layout.as_ref()?;
+        let shown = layout.text();
+        let line = layout.line_layouts().into_iter().next()?;
+        let x = x - layout.bounds().left();
+        let at = crate::text_input::offset_in_layout(&line.unwrapped_layout, &shown, x);
+        Some(at.min(kept(&shown, name)))
+    }
 }
 
 impl NameText {
     /// `name` with `found` marked in `wash`.
-    pub(super) const fn new(
+    pub(in crate::explorer) const fn new(
         name: SharedString,
         found: Vec<Range<usize>>,
         wash: gpui::Rgba,
@@ -46,7 +65,14 @@ impl NameText {
             found,
             wash,
             whole: None,
+            place: None,
         }
+    }
+
+    /// Notes in `place` where it is drawn.
+    pub(in crate::explorer) fn placed_in(mut self, place: NamePlace) -> Self {
+        self.place = Some(place);
+        self
     }
 
     /// Sets `whole` as it is laid out in its place: whether nothing of the name is cut off.
@@ -152,6 +178,9 @@ impl Element for NameText {
             .prepaint(id, inspector_id, bounds, layout, window, cx);
         if let Some(whole) = &self.whole {
             whole.set(kept(&layout.text(), &self.name) == self.name.len());
+        }
+        if let Some(place) = &self.place {
+            place.0.replace(Some(layout.clone()));
         }
     }
 

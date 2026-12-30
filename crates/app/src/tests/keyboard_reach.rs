@@ -315,6 +315,13 @@ fn on_a_file(ws: &Entity<Workspace>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
+/// The page everything in the folder is renamed on.
+fn open_rename_page(ws: &Entity<Workspace>, cx: &mut VisualTestContext) {
+    on_a_file(ws, cx);
+    cx.simulate_keystrokes("ctrl-a ctrl-m");
+    cx.run_until_parked();
+}
+
 /// The keyboard on the pane row's button named `name` (F6 from the list, then the arrows).
 fn row_to(ws: &Entity<Workspace>, cx: &mut VisualTestContext, name: &str) {
     on_a_file(ws, cx);
@@ -555,6 +562,16 @@ const SURFACES: &[Surface] = &[
         sources: &["menu:explorer/git/menu.rs"],
     },
     Surface {
+        name: "what goes into a new name",
+        kind: Kind::Menu,
+        open: |ws, cx| {
+            open_rename_page(ws, cx);
+            cx.simulate_keystrokes("tab");
+            press(cx, "enter");
+        },
+        sources: &["menu:explorer/batch_rename/menus.rs"],
+    },
+    Surface {
         name: "Home menu",
         kind: Kind::Menu,
         open: |_, cx| {
@@ -662,6 +679,12 @@ const SURFACES: &[Surface] = &[
     },
     // Pages.
     Surface {
+        name: "rename page",
+        kind: Kind::Page,
+        open: open_rename_page,
+        sources: &["list:explorer/batch_rename/draw.rs"],
+    },
+    Surface {
         name: "folder page",
         kind: Kind::Page,
         open: on_a_file,
@@ -750,7 +773,7 @@ const IN_THE_FULL_SIDEBAR: &[&str] = &["sidebar menu"];
 /// Pages that are nothing but their own controls (no search box, no path bar): with the sidebar
 /// collapsed they are the window's only area and F6 rightly stays put, so the changed settings
 /// keep the sidebar for them.
-const ONE_AREA_PAGES: &[&str] = &["highlights", "welcome page"];
+const ONE_AREA_PAGES: &[&str] = &["highlights", "rename page", "welcome page"];
 
 /// Opens `surface` in a fresh window set up as `setup` says and checks its kind's rules; the
 /// problems found.
@@ -1466,6 +1489,7 @@ keyboard_reach_tests! {
     file_menu_by_keyboard => "file menu",
     #[cfg_attr(not(windows), ignore = "Git is only read on Windows")]
     git_menu_by_keyboard => "Git menu",
+    rename_insert_menu_by_keyboard => "what goes into a new name",
     home_menu_by_keyboard => "Home menu",
     recycle_menu_by_keyboard => "Recycle Bin menu",
     #[cfg_attr(not(windows), ignore = "written with Windows paths")]
@@ -1477,6 +1501,7 @@ keyboard_reach_tests! {
     search_results_by_keyboard => "search results",
     home_cards_by_keyboard => "Home cards",
     settings_search_by_keyboard => "settings search results",
+    rename_page_by_keyboard => "rename page",
     folder_page_by_keyboard => "folder page",
     home_page_by_keyboard => "Home page",
     settings_page_by_keyboard => "Settings page",

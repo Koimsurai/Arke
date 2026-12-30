@@ -14,7 +14,7 @@ use gpui::{
     App, AppContext, Context, Entity, FocusHandle, Focusable, ScrollStrategy, Subscription, Window,
 };
 
-use super::{BatchRename, OpFollowUp, RenameFile, RenameNext, RenamePrev};
+use super::{BatchRename, OpFollowUp, RenameFile, RenameNext, RenamePrev, TakenNames};
 use crate::explorer::Explorer;
 use crate::shell::{FileOp, OpOutcome, ShellError, Undo};
 use crate::text_input::{InputEvent, TextInput};
@@ -710,37 +710,75 @@ impl Explorer {
             Some((Arc::clone(name), ext, is_dir))
         });
         let batch = BatchRename::new(dir, stem, picked);
-        let names = if self.search.mode {
-            // What else is in the hits' folders is looked at before anything is renamed.
-            batch.names_among(view.iter().map(|e| &*e.name))
-        } else {
-            // What a filter leaves out of the view is in the way too; items in expanded folders
-            // are only in the view.
-            let Some(model) = self.model.as_ref() else {
-                return;
-            };
-            let nested = view
-                .iter()
-                .filter(|e| arke_core::tree::parent(&e.name).is_some());
-            batch.names_among(model.entries.iter().chain(nested).map(|e| &*e.name))
+        let Some(taken) = self.names_taken(&batch, &view) else {
+            return;
         };
+        let names = batch.names_beside(taken);
         let items = batch.renames(&names);
         if items.is_empty() {
             return;
         }
-        let select = if self.search.mode {
+        if self.search.mode {
             let selection = self.chosen_mut();
             selection.select_names(renaming.batch.iter().cloned());
             selection.set_cursor_name(Some(Arc::clone(&renaming.name)));
-            Vec::new()
-        } else {
-            let select = batch.rows(&names);
-            self.selection.select_names(select.clone());
-            select
-        };
+        }
+        let select = self.select_renamed(&batch, &names);
         let follow = OpFollowUp {
             batch: Some(Box::new(batch)),
             ..self.rename_follow_up(renaming, visible, typed, select)
+        };
+        self.run_op(FileOp::RenameMany { items }, follow, cx);
+    }
+
+    /// The names in the folders of what `batch` renames, as far as the list knows. `rows`: the
+    /// list's ([`Self::rename_rows`]).
+    pub(in crate::explorer) fn names_taken(
+        &self,
+        batch: &BatchRename,
+        rows: &[arke_core::Entry],
+    ) -> Option<TakenNames> {
+        if self.search.mode {
+            // What else is in the hits' folders is looked at before anything is renamed.
+            return Some(batch.taken_among(rows.iter().map(|e| &*e.name)));
+        }
+        // What a filter leaves out of the rows is in the way too; items in expanded folders are
+        // only in the rows.
+        let model = self.model.as_ref()?;
+        let nested = rows
+            .iter()
+            .filter(|e| arke_core::tree::parent(&e.name).is_some());
+        Some(batch.taken_among(model.entries.iter().chain(nested).map(|e| &*e.name)))
+    }
+
+    /// Selects what `batch` renames by its new `names`, and gives them for once it is done. Search
+    /// hits stay selected as they are: they follow the rename.
+    fn select_renamed(&mut self, batch: &BatchRename, names: &[String]) -> Vec<Arc<str>> {
+        if self.search.mode {
+            return Vec::new();
+        }
+        let select = batch.rows(names);
+        self.selection.select_names(select.clone());
+        select
+    }
+
+    /// Renames what the rename page had ([`crate::explorer::batch_rename`]) to `names`, as one
+    /// operation with a single undo.
+    pub(in crate::explorer) fn rename_each(
+        &mut self,
+        batch: Box<BatchRename>,
+        names: &[String],
+        cx: &mut Context<Self>,
+    ) {
+        let items = batch.renames(names);
+        if items.is_empty() {
+            return;
+        }
+        let follow = OpFollowUp {
+            dest: self.current_path().map(Path::to_path_buf),
+            select: self.select_renamed(&batch, names),
+            batch: Some(batch),
+            ..OpFollowUp::default()
         };
         self.run_op(FileOp::RenameMany { items }, follow, cx);
     }

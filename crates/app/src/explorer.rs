@@ -35,6 +35,7 @@ pub(crate) mod ahead;
 mod asked_sizes;
 mod backdrop;
 mod bar_layout;
+mod batch_rename;
 mod bin_ask;
 mod bitrate;
 pub(crate) mod checks;
@@ -187,6 +188,7 @@ pub(crate) use top_bar::{
 pub(crate) use bar_layout::edit_layout_button;
 pub(crate) use confirm::{ConfirmButton, ConfirmKeys, confirm_keys};
 // What the Properties window asks before and after a rename, as the list does.
+pub(crate) use batch_rename::used as used_renames;
 pub(crate) use confirm::{admin_item, extension_changed};
 pub(crate) use conflicts::Answers;
 #[cfg(test)]
@@ -363,6 +365,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     confirm::bind_keys(cx);
     tagging::bind_keys(cx);
     git::bind_keys(cx);
+    batch_rename::bind_keys(cx);
     conflict_dialog::bind_keys(cx);
     menu::bind_keys(cx);
 }
@@ -1302,6 +1305,9 @@ pub(crate) struct Explorer {
     pub(crate) version_marks: version_marks::VersionMarks,
     /// The branch the folder is on, and its menu (`explorer/git.rs`).
     pub(crate) git: git::GitCorner,
+    /// The page several items are renamed on, while it is in the list's place
+    /// (`explorer/batch_rename.rs`).
+    rename_page: Option<Box<batch_rename::Page>>,
     /// What other programs mark the items shown with (`explorer/program_marks.rs`).
     program_marks: program_marks::ProgramMarks,
     /// Which tags are lit, and the list of them in the corner (`explorer/tagging.rs`).
@@ -1721,6 +1727,7 @@ impl Explorer {
             cloud: cloud::CloudStates::default(),
             version_marks: version_marks::VersionMarks::default(),
             git: git::GitCorner::default(),
+            rename_page: None,
             program_marks: program_marks::ProgramMarks::default(),
             tagging: tagging::Tagging::default(),
             measured: view::Measured::new(),

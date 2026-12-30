@@ -485,7 +485,11 @@ impl Workspace {
         // A page replaces the panes, the path bar, the pane row and the search box with it: they
         // aren't drawn, so the keyboard can't be left on them. A page's own search box (#559) is
         // reached with Ctrl+F and F6, the Recycle Bin's command bar (#1042) with F6, and they
-        // aren't in the round either (see `step_stop`).
+        // aren't in the round either (see `step_stop`). The page several items are renamed on takes
+        // the same places in its pane.
+        if self.active_view().read(cx).renaming_many() {
+            return ring;
+        }
         if !page {
             ring.extend([Stop::PathBar, Stop::Toolbar, Stop::Search]);
         } else if !self.sidebar_takes_keys() && self.shown_page_search(cx).is_some() {
@@ -596,7 +600,15 @@ impl Workspace {
         let error = self.active_view().read(cx).error_toast_shown();
         let tags = self.active_view().read(cx).tag_corner_shown(cx);
         let git = self.active_view().read(cx).git_chip_shown();
+        // The page several items are renamed on takes the place of the bar, the row and the status
+        // row; to search is to leave it.
+        let renaming = self.active_view().read(cx).renaming_many();
         let drawn = |region: Region| match region {
+            Region::Git | Region::Tags | Region::Toolbar | Region::PathBar | Region::Search
+                if renaming =>
+            {
+                false
+            }
             Region::Git => !page && git,
             Region::Tags => !page && tags,
             Region::Sidebar => sidebar,

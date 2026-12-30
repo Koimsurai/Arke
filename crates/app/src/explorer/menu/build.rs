@@ -948,6 +948,16 @@ impl Explorer {
                 C::MoveToNewFolder,
             ));
         }
+        if !single {
+            if self.search.mode {
+                entries.push(MenuEntry::Separator);
+            }
+            entries.push(item(
+                lab("batch_rename", t!("menu.batch_rename")),
+                KEYED,
+                C::BatchRename,
+            ));
+        }
         // Split view: Alt+C / Alt+M are hard to find from the keyboard alone.
         if self.pane.peer.is_some() {
             entries.push(MenuEntry::Separator);
@@ -1461,7 +1471,7 @@ const fn takes_away(command: &MenuCommand) -> bool {
 }
 
 const fn renames(command: &MenuCommand) -> bool {
-    matches!(command, MenuCommand::Rename)
+    matches!(command, MenuCommand::Rename | MenuCommand::BatchRename)
 }
 
 /// The menu for items on a phone or other device (`entries` as [`remote_menu`] made it): without

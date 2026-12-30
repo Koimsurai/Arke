@@ -1939,6 +1939,10 @@ const NOT_DRAWN: &[(&str, &str)] = &[
          the sidebar asks for each frame while it goes in",
     ),
     (
+        "explorer/batch_rename/used.rs GlobalUsed",
+        "holds the UsedRenames entity, which the rename page follows while it is open",
+    ),
+    (
         "explorer/dnd.rs EdgeScrolling",
         "an edge scroll running; never drawn",
     ),

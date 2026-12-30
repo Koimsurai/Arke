@@ -77,6 +77,7 @@ Changing files:
 | Keys | Action |
 | --- | --- |
 | F2 | Rename (with several items selected, rename them all; Tab and Shift+Tab move between names) |
+| Ctrl+M | Batch rename: open the page that shows the old and new names of the selected items |
 | Delete, Ctrl+D | Move to the Recycle Bin |
 | Shift+Delete | Delete permanently |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste |
@@ -87,6 +88,17 @@ Changing files:
 | Ctrl+Y or Ctrl+Shift+Z | Redo |
 | Ctrl+Shift+A | Add to shelf |
 | Ctrl+H | Show or hide hidden items |
+
+On the Batch rename page the keyboard starts in the first box:
+
+| Keys | Action |
+| --- | --- |
+| Enter | Rename (in the text to find: go on to what takes its place) |
+| Tab · Shift+Tab | Move between the boxes, their + buttons, the names and the buttons |
+| Left · Right | On the ways to rename: the previous, next one |
+| Up · Down · Home · End | On the names: move between them |
+| F2 · Enter | On a name: type its new name; Tab, Up and Down go on to the next or previous one |
+| Esc | Leave the name you type; elsewhere, go back with nothing renamed (so does Alt+Left) |
 
 In confirmation dialogs (before deleting, on an extension change, and the Recycle Bin's), the
 keyboard starts on the confirm button:

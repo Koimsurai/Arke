@@ -684,18 +684,20 @@ impl Explorer {
     }
 
     /// Whether this pane's own history can go back (or forward). Never in a pinned tab: its
-    /// folder stays, and back from a tab opened out of it returns to it across tabs.
+    /// folder stays, and back from a tab opened out of it returns to it across tabs. From the
+    /// rename page back is the list, in a pinned tab too.
     pub(crate) const fn can_go(&self, back: bool) -> bool {
-        !self.locked
-            && if back {
-                self.history.can_go_back()
-            } else {
-                self.history.can_go_forward()
-            }
+        (back && self.renaming_many())
+            || !self.locked
+                && if back {
+                    self.history.can_go_back()
+                } else {
+                    self.history.can_go_forward()
+                }
     }
 
-    pub(crate) fn go_back(&mut self, _: &GoBack, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.locked {
+    pub(crate) fn go_back(&mut self, _: &GoBack, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.close_batch_rename(window, cx) && !self.locked {
             self.step_history(NavKind::Back, cx);
         }
     }
@@ -796,6 +798,7 @@ impl Explorer {
                 let from = self.here();
                 self.history.commit(kind, from, &Location::Page(page));
                 self.page = Some(page);
+                self.rename_page = None;
                 cx.emit(ExplorerEvent::PageShown { page, kind });
                 cx.notify();
             }
@@ -825,6 +828,8 @@ impl Explorer {
                 .map_or_else(|| Location::Folder(path.to_path_buf()), Location::Page)
         });
         self.page = Some(page);
+        // Coming back is to the folder.
+        self.rename_page = None;
         if start {
             self.history = History::default();
             return false;

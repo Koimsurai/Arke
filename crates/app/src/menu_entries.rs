@@ -322,6 +322,9 @@ menu_entries! {
         entry("move_new_folder", Icon::FolderPlus, &["menu.move_to_new_folder"]) => {
             C::MoveToNewFolder => row("move_new").puts_in().takes_away(),
         }
+        entry("batch_rename", Icon::Rename, &["menu.batch_rename"]) => {
+            C::BatchRename => row("batch_rename").keyed("batch_rename"),
+        }
         entry("panes", Icon::Copy, &["menu.copy_to_other_pane", "menu.move_to_other_pane"])
             .row_only() => {
             C::CopyToPeer => plain().keyed("copy_to_peer"),

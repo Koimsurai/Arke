@@ -312,8 +312,13 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   Explorer; the drag card says so as soon as a key goes down or up.
 - Files dropped on a shortcut to a folder go into that folder, as in File Explorer; on a program or a
   shortcut to one they open with it, and a script (`.bat`, `.py`, `.vbs`...) runs with them.
-- Batch rename, "Move to new folder", and a move/copy/shortcut menu when you drag with the right mouse
-  button or drop with Alt held.
+- Batch rename (Ctrl+M) shows every old and new name side by side as you type: name the items after
+  something with numbers, replace text (regular expressions too), add text before or after, or change
+  the case. The date a photo was taken, the date modified, the folder's name and the original name go
+  in with a click. A new name can be typed by hand or pasted as a list, a name already taken gets a
+  number, what you did last is one click away, and one Undo brings all of it back.
+- "Move to new folder", and a move/copy/shortcut menu when you drag with the right mouse button or
+  drop with Alt held.
 - A copy or move that meets names already there asks in one dialog, and a click on Keep both, Skip
   or Replace answers and runs. With several items each can be chosen on its own first; the buttons
   then answer for the rest, and Start runs once every item has its choice.

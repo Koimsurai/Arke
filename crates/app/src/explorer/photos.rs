@@ -904,7 +904,8 @@ impl Explorer {
         batch: Vec<Found>,
         cx: &mut Context<Self>,
     ) {
-        if self.photos.headers.take(job, batch) && self.photos_active() {
+        // The rename page puts the day a photo was taken in its name.
+        if self.photos.headers.take(job, batch) && (self.photos_active() || self.renaming_many()) {
             cx.notify();
         }
     }

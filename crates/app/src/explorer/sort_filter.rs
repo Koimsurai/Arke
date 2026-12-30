@@ -662,6 +662,8 @@ impl Explorer {
     }
 
     pub(super) fn focus_filter_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The box may be on the bar the rename page is in the place of, and searches the list.
+        self.close_batch_rename(window, cx);
         self.panel.dismissed = false;
         self.filter_input.update(cx, TextInput::select_all_text);
         let focus = self.filter_input.read(cx).focus_handle(cx);

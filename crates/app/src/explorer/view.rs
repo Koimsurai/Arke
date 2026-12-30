@@ -35,7 +35,7 @@ mod context_bar;
 pub(super) mod decor;
 mod flow;
 pub(super) mod list;
-mod name_text;
+pub(super) mod name_text;
 mod photo_scrubber;
 mod photos;
 pub(super) mod shells;
@@ -298,6 +298,7 @@ impl Explorer {
         self.sync_program_marks(cx);
         self.sync_tags(window, cx);
         self.sync_menu_tags(window, cx);
+        self.sync_batch_rename(window, cx);
     }
 }
 
@@ -357,37 +358,7 @@ impl Render for Explorer {
                     // Split view: the active side's paper is faintly tinted too, under its rows,
                     // beside its accent edge (D779).
                     .children((self.pane.split && self.pane.active).then(active_tint))
-                    .child(self.render_pane_bar(window, cx))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_1()
-                            .min_h_0()
-                            .child(
-                                div()
-                                    .relative()
-                                    .flex()
-                                    .flex_col()
-                                    .flex_1()
-                                    .min_w_0()
-                                    // Grid view has no columns, so no header. Also none while "this
-                                    // PC" has no results (off, no text, still building).
-                                    .when(
-                                        self.failed.is_none()
-                                            && (self.search.mode
-                                                || self.view_mode == ViewMode::Details)
-                                            && !(self.search.global
-                                                && self.search.results.is_none()),
-                                        |d| d.child(self.render_header(cx)),
-                                    )
-                                    .child(self.render_list_appearing(window, cx))
-                                    // The status row under the list (`status_chip.rs`, #528):
-                                    // the preview pane beside it runs to the paper's bottom,
-                                    // its divider and details with it.
-                                    .children(self.render_status_row(window, cx)),
-                            )
-                            .children(self.render_preview_appearing(window, cx)),
-                    )
+                    .children(self.render_sheet(window, cx))
                     .children((self.pane.split && self.pane.active).then(active_outline))
                     .children(searching.then(search_outline))
                     .children(self.render_carried_tag(window, cx))
@@ -404,7 +375,22 @@ impl Explorer {
     /// dialog owns the keyboard, and its veil must not let Ctrl+L, F5, Ctrl+V and the rest reach
     /// the pane behind it. What belongs to the window (tabs, new window) isn't a command of the
     /// pane and goes on working.
+    ///
+    /// Nor does it while the rename page is in the list's place: nothing is to happen to items out
+    /// of sight. What leaves the page goes through [`Self::unless_dialog`].
     pub(super) fn unless_asking<A: gpui::Action>(
+        run: fn(&mut Self, &A, &mut Window, &mut Context<Self>),
+    ) -> impl Fn(&mut Self, &A, &mut Window, &mut Context<Self>) + 'static {
+        move |this, action, window, cx| {
+            if !this.confirm_dialog.is_open() && !this.renaming_many() {
+                run(this, action, window, cx);
+            }
+        }
+    }
+
+    /// [`Self::unless_asking`] for what goes elsewhere or searches, on the rename page too: that
+    /// is gone then.
+    fn unless_dialog<A: gpui::Action>(
         run: fn(&mut Self, &A, &mut Window, &mut Context<Self>),
     ) -> impl Fn(&mut Self, &A, &mut Window, &mut Context<Self>) + 'static {
         move |this, action, window, cx| {
@@ -412,6 +398,42 @@ impl Explorer {
                 run(this, action, window, cx);
             }
         }
+    }
+
+    /// What is on the paper: the bar, the list and the preview beside it, or the page several items
+    /// are renamed on.
+    fn render_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) -> [AnyElement; 2] {
+        if let Some(page) = self.render_batch_rename(window, cx) {
+            return [gpui::Empty.into_any_element(), page];
+        }
+        let bar = self.render_pane_bar(window, cx).into_any_element();
+        let list = div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    // Grid view has no columns, so no header. Also none while "this PC" has no
+                    // results (off, no text, still building).
+                    .when(
+                        self.failed.is_none()
+                            && (self.search.mode || self.view_mode == ViewMode::Details)
+                            && !(self.search.global && self.search.results.is_none()),
+                        |d| d.child(self.render_header(cx)),
+                    )
+                    .child(self.render_list_appearing(window, cx))
+                    // The status row under the list (`status_chip.rs`, #528): the preview pane
+                    // beside it runs to the paper's bottom, its divider and details with it.
+                    .children(self.render_status_row(window, cx)),
+            )
+            .children(self.render_preview_appearing(window, cx))
+            .into_any_element();
+        [bar, list]
     }
 
     /// The pane's commands, reachable from anywhere in the pane and from its search box (which
@@ -422,15 +444,15 @@ impl Explorer {
     ) -> gpui::Stateful<gpui::Div> {
         // Every one goes through `unless_asking`: the keys of the pane do nothing while one of
         // its dialogs is open over it.
-        el.on_action(cx.listener(Self::unless_asking(Self::go_back)))
-            .on_action(cx.listener(Self::unless_asking(Self::go_forward)))
-            .on_action(cx.listener(Self::unless_asking(Self::go_up)))
+        el.on_action(cx.listener(Self::unless_dialog(Self::go_back)))
+            .on_action(cx.listener(Self::unless_dialog(Self::go_forward)))
+            .on_action(cx.listener(Self::unless_dialog(Self::go_up)))
             .on_action(cx.listener(Self::unless_asking(Self::refresh)))
             .on_action(cx.listener(Self::unless_asking(Self::focus_path_bar)))
-            .on_action(cx.listener(Self::unless_asking(Self::focus_filter)))
-            .on_action(cx.listener(Self::unless_asking(Self::focus_search)))
-            .on_action(cx.listener(Self::unless_asking(Self::focus_computer_search)))
-            .on_action(cx.listener(Self::unless_asking(Self::toggle_search_mode)))
+            .on_action(cx.listener(Self::unless_dialog(Self::focus_filter)))
+            .on_action(cx.listener(Self::unless_dialog(Self::focus_search)))
+            .on_action(cx.listener(Self::unless_dialog(Self::focus_computer_search)))
+            .on_action(cx.listener(Self::unless_dialog(Self::toggle_search_mode)))
             .on_action(cx.listener(Self::unless_asking(Self::on_run_custom)))
             .on_action(cx.listener(Self::unless_asking(Self::copy_as_path)))
             .on_action(cx.listener(Self::unless_asking(Self::add_to_shelf)))
@@ -449,6 +471,7 @@ impl Explorer {
             .on_action(cx.listener(Self::unless_asking(Self::undo_file_op)))
             .on_action(cx.listener(Self::unless_asking(Self::redo_file_op)))
             .on_action(cx.listener(Self::unless_asking(Self::rename_file)))
+            .on_action(cx.listener(Self::unless_asking(Self::batch_rename)))
             .on_action(cx.listener(Self::unless_asking(Self::rename_next)))
             .on_action(cx.listener(Self::unless_asking(Self::rename_prev)))
             .on_action(cx.listener(Self::unless_asking(Self::new_folder)))

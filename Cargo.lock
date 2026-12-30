@@ -368,6 +368,7 @@ dependencies = [
  "percent-encoding",
  "proptest",
  "raw-window-handle",
+ "regex",
  "rust-i18n",
  "rust-i18n-support",
  "serde",

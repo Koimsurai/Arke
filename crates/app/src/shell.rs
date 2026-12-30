@@ -258,6 +258,16 @@ pub(crate) fn open_groups<K: Eq>(
     groups.into_iter().map(|(_, files)| files).collect()
 }
 
+/// Whether `path` is never opened together with others ([`open_groups`]): what starts by itself
+/// ([`runs_itself`]), and paths past `MAX_PATH`, which only opening one file shortens. Pure.
+#[cfg_attr(
+    all(not(windows), not(test)),
+    expect(dead_code, reason = "files open together only through Windows' shell")
+)]
+pub(crate) fn opens_alone(path: &Path) -> bool {
+    runs_itself(path) || arke_core::path::over_max_path(path)
+}
+
 /// Whether opening `path` runs it (a program, a script, an installer, a shortcut) rather than
 /// handing it to a viewer: these are never opened together with others (#747), each starts on its
 /// own as before. By extension, case-insensitive; no extension counts too. Pure.

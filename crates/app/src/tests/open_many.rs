@@ -6,7 +6,7 @@
 //! the pure grouping behind it.
 
 use super::*;
-use crate::shell::{open_groups, runs_itself};
+use crate::shell::{open_groups, opens_alone, runs_itself};
 
 fn paths(names: &[&str]) -> Vec<PathBuf> {
     names.iter().map(PathBuf::from).collect()
@@ -147,6 +147,29 @@ fn programs_and_shortcuts_are_never_opened_together() {
     for name in [r"C:\a\x.mp4", r"C:\a\x.pdf", r"C:\a\x.txt", r"C:\a\x.jpg"] {
         assert!(!runs_itself(Path::new(name)), "{name}");
     }
+}
+
+/// #3415: a path counts as long by its UTF-16 units, as Windows counts it, not by its bytes: a
+/// name in Chinese takes three times as many.
+#[test]
+fn only_paths_past_the_limit_open_alone() {
+    let limit = arke_core::path::MAX_PATH;
+    let video = |letter: &str, units: usize| {
+        let (folder, extension) = (r"C:\v\", ".mp4");
+        let name = letter.repeat(units - folder.len() - extension.len());
+        PathBuf::from(format!("{folder}{name}{extension}"))
+    };
+    for letter in ["a", "\u{5f71}"] {
+        let fits = [
+            video(letter, 104),
+            video(letter, limit - 1),
+            video(letter, 20),
+        ];
+        let groups = open_groups(&fits, |p| (!opens_alone(p)).then(|| by_extension(p)));
+        assert_eq!(groups, [fits.to_vec()], "{letter}");
+        assert!(opens_alone(&video(letter, limit)), "{letter}");
+    }
+    assert!(opens_alone(Path::new(r"C:\v\setup.exe")));
 }
 
 fn three_videos() -> (Arc<FakeFs>, Arc<FakeShell>) {

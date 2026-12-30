@@ -25,7 +25,7 @@ use arke_core::path::JoinName as _;
 use arke_core::search::MAX_HITS;
 use arke_core::tags::{TagId, TagItems, named, row_key};
 use arke_core::{Entry, EntryKind, Fs, Gen, SearchHit, SearchResults};
-use gpui::{App, Context, ScrollStrategy, Task, Window};
+use gpui::{App, Context, ScrollStrategy, Task};
 
 use super::super::scope::Scope;
 use super::super::search_select::Fresh;
@@ -452,14 +452,8 @@ impl Explorer {
         }
     }
 
-    /// Searches this PC for `query`, as chosen elsewhere than in the box: it says so, and the
-    /// keyboard is on the results.
-    pub(super) fn search_everywhere(
-        &mut self,
-        query: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// Searches this PC for `query`, as chosen elsewhere than in the box: it says so.
+    pub(super) fn search_everywhere(&mut self, query: String, cx: &mut Context<Self>) {
         let (terms, rest) = arke_core::index_query::take_conditions(&query, false);
         self.filter_terms = terms;
         self.filter_input
@@ -469,7 +463,6 @@ impl Explorer {
         self.panel.menu = None;
         self.on_query_changed(cx);
         self.set_scope(Scope::Computer, cx);
-        window.focus(&self.list_focus, cx);
         cx.notify();
     }
 

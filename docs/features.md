@@ -270,14 +270,15 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 
 - Files and folders can have any number of tags, each with a name and a color. Put them on from the
   menu's "Tags" (type to find one or make it), by dragging a tag onto an item or items onto a tag,
-  or take a tag along (double-click it, or its brush) and click item after item; Space does it from
-  the keyboard, Esc ends it, and it is one step to undo.
+  or take a tag along (its brush) and click item after item; Space does it from the keyboard, Esc
+  ends it, and it is one step to undo.
 - Every view shows a small bookmark for each beside the name, or the names themselves if you like.
 - The list of tags in the lower right corner, which stays there with the status row hidden, counts
-  the items below the folder shown.
-  Pointing at a tag lights what has it, fades the rest, says on each folder how many are inside, and
-  marks the places along the scrollbar; a click keeps it so while you go from folder to folder, and
-  "List all" finds whatever has it on the whole computer, and says how many aren't there now.
+  the items on the whole computer that have each.
+  Pointing at a tag lights what has it in the folder shown, fades the rest, says on each folder how
+  many are inside, and marks the places along the scrollbar. A click lists whatever has it on the
+  whole computer, and says how many aren't there now; Ctrl+click adds or takes out a tag and
+  Shift+click takes a span of them, to list what has any of those picked.
 - Tags go along with what Arke renames, moves, copies, deletes and brings back. They are also kept
   with the file itself on NTFS drives and Linux file systems that can, without changing its date, so
   a file moved by another program is found again. Files that came with tags while Arke was closed,

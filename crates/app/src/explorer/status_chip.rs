@@ -308,8 +308,7 @@ impl Explorer {
     /// files and the scrollbar: only the pile does, and not where what scrolls sideways goes
     /// through that strip.
     fn corner_beside(&self, cx: &App) -> bool {
-        !(self.tags_pinned()
-            || super::tagging::carried(cx).is_some()
+        !(super::tagging::carried(cx).is_some()
             || self.flow_active()
             || self.columns_active()
             || self.finger_scrolls(gpui::Axis::Horizontal))

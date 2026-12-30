@@ -442,6 +442,8 @@ pub(crate) struct Workspace {
     /// A tab that flashes once (its id, and a serial so each flash animates anew): the folder a
     /// middle click asked for is already open there.
     tab_flash: Option<(u64, u32)>,
+    /// The pinned tab Ctrl+W was just pressed on, whose pin shakes.
+    pin_shake: Option<tabs::PinShake>,
     /// Tabs opened in the background from the active tab's content, as a browser's "opener" run:
     /// the tab they were opened from and the last of them, so the next goes right after it. Cleared
     /// when another tab is shown.
@@ -728,6 +730,7 @@ impl Workspace {
             split_cue: (None, crate::motion::Cue::default()),
             dropdown_window: Rc::default(),
             tab_flash: None,
+            pin_shake: None,
             opener_run: None,
             palette: PaletteOverlay::default(),
             dialogs: dialogs::Dialogs::default(),

@@ -397,6 +397,8 @@ pub(super) struct TabRow {
     pub(super) tip: Option<String>,
     /// The serial of the flash it plays when asked for again in the background.
     pub(super) flash: Option<u32>,
+    /// Its pin shakes (Ctrl+W on a pinned tab): which time it is.
+    pub(super) shake: Option<usize>,
     /// Where files dropped on it go: its active side's folder; none under a page.
     pub(super) drop_folder: Option<PathBuf>,
     /// Its active pane, which a drag resting on the tab brings forward.
@@ -1255,6 +1257,7 @@ impl Workspace {
                 pinned: tab.pinned,
                 active_pane: tab.active_pane,
                 flash: self.tab_flash(ix),
+                shake: self.pin_shake(ix),
                 drop_folder: self.tab_drop_folder(ix, cx),
                 view: tab.view().downgrade(),
             });
@@ -1472,6 +1475,7 @@ mod tab_row_tests {
             active_pane: 0,
             tip: tip.map(str::to_owned),
             flash: None,
+            shake: None,
             drop_folder: None,
             view: gpui::WeakEntity::new_invalid(),
         }

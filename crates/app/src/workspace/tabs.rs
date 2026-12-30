@@ -94,6 +94,15 @@ enum ClosedPage {
     Recycle,
 }
 
+/// A pinned tab's pin shaking.
+pub(super) struct PinShake {
+    tab: u64,
+    /// How many times it was asked for while still shaking: each starts anew.
+    turn: usize,
+    /// Puts it to rest.
+    _over: gpui::Task<()>,
+}
+
 /// Where the item at `ix` ends up after moving an item from `from` to `to`.
 const fn index_after_move(ix: usize, from: usize, to: usize) -> usize {
     if ix == from {
@@ -247,6 +256,33 @@ impl Workspace {
         self.tab_flash
             .filter(|&(flashing, _)| flashing == id)
             .map(|(_, serial)| serial)
+    }
+
+    /// The pin of tab `ix` shakes once: Ctrl+W leaves a pinned tab open, and says why.
+    fn shake_pin(&mut self, ix: usize, cx: &mut Context<Self>) {
+        let Some(id) = self.tabs.get(ix).map(|t| t.id) else {
+            return;
+        };
+        let turn = self.pin_shake.as_ref().map_or(0, |s| s.turn + 1);
+        let over = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(crate::motion::SHAKE).await;
+            let _ = this.update(cx, |this, cx| {
+                this.pin_shake = None;
+                cx.notify();
+            });
+        });
+        self.pin_shake = Some(PinShake {
+            tab: id,
+            turn,
+            _over: over,
+        });
+        cx.notify();
+    }
+
+    /// Which time in a row the pin of tab `ix` shakes, if it does.
+    pub(super) fn pin_shake(&self, ix: usize) -> Option<usize> {
+        let shake = self.pin_shake.as_ref()?;
+        (self.tabs.get(ix)?.id == shake.tab).then_some(shake.turn)
     }
 
     pub(super) fn one_tab_per_folder(cx: &App) -> bool {
@@ -954,14 +990,20 @@ impl Workspace {
     }
 
     /// Ctrl+W: in split view closes only the active side, the other staying on as the tab's
-    /// one pane; otherwise closes the tab.
+    /// one pane; otherwise closes the tab. A pinned tab doesn't close by accident (#2537), as with
+    /// the middle button: its pin shakes, and its menu closes it.
     pub(super) fn close_active(
         &mut self,
         _: &CloseTab,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.close_side(self.active, window, cx);
+        let tab = &self.tabs[self.active];
+        if tab.pinned && !tab.is_split() {
+            self.shake_pin(self.active, cx);
+        } else {
+            self.close_side(self.active, window, cx);
+        }
     }
 
     /// Closes the active side of a split tab (Ctrl+Shift+T brings it back as a tab of its own),

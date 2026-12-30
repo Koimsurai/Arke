@@ -488,21 +488,36 @@ impl Sidebar {
             .collect()
     }
 
-    fn tab_pin_button(&self, ix: usize) -> IconButton {
-        IconButton::new(
+    /// The pin of a pinned tab. `shake`: Ctrl+W was pressed on it, which the pin holds open; with
+    /// animations off it takes the accent color for as long instead, as the refresh button does.
+    fn tab_pin_button(&self, ix: usize, shake: Option<usize>) -> AnyElement {
+        let button = IconButton::new(
             ("tab-pin", ix),
             Icon::Pin,
             t!("sidebar.unpin_tab").into_owned(),
         )
         .size(IconButtonSize::Small)
-        .icon_color(theme::text_subtle())
+        .icon_color(if shake.is_some() && !crate::motion::enabled() {
+            theme::signal()
+        } else {
+            theme::text_subtle()
+        })
         .tooltip(crate::workspace::tooltip(
             t!("sidebar.unpin_tab").to_string(),
         ))
         .on_click(self.on_window(move |this, _: &ClickEvent, _, cx| {
             cx.stop_propagation();
             this.toggle_pin(ix, cx);
-        }))
+        }));
+        let pin = div().relative().flex_none().child(button);
+        crate::motion::shake(pin, "tab-pin-shake", shake)
+    }
+
+    /// What a screen reader hears when the pin holds the tab open.
+    pub(in crate::workspace) fn pin_said(el: Stateful<Div>, shake: Option<usize>) -> Stateful<Div> {
+        el.a11y_announce_each(shake.unwrap_or(0), || {
+            shake.map(|_| t!("sidebar.tab_pinned").into_owned())
+        })
     }
 
     fn tab_close_button(&self, ix: usize) -> IconButton {
@@ -763,7 +778,7 @@ impl Sidebar {
         };
         let row = if tab.pinned {
             // Pinned: a pin instead of the close button, always shown; clicking it unpins.
-            row.child(self.tab_pin_button(ix))
+            Self::pin_said(row, tab.shake).child(self.tab_pin_button(ix, tab.shake))
         } else if floating_close {
             row.child(
                 div()

@@ -1430,9 +1430,10 @@ impl Workspace {
                 Some(t!("menu.ctrl_click").into_owned().into())
             }
             // The key works on the active tab: the whole tab unless it is split, else its active
-            // side.
+            // side. It leaves a pinned tab open (#2537).
             A::CloseTab(ix)
-                if *ix == self.active && !self.tabs.get(*ix).is_some_and(Tab::is_split) =>
+                if *ix == self.active
+                    && !self.tabs.get(*ix).is_some_and(|t| t.pinned || t.is_split()) =>
             {
                 key("close_tab")
             }

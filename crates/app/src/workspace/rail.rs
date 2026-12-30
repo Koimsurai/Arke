@@ -1526,7 +1526,11 @@ impl Sidebar {
             let custom = self.tab_icons(tab, cx).get(tab.active_pane).cloned();
             Self::tab_icon(tab, tab.active_pane, custom.flatten())
         };
-        self.tab_clicks(ix, rail_button(("rail-tab", ix), icon_el, &title, active))
+        // No pin here: the icon itself shakes when Ctrl+W leaves the tab open.
+        let icon_el = div().relative().child(icon_el);
+        let icon_el = crate::motion::shake(icon_el, "rail-tab-shake", tab.shake);
+        let button = rail_button(("rail-tab", ix), icon_el, &title, active);
+        self.tab_clicks(ix, Self::pin_said(button, tab.shake))
             .into_any_element()
     }
 

@@ -16,6 +16,8 @@
 //! - [`EXIT`] (120 ms): a surface leaving after it was dismissed. Shorter than entering, so closing
 //!   never feels like waiting.
 //! - [`FLASH`] (1600 ms): a one-off highlight fading out (a folder that was just pinned).
+//! - [`SHAKE`] (400 ms): what holds something back shaking its head (the pin of a tab that Ctrl+W
+//!   leaves open).
 //!
 //! Entering eases out ([`ease_out`]: fast start, soft landing). A panel sliding by its own width
 //! (the sidebar) eases out more gently ([`drawer`]), so the slide is seen. Leaving moves away
@@ -63,6 +65,8 @@ pub(crate) const BASE: Duration = Duration::from_millis(180);
 pub const EXIT: Duration = Duration::from_millis(120);
 /// A one-off highlight fading out.
 pub const FLASH: Duration = Duration::from_millis(1600);
+/// What holds something back shaking ([`shake`]).
+pub const SHAKE: Duration = Duration::from_millis(400);
 
 /// Entrance offset for flyouts dropping from their button.
 pub const NUDGE: f32 = 4.;
@@ -170,6 +174,23 @@ pub fn slide_in<E: Styled>(el: E, t: f32, dx: f32, dy: f32) -> E {
     el.opacity(t.clamp(0., 1.))
         .left(px(dx * (1. - t)))
         .top(px(dy * (1. - t)))
+}
+
+/// `el` going from side to side twice, less and less, over [`SHAKE`], and coming to rest where it
+/// was. `turn` starts it again; `None`: still. For something the user pressed a key against.
+pub fn shake<E>(el: E, id: &'static str, turn: Option<usize>) -> AnyElement
+where
+    E: Styled + IntoElement + 'static,
+{
+    let Some(turn) = turn.filter(|_| enabled()) else {
+        return el.into_any_element();
+    };
+    el.with_animation((id, turn), Animation::new(SHAKE), |el, t| {
+        el.left(px(NUDGE
+            * (1. - t)
+            * (2. * std::f32::consts::TAU * t).sin()))
+    })
+    .into_any_element()
 }
 
 /// Element at progress `t` (0 to 1): fades in where it is.

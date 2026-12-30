@@ -3076,6 +3076,12 @@ mod tests {
             crate::shell::failure_text(&denied),
             t!("fail.access_denied", name = "secret.txt")
         );
+        // #3349: it is the disk that can't be written to, not the file.
+        let locked_disk = failure(&at("photo.jpg"), FailReason::WriteProtected);
+        assert_eq!(
+            crate::shell::failure_text(&locked_disk),
+            t!("fail.write_protected", name = "photo.jpg")
+        );
         let other = failure(&at("odd.bin"), FailReason::Other);
         assert_eq!(
             crate::shell::failure_text(&other),

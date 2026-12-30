@@ -20,8 +20,11 @@ pub enum FailReason {
     InUse,
     /// No permission (the item's or its folder's security settings).
     AccessDenied,
-    /// The item, or the medium it is on, is read-only.
+    /// The item is read-only, or the device it is on doesn't let it be changed.
     ReadOnly,
+    /// The disk the item is on, or was going to, takes no writes: a locked memory card or USB
+    /// drive, a disc, a file system mounted read-only (#3349).
+    WriteProtected,
     /// The path is too long (for the item, or for its place in the Recycle Bin).
     PathTooLong,
     /// The item's own name is longer than its destination takes, however short its path is.
@@ -116,7 +119,8 @@ pub const fn from_win32(code: u32) -> FailReason {
         ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION | ERROR_USER_MAPPED_FILE | ERROR_BUSY => {
             FailReason::InUse
         }
-        ERROR_WRITE_PROTECT | ERROR_FILE_READ_ONLY => FailReason::ReadOnly,
+        ERROR_WRITE_PROTECT => FailReason::WriteProtected,
+        ERROR_FILE_READ_ONLY => FailReason::ReadOnly,
         ERROR_FILENAME_TOO_LONG | ERROR_BUFFER_OVERFLOW => FailReason::PathTooLong,
         ERROR_DISK_FULL | ERROR_HANDLE_DISK_FULL => FailReason::DiskFull,
         ERROR_FILE_EXISTS | ERROR_ALREADY_EXISTS => FailReason::NameTaken,
@@ -141,8 +145,10 @@ pub const fn from_hresult(hr: i32) -> FailReason {
         0x8027_0027 | 0x8027_0028 => FailReason::InUse,
         // COPYENGINE_E_REQUIRES_ELEVATION, _ACCESS_DENIED_SRC / _DEST
         0x8027_0002 | 0x8027_0021 | 0x8027_0022 => FailReason::AccessDenied,
-        // COPYENGINE_E_ACCESSDENIED_READONLY, _DEST_IS_RO_CD / _DVD
-        0x8027_003F | 0x8027_000F | 0x8027_0012 => FailReason::ReadOnly,
+        // COPYENGINE_E_ACCESSDENIED_READONLY
+        0x8027_003F => FailReason::ReadOnly,
+        // COPYENGINE_E_DEST_IS_RO_CD / _DVD
+        0x8027_000F | 0x8027_0012 => FailReason::WriteProtected,
         // COPYENGINE_E_PATH_TOO_DEEP_SRC / _DEST, _RECYCLE_PATH_TOO_LONG, _NEWFILE / _NEWFOLDER_NAME_TOO_LONG
         0x8027_001D | 0x8027_001E | 0x8027_0038 | 0x8027_003B | 0x8027_003C => {
             FailReason::PathTooLong
@@ -183,7 +189,7 @@ pub fn from_io(e: &std::io::Error) -> FailReason {
     match e.kind() {
         std::io::ErrorKind::NotFound => FailReason::Gone,
         std::io::ErrorKind::PermissionDenied => FailReason::AccessDenied,
-        std::io::ErrorKind::ReadOnlyFilesystem => FailReason::ReadOnly,
+        std::io::ErrorKind::ReadOnlyFilesystem => FailReason::WriteProtected,
         std::io::ErrorKind::StorageFull => FailReason::DiskFull,
         _ => FailReason::Other,
     }
@@ -222,7 +228,8 @@ mod tests {
             (2, FailReason::Gone),
             (3, FailReason::Gone),
             (206, FailReason::PathTooLong),
-            (19, FailReason::ReadOnly),
+            (19, FailReason::WriteProtected),
+            (6009, FailReason::ReadOnly),
             (112, FailReason::DiskFull),
             (53, FailReason::Offline),
             (80, FailReason::NameTaken),
@@ -268,6 +275,8 @@ mod tests {
         assert_eq!(hr(0x8027_0021), FailReason::AccessDenied);
         assert_eq!(hr(0x8027_0002), FailReason::AccessDenied);
         assert_eq!(hr(0x8027_003F), FailReason::ReadOnly);
+        assert_eq!(hr(0x8027_000F), FailReason::WriteProtected);
+        assert_eq!(hr(0x8027_0012), FailReason::WriteProtected);
         // The path too deep on either side (#1905: a copy to exFAT failed on 0x8027001E), a name
         // too long, and ERROR_FILENAME_EXCED_RANGE as an HRESULT.
         for code in [0x8027_001D, 0x8027_001E, 0x8027_0038, 0x8007_00CE] {

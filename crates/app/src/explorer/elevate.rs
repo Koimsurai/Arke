@@ -345,6 +345,7 @@ mod tests {
             FailReason::Gone,
             FailReason::PathTooLong,
             FailReason::ReadOnly,
+            FailReason::WriteProtected,
             FailReason::BadName,
             FailReason::DiskFull,
             FailReason::Other,

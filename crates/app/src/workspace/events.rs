@@ -300,8 +300,12 @@ impl Workspace {
                 position,
                 by_key,
             } => self.open_pane_bar_menu(*item, shown, *position, *by_key, cx),
+            ExplorerEvent::HistoryStep { back } => {
+                self.step_from_pane(source, *back, window, cx);
+            }
             ExplorerEvent::HistoryMenu { back, position } => {
-                self.open_history_menu(source, *back, *position, cx);
+                let own = self.pane_steps_itself(source, *back, cx);
+                self.open_history_menu(source, *back, own, *position, cx);
             }
             ExplorerEvent::SideMenu(row) => self.run_side_menu_row(source, *row, window, cx),
             ExplorerEvent::ImportSettings(path) => {

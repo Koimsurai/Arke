@@ -206,8 +206,14 @@ fn a_late_recycle_bin_window_shows_in_the_page_opened_early(cx: &mut TestAppCont
     assert!(!merge(cx, &Target::Folder(PathBuf::from(r"C:\home"))));
     // Marked again (another launch), then the page closes: the mark goes with it.
     cx.update(|_, cx| ws.update(cx, |ws, cx| ws.mark_early(&Target::RecycleBin, cx)));
-    // The page has a tab of its own and nothing before it: Back closes it.
+    // Back goes to the tab before, as Alt+Left does; the page stays in its own (#2627).
     click_drawn(cx, "back");
+    cx.run_until_parked();
+    ws.update(cx, |ws, _| {
+        assert_eq!((ws.tab_views().count(), ws.active), (tabs, 0));
+    });
+    cx.update(|window, cx| ws.update(cx, |ws, cx| ws.activate(1, window, cx)));
+    cx.simulate_keystrokes("ctrl-w");
     cx.run_until_parked();
     assert!(
         !merge(cx, &Target::RecycleBin),

@@ -2105,7 +2105,7 @@ fn back_stops_at_home_where_the_tab_starts(cx: &mut TestAppContext) {
 }
 
 /// Tab A goes a → b; a new tab B opens at c and goes to d. Returns the two list views.
-fn two_tabs_with_history(
+pub(super) fn two_tabs_with_history(
     ws: &Entity<Workspace>,
     cx: &mut VisualTestContext,
 ) -> (Entity<Explorer>, Entity<Explorer>) {
@@ -4462,9 +4462,7 @@ fn back_and_forward_tooltips_name_the_destination(cx: &mut TestAppContext) {
             "Forward (Alt+Right)".to_owned()
         )
     );
-    view.update_in(cx, |e, window, cx| {
-        e.go_back(&crate::explorer::GoBack, window, cx);
-    });
+    click_nav_button(cx, true);
     wait_until(cx, &view, "back", loaded(r"C:\b"));
     assert_eq!(
         tips(cx),

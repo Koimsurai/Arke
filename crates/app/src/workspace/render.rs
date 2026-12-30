@@ -91,6 +91,8 @@ impl Render for Workspace {
         self.sync_history_pages(cx);
         self.whats_new_follow_navigation(cx);
         self.welcome_follow_navigation(cx);
+        // A tab closed or pinned since, or a page left: what Back and Forward lead to may differ.
+        self.sync_nav_buttons(cx);
         // Once the pages followed the navigation: what the tab shows now is settled.
         self.keys_follow_content(window, cx);
         self.run_kept_searches(cx);

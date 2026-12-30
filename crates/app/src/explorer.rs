@@ -880,6 +880,11 @@ pub(crate) enum ExplorerEvent {
         position: gpui::Point<Pixels>,
         by_key: bool,
     },
+    /// Back or Forward in the pane bar was clicked (the navigation group moved there, #707): the
+    /// workspace takes the step, which may lead to another tab (#2627).
+    HistoryStep {
+        back: bool,
+    },
     /// Right-click on Back or Forward in the pane bar (the navigation group moved there, #707):
     /// the workspace lists this pane's history.
     HistoryMenu {

@@ -678,9 +678,27 @@ impl Explorer {
         }
     }
 
-    /// State for the sidebar nav buttons: (can go back, can go forward, can refresh).
+    /// State for the nav buttons: (can go back, can go forward, can refresh).
     pub(crate) const fn nav_state(&self) -> (bool, bool, bool) {
-        (self.can_go(true), self.can_go(false), self.model.is_some())
+        (
+            self.can_step(true),
+            self.can_step(false),
+            self.model.is_some(),
+        )
+    }
+
+    /// Whether the back (or forward) button has somewhere to go: across tabs, what the window's
+    /// steps lead to (#2627); beside another folder, this pane's own history too, which its
+    /// buttons go through first.
+    const fn can_step(&self, back: bool) -> bool {
+        match self.global_nav {
+            Some((behind, ahead)) => {
+                (back && self.renaming_many())
+                    || (self.pane.split && self.can_go(back))
+                    || if back { behind } else { ahead }
+            }
+            None => self.can_go(back),
+        }
     }
 
     /// Whether this pane's own history can go back (or forward). Never in a pinned tab: its

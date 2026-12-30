@@ -97,6 +97,7 @@ mod menu_more;
 mod menu_parts;
 mod motion;
 mod narrow_window;
+mod nav_buttons;
 mod notice_timeout;
 mod op_let_go;
 mod op_pause;

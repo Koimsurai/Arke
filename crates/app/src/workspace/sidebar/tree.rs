@@ -604,8 +604,9 @@ impl Sidebar {
             }
         }
         // The sidebar scrolls to the folder's row under This PC (#424): following never opens a
-        // favorite's own row, so this is where the folder is. A favorite that is the folder has
-        // no row marked there, so nothing scrolls and the favorite stays in view (#1486).
+        // favorite's own row, so this is where the folder is. For a favorite that is the folder,
+        // too, though that one is marked and may go out of view: what the tree opened to would
+        // be out of view otherwise, and a click on the favorite seem to do nothing (#1486).
         self.reveal.set(to_list.is_empty());
         Some(to_list)
     }
@@ -638,9 +639,10 @@ impl Sidebar {
             .filter(|cue| cue.live_at(std::time::Instant::now()))
             .map(crate::motion::Cue::serial);
         // A favorite that is the current folder is the selected row, not its twin under This PC.
-        let here = current == Some(path) && (favorite || !self.fav_here.get());
-        if here && !favorite {
-            // Where the current folder's row is, for scrolling it into view (#241).
+        let is_current = current == Some(path);
+        let here = is_current && (favorite || !self.fav_here.get());
+        if is_current && !favorite {
+            // Where the current folder's row is, for scrolling it into view (#241), marked or not.
             self.here_row.set(Some((self.keys.part(), out.len())));
         }
         // Shared, not borrowed: the rows under it are drawn with the window's context.

@@ -2006,6 +2006,11 @@ impl Shell for WinShell {
         crate::platform::windows::icons::default_app_icon(ext, px)
     }
 
+    fn thumbnail_badge(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        crate::platform::windows::icons::thumbnail_badge(ext, px)
+    }
+
     fn video_thumbnail(
         &self,
         path: &Path,

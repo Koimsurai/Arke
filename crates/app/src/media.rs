@@ -25,8 +25,9 @@
 //!   custom icons from their `desktop.ini` (#274); the same read tells Windows' own folders
 //!   (Desktop, Downloads...) apart, which get Arke's icons for them (#915).
 //! - Type icons, one per extension (no file read): Windows' for types Arke has no icon for, and
-//!   the default app's icon that Arke's own type icons wear in a corner (#280,
-//!   [`MediaKey::app_badge`]). On the same thread as the system icons.
+//!   the default app's icon that Arke's own type icons and thumbnails wear in a corner (#280,
+//!   #1864, [`MediaKey::app_badge`], [`MediaKey::thumbnail_badge`]). On the same thread as the
+//!   system icons.
 //! - Both only on local fixed drives (cached per drive letter, on unix per mount point; the check
 //!   itself runs in the background).
 //! - A big JPEG's thumbnail is often the preview its EXIF block carries, read with the file's
@@ -147,6 +148,9 @@ pub(crate) enum MediaKind {
     /// corner (#280): one per extension and size, read by the system icon thread from Windows'
     /// associations only (no file of that type is read).
     AppBadge,
+    /// The same for the corner of a thumbnail (#1864), where the system's rule leaves some types,
+    /// ordinary pictures above all, without one.
+    ThumbnailBadge,
     /// The icon the user chose for a favorite (#1205), read from `path` at `px`
     /// (`media/chosen.rs`).
     Chosen,
@@ -211,6 +215,8 @@ pub(crate) struct ItemPicture {
     /// It is the file's own icon (a program's, a shortcut's), which fills a tile as a thumbnail
     /// does (#2315); the icon of a type or of a folder keeps the size of Arke's icons.
     pub(crate) own_icon: bool,
+    /// It shows what is in the file or folder ([`MediaKind::is_picture`]), and isn't an icon.
+    pub(crate) pictured: bool,
 }
 
 /// File path plus mtime and size: an edited file gets a new key and never a stale thumbnail.
@@ -831,6 +837,17 @@ impl MediaKey {
             .then(|| Self::of_type(entry.extension(), MediaKind::AppBadge, px))
     }
 
+    /// Key for the icon `entry`'s thumbnail wears in its corner (#1864), as [`Self::app_badge`]:
+    /// for any file a program opens, whoever draws its type's icon, since the thumbnail shows
+    /// none. Not a shortcut's, whose thumbnail is its target's and has the arrow.
+    pub(crate) fn thumbnail_badge(entry: &Entry, px: u32) -> Option<Self> {
+        let kind = arke_core::filetype::file_kind(entry);
+        (!matches!(kind, FileKind::Folder | FileKind::Executable)
+            && !wants_system_icon(entry)
+            && !entry.extension().is_empty())
+        .then(|| Self::of_type(entry.extension(), MediaKind::ThumbnailBadge, px))
+    }
+
     /// An icon read from the file itself: a program's, a shortcut's, an icon file's. Not one that
     /// every file of a type shares.
     fn is_own_icon(&self) -> bool {
@@ -1268,10 +1285,10 @@ fn folder_pictures(
 /// Folders [`folder_pictures`] logged as holding pictures or videos yet showing none this run.
 static FOLDER_PICTURES_LOGGED: arke_core::once::Seen = arke_core::once::Seen::new();
 
-/// The default apps' icons read this run, by extension and the size asked (#280), for the system
-/// icon loader alone: a badge evicted with the decoded pictures and wanted again is taken from
-/// here instead of asking Windows again.
-struct AppIcons(Mutex<Recent<(String, u32), Option<Thumbnail>>>);
+/// The badges read this run (#280, #1864), each by its key (the extension, the size asked and which
+/// of the two it is), for the system icon loader alone: a badge evicted with the decoded pictures
+/// and wanted again is taken from here instead of asking Windows again.
+struct AppIcons(Mutex<Recent<MediaKey, Option<Thumbnail>>>);
 
 impl Default for AppIcons {
     /// One per type and size seen, so a few hundred at most in practice.
@@ -1281,19 +1298,18 @@ impl Default for AppIcons {
 }
 
 impl AppIcons {
-    /// The icon for `ext` at `px`, read with `read` the first time.
+    /// The badge `key`, read with `read` (given the extension and the size to ask for) the first
+    /// time.
     fn get(
         &self,
-        ext: &str,
-        px: u32,
-        read: impl FnOnce() -> Option<Thumbnail>,
+        key: &MediaKey,
+        read: impl FnOnce(&str, u32) -> Option<Thumbnail>,
     ) -> Option<Thumbnail> {
-        let key = (ext.to_owned(), px);
-        if let Some(icon) = self.0.lock().get(&key) {
+        if let Some(icon) = self.0.lock().get(key) {
             return icon.clone();
         }
-        let icon = read();
-        self.0.lock().insert(key, icon.clone());
+        let icon = read(key.type_icon_extension()?, icon_request_px(key.px));
+        self.0.lock().insert(key.clone(), icon.clone());
         icon
     }
 }
@@ -1787,10 +1803,10 @@ impl MediaStore {
                             None => None,
                         }
                     }
-                    MediaKind::AppBadge => key.type_icon_extension().and_then(|ext| {
-                        let px = icon_request_px(key.px);
-                        app_icons.get(ext, key.px, || shell.app_icon(ext, px))
-                    }),
+                    MediaKind::AppBadge => app_icons.get(key, |ext, px| shell.app_icon(ext, px)),
+                    MediaKind::ThumbnailBadge => {
+                        app_icons.get(key, |ext, px| shell.thumbnail_badge(ext, px))
+                    }
                     MediaKind::Chosen => chosen::look(
                         fs.as_ref(),
                         shell.as_ref(),
@@ -1976,6 +1992,7 @@ impl MediaStore {
                     MediaKind::SystemIcon
                     | MediaKind::FolderIcon
                     | MediaKind::AppBadge
+                    | MediaKind::ThumbnailBadge
                     | MediaKind::Chosen => self.icon_read(&key, cx),
                     MediaKind::Video => self.videos.acknowledge(&key),
                     MediaKind::Cloud => self.clouds.acknowledge(&key),
@@ -2096,6 +2113,7 @@ impl MediaStore {
                     MediaKind::SystemIcon
                         | MediaKind::FolderIcon
                         | MediaKind::AppBadge
+                        | MediaKind::ThumbnailBadge
                         | MediaKind::Chosen
                 ) && which(key)
             };
@@ -2280,6 +2298,7 @@ impl MediaStore {
         Some(ItemPicture {
             image: self.get_or_nearby(key)?,
             own_icon: key.is_own_icon(),
+            pictured: key.kind.is_picture(),
         })
     }
 
@@ -2784,6 +2803,7 @@ impl MediaStore {
                 MediaKind::SystemIcon
                 | MediaKind::FolderIcon
                 | MediaKind::AppBadge
+                | MediaKind::ThumbnailBadge
                 | MediaKind::Chosen => icons.push(key.clone()),
                 MediaKind::Video => videos.push(key.clone()),
                 MediaKind::Cloud => clouds.push(key.clone()),
@@ -3108,6 +3128,25 @@ mod app_badge_tests {
         assert!(badge("README").is_none());
         let folder = Entry::new("notes.txt", EntryKind::Dir, 0, None, 0x10);
         assert!(MediaKey::app_badge(&folder, 20).is_none());
+    }
+
+    /// A thumbnail's is a badge of its own per type, also for the types whose icon is Windows'
+    /// (#1864).
+    #[test]
+    fn thumbnails_have_a_badge_of_their_own() {
+        let badge = |name: &str| MediaKey::thumbnail_badge(&file(name), 20);
+        let plan = badge("plan.dwg").expect("what opens it");
+        assert_eq!(plan.kind, MediaKind::ThumbnailBadge);
+        assert_eq!(badge("b.DWG"), Some(plan), "one per type");
+        assert_ne!(
+            badge("a.mp4"),
+            MediaKey::app_badge(&file("a.mp4"), 20),
+            "asked with a rule of its own"
+        );
+        assert!(badge("Trip.lnk").is_none(), "its target's thumbnail");
+        assert!(badge("README").is_none());
+        let folder = Entry::new("photos.mp4", EntryKind::Dir, 0, None, 0x10);
+        assert!(MediaKey::thumbnail_badge(&folder, 20).is_none());
     }
 }
 

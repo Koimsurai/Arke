@@ -2282,6 +2282,75 @@ fn type_icons_wear_their_apps_badge(cx: &mut TestAppContext) {
     assert_eq!(asked, ["txt", "zip"], "once per type; not for the drawing");
 }
 
+/// #1864: a video's thumbnail wears the icon of the program that opens it at the picture's own
+/// bottom-right corner, reaching a little out of it, and the play mark is in the left one; in
+/// Photos both are inside the tile. A photo wears none, though a program opens it, and keeps none
+/// while its thumbnail is read.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn thumbnails_wear_their_apps_icon_but_photos_dont(cx: &mut TestAppContext) {
+    use super::kit::{bounds, drawn};
+    use crate::explorer::ViewMode;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\clips1864", vec![file("trip.mp4", 100)]);
+    let png = png_bytes(400, 300);
+    fs.insert_dir(
+        r"C:\photos1864",
+        vec![file("beach.png", u64::try_from(png.len()).unwrap())],
+    );
+    fs.set_content(r"C:\photos1864\beach.png", png);
+    let shell = Arc::new(FakeShell::default());
+    shell
+        .app_icon_types
+        .lock()
+        .extend(["mp4", "png"].map(str::to_owned));
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\clips1864");
+    wait_until(cx, &view, "load", loaded(r"C:\clips1864"));
+    let has = |cx: &mut VisualTestContext, path: &str, kind| {
+        loaded_media(&view, cx).contains(&(PathBuf::from(path), kind))
+    };
+
+    view.update(cx, |v, cx| v.pick_view_mode(ViewMode::Icons, cx));
+    draw_until(cx, "the video's badge", |cx| {
+        has(cx, "*.mp4", MediaKind::ThumbnailBadge)
+    });
+    draw_frames(cx, 2);
+    // The frame is 16:9, in the middle of a square.
+    let square = bounds(cx, "tile-visual-0");
+    let band = square.size.height * (7. / 32.);
+    let (app, play) = (bounds(cx, "app-badge"), bounds(cx, "video-badge"));
+    let picture_bottom = square.bottom() - band;
+    assert!(app.right() > square.right() && app.left() < square.right() - app.size.width / 2.);
+    assert!(
+        app.bottom() > picture_bottom && app.top() < picture_bottom - app.size.height / 2.,
+        "on the picture's corner, not the square's: {app:?} {square:?}"
+    );
+    assert!(play.left() > square.left() && play.right() < square.center().x);
+    assert!(play.bottom() < picture_bottom, "{play:?} {square:?}");
+
+    view.update(cx, |v, cx| v.pick_view_mode(ViewMode::Photos, cx));
+    draw_until(cx, "the frame on the wall", |cx| {
+        drawn(cx, "photo-0-picture") && drawn(cx, "app-badge") && drawn(cx, "video-badge")
+    });
+    let tile = bounds(cx, "photo-0");
+    let (app, play) = (bounds(cx, "app-badge"), bounds(cx, "video-badge"));
+    assert!(app.right() < tile.right() && app.bottom() < tile.bottom());
+    assert!(play.left() > tile.left() && play.right() < app.left());
+    assert!(shell.thumbnail_badges.lock().len() <= 2, "once per size");
+
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(r"C:\photos1864"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "the photos", loaded(r"C:\photos1864"));
+    // A folder opens in its own view.
+    view.update(cx, |v, cx| v.pick_view_mode(ViewMode::Photos, cx));
+    draw_until(cx, "the photo, and the answer about its type", |cx| {
+        drawn(cx, "photo-0-picture") && shell.thumbnail_badges.lock().iter().any(|t| t == "png")
+    });
+    draw_frames(cx, 3);
+    assert!(!drawn(cx, "app-badge") && !drawn(cx, "video-badge"));
+}
+
 /// On a disk that seeks, a photo's EXIF preview stands in for its bigger thumbnail and is drawn at
 /// the thumbnail's size however small it is; once the photo is read its thumbnail takes the
 /// preview's place and the preview goes. A preview made after its photo came isn't kept.

@@ -414,6 +414,9 @@ struct FakeShell {
     /// The extensions whose default app has an icon; none unless a test says so, so other tests'
     /// pictures aren't joined by badges.
     app_icon_types: Mutex<Vec<String>>,
+    /// Extensions asked for the icon their thumbnails wear (#1864): the app's, but none for
+    /// `jpg` and `png`, as on Windows.
+    thumbnail_badges: Mutex<Vec<String>>,
     /// Videos asked for a thumbnail; ones named `broken*` have none.
     video_thumbs: Mutex<Vec<PathBuf>>,
     /// Online-only cloud files asked for a thumbnail (#1317); ones named `uncached*` have none.
@@ -757,6 +760,16 @@ struct FakeShell {
 }
 
 impl FakeShell {
+    /// The icon of the app that opens `ext`, for the types a test gave one.
+    fn icon_of_app(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        let has = self.app_icon_types.lock().iter().any(|t| t == ext);
+        has.then(|| arke_core::thumbs::Thumbnail {
+            width: px,
+            height: px,
+            rgba: vec![255; (px * px * 4) as usize],
+        })
+    }
+
     /// A rename refused like a delete is (`fail_delete` names the item), or because something else
     /// has the name on `disk`: nothing changes. Waits for `op_gate` first.
     fn refused_rename(&self, op: &FileOp) -> Option<ShellError> {
@@ -2762,12 +2775,18 @@ impl Shell for FakeShell {
             "app_icon called on the UI thread"
         );
         self.app_icons.lock().push(ext.to_owned());
-        let has = self.app_icon_types.lock().iter().any(|t| t == ext);
-        has.then(|| arke_core::thumbs::Thumbnail {
-            width: px,
-            height: px,
-            rgba: vec![255; (px * px * 4) as usize],
-        })
+        self.icon_of_app(ext, px)
+    }
+
+    fn thumbnail_badge(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        assert!(
+            !arke_core::fs::is_ui_thread(),
+            "thumbnail_badge called on the UI thread"
+        );
+        self.thumbnail_badges.lock().push(ext.to_owned());
+        (!matches!(ext, "jpg" | "png"))
+            .then(|| self.icon_of_app(ext, px))
+            .flatten()
     }
 
     fn device_thumbnail(&self, path: &Path) -> Result<Option<Vec<u8>>, ShellError> {

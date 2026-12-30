@@ -837,9 +837,10 @@ impl Explorer {
             .collect()
     }
 
-    /// The default app's icon each of the items `items` of `entries` wears on Arke's own type icon
-    /// (#280), once loaded: only for items drawn with that icon (`images`, the pictures of the
-    /// same items, has none for them), `icon` wide.
+    /// The default app's icon each of the items `items` of `entries` wears, once loaded: on Arke's
+    /// own type icon (#280), drawn where `images`, the pictures of the same items, has none, and
+    /// on a thumbnail (#1864), where Windows' rule leaves out ordinary pictures. Icons are `icon`
+    /// wide.
     /// One badge per type and size is asked of the media cache, from Windows' associations alone,
     /// so network shares get them too.
     pub(crate) fn badges_for(
@@ -857,10 +858,12 @@ impl Explorer {
         let keys: Vec<Option<MediaKey>> = items
             .enumerate()
             .map(|(k, ix)| {
-                if images.get(k).is_some_and(Option::is_some) {
-                    return None;
+                let entry = entries.get(ix)?;
+                match images.get(k).and_then(Option::as_ref) {
+                    None => MediaKey::app_badge(entry, px),
+                    Some(image) if image.pictured => MediaKey::thumbnail_badge(entry, px),
+                    Some(_) => None,
                 }
-                entries.get(ix).and_then(|e| MediaKey::app_badge(e, px))
             })
             .collect();
         // Most items on screen share a few types: each is asked once.
@@ -1020,14 +1023,14 @@ impl Explorer {
     fn play_mark(
         &self,
         entry: &Entry,
-        picture: Option<&Arc<RenderImage>>,
+        decor: &Decoration,
         tile: theme::Tile,
     ) -> Option<AnyElement> {
         // A `.ts` file has a frame only if it is a recording (D703).
         let video = file_kind(entry) == FileKind::Video || maybe_transport_stream(entry);
-        picture
-            .filter(|_| video)
-            .and_then(|frame| video_badge(frame, tile.image, tile.icon, self.measured.ui_scale))
+        let frame = decor.picture().filter(|_| video)?;
+        let (icon, scale) = (tile.icon, self.measured.ui_scale);
+        video_badge(frame, tile.image, icon, scale, decor.arrow_side(icon))
     }
 
     /// Rows of grid tiles: each row is a contiguous run of items (when grouped, a group's last row
@@ -1094,7 +1097,7 @@ impl Explorer {
                             .map(|(_, rename)| rename.clone());
                         let decor = self.decoration(k, entry, &marks);
                         let decor = self.hover_info.watch(Spot::List(ix), decor);
-                        let play = self.play_mark(entry, decor.picture(), tile);
+                        let play = self.play_mark(entry, &decor, tile);
                         let shown = decor.name_text();
                         let tag = Self::tile_tag(&decor, tile.image);
                         let label = Self::tile_label(ix, entry, rename_input, shown, tag, cx);

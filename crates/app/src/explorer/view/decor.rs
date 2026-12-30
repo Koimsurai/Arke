@@ -37,14 +37,15 @@ use gpui::{
 
 use super::super::Explorer;
 use super::super::cloud::States;
-use super::super::details::{link_arrow, with_link_badge};
+use super::super::details::{link_arrow, link_arrow_side, with_link_badge};
 use super::super::ops::CutMarks;
 use super::super::program_marks::ProgramMark;
 use super::super::tagging::ItemTags;
 use super::super::version_marks::Statuses;
 use super::cells::{
-    entry_icon, file_icon, folder_with_pictures, kind_icon, known_folder_icon, known_glyph,
-    lists_shares, own_visual, with_app_badge,
+    app_badge, app_badge_side, entry_icon, file_icon, folder_with_pictures, kind_icon,
+    known_folder_icon, known_glyph, lists_shares, own_visual, own_visual_side, with_app_badge,
+    with_thumbnail_badge,
 };
 use super::name_text::NameText;
 use crate::assets::Icon;
@@ -609,6 +610,21 @@ impl Decoration {
         })
     }
 
+    /// How much of the bottom-left corner of its picture a link's arrow takes, as big as on an
+    /// icon `icon` wide.
+    pub(super) fn arrow_side(&self, icon: Pixels) -> Option<Pixels> {
+        (self.link || self.shows_target()).then(|| link_arrow_side(icon))
+    }
+
+    /// The icon of the app that opens it over a picture that fills its tile (#1864), as big as on
+    /// an icon `icon` wide.
+    pub(super) fn app_on_picture(&self, icon: Pixels) -> Option<(Div, Pixels)> {
+        let (app, side) = (self.app.clone()?, app_badge_side(icon)?);
+        #[cfg(test)]
+        self.drew("app badge");
+        Some((app_badge(app, side), side))
+    }
+
     /// Whether it shows the icon in the file itself ([`ItemIcon::OwnIcon`]).
     pub(super) const fn shows_own_icon(&self) -> bool {
         matches!(self.icon, ItemIcon::OwnIcon(_))
@@ -630,7 +646,7 @@ impl Decoration {
 
     /// The item's icon, `icon` wide, or its thumbnail, `image` wide, on a display scaled by
     /// `scale`: with the shortcut arrow of a symlink or junction, and the icon of the app that
-    /// opens it on one of Arke's own type icons (#280).
+    /// opens it on one of Arke's own type icons (#280) or on the thumbnail (#1864).
     pub(crate) fn visual(
         &self,
         entry: &Entry,
@@ -650,7 +666,9 @@ impl Decoration {
             ItemIcon::Share => crate::assets::tinted(Icon::NetDrive, icon, theme::text_muted()),
             ItemIcon::Pictures(pictures) => folder_with_pictures(Arc::clone(pictures), icon),
             ItemIcon::Known(kind) => known_visual(entry, *kind, icon),
-            ItemIcon::Own(own) => own_visual(Arc::clone(own), image, icon, scale),
+            ItemIcon::Own(own) => {
+                own_visual(Arc::clone(own), own_visual_side(own, image, icon, scale))
+            }
             ItemIcon::OwnIcon(own) => file_icon(Arc::clone(own), image),
             ItemIcon::Target(target) => entry_icon(target, icon),
             ItemIcon::Type => entry_icon(entry, icon),
@@ -660,7 +678,15 @@ impl Decoration {
         } else {
             visual
         };
-        with_app_badge(visual, self.app.clone(), icon)
+        let app = self.app.clone();
+        match &self.icon {
+            // A type's own icon from the system shows the app already: it is given none.
+            ItemIcon::Own(own) => {
+                let side = own_visual_side(own, image, icon, scale);
+                with_thumbnail_badge(visual, app, own, side, icon)
+            }
+            _ => with_app_badge(visual, app, icon),
+        }
     }
 
     /// Whether the item is a shortcut that shows its target's thumbnail (#1660) rather than its own
@@ -682,7 +708,7 @@ impl Decoration {
         if arrow {
             self.drew("link arrow");
         }
-        if self.app.is_some() && super::cells::app_badge_side(icon).is_some() {
+        if self.app.is_some() && app_badge_side(icon).is_some() {
             self.drew("app badge");
         }
     }

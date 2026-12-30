@@ -1776,6 +1776,13 @@ pub(crate) trait Shell: Send + Sync + 'static {
         None
     }
 
+    /// The icon a thumbnail of type `ext` wears in its corner (#1864), as [`Self::app_icon`]:
+    /// `None` too for the types the system wants none on, ordinary pictures above all. Background
+    /// thread.
+    fn thumbnail_badge(&self, _ext: &str, _px: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        None
+    }
+
     /// Windows' thumbnail of a video (a frame), fitted within `max_side`, made in a separate
     /// process. Background thread; may take seconds. `Ok(None)`: the file has none. `Err`: none
     /// could be asked for (the process can't start), which says nothing about the file.

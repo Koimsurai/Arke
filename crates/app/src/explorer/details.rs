@@ -1063,11 +1063,16 @@ pub(crate) fn with_link_badge(visual: AnyElement, icon: Pixels) -> AnyElement {
         .into_any_element()
 }
 
-/// [`with_link_badge`]'s arrow, in the bottom-left corner of what it is put in.
-pub(super) fn link_arrow(icon: Pixels) -> gpui::Div {
+/// How wide [`link_arrow`] is on an icon `icon` wide.
+pub(super) fn link_arrow_side(icon: Pixels) -> Pixels {
     let overlay = arke_core::thumbs::link_overlay_side(f32::from(icon));
     // Two fifths, as Windows' arrow has of its overlay, and the blank edge of these drawings.
-    let size = px(overlay * 0.41 * 16. / 14.).max(crate::theme::scaled_px(9.));
+    px(overlay * 0.41 * 16. / 14.).max(crate::theme::scaled_px(9.))
+}
+
+/// [`with_link_badge`]'s arrow, in the bottom-left corner of what it is put in.
+pub(super) fn link_arrow(icon: Pixels) -> gpui::Div {
+    let size = link_arrow_side(icon);
     let layer = |path: Icon, color: gpui::Rgba| {
         svg()
             .absolute()

@@ -229,12 +229,30 @@ pub fn default_app_icon(ext: &str, px: u32) -> Option<Thumbnail> {
         let bytes = std::fs::read(logo).ok()?;
         return decode_thumbnail(&bytes, px.max(16)).ok();
     }
-    let (file, index) = split_icon_reference(&reference);
+    referred_icon(&reference, px)
+}
+
+/// The icon a `file,index` reference names; `None` for File Explorer's.
+fn referred_icon(reference: &str, px: u32) -> Option<Thumbnail> {
+    let (file, index) = split_icon_reference(reference);
     let file = crate::windows::shell_new::expand(file);
     if is_file_explorer(Path::new(&file)) {
         return None;
     }
     resource_icon(Path::new(&file), index, px)
+}
+
+/// The icon a thumbnail of type `ext` (lowercase, no dot) wears in its corner, about `px` pixels
+/// wide, by Windows' own rule (#1864): the one the type names in its `TypeOverlay`, none where
+/// that is empty (Windows' pictures and fonts, and programs that want none), and that of the app
+/// that opens the type where nothing is said ([`default_app_icon`]). Background thread.
+pub fn thumbnail_badge(ext: &str, px: u32) -> Option<Thumbnail> {
+    let _com = Com::init().ok()?;
+    match super::assoc::value(&format!(".{ext}"), "TypeOverlay") {
+        Some(named) if named.trim().is_empty() => None,
+        Some(named) => referred_icon(&named, px),
+        None => default_app_icon(ext, px),
+    }
 }
 
 /// The app is File Explorer itself (its compressed folders open .zip, and on recent Windows .7z
@@ -1081,6 +1099,13 @@ mod tests {
     #[test]
     fn an_unregistered_type_has_no_badge() {
         assert!(super::default_app_icon("arke-test-no-such-type", 16).is_none());
+    }
+
+    /// Windows' pictures wear no program's icon, whatever opens them.
+    #[test]
+    fn a_pictures_thumbnail_has_no_badge() {
+        assert!(super::thumbnail_badge("png", 16).is_none());
+        assert!(super::thumbnail_badge("arke-test-no-such-type", 16).is_none());
     }
 
     /// On this machine, whatever opens .zip: when it is File Explorer (Windows' own), no badge.

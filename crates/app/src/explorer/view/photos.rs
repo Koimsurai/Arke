@@ -38,7 +38,7 @@ use super::super::photos::Laid;
 use super::super::photos::dates::{Period, Timeline, short_month};
 use super::super::tagging::TagDrag;
 use super::super::{DropPlace, Explorer, Look};
-use super::cells::{RenamePlace, copy_flash, name_cell};
+use super::cells::{RenamePlace, copy_flash, name_cell, play_mark};
 use super::decor::Decoration;
 use super::list::flash_at;
 use super::name_text::NameText;
@@ -433,6 +433,14 @@ impl Explorer {
         // A picture's name shows when hovered (or always while it is renamed); anything else's
         // under its icon.
         let renaming = rename.is_some();
+        // What lies in the bottom corners of a picture, but for the box its name is typed in: the
+        // name beside it keeps clear of both.
+        let marked = picture.is_some() && !renaming;
+        let (play, play_end) = marked
+            .then(|| video.then(|| play_corner(decor, icon)))
+            .flatten()
+            .unzip();
+        let (app, app_end) = marked.then(|| app_corner(decor, icon)).flatten().unzip();
         let caption = match rename {
             Some(rename) => Some(
                 div()
@@ -451,13 +459,16 @@ impl Explorer {
                     ))
                     .into_any_element(),
             ),
-            None if pictured => Some(hover_name(decor.name_on_picture(), &group)),
+            None if pictured => Some(hover_name(
+                decor.name_on_picture(),
+                &group,
+                (play_end, app_end),
+            )),
             None => {
                 let lines = if decor.shows_own_icon() { 1 } else { 2 };
                 Some(tile_name(decor.name_text(), lines))
             }
         };
-        let play = (video && picture.is_some()).then(play_mark);
         let corner = self.corner_marks(ix, entry, decor, Self::picture_tag(decor, icon));
         let check = self.check_of(ix, state.selected, cx).map(on_tile);
         let here = self.current_cursor() == Some(ix);
@@ -479,19 +490,10 @@ impl Explorer {
             .child(body)
             .children(arrow)
             .child(selection_layer(state, radius, &group))
-            .child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .rounded(radius)
-                    .border_2()
-                    .border_color(theme::clear())
-                    .group_drag_over::<TagDrag>(group.clone(), |s| {
-                        s.border_color(theme::signal())
-                    }),
-            )
+            .child(tag_ring(radius, &group))
             .children(caption)
             .children(play)
+            .children(app)
             // Last: GPUI paints in order, so they cover the picture (#746).
             .children(check)
             .children(corner)
@@ -843,16 +845,53 @@ fn icon_body(icon: AnyElement, name: Pixels) -> AnyElement {
         .into_any_element()
 }
 
+/// The ring around a tile while a tag is dragged over it.
+fn tag_ring(radius: Pixels, group: &SharedString) -> gpui::Div {
+    div()
+        .absolute()
+        .inset_0()
+        .rounded(radius)
+        .border_2()
+        .border_color(theme::clear())
+        .group_drag_over::<TagDrag>(group.clone(), |s| s.border_color(theme::signal()))
+}
+
+/// The play mark in the bottom-left corner of a video's frame, beside a link's arrow, and how far
+/// in it reaches.
+fn play_corner(decor: &Decoration, icon: Pixels) -> (gpui::Div, Pixels) {
+    let arrow = decor.arrow_side(icon).map(|arrow| arrow + theme::s_4());
+    let left = theme::s_6() + arrow.unwrap_or_default();
+    let mark = play_mark(theme::s_24(), theme::s_12());
+    let mark = mark.left(left).bottom(theme::s_6());
+    (mark, left + theme::s_24())
+}
+
+/// The icon of the app that opens it in the bottom-right corner of a picture (#1864), and how far
+/// in it reaches.
+fn app_corner(decor: &Decoration, icon: Pixels) -> Option<(gpui::Div, Pixels)> {
+    let (app, side) = decor.app_on_picture(icon)?;
+    let app = app.right(theme::s_6()).bottom(theme::s_6());
+    Some((app, theme::s_6() + side))
+}
+
 /// A picture's name over its bottom while hovered, on a shade that fades in from clear above it,
 /// so it reads as part of the picture rather than a label laid on it (the video player's scrim).
-fn hover_name(name: NameText, group: &SharedString) -> AnyElement {
+/// `marks` is how far the marks in the picture's bottom corners reach in, left and right: the name
+/// is between them.
+fn hover_name(
+    name: NameText,
+    group: &SharedString,
+    marks: (Option<Pixels>, Option<Pixels>),
+) -> AnyElement {
+    let beside = |mark: Option<Pixels>| mark.map_or_else(theme::s_8, |end| end + theme::s_6());
     div()
         .absolute()
         .left_0()
         .right_0()
         .bottom_0()
         .pt(theme::s_24())
-        .px(theme::s_8())
+        .pl(beside(marks.0))
+        .pr(beside(marks.1))
         .pb(theme::s_6())
         // All four: the top is clear anyway.
         .rounded(theme::r_photo())
@@ -882,29 +921,6 @@ fn tile_name(name: NameText, lines: usize) -> AnyElement {
         .text_ellipsis()
         .text_size(theme::fs_12())
         .child(name)
-        .into_any_element()
-}
-
-/// The play mark on a video's frame, so it isn't taken for a photo (#481).
-fn play_mark() -> AnyElement {
-    div()
-        .debug_selector(|| "video-badge".to_owned())
-        .absolute()
-        .right(theme::s_6())
-        .bottom(theme::s_6())
-        .size(theme::s_24())
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(theme::R_FULL)
-        .bg(theme::overlay())
-        .shadow(theme::elev_tooltip())
-        .child(
-            svg()
-                .path(Icon::PlayBadge.path())
-                .size(theme::s_12())
-                .text_color(theme::text()),
-        )
         .into_any_element()
 }
 

@@ -496,54 +496,69 @@ pub(crate) fn known_folder_icon(kind: KnownFolder, size: Pixels) -> Option<gpui:
     Some(folder.child(layer(glyph, color)))
 }
 
-/// The play mark on a video's frame in the icons view (#481): a small round badge in the
-/// picture's bottom-right corner, on the overlay surface like the app's other badges. `frame` is
-/// drawn contained in a `side` square, so the mark sits on the picture, not on the space beside
-/// it. `None` for an image drawn as an icon (a video's type icon, see [`own_visual`]: `icon` is
-/// the icon size on a display scaled by `scale`), and on tiles smaller than large icons.
+/// How much of a `side` square is left empty at the left and right, and at the top and bottom, by
+/// `image` drawn contained in it.
+fn bands(image: &RenderImage, side: Pixels) -> (Pixels, Pixels) {
+    let frame = image.size(0);
+    let (w, h) = (frame.width.0 as f32, frame.height.0 as f32);
+    let longest = w.max(h);
+    if longest <= 0. {
+        return (px(0.), px(0.));
+    }
+    (
+        side * ((1. - w / longest) / 2.),
+        side * ((1. - h / longest) / 2.),
+    )
+}
+
+/// The play mark on a video's frame, so it isn't taken for a photo (#481): a small round badge
+/// `side` wide on the overlay surface, like the app's other badges, with its triangle `glyph` wide.
+/// It goes in the bottom-left corner: the right one is the opening program's (#1864).
+pub(super) fn play_mark(side: Pixels, glyph: Pixels) -> gpui::Div {
+    div()
+        .debug_selector(|| "video-badge".to_owned())
+        .absolute()
+        .size(side)
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(theme::R_FULL)
+        .bg(theme::overlay())
+        .shadow(theme::elev_tooltip())
+        .child(
+            svg()
+                .path(Icon::PlayBadge.path())
+                .size(glyph)
+                .text_color(theme::text()),
+        )
+}
+
+/// [`play_mark`] in the icons view. `frame` is drawn contained in a `side` square, so the mark sits
+/// on the picture, not on the space beside it, and clear of a link's `arrow` that wide. `None` for
+/// an image drawn as an icon (a video's type icon, see [`own_visual`]: `icon` is the icon size on
+/// a display scaled by `scale`), and on tiles smaller than large icons.
 pub(super) fn video_badge(
     frame: &RenderImage,
     side: Pixels,
     icon: Pixels,
     scale: f32,
+    arrow: Option<Pixels>,
 ) -> Option<AnyElement> {
     let frame_size = frame.size(0);
-    let (w, h) = (frame_size.width.0 as f32, frame_size.height.0 as f32);
     // Small and medium icons have no room for it beside the picture's own content.
     if is_system_icon_image(frame_size.width.0, frame_size.height.0, icon, scale)
-        || h <= 0.
         || side < theme::scaled_px(72.)
     {
         return None;
     }
-    let side_px = f32::from(side);
-    // The empty bands beside a contained picture.
-    let (band_x, band_y) = if w >= h {
-        (0., (side_px - side_px * h / w) / 2.)
-    } else {
-        ((side_px - side_px * w / h) / 2., 0.)
-    };
+    let (band_x, band_y) = bands(frame, side);
     let mark = (side * 0.14).max(theme::s_16()).min(theme::s_24());
     let inset = theme::s_4();
+    let clear = arrow.map_or(px(0.), |arrow| arrow + theme::s_4());
     Some(
-        div()
-            .debug_selector(|| "video-badge".to_owned())
-            .absolute()
-            .right(px(band_x) + inset)
-            .bottom(px(band_y) + inset)
-            .size(mark)
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(theme::R_FULL)
-            .bg(theme::overlay())
-            .shadow(theme::elev_tooltip())
-            .child(
-                svg()
-                    .path(Icon::PlayBadge.path())
-                    .size(mark * 0.6)
-                    .text_color(theme::text()),
-            )
+        play_mark(mark, mark * 0.6)
+            .left((band_x + inset).max(clear))
+            .bottom(band_y + inset)
             .into_any_element(),
     )
 }
@@ -588,14 +603,46 @@ pub(crate) fn with_app_badge(
         .size(icon)
         .flex_none()
         .child(visual)
+        .child(app_badge(badge, side).right_0().bottom_0())
+        .into_any_element()
+}
+
+/// The default app's icon as a badge `side` wide, to be put in a corner.
+pub(super) fn app_badge(badge: Arc<RenderImage>, side: Pixels) -> gpui::Div {
+    div()
+        .debug_selector(|| "app-badge".to_owned())
+        .absolute()
+        .size(side)
+        .child(img(badge).size(side).object_fit(ObjectFit::Contain))
+}
+
+/// How far the badge on a thumbnail reaches out of the picture, as a share of its side: a corner
+/// of the picture shows less of it than of an icon, which has room there.
+const APP_BADGE_OVERHANG: f32 = 0.18;
+
+/// [`with_app_badge`] for a thumbnail (#1864): `visual` is `picture` contained in a `side` square,
+/// and the badge, as big as on icons `icon` wide, lies on the picture's own corner.
+pub(super) fn with_thumbnail_badge(
+    visual: AnyElement,
+    badge: Option<Arc<RenderImage>>,
+    picture: &RenderImage,
+    side: Pixels,
+    icon: Pixels,
+) -> AnyElement {
+    let (Some(badge), Some(badge_side)) = (badge, app_badge_side(icon)) else {
+        return visual;
+    };
+    let (band_x, band_y) = bands(picture, side);
+    let out = badge_side * APP_BADGE_OVERHANG;
+    div()
+        .relative()
+        .size(side)
+        .flex_none()
+        .child(visual)
         .child(
-            div()
-                .debug_selector(|| "app-badge".to_owned())
-                .absolute()
-                .right_0()
-                .bottom_0()
-                .size(side)
-                .child(img(badge).size(side).object_fit(ObjectFit::Contain)),
+            app_badge(badge, badge_side)
+                .right(band_x - out)
+                .bottom(band_y - out),
         )
         .into_any_element()
 }
@@ -628,27 +675,31 @@ pub(crate) fn file_icon(icon: Arc<RenderImage>, size: Pixels) -> AnyElement {
         .into_any_element()
 }
 
-/// An item's own picture: its thumbnail, `image_size` wide, or the icon of its type or the one its
-/// folder was given, `icon_size` wide.
-pub(super) fn own_visual(
-    image: Arc<RenderImage>,
+/// How wide the square is that an item's own picture is drawn in ([`own_visual`]).
+pub(super) fn own_visual_side(
+    image: &RenderImage,
     image_size: Pixels,
     icon_size: Pixels,
     scale: f32,
-) -> AnyElement {
+) -> Pixels {
     // System icons are squares asked for at the size they are drawn at (the icon size on a display
     // scaled by `scale`) and keep icon size; thumbnails are decoded bigger and fill the image
     // area, and so does a photo's preview standing in for one, however small.
     let frame = image.size(0);
-    let size = if is_system_icon_image(frame.width.0, frame.height.0, icon_size, scale)
-        && !crate::media::is_preview(&image)
+    if is_system_icon_image(frame.width.0, frame.height.0, icon_size, scale)
+        && !crate::media::is_preview(image)
     {
         icon_size
     } else {
         image_size
-    };
+    }
+}
+
+/// An item's own picture, `side` wide ([`own_visual_side`]): its thumbnail, or the icon of its type
+/// or the one its folder was given.
+pub(super) fn own_visual(image: Arc<RenderImage>, side: Pixels) -> AnyElement {
     img(image)
-        .size(size)
+        .size(side)
         .flex_none()
         .rounded(theme::r_4())
         .object_fit(ObjectFit::Contain)

@@ -1449,8 +1449,10 @@ fn a_program_that_says_icons_changed_when_asked_is_asked_once(cx: &mut TestAppCo
         let mut after = 10;
         while after > 0 {
             assert!(Instant::now() < deadline, "{what}: {:?}", asked());
-            let [a, b, link, _] = asked();
-            if a + b + link > told {
+            let [a, b, link, tool] = asked();
+            // The news concerns the other program once its icon was asked for: threads ask, in
+            // any order.
+            if tool > 0 && a + b + link > told {
                 told = a + b + link;
                 cx.update(|_, cx| crate::media::MediaStore::icons_changed(cx));
             }

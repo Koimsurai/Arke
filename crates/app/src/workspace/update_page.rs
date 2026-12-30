@@ -574,17 +574,11 @@ pub(super) fn last_checked_text(
     now: u64,
     date: impl FnOnce(std::time::SystemTime) -> String,
 ) -> String {
-    use crate::home::Ago;
     use std::time::{Duration, UNIX_EPOCH};
     let at = |secs: u64| UNIX_EPOCH + Duration::from_secs(secs);
-    let when = match crate::home::ago(at(now), at(checked)) {
-        Ago::JustNow => t!("home.just_now").into_owned(),
-        Ago::Minutes(n) => tn!("home.minutes_ago", n).into_owned(),
-        Ago::Hours(n) => tn!("home.hours_ago", n).into_owned(),
-        Ago::Yesterday => t!("home.yesterday").into_owned(),
-        Ago::Days(n) => tn!("home.days_ago", n).into_owned(),
-        Ago::Date => date(at(checked)),
-    };
+    let when = crate::ago::ago(at(now), at(checked))
+        .text()
+        .unwrap_or_else(|| date(at(checked)));
     t!("update.last_checked", when = when).into_owned()
 }
 

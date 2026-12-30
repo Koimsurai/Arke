@@ -67,6 +67,8 @@ pub(crate) enum Col {
     /// The name column, always first. Its width covers the checkbox, the tree indent and the icon
     /// too; until the user sizes it, it follows the pane (see `explorer_layout::columns`).
     Name,
+    /// How long ago the item was modified ("5 hours"), on a color that goes from new to old.
+    Age,
     Modified,
     Created,
     Type,
@@ -115,7 +117,8 @@ struct Column {
     width: fn() -> Pixels,
     /// Its cells read as numbers, at the right edge.
     at_right: bool,
-    /// The sort order its header picks.
+    /// The sort order its header picks. One order is one column's: Age, which goes by the date
+    /// Modified shows, has none here (see [`Col::sort_column`]).
     sort: Option<SortColumn>,
     /// The setting that shows it; `None` for those that aren't switched on or off, nor moved.
     switch: Option<Switch>,
@@ -149,6 +152,16 @@ static COLUMNS: [Column; Col::COUNT] = [
         at_right: false,
         sort: Some(SortColumn::Name),
         switch: None,
+        reads: None,
+    },
+    Column {
+        col: Col::Age,
+        key: "age",
+        text: "col.age",
+        width: theme::col_age,
+        at_right: false,
+        sort: None,
+        switch: switch!(show_age, false),
         reads: None,
     },
     Column {
@@ -457,7 +470,10 @@ impl Col {
     /// The sort order this column's header picks, if any. Dimensions, Length and Bitrate sort
     /// once every file has been read (`explorer/reads.rs`).
     pub(crate) const fn sort_column(self) -> Option<SortColumn> {
-        self.row().sort
+        match self {
+            Self::Age => Some(SortColumn::Modified),
+            _ => self.row().sort,
+        }
     }
 
     /// The column a list sorted by `sort` goes by.
@@ -1048,6 +1064,7 @@ mod tests {
         assert_eq!(
             order,
             [
+                Col::Age,
                 Col::Size,
                 Col::Type,
                 Col::Extension,
@@ -1069,9 +1086,9 @@ mod tests {
     fn reordering_moves_one_column() {
         let start = Col::MOVABLE;
         let right = reordered(start, Col::Modified, Col::Type);
-        assert_eq!(&right[..3], &[Col::Created, Col::Type, Col::Modified]);
+        assert_eq!(&right[1..4], &[Col::Created, Col::Type, Col::Modified]);
         let left = reordered(start, Col::Size, Col::Created);
-        assert_eq!(&left[..3], &[Col::Modified, Col::Size, Col::Created]);
+        assert_eq!(&left[1..4], &[Col::Modified, Col::Size, Col::Created]);
         let first = reordered(start, Col::LinkTarget, Col::Name);
         assert_eq!(first[0], Col::LinkTarget);
         assert_eq!(reordered(start, Col::Type, Col::Type), start);
@@ -1083,11 +1100,11 @@ mod tests {
     fn a_column_is_placed() {
         let start = Col::MOVABLE;
         let first = placed(start, Col::Size, 0);
-        assert_eq!(&first[..3], &[Col::Size, Col::Modified, Col::Created]);
-        let second = placed(start, Col::Modified, 1);
-        assert_eq!(&second[..3], &[Col::Created, Col::Modified, Col::Type]);
+        assert_eq!(&first[..3], &[Col::Size, Col::Age, Col::Modified]);
+        let third = placed(start, Col::Modified, 2);
+        assert_eq!(&third[1..4], &[Col::Created, Col::Modified, Col::Type]);
         let last = placed(start, Col::Modified, start.len() + 4);
         assert_eq!(last[start.len() - 1], Col::Modified);
-        assert_eq!(placed(start, Col::Type, 2), start, "where it is");
+        assert_eq!(placed(start, Col::Type, 3), start, "where it is");
     }
 }

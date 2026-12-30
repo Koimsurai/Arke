@@ -630,6 +630,7 @@ text_width!(filter_menu_w, 208.);
 text_width!(col_name, 240.);
 text_width!(col_name_max, 480.);
 text_width!(col_modified, 140.);
+text_width!(col_age, 84.);
 text_width!(col_type, 130.);
 text_width!(col_size, 84.);
 text_width!(col_extension, 72.);
@@ -1963,6 +1964,43 @@ pub fn found_wash() -> Rgba {
     alpha(signal(), FOUND_WASH)
 }
 const FOUND_WASH: f32 = 0.24;
+/// Where the Age column's color starts for an item this many seconds old: warm for a new one,
+/// through yellow, green and blue to gray for an old one. Ages are told apart by their
+/// proportion, minutes from hours as months from years.
+pub fn age_wash(secs: f32) -> Rgba {
+    /// Seconds, and the color at that age on light and on dark paper.
+    const STOPS: [(f32, u32, u32); 9] = [
+        (8. * 60., 0xd2_4a14, 0xe8_602a),
+        (5. * 3_600., 0x93_821a, 0xa9_9830),
+        (86_400., 0x55_8c39, 0x6b_a24f),
+        (3. * 86_400., 0x36_8b60, 0x4c_a176),
+        (7. * 86_400., 0x1d_8a7f, 0x33_a095),
+        (19. * 86_400., 0x26_7f90, 0x3c_95a6),
+        (120. * 86_400., 0x45_6f9c, 0x5b_85b2),
+        (240. * 86_400., 0x5b_708d, 0x71_86a3),
+        (730. * 86_400., 0x7b_7276, 0x91_888c),
+    ];
+    let dark = is_dark();
+    let of = |at: usize| hex(if dark { STOPS[at].2 } else { STOPS[at].1 });
+    let next = STOPS.partition_point(|stop| stop.0 <= secs);
+    let color = if next == 0 {
+        of(0)
+    } else if next == STOPS.len() {
+        of(next - 1)
+    } else {
+        let (from, to) = (STOPS[next - 1].0, STOPS[next].0);
+        blend(
+            of(next - 1),
+            of(next),
+            (secs / from).ln() / (to / from).ln(),
+        )
+    };
+    alpha(color, if dark { 0.26 } else { 0.23 })
+}
+/// [`age_wash`] gone out, at the other side of the column.
+pub fn age_wash_end(start: Rgba) -> Rgba {
+    alpha(start, 0.)
+}
 /// What is drawn over the lights of the highlights after an update, which are the same whatever
 /// the theme's tint.
 pub struct OverLights {
@@ -2636,6 +2674,35 @@ mod tests {
         assert_eq!(r_12() - menu_inset(), r_8());
         assert_eq!(s_8() + dialog_gap(), dialog_pad());
         assert!(dialog_w() < dialog_w_wide());
+    }
+
+    /// The Age column's color changes all the way from new to old, is one color at each age, and
+    /// the text on it reads as text (4.5:1) in every theme.
+    #[test]
+    fn ages_have_colors_the_text_reads_on() {
+        let ages: Vec<f32> = (0..60).map(|i| 60. * 1.3_f32.powi(i)).collect();
+        for dark in [false, true] {
+            set_dark(dark);
+            let colors: Vec<Rgba> = ages.iter().map(|&secs| age_wash(secs)).collect();
+            assert_eq!(age_wash(0.), colors[0], "nothing newer than new");
+            for pair in colors.windows(2) {
+                let step = (pair[0].r - pair[1].r).abs() + (pair[0].g - pair[1].g).abs();
+                assert!(step < 0.12, "no jump: {pair:?}");
+            }
+            let palettes: &[&Palette] = if dark {
+                &[&DARK, &GRAY, &PURE]
+            } else {
+                &[&LIGHT]
+            };
+            for (p, color) in palettes
+                .iter()
+                .flat_map(|p| colors.iter().map(move |c| (p, c)))
+            {
+                let on = mix(p.surface, *color, color.a);
+                assert!(contrast(p.ink, on) >= 4.5, "{color:?}");
+            }
+        }
+        set_dark(false);
     }
 
     /// Places' pictures read as graphics (3:1) on the sidebar and the paper in both themes, badges

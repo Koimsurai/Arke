@@ -16,6 +16,9 @@
 //! - Right-click the header to switch columns on and off (the same settings as the Settings page).
 //! - Link target is read in the background (`Fs::read_link`, never on the UI thread) and cached
 //!   per listing.
+//! - Age is in a file of its own ([`age`]).
+
+mod age;
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -71,6 +74,7 @@ pub(super) struct DetailsView {
     link_targets: LinkTargets,
     /// Dates as their columns show them (see [`DateTexts`]); drawing reads them through `&self`.
     dates: RefCell<DateTexts>,
+    ages: age::Ages,
 }
 
 impl DetailsView {
@@ -79,6 +83,7 @@ impl DetailsView {
             resizing: Resizing::default(),
             link_targets: LinkTargets::default(),
             dates: RefCell::default(),
+            ages: age::Ages::default(),
         }
     }
 
@@ -609,6 +614,7 @@ impl Explorer {
     /// What `entry`'s cell in `col` shows, for the columns that are a text and nothing more.
     pub(super) fn cell_text(&self, col: Col, entry: &Entry) -> SharedString {
         match col {
+            Col::Age => Self::age_text(entry),
             Col::Extension => shown_extension(entry),
             Col::Dimensions => self.dimensions_text(entry),
             Col::Length => self.length_text(entry),
@@ -677,6 +683,7 @@ impl Explorer {
             .map(|col| {
                 let width = self.col_width(col);
                 match col {
+                    Col::Age => self.age_cell(entry, width),
                     Col::Modified | Col::Created => {
                         let time = if col == Col::Modified {
                             entry.modified

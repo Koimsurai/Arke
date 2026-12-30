@@ -74,6 +74,7 @@ use arke_ui::{
     splitter, text_input, theme,
 };
 
+mod ago;
 mod api;
 mod api_host;
 mod app_windows;

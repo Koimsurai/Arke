@@ -612,39 +612,6 @@ impl Focusable for HomePage {
     }
 }
 
-/// How long ago something was used, for the recent list.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Ago {
-    JustNow,
-    Minutes(usize),
-    Hours(usize),
-    Yesterday,
-    Days(usize),
-    /// A week or more (or in the future, clock skew): show the date.
-    Date,
-}
-
-/// `then` relative to `now`. "Yesterday" means 24 to 48 hours, not the calendar day, so it needs no
-/// time zone.
-pub(crate) fn ago(now: SystemTime, then: SystemTime) -> Ago {
-    const MINUTE: u64 = 60;
-    const HOUR: u64 = 60 * MINUTE;
-    const DAY: u64 = 24 * HOUR;
-    let Ok(age) = now.duration_since(then) else {
-        return Ago::Date;
-    };
-    let secs = age.as_secs();
-    let count = |unit: u64| usize::try_from(secs / unit).unwrap_or(usize::MAX);
-    match secs {
-        s if s < MINUTE => Ago::JustNow,
-        s if s < HOUR => Ago::Minutes(count(MINUTE)),
-        s if s < DAY => Ago::Hours(count(HOUR)),
-        s if s < 2 * DAY => Ago::Yesterday,
-        s if s < 7 * DAY => Ago::Days(count(DAY)),
-        _ => Ago::Date,
-    }
-}
-
 /// Short folder for a recent file: the closest known place's name plus at most the last two
 /// folders under it ("Pictures › Screenshots"); otherwise the drive or share with the last two
 /// folders ("C:\ › … › garden-planner › docs").
@@ -1101,14 +1068,9 @@ impl HomePage {
     }
 
     fn time_label(&self, used: SystemTime) -> String {
-        match ago(SystemTime::now(), used) {
-            Ago::JustNow => t!("home.just_now").into_owned(),
-            Ago::Minutes(n) => tn!("home.minutes_ago", n).into_owned(),
-            Ago::Hours(n) => tn!("home.hours_ago", n).into_owned(),
-            Ago::Yesterday => t!("home.yesterday").into_owned(),
-            Ago::Days(n) => tn!("home.days_ago", n).into_owned(),
-            Ago::Date => self.shell.format_time_short(used),
-        }
+        crate::ago::ago(SystemTime::now(), used)
+            .text()
+            .unwrap_or_else(|| self.shell.format_time_short(used))
     }
 
     /// Recent files: icon, name over a short folder, how long ago, and a reveal button on hover.
@@ -2322,8 +2284,6 @@ impl Render for HomePage {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use super::*;
     use crate::shell::KnownFolder;
 
@@ -2440,20 +2400,6 @@ mod tests {
         assert!(!recent_click_opens(false, 3));
         assert!(recent_click_opens(false, 4));
         assert!(recent_click_opens(true, 1));
-    }
-
-    #[test]
-    fn recent_times_read_as_how_long_ago() {
-        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
-        let before = |secs: u64| now - Duration::from_secs(secs);
-        assert_eq!(ago(now, before(5)), Ago::JustNow);
-        assert_eq!(ago(now, before(5 * 60 + 30)), Ago::Minutes(5));
-        assert_eq!(ago(now, before(3 * 3600)), Ago::Hours(3));
-        assert_eq!(ago(now, before(30 * 3600)), Ago::Yesterday);
-        assert_eq!(ago(now, before(3 * 86_400)), Ago::Days(3));
-        assert_eq!(ago(now, before(8 * 86_400)), Ago::Date);
-        // Clock skew: a time in the future shows the date instead of "just now".
-        assert_eq!(ago(now, now + Duration::from_secs(60)), Ago::Date);
     }
 
     #[test]

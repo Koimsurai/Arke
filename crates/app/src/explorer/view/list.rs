@@ -632,6 +632,9 @@ impl Explorer {
         let columns = self.columns_active();
         // The List view's rows are the name alone.
         let cells = !columns && !self.flow_active();
+        if cells {
+            self.watch_ages(entries.get(range.clone()).unwrap_or_default().iter(), cx);
+        }
         let rows = range
             .filter_map(|ix| entries.get(ix).map(|entry| (ix, entry)))
             .enumerate()

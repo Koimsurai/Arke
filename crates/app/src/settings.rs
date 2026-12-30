@@ -1370,8 +1370,9 @@ pub(crate) struct Settings {
     pub(crate) column_view_widths: ColumnViewWidths,
     pub(crate) show_type: bool,
     pub(crate) show_size: bool,
-    /// Extension, Attributes (R/H/S/A), Link target, Dimensions, Length and Bitrate columns,
+    /// Age, Extension,Attributes (R/H/S/A), Link target, Dimensions, Length and Bitrate columns,
     /// hidden by default.
+    pub(crate) show_age: bool,
     pub(crate) show_extension: bool,
     pub(crate) show_attributes: bool,
     pub(crate) show_link_target: bool,
@@ -1628,6 +1629,7 @@ impl Default for Settings {
             column_view_widths: ColumnViewWidths::default(),
             show_type: Col::Type.shown_by_default(),
             show_size: Col::Size.shown_by_default(),
+            show_age: Col::Age.shown_by_default(),
             show_extension: Col::Extension.shown_by_default(),
             show_attributes: Col::Attributes.shown_by_default(),
             show_link_target: Col::LinkTarget.shown_by_default(),
@@ -3898,6 +3900,7 @@ mod tests {
         assert_eq!(
             keys("/column_widths"),
             [
+                "age",
                 "attributes",
                 "bitrate",
                 "created",

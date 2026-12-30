@@ -16,7 +16,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   also move with Alt and the arrow keys) and show link targets, the dimensions of pictures and videos (a video filmed upright as you see it)
   or the length and bitrate of videos and audio files (a video's total bitrate, an audio file's
   encoding bitrate; read in the background for the rows on screen, once however many of these
-  columns show, never from online-only cloud files or servers). Items can be
+  columns show, never from online-only cloud files or servers). An Age column says how long ago each
+  item was modified ("5 hours", "19 days") on a color that goes from new to old; the texts go on by
+  themselves. Items can be
   grouped by the sort column or another one ("Group by" under Sort). By name or a date, folders go
   into the same groups as files, or form a group of their own if you like (the same choices in Settings › Browsing set the default for every
   folder that has none of its own); a click on a group's header collapses it, and its

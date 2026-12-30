@@ -611,8 +611,10 @@ impl Coordinator {
         let (Some(a), Some(nucleo)) = (self.active.as_ref(), self.nucleo.as_mut()) else {
             return;
         };
-        let status = nucleo.tick(10);
+        // Asked before nucleo takes in what was found: a walk that ends in between has more to
+        // come, and its results aren't the last ones yet.
         let walking = !a.walk.progress.done.load(Ordering::Acquire);
+        let status = nucleo.tick(10);
         self.dirty |= status.changed || walking;
         let settled = !walking && !status.running;
         let due = self

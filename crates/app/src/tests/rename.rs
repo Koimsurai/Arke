@@ -571,6 +571,13 @@ fn click_to_rename_in_icons_and_column_views(cx: &mut TestAppContext) {
             "columns" => cx.dispatch_action(crate::explorer::ViewColumns),
             _ => cx.dispatch_action(crate::explorer::ViewList),
         }
+        if what == "columns" {
+            // The parent's column gets its own width once it is listed, and the names their place.
+            wait_until(cx, &view, "the parent's column", |v| {
+                !v.parent_column_names().is_empty()
+            });
+            super::kit::draw(cx);
+        }
         cx.run_until_parked();
         let a = name_at(cx, "name:a.txt");
         // `a` may still be selected from the last view: select the other item first.

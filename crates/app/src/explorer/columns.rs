@@ -28,8 +28,11 @@
 //!
 //! The levels and the current column can be sized like Finder's: drag the divider on a column's
 //! right edge (the current column's is the preview's edge), double-click it to fit the column to
-//! its longest name. The levels share one width. The widths are app-wide, the same in every folder.
+//! its longest name. The levels share one width, the widest each gets: one with short names is only
+//! as wide as those need (`columns/widths.rs`). The widths are app-wide, the same in every folder.
 //! Names cut off by a narrow column show in full in the tip on the item (`hover_info.rs`).
+
+mod widths;
 
 use std::cell::Cell;
 use std::ops::Range;
@@ -68,7 +71,9 @@ use crate::shell::{Place, PlaceKind};
 use crate::splitter::{DragEnd, Splitter};
 use crate::theme;
 
-/// Default width of the columns left of the current one
+use widths::{HereNeeds, Needs, NeedsKey};
+
+/// Default of the widest a column left of the current one gets
 pub(super) fn parent_w() -> gpui::Pixels {
     crate::theme::width_for_text(240.)
 }
@@ -102,6 +107,8 @@ pub(crate) struct ParentColumn {
     placed: bool,
     /// The sort changed while the column was off screen: it follows once it is back.
     unsorted: bool,
+    /// How wide its names need it to be.
+    needs: Needs,
 }
 
 impl ParentColumn {
@@ -113,6 +120,7 @@ impl ParentColumn {
             scroll: UniformListScrollHandle::new(),
             placed: false,
             unsorted: false,
+            needs: Needs::default(),
         }
     }
 
@@ -185,17 +193,22 @@ fn levels_above(here: &Path) -> Vec<(ParentLevel, PathBuf)> {
     levels
 }
 
-/// Which of the `above` columns before the parent's, `step` wide each, are on screen when the
-/// strip is scrolled `at` from its start in a list `view_w` wide. A column reaching in by less than
-/// a pixel (rounding) isn't.
-fn on_screen(at: Pixels, view_w: Pixels, step: Pixels, above: usize) -> Range<usize> {
-    if above == 0 || step <= px(0.) {
-        return above..above;
-    }
-    let first = ((at + px(1.)) / step).floor().max(0.) as usize;
-    let last = ((at + view_w - px(1.)) / step).ceil().max(0.) as usize;
-    let first = first.min(above);
-    first..last.clamp(first, above)
+/// Which of the `above` columns before the parent's, whose left edges `edges` starts with, are on
+/// screen when the strip is scrolled `at` from its start in a list `view_w` wide. A column reaching
+/// in by less than a pixel (rounding) isn't.
+fn on_screen(at: Pixels, view_w: Pixels, edges: &[Pixels], above: usize) -> Range<usize> {
+    let first = edges
+        .iter()
+        .skip(1)
+        .take(above)
+        .take_while(|right| **right <= at + px(1.))
+        .count();
+    let last = edges
+        .iter()
+        .take(above)
+        .take_while(|left| **left < at + view_w - px(1.))
+        .count();
+    first..last.max(first)
 }
 
 /// The column view's own state: the columns of the path's levels, how far their strip is scrolled,
@@ -212,9 +225,13 @@ pub(super) struct ColumnView {
     strip_bar: ScrollbarDrag,
     /// Bring the strip's end, the current column and its parent, into view on the next frame.
     follow: Cell<bool>,
-    /// A level's column as drawn, in whole device pixels, so the strip's end is where the columns
-    /// add up to at any scale.
-    step: Pixels,
+    /// Where each level's column starts in the strip and the parent's ends, as drawn, in whole
+    /// device pixels, so the strip's end is where the columns add up to at any scale.
+    edges: Vec<Pixels>,
+    /// What the levels' names were measured for.
+    needs_key: Option<NeedsKey>,
+    /// What the current folder's names need of a column, for when it becomes a level.
+    here_needs: HereNeeds,
     /// Room the levels before the parent's have at the strip's end, left of it: whole columns,
     /// unless a column was sized since (`held`).
     beside: Pixels,
@@ -235,6 +252,8 @@ pub(super) struct ColumnView {
     /// The level whose divider was pressed last, and where its left edge was then, from the
     /// list's: the edge stays there while the shared width changes.
     sized: (usize, Pixels),
+    /// The width the levels shared then.
+    shared: Pixels,
     /// A click in a level's column is being followed ([`Explorer::browse_to`]).
     browsing: bool,
     /// The item of a level pressed last ([`Explorer::level_pick`]).
@@ -255,7 +274,9 @@ impl ColumnView {
             strip: ScrollHandle::new(),
             strip_bar: ScrollbarDrag::default(),
             follow: Cell::new(true),
-            step: px(0.),
+            edges: Vec::new(),
+            needs_key: None,
+            here_needs: None,
             beside: px(0.),
             held: false,
             end: px(0.),
@@ -264,6 +285,7 @@ impl ColumnView {
             resized: None,
             drag: None,
             sized: (0, px(0.)),
+            shared: px(0.),
             browsing: false,
             picked: None,
         }
@@ -274,7 +296,28 @@ impl ColumnView {
         self.picked = None;
         self.levels.clear();
         self.here = None;
+        self.here_needs = None;
         self.shown = 0..0;
+    }
+
+    /// Where `level`'s column starts in the strip.
+    fn left(&self, level: usize) -> Pixels {
+        self.edges.get(level).copied().unwrap_or_default()
+    }
+
+    /// Where `level`'s column ends in the strip.
+    fn right(&self, level: usize) -> Pixels {
+        self.edges.get(level + 1).copied().unwrap_or_default()
+    }
+
+    /// How wide `level`'s column is drawn.
+    fn width(&self, level: usize) -> Pixels {
+        self.right(level) - self.left(level)
+    }
+
+    /// Where the parent's column starts in the strip: how wide those before it are together.
+    fn before_parent(&self) -> Pixels {
+        self.left(self.above())
     }
 
     /// Columns before the parent's.
@@ -306,28 +349,62 @@ impl ColumnView {
             .set_offset(point(-at.clamp(px(0.), self.end), px(0.)));
     }
 
-    /// Lays the strip out for columns `step` wide in a list `view_w` wide, whose current column
+    /// Lays the strip out for columns `widths` wide in a list `view_w` wide, whose current column
     /// wants `current`. One that showed its end goes on showing it, however many columns there are
-    /// and however wide.
-    fn place(&mut self, step: Pixels, view_w: Pixels, current: Pixels) {
+    /// and however wide; scrolled, the parent's column and what is right of it stay where they are
+    /// while a level before them gets its own width.
+    fn place(&mut self, widths: &[Pixels], view_w: Pixels, current: Pixels) {
         let at_end = self.at_end();
-        let at = self.at();
-        self.step = step;
+        let ends_at = self.edges.last().copied().unwrap_or_default() - self.at();
+        self.edges = widths::edges(widths);
         let above = self.above();
+        let (before, parent) = (self.before_parent(), self.width(above));
         self.beside = if self.held {
             // As it was left, down to the narrowest current column.
-            let room = view_w - step - layout::view_column_min();
-            self.beside.min(step * above as f32).min(room).max(px(0.))
+            let room = view_w - parent - layout::view_column_min();
+            self.beside.min(before).min(room).max(px(0.))
         } else {
-            step * layout::levels_beside(view_w, step, current, above) as f32
+            layout::levels_beside(view_w, parent, current, &widths[..above])
         };
-        self.end = step * above as f32 - self.beside;
+        self.end = before - self.beside;
         self.scroll_to(if self.follow.take() || at_end {
             self.end
         } else {
-            at
+            before + parent - ends_at
         });
-        self.shown = on_screen(self.at(), view_w, step, self.above());
+        self.shown = on_screen(self.at(), view_w, &self.edges, above);
+    }
+
+    /// The levels, not listed yet, that would fit beside the parent's as narrow as a column gets:
+    /// listed at once, not each when the one after it has left it room, or the current folder would
+    /// move aside once for every level. None before the parent's own names tell what it leaves.
+    fn may_fit(&self, widths: &[Pixels], view_w: Pixels, current: Pixels) -> Vec<usize> {
+        let above = self.above();
+        if self.levels.last().is_none_or(|c| c.needs.width().is_none()) {
+            return Vec::new();
+        }
+        let narrowest: Vec<Pixels> = self
+            .levels
+            .iter()
+            .zip(widths)
+            .map(|(column, width)| match column.needs.width() {
+                Some(_) => *width,
+                None => layout::level_min(),
+            })
+            .collect();
+        let Some((parent, before)) = narrowest.split_last() else {
+            return Vec::new();
+        };
+        let room = layout::levels_beside(view_w, *parent, current, before);
+        let mut used = px(0.);
+        (0..above)
+            .rev()
+            .take_while(|level| {
+                used += before[*level];
+                used <= room
+            })
+            .filter(|level| self.levels[*level].listing.is_none())
+            .collect()
     }
 }
 
@@ -341,7 +418,7 @@ impl Explorer {
     /// Called on every render: in column view, the columns follow the folder shown, and the ones
     /// on screen that weren't yet are listed. Nothing to list while the path stays the same and
     /// the strip isn't scrolled.
-    pub(super) fn sync_levels(&mut self, window: &Window) {
+    pub(super) fn sync_levels(&mut self, window: &Window, cx: &gpui::App) {
         self.column_view.drawn = false;
         if self.view_mode != ViewMode::Columns {
             // Left the column view: the watches go with it.
@@ -356,14 +433,18 @@ impl Explorer {
             self.column_view.picked = None;
         }
         self.follow_path();
-        let step = window.pixel_snap(self.parent_column_drawn());
+        self.measure_levels(window, cx);
+        let widths = self.level_widths(window);
         // From the pane, not the last paint: right in the first frame and while resizing too.
         let view_w = self.measured.pane_width - layout::paper_margin();
         let current = layout::current_column_want(
             &self.fit_input(self.measured.paper_width, self.measured.screen.0.width),
         );
-        self.column_view.place(step, view_w, current);
+        self.column_view.place(&widths, view_w, current);
         for level in self.column_view.shown.clone() {
+            self.open_level(level);
+        }
+        for level in self.column_view.may_fit(&widths, view_w, current) {
             self.open_level(level);
         }
         self.open_level(self.column_view.above());
@@ -379,20 +460,28 @@ impl Explorer {
         let levels = here.as_deref().map_or_default(levels_above);
         let view = &mut self.column_view;
         let mut old = std::mem::take(&mut view.levels);
+        // The folder gone on from is most often the parent now.
+        let mut left = view.here_needs.take();
         view.levels = levels
             .into_iter()
-            .map(
-                |(level, marked)| match old.iter().position(|c| c.level == level) {
-                    Some(ix) => {
-                        let mut column = old.swap_remove(ix);
-                        column.mark(marked);
-                        // The folder gone to may have its own sort.
-                        column.unsorted = true;
-                        column
-                    }
-                    None => ParentColumn::new(level, marked),
-                },
-            )
+            .map(|(level, marked)| {
+                if let Some(ix) = old.iter().position(|c| c.level == level) {
+                    let mut column = old.swap_remove(ix);
+                    column.mark(marked);
+                    // The folder gone to may have its own sort.
+                    column.unsorted = true;
+                    column.needs.settle();
+                    return column;
+                }
+                let mut column = ParentColumn::new(level, marked);
+                if let ParentLevel::Folder(dir) = &column.level
+                    && let Some((_, needs)) = left.take_if(|(left, _)| left == dir)
+                    && let Some(width) = needs.width()
+                {
+                    column.needs.at_least(width);
+                }
+                column
+            })
             .collect();
         view.here = here;
         view.held = false;
@@ -814,12 +903,12 @@ impl Explorer {
                 // A known folder here (Downloads, wherever the user put it) has its own name, as
                 // in the current column (#1820). Only such a row pays for a copy.
                 let named;
-                let entry = match self.known.name_of(&path) {
-                    Some(label) if is_dir && entry.shown.is_none() => {
+                let entry = match self.known_label(entry, &path) {
+                    Some(label) => {
                         named = entry.with_shown(Some(Arc::from(label)));
                         &named
                     }
-                    _ => entry,
+                    None => entry,
                 };
                 let spot = Spot::Level(level, ix);
                 let shown = self.shown_name_in(entry, Some(&dir));
@@ -919,7 +1008,7 @@ impl Explorer {
                 })
                 .collect()
         };
-        let width = self.parent_column_drawn();
+        let width = self.column_view.width(level);
         let start = range.start;
         drives
             .into_iter()
@@ -982,7 +1071,7 @@ impl Explorer {
             .flex()
             .flex_none()
             .w_full()
-            .pl(view.step + view.beside)
+            .pl(view.width(parent) + view.beside)
             .child(
                 div()
                     .flex()
@@ -1031,7 +1120,7 @@ impl Explorer {
     pub(super) fn current_column_left(&self) -> Pixels {
         let view = &self.column_view;
         let beside = if view.drawn { view.beside } else { px(0.) };
-        self.parent_column_drawn() + beside + self.strip_back()
+        view.width(view.above()) + beside + self.strip_back()
     }
 
     /// How far the levels scrolled to push the current column to the right of where it is with
@@ -1066,8 +1155,8 @@ impl Explorer {
             .absolute()
             .top_0()
             .bottom_0()
-            .left(self.column_view.step * level as f32)
-            .w(self.column_view.step)
+            .left(self.column_view.left(level))
+            .w(self.column_view.width(level))
             .flex()
             .flex_col()
             .pt(theme::s_4())
@@ -1133,7 +1222,7 @@ impl Explorer {
             .into_any_element()
     }
 
-    /// The names `level`'s column shows, for fitting the levels' width.
+    /// The names `level`'s column shows, for fitting its width.
     fn level_shown_names(&self, level: usize) -> Vec<SharedString> {
         let Some(column) = self.column_view.levels.get(level) else {
             return Vec::new();
@@ -1157,29 +1246,26 @@ impl Explorer {
         Self::column_row_tail_shown(entry).then(|| chevron().into_any_element())
     }
 
-    /// Width of the parent column, and of each level above it: what the user gave it, or the
+    /// The widest the parent column gets, and each level above it: what the user gave them, or the
     /// default.
     pub(super) fn parent_column_width() -> Pixels {
         crate::prefs::view_column_width(ViewColumn::Parent).unwrap_or_else(parent_w)
     }
 
-    /// Width the parent column is drawn at: [`Self::parent_column_width`], but no more than this
-    /// pane leaves it. The width is shared by all panes, so one set in a wide pane would otherwise
-    /// squeeze the current column to nothing in a split tab or a smaller window.
+    /// The widest the levels' columns are drawn: [`Self::parent_column_width`], but no more than
+    /// this pane leaves one. The width is shared by all panes, so one set in a wide pane would
+    /// otherwise squeeze the current column to nothing in a split tab or a smaller window.
     pub(super) fn parent_column_drawn(&self) -> Pixels {
         self.fit_input(self.measured.paper_width, self.measured.screen.0.width)
             .parent_w
     }
 
-    /// How wide `col` is, as its divider sizes it (the current column: what the parent left of the
-    /// list at the last paint, so also while it fills the room; the levels beside the parent have
-    /// theirs from it, [`Self::current_column_left`]).
-    pub(super) fn view_column_shown_width(&self, col: ViewColumn) -> Pixels {
-        let parent = self.parent_column_drawn();
-        match col {
-            ViewColumn::Parent => parent,
-            ViewColumn::Current => (self.list_bounds.get().size.width - parent).max(px(0.)),
-        }
+    /// How wide the current column is, as its divider sizes it: what a parent as wide as the levels
+    /// get left of the list at the last paint, so also while it fills the room. What a narrower
+    /// parent leaves goes to the current column without moving the preview from folder to folder,
+    /// and the levels beside the parent have theirs from it ([`Self::current_column_left`]).
+    pub(super) fn current_column_width(&self) -> Pixels {
+        (self.list_bounds.get().size.width - self.parent_column_drawn()).max(px(0.))
     }
 
     /// Widest `col` may be made in this pane now.
@@ -1206,9 +1292,23 @@ impl Explorer {
         cx.notify();
     }
 
+    /// The divider pressed last moved, its column to be `wanted` wide: the levels get no wider than
+    /// that. A column has no use for more than its names need, so past that the divider stays at
+    /// the last of them and the other levels keep the width they shared.
+    fn drag_level(&mut self, wanted: Pixels, cx: &mut Context<Self>) {
+        let view = &self.column_view;
+        let wanted = wanted.max(layout::view_column_min());
+        let needs = view.levels.get(view.sized.0).and_then(|c| c.needs.width());
+        let shared = match needs {
+            Some(needs) if wanted >= needs => view.shared.max(needs),
+            _ => wanted,
+        };
+        self.drag_view_column(ViewColumn::Parent, shared, cx);
+    }
+
     /// A divider was double-clicked: fit `col` to its longest name (within the fit bounds and
-    /// what the pane leaves), and save it. The levels, which share their width, fit the one whose
-    /// divider it was.
+    /// what the pane leaves), and save it. A level's own names are what it is as wide as anyway:
+    /// the width the levels share grows to let it, and the others are not made narrower.
     pub(super) fn fit_view_column(
         &mut self,
         col: ViewColumn,
@@ -1238,10 +1338,23 @@ impl Explorer {
             ViewColumn::Parent => parent_row_chrome(true),
             ViewColumn::Current => self.current_row_chrome(true),
         };
-        // A little air so subpixel rounding never truncates the widest name.
-        let width = (chrome + widest + theme::s_4())
-            .ceil()
-            .clamp(layout::view_column_min(), layout::view_column_fit_max())
+        let needs = (chrome + widest + widths::air()).ceil();
+        let shared = self.parent_column_drawn();
+        let view = &mut self.column_view;
+        let width = match col {
+            ViewColumn::Parent => {
+                if let Some(column) = view.levels.get_mut(view.sized.0) {
+                    column.needs.at_least(needs);
+                }
+                needs.min(layout::view_column_fit_max()).max(shared)
+            }
+            // What a parent narrower than the levels get leaves is this column's too.
+            ViewColumn::Current => {
+                needs.min(layout::view_column_fit_max()) - (shared - view.width(view.above()))
+            }
+        };
+        let width = width
+            .max(layout::view_column_min())
             .min(self.view_column_room(col));
         log::info!("column view fit: {col:?} {width:?}");
         crate::prefs::set_view_column_width(col, Some(width), cx);
@@ -1297,20 +1410,22 @@ impl Explorer {
     /// `level`'s divider was pressed: its column's left edge stays where it is while the width
     /// changes ([`Self::hold_level`]).
     fn press_level_divider(&mut self, level: usize) {
+        let shared = self.parent_column_drawn();
         let view = &mut self.column_view;
-        view.sized = (level, view.step * level as f32 - view.at());
+        view.sized = (level, view.left(level) - view.at());
+        view.shared = shared;
     }
 
     /// The levels' width changed by the divider pressed last: the strip scrolls so that its
     /// column stays where it was and the divider follows the pointer.
     fn hold_level(&mut self, window: &Window) {
-        let step = window.pixel_snap(self.parent_column_drawn());
+        let widths = self.level_widths(window);
         let view = &mut self.column_view;
         let (level, left) = view.sized;
         let at_end = view.at_end();
-        let all = step * view.above() as f32;
-        let at = step * level as f32 - left;
-        view.step = step;
+        view.edges = widths::edges(&widths);
+        let all = view.before_parent();
+        let at = view.left(level) - left;
         // At the strip's end there is nothing to scroll by: the levels beside get the room.
         if at_end {
             view.beside = all - at;
@@ -1334,7 +1449,7 @@ impl Explorer {
             .absolute()
             .top_0()
             .bottom(bottom)
-            .left(self.column_view.step * (level + 1) as f32 - theme::s_4())
+            .left(self.column_view.right(level) - theme::s_4())
             .w(theme::s_8())
             // Presses stay here: the list under it would clear the selection. The wheel goes on to
             // what is under it, or a divider coming under the pointer would stop the strip.
@@ -1360,7 +1475,7 @@ impl Explorer {
                 this.activate_on_press(cx);
                 this.press_level_divider(level);
                 this.column_view.drag =
-                    Some((ViewColumn::Parent, e.position.x, this.parent_column_drawn()));
+                    Some((ViewColumn::Parent, e.position.x, this.column_view.width(level)));
             }))
             .on_double_click(cx.listener(move |this, _: &MouseDownEvent, window, cx| {
                 this.activate_on_press(cx);
@@ -1370,7 +1485,7 @@ impl Explorer {
             }))
             .on_drag(cx.listener(|this, e: &gpui::MouseMoveEvent, window, cx| {
                 if let Some((ViewColumn::Parent, from, start)) = this.column_view.drag {
-                    this.drag_view_column(ViewColumn::Parent, start + e.position.x - from, cx);
+                    this.drag_level(start + e.position.x - from, cx);
                     this.hold_level(window);
                 }
             }))
@@ -1646,13 +1761,19 @@ mod level_tests {
     /// scrolled, those it reaches and no others.
     #[test]
     fn only_the_levels_scrolled_to_are_on_screen() {
-        let shown = |at: f32, view_w: f32| on_screen(px(at), px(view_w), px(240.), 4);
+        let same = widths::edges(&[px(240.); 5]);
+        let shown = |at: f32, view_w: f32| on_screen(px(at), px(view_w), &same, 4);
         assert_eq!(shown(960., 900.), 4..4);
         assert_eq!(shown(959.7, 900.), 4..4);
         assert_eq!(shown(940., 900.), 3..4);
         assert_eq!(shown(0., 900.), 0..4);
         assert_eq!(shown(0., 400.), 0..2, "a narrow pane");
         assert_eq!(shown(960., 0.), 4..4, "not drawn yet");
-        assert_eq!(on_screen(px(0.), px(900.), px(240.), 0), 0..0);
+        assert_eq!(on_screen(px(0.), px(900.), &same[..2], 0), 0..0);
+        let own = widths::edges(&[100., 240., 120., 240.].map(px));
+        let shown = |at: f32, view_w: f32| on_screen(px(at), px(view_w), &own, 3);
+        assert_eq!(shown(100., 300.), 1..3, "each as wide as it is");
+        assert_eq!(shown(99., 200.), 1..2);
+        assert_eq!(shown(98., 200.), 0..2);
     }
 }

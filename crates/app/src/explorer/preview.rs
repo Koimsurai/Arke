@@ -1023,7 +1023,7 @@ impl Explorer {
                 // In the column view this edge is the current folder column's divider.
                 this.column_view.drag = (this.columns_active() && !in_gap).then(|| {
                     let current = crate::prefs::ViewColumn::Current;
-                    (current, e.position.x, this.view_column_shown_width(current))
+                    (current, e.position.x, this.current_column_width())
                 });
             }))
             .on_double_click(cx.listener(move |this, _: &MouseDownEvent, window, cx| {

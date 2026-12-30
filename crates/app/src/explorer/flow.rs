@@ -505,13 +505,25 @@ impl Flow {
     }
 }
 
-/// The indices of up to `n` of the longest names in `entries` (by their length in bytes, which
-/// counts the wide letters of Chinese, Japanese and Korean more than Latin ones, as they are
-/// drawn). One pass, nothing allocated but the `n` kept.
+/// About how long `name` is drawn, in Latin letters: the letters of Chinese, Japanese and Korean,
+/// three bytes each, are twice as wide as those.
+fn drawn_len(name: &str) -> usize {
+    name.bytes()
+        .map(|b| match b {
+            // The bytes a letter goes on with.
+            0x80..=0xbf => 0,
+            0xe0.. => 2,
+            _ => 1,
+        })
+        .sum()
+}
+
+/// The indices of up to `n` of the longest names in `entries` (by [`drawn_len`]). One pass,
+/// nothing allocated but the `n` kept.
 pub(crate) fn longest(entries: &[Entry], n: usize) -> Vec<usize> {
     let mut kept: Vec<(usize, usize)> = Vec::with_capacity(n + 1);
     for (ix, entry) in entries.iter().enumerate() {
-        let len = entry.name.len();
+        let len = drawn_len(&entry.name);
         if kept.len() == n && kept.last().is_some_and(|&(shortest, _)| len <= shortest) {
             continue;
         }
@@ -1086,6 +1098,9 @@ mod tests {
         assert_eq!(longest(&entries, 10).len(), 6);
         assert!(longest(&[], 3).is_empty());
         assert!(longest(&entries, 0).is_empty());
+        // Seven Latin letters are wider than three Chinese ones, though those take more bytes.
+        let entries = named(&["\u{6587}\u{4ef6}\u{593e}", "letters", "\u{e9}\u{e9}\u{e9}"]);
+        assert_eq!(longest(&entries, 3), [1, 0, 2]);
     }
 
     /// A column takes what its widest name needs, no less than the least and no more than the

@@ -1053,10 +1053,11 @@ fn the_column_view_selects_with_a_marquee(cx: &mut TestAppContext) {
 
 // ───────────────────────── The columns above the parent (#247) ─────────────────────────
 
-/// `C:\a\b\c\d` in the column view: every level above holds the next one and `other`, `d` four
-/// files; two drives. The columns left of the parent's are `ancestor-1-…` (`C:\a\b`),
-/// `ancestor-2-…` (`C:\a`), `ancestor-3-…` (`C:\`) and `ancestor-4-…` (the drives). The list has
-/// room for the parent's column beside the current one, not for a level more.
+/// `C:\a\b\c\d` in the column view: every level above holds the next one, `other` and one with a
+/// name that takes a column as wide as the levels get, `d` four files; two drives. The columns left
+/// of the parent's are `ancestor-1-…` (`C:\a\b`), `ancestor-2-…` (`C:\a`), `ancestor-3-…` (`C:\`)
+/// and `ancestor-4-…` (the drives). The list has room for the parent's column beside the current
+/// one, not for a level more.
 fn open_deep(
     cx: &mut TestAppContext,
 ) -> (
@@ -1065,34 +1066,65 @@ fn open_deep(
     Entity<Explorer>,
     &mut VisualTestContext,
 ) {
+    open_deep_in(cx, px(760.))
+}
+
+/// [`open_deep`] in a list `width` wide.
+fn open_deep_in(
+    cx: &mut TestAppContext,
+    width: Pixels,
+) -> (
+    Arc<FakeFs>,
+    Arc<FakeShell>,
+    Entity<Explorer>,
+    &mut VisualTestContext,
+) {
     let fs = FakeFs::new();
-    fs.insert_dir(r"C:\", vec![dir("a"), dir("other")]);
-    fs.insert_dir(r"C:\a", vec![dir("b"), dir("other")]);
+    fs.insert_dir(r"C:\", vec![dir("a"), dir("other"), dir(WIDE)]);
+    fs.insert_dir(r"C:\a", vec![dir("b"), dir("other"), dir(WIDE)]);
     fs.insert_dir(r"C:\a\other", vec![file("o.txt", 1)]);
-    fs.insert_dir(r"C:\a\b", vec![dir("c"), dir("other")]);
-    fs.insert_dir(r"C:\a\b\c", vec![dir("d"), dir("other")]);
+    fs.insert_dir(r"C:\a\b", vec![dir("c"), dir("other"), dir(WIDE)]);
+    fs.insert_dir(r"C:\a\b\c", vec![dir("d"), dir("other"), dir(WIDE)]);
     fs.insert_dir(
         r"C:\a\b\c\d",
         ["w.txt", "x.txt", "y.txt", "z.txt"]
             .map(|n| file(n, 1))
             .into(),
     );
+    open_on_two_drives(cx, fs, (r"C:\a\b\c\d", 3), width)
+}
+
+/// The last folder of the levels of [`open_deep`].
+const WIDE: &str = "wide enough for a whole column";
+
+/// `path` in the column view of a list `width` wide, once its parent shows its `beside` items.
+fn open_on_two_drives<'a>(
+    cx: &'a mut TestAppContext,
+    fs: Arc<FakeFs>,
+    (path, beside): (&'static str, usize),
+    width: Pixels,
+) -> (
+    Arc<FakeFs>,
+    Arc<FakeShell>,
+    Entity<Explorer>,
+    &'a mut VisualTestContext,
+) {
     fs.insert_dir(r"D:\", vec![file("d.txt", 1)]);
     let shell = Arc::new(FakeShell::default());
     shell.extra_places.lock().extend([
         drive("Local Disk (C:)", r"C:\", false),
         drive("Data (D:)", r"D:\", false),
     ]);
-    let (ws, cx) = setup_workspace_with(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\a\b\c\d");
+    let (ws, cx) = setup_workspace_with(cx, Arc::clone(&fs), Arc::clone(&shell), path);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", |v| {
-        loaded(r"C:\a\b\c\d")(v) && v.places.len() >= 2
+        loaded(path)(v) && v.places.len() >= 2
     });
     set_preview(cx, false);
-    list_wide(cx, px(760.));
+    list_wide(cx, width);
     cx.dispatch_action(crate::explorer::ViewColumns);
     wait_until(cx, &view, "parent column", |v| {
-        v.parent_column_names() == ["d", "other"]
+        v.parent_column_names().len() == beside
     });
     redraw(cx);
     (fs, shell, view, cx)
@@ -1215,15 +1247,16 @@ fn the_levels_above_stay_beside_an_empty_folder(cx: &mut TestAppContext) {
     wait_until(cx, &view, "out of it", loaded(r"C:\a\b\c\d"));
 }
 
-/// In a list with no room for more than the parent, a deep folder opens on the parent and the
-/// current folder and lists no more: the levels above are listed once they come on screen, each
-/// then, one by one.
+/// In a list with no room for more than the parent, however short a level's names, a deep folder
+/// opens on the parent and the current folder and lists no more: the levels above are listed once
+/// they come on screen, each then, one by one.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_levels_above_the_parent_are_listed_as_they_come_in(cx: &mut TestAppContext) {
-    let (fs, _shell, view, cx) = open_deep(cx);
+    let (fs, _shell, view, cx) = open_deep_in(cx, px(580.));
     set_preview(cx, true);
     list_wide(cx, px(900.));
+    wait_drawn(cx, "preview-pane");
     let above = [r"C:\a\b", r"C:\a", r"C:\"].map(Path::new);
     let listed = || above.map(|dir| fs.listings_of(dir));
     assert!(at_the_end(&view, cx), "the parent is the first column");
@@ -1310,7 +1343,7 @@ fn a_click_levels_up_goes_there_and_keeps_the_levels_above(cx: &mut TestAppConte
     redraw(cx);
     view.update(cx, |v, _| {
         assert_eq!(v.view_mode, crate::explorer::ViewMode::Columns);
-        assert_eq!(v.parent_column_names(), ["b", "other"]);
+        assert_eq!(v.parent_column_names(), ["b", "other", WIDE]);
     });
     assert!(at_the_end(&view, cx), "the folder gone to is in view");
     assert_eq!(fs.listings_of(a), 1, "the column that was there");
@@ -1344,7 +1377,7 @@ fn the_keyboard_brings_the_current_column_back(cx: &mut TestAppContext) {
     assert!(at_the_end(&view, cx), "and after going up");
     assert_eq!(
         view.update(cx, |v, _| v.parent_column_names()),
-        ["c", "other"]
+        ["c", "other", WIDE]
     );
     assert_eq!(fs.listings_of(Path::new(r"C:\a\b")), 1, "listed already");
 }
@@ -1428,6 +1461,185 @@ fn a_divider_above_the_parent_sizes_every_level(cx: &mut TestAppContext) {
     let after = cx.debug_bounds("ancestor-1-column").expect("drawn");
     assert!((after.left() - before.left()).abs() < px(1.), "{after:?}");
     assert_eq!(after.size.width, px(300.));
+}
+
+// ───────────────────────── As wide as their names (#2623) ─────────────────────────
+
+/// How wide a level's column is drawn for a longest name `name`: the border, the margins beside
+/// the row, its padding, the icon and its gap, the name, the folder arrow with its gap, and a
+/// little air.
+fn level_w(name: &str) -> Pixels {
+    let around = crate::theme::list_inset() * 2. + px(1. + 16. + 16. + 8.) + px(8. + 12. + 4.);
+    (around + text_w(name)).ceil()
+}
+
+/// `C:\a\b\c\d` as in [`open_deep`], but every level with short names, except `C:\a`.
+fn open_short(
+    cx: &mut TestAppContext,
+) -> (
+    Arc<FakeFs>,
+    Arc<FakeShell>,
+    Entity<Explorer>,
+    &mut VisualTestContext,
+) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\", vec![dir("a"), dir("pictures")]);
+    fs.insert_dir(r"C:\a", vec![dir("b"), dir(LONG)]);
+    fs.insert_dir(r"C:\a\b", vec![dir("c"), dir("documents")]);
+    fs.insert_dir(r"C:\a\b\c", vec![dir("d"), file("notes.txt", 1)]);
+    fs.insert_dir(r"C:\a\b\c\d", vec![dir("e"), file("report.txt", 1)]);
+    fs.insert_dir(r"C:\a\b\c\d\e", vec![file("x.txt", 1)]);
+    open_on_two_drives(cx, fs, (r"C:\a\b\c\d", 2), px(760.))
+}
+
+/// How wide the columns before the current one are, from the parent's up.
+fn level_widths<const N: usize>(
+    cx: &mut VisualTestContext,
+    columns: [&'static str; N],
+) -> [Pixels; N] {
+    columns.map(|column| wait_drawn(cx, column).size.width)
+}
+
+/// Each level's column is as wide as its own longest name, no wider than the levels get; more of
+/// them fit beside the current folder, which starts where they end.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn each_level_is_as_wide_as_its_names(cx: &mut TestAppContext) {
+    let (_fs, _shell, view, cx) = open_short(cx);
+    list_wide(cx, px(1100.));
+    for row in ["ancestor-1-row-1", "ancestor-2-row-1", "ancestor-3-row-1"] {
+        wait_drawn(cx, row);
+    }
+    let widths = level_widths(
+        cx,
+        [
+            "parent-column",
+            "ancestor-1-column",
+            "ancestor-2-column",
+            "ancestor-3-column",
+        ],
+    );
+    assert_eq!(
+        widths,
+        [
+            level_w("notes.txt"),
+            level_w("documents"),
+            px(240.),
+            level_w("pictures"),
+        ]
+    );
+    // Side by side, the current folder's rows after the last.
+    let list = view.update(cx, |v, _| v.list_bounds_for_test());
+    let right = cx.debug_bounds("parent-column").expect("drawn").right();
+    let row = cx.debug_bounds("row-0").expect("the current column's rows");
+    assert!((row.left() - right - crate::theme::list_inset()).abs() < px(1.));
+    assert!(list.right() - right >= px(240.), "roomy");
+
+    // The names are whole: none has more to say in its tip than the row shows.
+    let name = cx.debug_bounds("ancestor-1-row-1").expect("drawn");
+    let column = cx.debug_bounds("ancestor-1-column").expect("drawn");
+    assert!(name.right() <= column.right());
+}
+
+/// Going into a folder, the one left becomes a level at the width its names need at once, not
+/// first at the widest until it is listed.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_folder_left_becomes_a_level_as_wide_as_its_names(cx: &mut TestAppContext) {
+    let (fs, _shell, view, cx) = open_short(cx);
+    fs.hang(Path::new(r"C:\a\b\c\d"));
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(r"C:\a\b\c\d\e"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "in it", loaded(r"C:\a\b\c\d\e"));
+    redraw(cx);
+    assert!(
+        view.update(cx, |v, _| v.parent_column_names()).is_empty(),
+        "still being listed"
+    );
+    assert_eq!(level_widths(cx, ["parent-column"]), [level_w("report.txt")]);
+    fs.release(Path::new(r"C:\a\b\c\d"));
+    wait_drawn(cx, "parent-row-1");
+    assert_eq!(level_widths(cx, ["parent-column"]), [level_w("report.txt")]);
+}
+
+/// A longer name that comes into a level widens its column; when it goes, the column stays as it
+/// is until another folder is gone to.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_level_doesnt_narrow_under_the_pointer(cx: &mut TestAppContext) {
+    let (fs, _shell, view, cx) = open_short(cx);
+    let parent = Path::new(r"C:\a\b\c");
+    let before = level_widths(cx, ["parent-column"]);
+    let longer = "a longer name.txt";
+    fs.add_file(parent, longer, 1);
+    fs.emit_changed(parent, &[longer]);
+    wait_until(cx, &view, "the longer name", |v| {
+        v.parent_column_names().len() == 3
+    });
+    redraw(cx);
+    assert_eq!(level_widths(cx, ["parent-column"]), [level_w(longer)]);
+
+    fs.remove(parent, longer);
+    fs.emit_changed(parent, &[longer]);
+    wait_until(cx, &view, "gone again", |v| {
+        v.parent_column_names().len() == 2
+    });
+    redraw(cx);
+    assert_eq!(level_widths(cx, ["parent-column"]), [level_w(longer)]);
+
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(r"C:\a\b\c\d\e"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "on", loaded(r"C:\a\b\c\d\e"));
+    redraw(cx);
+    assert_eq!(level_widths(cx, ["ancestor-1-column"]), before);
+}
+
+/// The divider of a column that shows its names whole has nothing to size: neither dragging it nor
+/// a double click changes the width the levels share.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_column_showing_whole_names_keeps_the_others(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\a", vec![dir("b"), dir("2026")]);
+    fs.insert_dir(r"C:\a\b", vec![file("x.txt", 1)]);
+    let (_fs, _shell, view, cx) = open_on_two_drives(cx, fs, (r"C:\a\b", 2), px(760.));
+    let whole = level_widths(cx, ["parent-column"]);
+    assert_eq!(whole, [level_w("2026")]);
+    for by in [px(80.), px(300.), px(-30.)] {
+        let grab = parent_divider(&view, cx);
+        drag_by(cx, grab, by);
+        release(cx, point(grab.x + by, grab.y));
+        redraw(cx);
+        assert_eq!(level_widths(cx, ["parent-column"]), whole, "{by:?}");
+    }
+    let at = parent_divider(&view, cx);
+    double_click(cx, at);
+    redraw(cx);
+    assert_eq!(level_widths(cx, ["parent-column"]), whole);
+    assert_eq!(saved(cx).parent, Some(240), "as it was");
+}
+
+/// A name edited in a narrow column has room to type in.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_narrow_column_makes_room_for_a_rename(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\", vec![dir("a")]);
+    fs.insert_dir(r"C:\a", vec![dir("b"), dir("c")]);
+    fs.insert_dir(r"C:\a\b", vec![file("x.txt", 1)]);
+    let (_fs, _shell, view, cx) = open_on_two_drives(cx, fs, (r"C:\a\b", 2), px(760.));
+    let narrow = level_widths(cx, ["parent-column"]);
+    assert_eq!(narrow, [level_w("b")]);
+    super::side_menus::right_click(cx, "parent-row-1");
+    run_command(&view, cx, MenuCommand::Rename);
+    redraw(cx);
+    assert_eq!(level_widths(cx, ["parent-column"]), [px(160.)]);
+    assert!(cx.debug_bounds("rename-box").is_some());
+    cx.simulate_keystrokes("escape");
+    redraw(cx);
+    assert_eq!(level_widths(cx, ["parent-column"]), narrow);
 }
 
 /// In a folder of a drive, the drives are the column above the drive's: a click on another one

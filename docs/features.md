@@ -37,8 +37,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   as wide as its own longest name needs, up to the width of the list; a longer name is cut off
   and shows whole when you point at it.
 - The columns view has a column for every level of the path, from the drives down, with the folder
-  you went into marked in each, then the current folder and the preview. The levels above stay in
-  view as far as they fit beside a roomy current folder; scroll sideways (Shift+mouse wheel, a
+  you went into marked in each, then the current folder and the preview. Each of those columns is as
+  wide as its own longest name needs, up to the width you give them by dragging a divider. The
+  levels above stay in view as far as they fit beside a roomy current folder; scroll sideways (Shift+mouse wheel, a
   touchpad or the scrollbar) for the rest. A click goes to any folder in them, and they take drops and drag out like the list.
 - Each folder remembers its view, sort, grouping, where its folders go and its Details columns
   (which ones, their order and widths). They are for that folder alone; a folder you never set

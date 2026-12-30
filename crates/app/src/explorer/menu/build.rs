@@ -89,10 +89,7 @@ impl Explorer {
             return;
         }
         self.press.hover_pick.clear();
-        if !self.search.mode {
-            self.selection.clear();
-            self.drop_level_pick();
-        }
+        self.press_beside_items(false);
         self.open_context_menu(event.position, window, cx);
         // The list is focusable. Without this GPUI hands focus back to the list afterwards and the
         // menu
@@ -514,7 +511,7 @@ impl Explorer {
     /// Files' menus.
     fn view_submenu(&self) -> MenuEntry {
         use MenuCommand as C;
-        let mode = self.view_mode;
+        let mode = self.shown_view();
         let label = t!("menu.view");
         let access = own_access("view", &label, None);
         MenuEntry::Submenu {
@@ -542,11 +539,12 @@ impl Explorer {
                     C::ViewIcons,
                     mode == ViewMode::Icons,
                 ),
-                checked_item(
+                // Search results have no levels to show in columns.
+                checked_item_if(
                     lab("view_columns", t!("settings.view_columns")),
-                    None,
                     C::ViewColumns,
                     mode == ViewMode::Columns,
+                    !self.search.mode,
                 ),
                 checked_item(
                     lab("view_photos", t!("view.photos")),
@@ -644,6 +642,42 @@ impl Explorer {
             |(value, label)| checked_item(label, None, C::FolderOrder(value), order == value),
         ));
         children.extend([MenuEntry::Separator, self.group_submenu()]);
+        Self::sort_by(children)
+    }
+
+    /// "Sort by" in search results: by relevance, as they come, or by what their headers sort by,
+    /// which only Details has.
+    fn sort_results_submenu(&self) -> MenuEntry {
+        use MenuCommand as C;
+        use arke_core::SearchColumn as By;
+        let sort = self.search.sort;
+        let by = |label, column: By| {
+            let checked = sort.is_some_and(|sort| sort.column == column);
+            checked_item(label, None, C::SortResults(Some(column)), checked)
+        };
+        let direction = |label, ascending: bool| {
+            let checked = sort.is_some_and(|sort| sort.ascending == ascending);
+            checked_item_if(label, C::SortDirection(ascending), checked, sort.is_some())
+        };
+        Self::sort_by(vec![
+            checked_item(
+                t!("menu.sort_relevance"),
+                None,
+                C::SortResults(None),
+                sort.is_none(),
+            ),
+            by(t!("col.name"), By::Name),
+            by(t!("col.location"), By::Location),
+            by(t!("col.modified"), By::Modified),
+            by(t!("col.size"), By::Size),
+            MenuEntry::Separator,
+            direction(lab("asc", t!("settings.ascending")), true),
+            direction(lab("desc", t!("settings.descending")), false),
+        ])
+    }
+
+    /// "Sort by", with `children`.
+    fn sort_by(children: Vec<MenuEntry>) -> MenuEntry {
         let label = t!("settings.sort_by");
         let access = own_access("sort_by", &label, None);
         MenuEntry::Submenu {
@@ -762,10 +796,11 @@ impl Explorer {
                 // Icon size, grouping and the other view switches are in the view options flyout.
                 self.view_submenu(),
             ]);
-            // Search results keep their own order (relevance, or their headers).
-            if !self.search.mode {
-                entries.push(self.sort_submenu());
-            }
+            entries.push(if self.search.mode {
+                self.sort_results_submenu()
+            } else {
+                self.sort_submenu()
+            });
             entries.extend([
                 item(lab("refresh", t!("menu.refresh")), KEYED, C::Refresh),
                 MenuEntry::Separator,

@@ -467,6 +467,7 @@ impl Explorer {
     /// Details, List, Icons, Columns and the photo wall, with the view options flyout's chevron at
     /// the end.
     fn render_view_switcher(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let shown = self.shown_view();
         // The shared segmented control, as the search scope strip: a recessed track with the
         // current view raised in it.
         crate::components::Segmented::new()
@@ -477,7 +478,7 @@ impl Explorer {
             .child(segment(
                 "view-details",
                 Icon::ViewList,
-                self.view_mode == ViewMode::Details,
+                (shown == ViewMode::Details, true),
                 crate::commands::with_key(t!("ctx.view_details"), "view_details", cx),
                 cx.listener(|this, _: &ClickEvent, w, cx| {
                     this.view_details(&ViewDetails, w, cx);
@@ -486,7 +487,7 @@ impl Explorer {
             .child(segment(
                 "view-list",
                 Icon::ViewFlow,
-                self.view_mode == ViewMode::List,
+                (shown == ViewMode::List, true),
                 crate::commands::with_key(t!("ctx.view_list"), "view_list", cx),
                 cx.listener(|this, _: &ClickEvent, w, cx| {
                     this.view_list(&super::super::ViewList, w, cx);
@@ -495,14 +496,15 @@ impl Explorer {
             .child(segment(
                 "view-icons",
                 Icon::ViewGrid,
-                self.view_mode == ViewMode::Icons,
-                self.icons.size.tooltip(cx),
+                (shown == ViewMode::Icons, true),
+                self.shown_icon_size().tooltip(cx),
                 cx.listener(|this, _: &ClickEvent, _, cx| this.show_icons(cx)),
             ))
+            // Search results have no levels to show in columns.
             .child(segment(
                 "view-columns",
                 Icon::ViewColumns,
-                self.view_mode == ViewMode::Columns,
+                (shown == ViewMode::Columns, !self.search.mode),
                 t!("ctx.view_columns"),
                 cx.listener(|this, _: &ClickEvent, w, cx| {
                     this.view_columns(&ViewColumns, w, cx);
@@ -511,7 +513,7 @@ impl Explorer {
             .child(segment(
                 "view-photos",
                 Icon::ViewPhotos,
-                self.view_mode == ViewMode::Photos,
+                (shown == ViewMode::Photos, true),
                 crate::commands::with_key(t!("ctx.view_photos"), "view_photos", cx),
                 cx.listener(|this, _: &ClickEvent, w, cx| {
                     this.view_photos(&super::super::ViewPhotos, w, cx);

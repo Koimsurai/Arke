@@ -15,8 +15,10 @@
 //! Nothing here runs per frame: rows only look their hit up in the selection. The hits as
 //! entries `Selection` takes are made once per set of hits, when a gesture first needs them.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use arke_core::path::JoinName as _;
@@ -24,6 +26,7 @@ use arke_core::{Entry, NavKind, SearchHit, SearchResults, Selection};
 use gpui::{Context, Pixels, point, px};
 
 use super::Explorer;
+use super::groups::GridGroups;
 use super::similar::{hit_at_row, row_of_hit};
 
 /// Most tabs one "Open file location in new tab" opens (#487, #695).
@@ -55,10 +58,41 @@ pub(super) enum Fresh {
 struct SearchTop {
     /// The hit at the top.
     hit: usize,
-    /// Where "Similar results" was.
-    at: Option<usize>,
+    rows: LaidOut,
     top: Pixels,
     row_h: Pixels,
+}
+
+/// The rows the results were laid out in.
+enum LaidOut {
+    /// A hit to a row, with "Similar results" among them where this says.
+    Rows(Option<usize>),
+    /// This many tiles to a row.
+    Tiles(usize),
+    /// Tiles with "Similar results" among them.
+    Slots(Rc<GridGroups>),
+}
+
+impl LaidOut {
+    fn row_of(&self, ix: usize) -> usize {
+        match self {
+            Self::Rows(similar) => row_of_hit(ix, *similar),
+            Self::Tiles(across) => ix / across,
+            Self::Slots(slots) => slots.slot_of(ix),
+        }
+    }
+
+    /// The first hit in `row`. "Similar results" is no hit: the one under it.
+    fn first_from(&self, row: usize) -> usize {
+        match self {
+            Self::Rows(similar) => hit_at_row(row, *similar).unwrap_or(row),
+            Self::Tiles(across) => row * across,
+            Self::Slots(slots) => slots
+                .rows_in_slots(row, usize::MAX)
+                .next()
+                .map_or(0, |hits| hits.start),
+        }
+    }
 }
 
 /// Where the hits that were shown are among the ones shown now.
@@ -139,7 +173,7 @@ pub(crate) struct SearchPick {
     /// The user chose the selection. Until then the hit under the cursor counts as selected.
     pub(crate) picked: bool,
     /// The hits `keys` was made from, and the hits as entries named by `rel`.
-    keys: Option<HitKeys>,
+    keys: RefCell<Option<HitKeys>>,
     /// The last press landed on this hit's Location (set by the cell, read by the row's
     /// handler, which runs after it).
     location_pressed: Option<usize>,
@@ -150,15 +184,17 @@ pub(crate) struct SearchPick {
 impl Explorer {
     /// The hits as entries named by `rel`, which `Selection`'s index arguments refer to. Made
     /// again only when the hits changed (Arc clones: a few ms for 100k hits).
-    pub(super) fn search_keys(&mut self) -> Option<Arc<Vec<Entry>>> {
+    pub(super) fn search_keys(&self) -> Option<Arc<Vec<Entry>>> {
         let hits = &self.search.results.as_ref()?.hits;
-        if let Some((of, keys)) = &self.search_pick.keys
+        let mut made = self.search_pick.keys.borrow_mut();
+        if let Some((of, keys)) = &*made
             && Arc::ptr_eq(of, hits)
         {
             return Some(Arc::clone(keys));
         }
         let keys: Arc<Vec<Entry>> = Arc::new(hits.iter().map(|hit| rel_entry(hit)).collect());
-        self.search_pick.keys = Some((Arc::clone(hits), Arc::clone(&keys)));
+        *made = Some((Arc::clone(hits), Arc::clone(&keys)));
+        drop(made);
         Some(keys)
     }
 
@@ -308,21 +344,30 @@ impl Explorer {
         pick.location_click = pick.location_click.and_then(|ix| moves.now(ix));
     }
 
-    /// Where the results are scrolled to; `None` at the very top, which stays the top.
+    /// Where the results are scrolled to; `None` at the very top, which stays the top. In the views
+    /// that go down in rows: the photo wall holds on to its pictures itself (`photos.rs`), and the
+    /// List view, which goes sideways, stays where it is.
     fn search_top(&self) -> Option<SearchTop> {
-        let row_h = self.laid_out_row_height();
+        if self.photos_active() || self.flow_active() {
+            return None;
+        }
+        let row_h = self.laid_out_line_height();
         let top = -self.search.scroll.0.borrow().base_handle.offset().y;
         if row_h <= px(0.) || top <= px(0.) {
             return None;
         }
-        let at = self.similar_row().map(|(at, _)| at);
         // Not negative, and a row count.
         let row = (top / row_h).floor() as usize;
-        // "Similar results" is no hit: the one under it.
-        let hit = hit_at_row(row, at).unwrap_or(row);
+        let rows = if !self.grid_active() {
+            LaidOut::Rows(self.similar_row().map(|(at, _)| at))
+        } else if let Some(slots) = self.grid_groups() {
+            LaidOut::Slots(slots)
+        } else {
+            LaidOut::Tiles(self.measured.grid_cols.max(1))
+        };
         Some(SearchTop {
-            hit,
-            at,
+            hit: rows.first_from(row),
+            rows,
             top,
             row_h,
         })
@@ -333,7 +378,7 @@ impl Explorer {
         let Some((old, now)) = moves.next_there(was.hit) else {
             return;
         };
-        let by = self.search_row_of(now) as f32 - row_of_hit(old, was.at) as f32;
+        let by = self.row_at(now) as f32 - was.rows.row_of(old) as f32;
         let top = (was.top + was.row_h * by).max(px(0.));
         let state = self.search.scroll.0.borrow();
         let x = state.base_handle.offset().x;

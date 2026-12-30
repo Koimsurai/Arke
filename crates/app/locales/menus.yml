@@ -1070,6 +1070,24 @@ menu.group_by:
   uk: Групувати за
   sk: Zoskupiť podľa
   cs: Seskupit podle
+menu.sort_relevance:
+  en: Relevance
+  zh-TW: 相關性
+  zh-CN: 相关性
+  de: Relevanz
+  es: Relevancia
+  pt-BR: Relevância
+  ja: 関連度
+  ru: Релевантность
+  fr: Pertinence
+  ko: 관련성
+  th: ความเกี่ยวข้อง
+  it: Pertinenza
+  pl: Trafność
+  vi: Mức độ liên quan
+  uk: Релевантність
+  sk: Relevantnosť
+  cs: Relevance
 menu.group_none:
   en: None
   zh-TW: 不分組

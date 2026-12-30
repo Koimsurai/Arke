@@ -15,6 +15,7 @@
 //! pictures (folders, documents) are square tiles with their icon and name. Their marks (cloud
 //! state, shortcut arrow, dimming) are the other views' ([`Decoration`]), laid over the picture.
 
+use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -92,7 +93,7 @@ type Rename = (
 impl Explorer {
     /// The photo wall: the timeline bar (when the list runs through time) over the wall itself.
     pub(super) fn photos_list(&mut self, focused: bool, cx: &mut Context<Self>) -> AnyElement {
-        let Some(list) = self.view() else {
+        let Some(list) = self.list_rows() else {
             return div().flex_1().into_any_element();
         };
         // The list's width as last laid out, as the icons grid takes it.
@@ -104,18 +105,24 @@ impl Explorer {
         };
         let laid = self.photo_wall(&list, width - self.tag_corner_reserve(cx));
         let first = laid.wall.first_at(self.photo_scroll_top()).unwrap_or(0);
-        if let Some(dir) = self.current_path().map(Path::to_path_buf) {
-            // The headers of the whole folder are read: a few reads for each picture, which over
+        if let Some(dir) = self.list_root().map(Path::to_path_buf) {
+            // The headers of the whole list are read: a few reads for each picture, which over
             // the network is the line taken for pictures not on screen (#1606). There the wall
             // takes the shapes from the thumbnails as they come, as for videos.
-            let allowed = self.media_is_local(&dir, cx);
-            self.photos.headers.want(
+            let below = self.reads_below(&dir, cx);
+            // The pane tells which it may read, so its reader is out of it meanwhile.
+            let mut headers = std::mem::take(&mut self.photos.headers);
+            let mut allowed = |entry: &Entry| self.reads_of(&dir, entry, below, cx).freely;
+            headers.want(
                 &dir,
                 &list,
                 first,
-                allowed,
+                below
+                    .is_none_or(|reads| reads.freely)
+                    .then_some(&mut allowed),
                 (&self.services.fs, &self.events_tx),
             );
+            self.photos.headers = headers;
         }
         let run = laid.timeline.as_ref().map(|t| t.run_at(first));
         self.photos.shown_run.set(run);
@@ -123,7 +130,7 @@ impl Explorer {
         let wall = item_list(
             "photo-wall",
             count,
-            &self.scroll,
+            self.list_scroll(),
             cx.processor(move |this, range: Range<usize>, window, cx| {
                 this.photo_bands(range, focused, window, cx)
             }),
@@ -137,7 +144,7 @@ impl Explorer {
         let scrubber = laid.timeline.is_some().then(|| {
             super::photo_scrubber::scrubber(
                 Rc::clone(&laid),
-                self.scroll.0.borrow().base_handle.clone(),
+                self.list_scroll().0.borrow().base_handle.clone(),
                 Rc::clone(&self.photos.scrubber),
             )
         });
@@ -157,7 +164,7 @@ impl Explorer {
                     .flex_1()
                     .min_h_0()
                     .min_w_0()
-                    .child(self.with_scrollbar(wall, &self.scroll))
+                    .child(self.with_scrollbar(wall, self.list_scroll()))
                     .children(scrubber),
             )
             .into_any_element()
@@ -232,9 +239,13 @@ impl Explorer {
         focused: bool,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let Some(entries) = self.view() else {
+        let Some(entries) = self.list_rows() else {
             return Vec::new();
         };
+        // The columns end at different heights: the last of them in the list's order counts.
+        if let (Some(first), Some(last)) = (shown.iter().min(), shown.iter().max()) {
+            self.drew_items(&(*first..last + 1), cx);
+        }
         let names: Vec<Arc<str>> = shown
             .iter()
             .filter_map(|&ix| entries.get(ix).map(|e| Arc::clone(&e.name)))
@@ -244,7 +255,8 @@ impl Explorer {
         // Items with no header to read (videos, documents) take their thumbnail's shape.
         let scale = self.measured.ui_scale;
         let icon = tile_icon(laid.wall.col_w);
-        if let Some(dir) = self.current_path().map(Path::to_path_buf) {
+        let root = self.list_root().map(Path::to_path_buf);
+        if let Some(dir) = &root {
             for (k, &ix) in shown.iter().enumerate() {
                 if let (Some(entry), Some(Some(picture))) = (entries.get(ix), images.get(k))
                     && !entry.is_dir_like()
@@ -252,7 +264,7 @@ impl Explorer {
                     && is_picture(&picture.image, icon, scale)
                 {
                     let size = picture.image.size(0);
-                    self.note_thumb_shape(&dir, entry, (size.width.0 as f32, size.height.0 as f32));
+                    self.note_thumb_shape(dir, entry, (size.width.0 as f32, size.height.0 as f32));
                 }
             }
         }
@@ -260,11 +272,16 @@ impl Explorer {
         let renaming = self
             .list_renaming()
             .map(|r| (Arc::clone(&r.name), (r.input.clone(), r.problem)));
-        let chosen = self.selection.len();
-        let unread = self
-            .current_path()
-            .map(Path::to_path_buf)
-            .is_some_and(|dir| self.network_unread(&dir, cx));
+        let chosen = self.selected_count();
+        let cursor = self.current_cursor();
+        let below = root.as_ref().and_then(|root| self.reads_below(root, cx));
+        let unread: Vec<bool> = shown
+            .iter()
+            .map(|&ix| {
+                let item = root.as_ref().zip(entries.get(ix));
+                item.is_some_and(|(root, entry)| self.reads_of(root, entry, below, cx).never)
+            })
+            .collect();
         let now = Instant::now();
         let moves = self.photos.moves.borrow();
         let mut tiles = shown
@@ -273,14 +290,14 @@ impl Explorer {
             .filter_map(|(k, &ix)| {
                 let entry = entries.get(ix)?;
                 let cell = *laid.wall.cells.get(ix)?;
-                let is_selected = self.row_selected(entry);
+                let is_selected = self.drawn_selected(ix, entry);
                 let state = TileState {
                     selected: is_selected,
-                    cursor: has_ring(self.cursor == Some(ix), is_selected, chosen),
+                    cursor: has_ring(cursor == Some(ix), is_selected, chosen),
                     focused,
                     exact: laid.exact.get(ix).copied().unwrap_or(false),
                     size: (cell.w, cell.h),
-                    unread,
+                    unread: unread[k],
                 };
                 let rename = renaming
                     .as_ref()
@@ -325,10 +342,14 @@ impl Explorer {
         if leaving.is_empty() {
             return Vec::new();
         }
-        let Some(dir) = self.current_path().map(Path::to_path_buf) else {
+        let Some(dir) = self.list_root().map(Path::to_path_buf) else {
             return Vec::new();
         };
-        let allowed = self.media_ok(&dir, cx);
+        let below = self.reads_below(&dir, cx);
+        let allowed: Vec<bool> = leaving
+            .iter()
+            .map(|(entry, ..)| self.reads_of(&dir, entry, below, cx).pictures)
+            .collect();
         let thumbnails = self.display.show_thumbnails;
         let scale = self.measured.ui_scale;
         let icon = tile_icon(laid.wall.col_w);
@@ -336,7 +357,8 @@ impl Explorer {
         let media = self.media.read(cx);
         leaving
             .into_iter()
-            .map(|(entry, cell, t)| {
+            .zip(allowed)
+            .map(|((entry, cell, t), allowed)| {
                 let px_size =
                     thumbnails.then(|| arke_core::thumbs::source_size(cell.w.max(cell.h), scale));
                 let own_px = own_icon_px((cell.w, cell.h), icon, scale);
@@ -438,16 +460,15 @@ impl Explorer {
         let play = (video && picture.is_some()).then(play_mark);
         let corner = self.corner_marks(ix, entry, decor, Self::picture_tag(decor, icon));
         let check = self.check_of(ix, state.selected, cx).map(on_tile);
-        let ime_anchor =
-            (state.focused && self.cursor == Some(ix)).then(|| self.typing.cursor_probe());
+        let here = self.current_cursor() == Some(ix);
+        let ime_anchor = (state.focused && here).then(|| self.typing.cursor_probe());
         let place = self.photo_drop_place(ix, cx);
 
         self.item_events(ix, place, cx)
             .debug_selector(move || format!("photo-{ix}"))
-            .a11y_item(ix, state.selected, self.cursor == Some(ix), || {
-                self.item_a11y_label(entry, decor)
+            .a11y_item(ix, state.selected, here, || {
+                self.item_a11y_label(ix, entry, decor)
             })
-
             .group(group.clone())
             .absolute()
             // Nothing drawn in a tile reaches past it, but the rename box, which grows down.
@@ -497,16 +518,25 @@ impl Explorer {
         ahead: &[usize],
         cx: &mut Context<Self>,
     ) -> Vec<Option<ItemPicture>> {
-        if let (Some(&lo), Some(&hi)) = (shown.first(), shown.last()) {
+        if let (Some(&lo), Some(&hi), false) = (shown.first(), shown.last(), self.search.mode) {
             self.folder_sizes_shown(entries, lo..hi + 1, cx);
             self.cloud_items_shown(entries, lo..hi + 1, cx);
             self.marked_items_shown(entries, lo..hi + 1, cx);
         }
-        let Some(dir) = self.current_path().map(Path::to_path_buf) else {
+        let Some(dir) = self.list_root().map(Path::to_path_buf) else {
             return vec![None; shown.len()];
         };
         // Elsewhere (network shares) only type icons: they read no file.
-        let allowed = self.media_ok(&dir, cx);
+        let below = self.reads_below(&dir, cx);
+        let readable: HashSet<usize> = shown
+            .iter()
+            .chain(ahead)
+            .copied()
+            .filter(|&ix| {
+                let entry = entries.get(ix);
+                entry.is_some_and(|entry| self.reads_of(&dir, entry, below, cx).pictures)
+            })
+            .collect();
         let thumbnails = self.display.show_thumbnails;
         let scale = self.measured.ui_scale;
         let icon = tile_icon(laid.wall.col_w);
@@ -522,16 +552,12 @@ impl Explorer {
             thumbnails.then(|| arke_core::thumbs::source_size(cell.w.max(cell.h), scale))
         };
         // A shortcut to a picture shows the picture's thumbnail (#1660).
-        let shortcuts = if allowed {
-            let wanted = shown.iter().chain(ahead).map(|&ix| (ix, px_of(ix)));
-            self.shortcut_keys(&dir, entries, wanted, cx)
-        } else {
-            std::collections::HashMap::new()
-        };
+        let wanted = readable.iter().map(|&ix| (ix, px_of(ix)));
+        let shortcuts = self.shortcut_keys(&dir, entries, wanted, cx);
         let key_of = |entry: &Entry, ix: usize| -> Option<MediaKey> {
             let cell = laid.wall.cells.get(ix)?;
             let px = thumbnails.then(|| arke_core::thumbs::source_size(cell.w.max(cell.h), scale));
-            let key = if allowed {
+            let key = if readable.contains(&ix) {
                 MediaKey::sized(&dir, entry, px)
             } else {
                 MediaKey::unread(&dir, entry, thumbnails)
@@ -908,6 +934,11 @@ fn photo_sort_hint_bar(cx: &mut Context<Explorer>) -> AnyElement {
         )
         .child(t!("photos.sort_by_date").into_owned())
         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            if this.search.mode {
+                let newest = arke_core::SearchSort::new(arke_core::SearchColumn::Modified);
+                this.sort_results(Some(newest), cx);
+                return;
+            }
             let column = arke_core::SortColumn::Modified;
             let sort = arke_core::SortSpec {
                 column,

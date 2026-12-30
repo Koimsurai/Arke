@@ -799,9 +799,9 @@ impl FlowState {
 }
 
 impl Explorer {
-    /// The List view is showing the folder (not search results).
+    /// The List view is showing the list.
     pub(crate) fn flow_active(&self) -> bool {
-        self.view_mode == ViewMode::List && !self.search.mode
+        self.shown_view() == ViewMode::List
     }
 
     pub(super) fn view_list(&mut self, _: &ViewList, _: &mut Window, cx: &mut Context<Self>) {

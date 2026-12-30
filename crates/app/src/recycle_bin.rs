@@ -1892,7 +1892,7 @@ impl RecycleBin {
             .child(view_segment(
                 "recycle-view-details",
                 Icon::ViewList,
-                details,
+                (details, true),
                 crate::commands::with_key(t!("ctx.view_details"), "view_details", cx),
                 cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.show_view(ViewMode::Details, None, cx);
@@ -1901,7 +1901,7 @@ impl RecycleBin {
             .child(view_segment(
                 "recycle-view-icons",
                 Icon::ViewGrid,
-                !details,
+                (!details, true),
                 self.icons.tooltip(cx),
                 cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.show_view(ViewMode::Icons, None, cx);

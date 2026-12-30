@@ -103,14 +103,15 @@ impl Headers {
     }
 
     /// The wall shows `list` of `dir`, from item `first` on screen: reads the headers it doesn't
-    /// know yet, nearest first. `allowed`: pictures in this folder may be read at all (the
-    /// thumbnails' rule: local disks, network ones only when asked).
+    /// know yet, nearest first. `allowed`: whether this picture may be read at all (the
+    /// thumbnails' rule: local disks, network ones only when asked), asked once per list; `None`:
+    /// none of them may.
     pub(crate) fn want(
         &mut self,
         dir: &std::path::Path,
         list: &Arc<Vec<Entry>>,
         first: usize,
-        allowed: bool,
+        allowed: Option<&mut dyn FnMut(&Entry) -> bool>,
         (fs, tx): (&Arc<dyn arke_core::Fs>, &flume::Sender<AppEvent>),
     ) {
         if self.dir.as_deref() != Some(dir) {
@@ -119,11 +120,13 @@ impl Headers {
         if let Some(job) = &self.job {
             job.focus.store(first, Ordering::Relaxed);
         }
-        if !allowed
-            || self
-                .checked
-                .as_ref()
-                .is_some_and(|checked| Arc::ptr_eq(checked, list))
+        let Some(allowed) = allowed else {
+            return;
+        };
+        if self
+            .checked
+            .as_ref()
+            .is_some_and(|checked| Arc::ptr_eq(checked, list))
         {
             return;
         }
@@ -131,7 +134,9 @@ impl Headers {
         let missing: Vec<(usize, Arc<str>, Option<SystemTime>, u64)> = list
             .iter()
             .enumerate()
-            .filter(|(_, e)| arke_core::filetype::can_read_photo_header(e) && self.get(e).is_none())
+            .filter(|(_, e)| {
+                arke_core::filetype::can_read_photo_header(e) && self.get(e).is_none() && allowed(e)
+            })
             .map(|(ix, e)| (ix, Arc::clone(&e.name), e.modified, e.size))
             .collect();
         if missing.is_empty() {

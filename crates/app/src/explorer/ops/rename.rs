@@ -359,12 +359,11 @@ impl Explorer {
     /// How the rename box wraps in the view shown: under an icon, the whole name on as many lines
     /// as it takes, as in File Explorer (#982); in a row or over a photo, one line.
     pub(in crate::explorer) fn rename_wrap(&self) -> Option<usize> {
-        // Search results are rows whatever the folder's view is.
         let tiles = matches!(
-            self.view_mode,
+            self.shown_view(),
             crate::explorer::ViewMode::Icons | crate::explorer::ViewMode::Photos
         );
-        (tiles && !self.search.mode).then_some(crate::explorer::RENAME_MAX_LINES)
+        tiles.then_some(crate::explorer::RENAME_MAX_LINES)
     }
 
     /// The view changed while renaming: the box takes the new view's shape.

@@ -177,31 +177,32 @@ impl Explorer {
     /// The columns after Name the list shows, left to right: the folder's in Details, those of
     /// the search results, none in the views that show names alone.
     pub(super) fn shown_columns(&self) -> Vec<Col> {
-        if self.search.mode {
-            vec![Col::Location, Col::Modified, Col::Size]
-        } else if self.view_mode == ViewMode::Details {
-            self.detail_columns().collect()
-        } else {
+        if self.shown_view() != ViewMode::Details {
             Vec::new()
+        } else if self.search.mode {
+            vec![Col::Location, Col::Modified, Col::Size]
+        } else {
+            self.detail_columns().collect()
         }
     }
 
-    /// The fixed-width columns of the Details view or search results in this pane (`None` in the
-    /// grid and the column view, whose rows span the list). `held_name` keeps an automatic Name
+    /// The fixed-width columns of the Details view in this pane, the folder's or the search
+    /// results' (`None` in the other views, whose items span the list). `held_name` keeps an automatic Name
     /// width as it is (see `before_render`).
     pub(super) fn compute_columns(&self, held_name: Option<Pixels>) -> Option<layout::Columns> {
+        if self.shown_view() != ViewMode::Details {
+            return None;
+        }
         let others: Vec<Pixels> = if self.search.mode {
             vec![
                 crate::prefs::width(Col::Location),
                 crate::prefs::modified_width(),
                 crate::prefs::size_width(),
             ]
-        } else if self.view_mode == ViewMode::Details {
+        } else {
             self.detail_columns()
                 .map(|col| self.col_width(col))
                 .collect()
-        } else {
-            return None;
         };
         let room = self.measured.pane_width - layout::list_chrome();
         let name = self.col_user_width(Col::Name).or(held_name).or_else(|| {
@@ -983,7 +984,7 @@ impl ColumnList for Explorer {
     }
 
     fn sized_columns(&self, _: &Window) -> Option<Vec<Col>> {
-        let header = self.search.mode || self.view_mode == ViewMode::Details;
+        let header = self.shown_view() == ViewMode::Details;
         (header && self.failed.is_none()).then(|| {
             std::iter::once(Col::Name)
                 .chain(self.shown_columns())

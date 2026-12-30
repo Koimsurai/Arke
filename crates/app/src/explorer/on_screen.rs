@@ -11,24 +11,115 @@
 //!
 //! The rows are entries named as [`Selection`] has them: an item's name in a folder, a hit's path
 //! below the search's root in results, where names repeat across folders.
+//!
+//! Each has its own view too (#1211): the folder's is remembered for it (`folder_view.rs`), and
+//! results come in the view the last search was left in, Details the first time. They have no
+//! levels, so the Columns view isn't one of theirs. The shelf's tab, whose items are listed as
+//! results are, remembers its view apart from the searches' (#3240).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::path::JoinName as _;
 use arke_core::{Entry, Selection};
-use gpui::{ScrollStrategy, UniformListScrollHandle};
+use gpui::{Context, ScrollStrategy, UniformListScrollHandle};
 
-use super::Explorer;
+use super::{Explorer, IconSize, ViewMode};
+use crate::folder_views::{FolderViewStore, ListLook, LookOf};
 
 impl Explorer {
     /// The rows, which the indexes of [`Selection`]'s functions refer to.
-    pub(super) fn list_rows(&mut self) -> Option<Arc<Vec<Entry>>> {
+    pub(super) fn list_rows(&self) -> Option<Arc<Vec<Entry>>> {
         if self.search.mode {
             self.search_keys()
         } else {
             self.view()
         }
+    }
+
+    /// The folder the rows are named below: the one shown, or the one searched (empty for a
+    /// search of the whole PC, whose rows are named by their whole paths).
+    pub(super) fn list_root(&self) -> Option<&Path> {
+        if self.search.mode {
+            self.search.results.as_ref().map(|r| r.root.as_path())
+        } else {
+            self.current_path()
+        }
+    }
+
+    /// The view the list is drawn in. `view_mode` is the folder's, also while results are in its
+    /// place.
+    pub(crate) fn shown_view(&self) -> ViewMode {
+        if !self.search.mode {
+            return self.view_mode;
+        }
+        match self.search.look.map(|look| look.view) {
+            None | Some(ViewMode::Columns) => ViewMode::Details,
+            Some(view) => view,
+        }
+    }
+
+    /// How large the icons, or the pictures of the Photos view, of the list are drawn.
+    pub(crate) fn shown_icon_size(&self) -> IconSize {
+        if self.search.mode {
+            let look = self.search.look.map(|look| look.icons);
+            look.unwrap_or_else(|| self.default_icon_size())
+        } else {
+            self.icons.size
+        }
+    }
+
+    /// Whose view the results' is.
+    const fn look_of(&self) -> LookOf {
+        if self.shows_shelf() {
+            LookOf::Shelf
+        } else {
+            LookOf::Search
+        }
+    }
+
+    /// Results are listed from here on: in the view the last ones were left in.
+    pub(super) fn recall_look(&mut self, cx: &mut Context<Self>) {
+        let of = self.look_of();
+        self.search.look = FolderViewStore::global(cx).read(cx).look(of);
+    }
+
+    /// The user picked how the list is drawn: it is, and is remembered, for this folder or for
+    /// the next search.
+    pub(super) fn pick_look(&mut self, look: ListLook, cx: &mut Context<Self>) {
+        if !self.search.mode {
+            self.set_icon_size(look.icons);
+            self.set_view_mode(look.view, cx);
+            self.remember_folder_view(cx);
+            cx.notify();
+            return;
+        }
+        let was = self.shown_view();
+        self.search.look = Some(look);
+        self.list_view_changed(was, cx);
+        let of = self.look_of();
+        FolderViewStore::global(cx).update(cx, |store, cx| store.record_look(of, look, cx));
+    }
+
+    /// The list on screen, drawn as `was` before, is drawn in another view or at another size:
+    /// the item under the cursor stays in sight.
+    pub(super) fn list_view_changed(&mut self, was: ViewMode, cx: &mut Context<Self>) {
+        let now = self.shown_view();
+        // The List view scrolls sideways and the others down (Details only sideways when its
+        // columns are wider than the pane): either starts from the list's corner in the other.
+        if (now == ViewMode::List) != (was == ViewMode::List) {
+            let handle = self.list_scroll().0.borrow().base_handle.clone();
+            handle.set_offset(gpui::Point::default());
+        }
+        self.photos_view_changed();
+        self.rename_view_changed(cx);
+        self.icons.recenter |= now == ViewMode::Icons;
+        if let Some(ix) = self.current_cursor() {
+            self.scroll_to_index(ix, ScrollStrategy::Center);
+        } else if now != was {
+            self.scroll_to_top();
+        }
+        cx.notify();
     }
 
     /// How many rows there are.
@@ -177,14 +268,9 @@ impl Explorer {
 
     /// Scrolls to item `ix`, which the cursor went to.
     pub(super) fn show_item(&self, ix: usize) {
-        if self.search.mode {
-            let row = self.search_row_of(ix);
-            self.search
-                .scroll
-                .scroll_to_item(row, ScrollStrategy::Nearest);
-        } else {
+        if !self.search.mode {
             self.follow_current();
-            self.scroll_to_index(ix, ScrollStrategy::Nearest);
         }
+        self.scroll_to_index(ix, ScrollStrategy::Nearest);
     }
 }

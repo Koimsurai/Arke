@@ -664,12 +664,12 @@ impl Explorer {
             }
             ("left" | "right", false) if choices[at] == Choice::IconSize => {
                 let size = if key == "right" {
-                    self.icons.size.larger()
+                    self.shown_icon_size().larger()
                 } else {
-                    self.icons.size.smaller()
+                    self.shown_icon_size().smaller()
                 };
                 match size {
-                    Some(size) if self.view_mode == ViewMode::Photos => {
+                    Some(size) if self.shown_view() == ViewMode::Photos => {
                         self.pick_photo_size(size, cx);
                     }
                     Some(size) => self.pick_icon_size(size, cx),

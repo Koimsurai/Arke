@@ -145,6 +145,16 @@ pub(crate) fn names_of<'a>(tags: impl IntoIterator<Item = &'a Tag>) -> String {
     names.join(&t!("tag.between"))
 }
 
+/// The key of the item `name`, its path below the folder `folder` is the key of. Empty: the path
+/// is whole, as a search of the whole PC has it.
+fn key_below(folder: &str, name: &str) -> String {
+    if folder.is_empty() {
+        arke_core::path::key(Path::new(name))
+    } else {
+        row_key(folder, name)
+    }
+}
+
 /// The tags of the items of a folder ([`Explorer::folder_tags`]).
 pub(in crate::explorer) struct FolderTags<'a> {
     folder: String,
@@ -159,7 +169,7 @@ impl<'a> FolderTags<'a> {
     pub(in crate::explorer) fn of(&self, name: &str) -> Vec<&'a Tag> {
         let known = self.known;
         self.items
-            .of(&row_key(&self.folder, name))
+            .of(&key_below(&self.folder, name))
             .iter()
             .filter_map(|id| known.iter().find(|tag| tag.id == *id))
             .collect()
@@ -330,11 +340,7 @@ impl Explorer {
         }
         entries
             .map(|entry| {
-                let key = if folder.is_empty() {
-                    arke_core::path::key(Path::new(&*entry.name))
-                } else {
-                    row_key(&folder, &entry.name)
-                };
+                let key = key_below(&folder, &entry.name);
                 let has = items.of(&key);
                 let tags: Vec<Tag> = has.iter().filter_map(|id| known(*id)).cloned().collect();
                 if dark {
@@ -379,17 +385,26 @@ impl Explorer {
             .collect()
     }
 
-    /// What the items of the folder at `root` have of tags after their names, for the List
-    /// view's widths; `None` while none of them is tagged, so the rows aren't looked up.
-    pub(in crate::explorer) fn folder_tags<'a>(root: &Path, cx: &'a App) -> Option<FolderTags<'a>> {
+    /// What the items of the folder at `root`, or with `below` the results found anywhere below
+    /// it, have of tags after their names, for the List view's widths; `None` while none of them
+    /// is tagged, so the rows aren't looked up.
+    pub(in crate::explorer) fn folder_tags<'a>(
+        root: &Path,
+        below: bool,
+        cx: &'a App,
+    ) -> Option<FolderTags<'a>> {
         let settings = &SettingsStore::try_global(cx)?.read(cx).settings;
         if !settings.tags_on {
             return None;
         }
         let items = TagStore::try_global(cx)?.read(cx).items();
         let folder = arke_core::path::key(root);
-        items.directly_in(&folder).next()?;
-        Some(FolderTags {
+        let any = if below {
+            !items.is_empty()
+        } else {
+            items.directly_in(&folder).next().is_some()
+        };
+        any.then_some(FolderTags {
             folder,
             items,
             known: &settings.tags,

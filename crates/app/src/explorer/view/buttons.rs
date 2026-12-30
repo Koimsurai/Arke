@@ -24,11 +24,11 @@ pub(crate) fn vertical_divider() -> impl IntoElement {
 }
 
 /// One segment of the view switcher's segmented toggle: a folder's, and the Recycle Bin's
-/// (#1042).
+/// (#1042). Greyed out unless `enabled`: what is listed can't be shown in that view.
 pub(crate) fn view_segment(
     id: &'static str,
     icon: Icon,
-    active: bool,
+    (active, enabled): (bool, bool),
     tip: impl std::fmt::Display,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
@@ -39,14 +39,17 @@ pub(crate) fn view_segment(
         .flex()
         .items_center()
         .justify_center()
-        .cursor_pointer()
-        .map(|d| crate::components::segment(d, active, theme::text_subtle()))
-        .toolbar_button(id, on_click)
+        .when(enabled, |d| {
+            crate::components::segment(d.cursor_pointer(), active, theme::text_subtle())
+                .toolbar_button(id, on_click)
+        })
         .child(
             svg()
                 .path(icon.path())
                 .size(theme::icon())
-                .text_color(if active {
+                .text_color(if !enabled {
+                    theme::text_disabled()
+                } else if active {
                     theme::text()
                 } else {
                     theme::text_subtle()
@@ -54,6 +57,7 @@ pub(crate) fn view_segment(
         )
         .a11y_lazy(gpui::Role::RadioButton, || tip.to_string())
         .aria_toggled(crate::a11y::toggled(active))
+        .a11y_disabled(!enabled)
         .tooltip_below(tip.to_string())
 }
 

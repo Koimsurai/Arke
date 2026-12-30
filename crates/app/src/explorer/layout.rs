@@ -152,7 +152,7 @@ pub(super) struct FitInput {
     pub(super) checkboxes: bool,
     /// Column view: a fixed parent column instead of Details columns.
     pub(super) columns_view: bool,
-    /// Search results: fixed location, modified and size columns.
+    /// Search results in Details: fixed location, modified and size columns.
     pub(super) search: bool,
     /// Preview pane (or the column view's preview column) is switched on.
     pub(super) wants_preview: bool,

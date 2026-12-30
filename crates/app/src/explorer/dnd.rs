@@ -3105,13 +3105,13 @@ impl Explorer {
         };
         // Thumbnails and per-file icons only on local disks, like the list. Elsewhere use type
         // icons without reading the file.
-        let entry = (!self.search.mode)
-            .then(|| self.view().and_then(|v| v.get(ix).cloned()))
-            .flatten();
-        let dir = job.request.path.parent().map(Path::to_path_buf);
-        if let (Some(entry), Some(dir)) = (entry, dir)
-            && self.media_ok(&dir, cx)
-        {
+        let entry = self.list_rows().and_then(|rows| rows.get(ix).cloned());
+        let root = self.list_root().map(Path::to_path_buf);
+        if let (Some(entry), Some(root)) = (entry, root) {
+            let below = self.reads_below(&root, cx);
+            if !self.reads_of(&root, &entry, below, cx).pictures {
+                return Some(job);
+            }
             job.request.own_icon = wants_system_icon(&entry);
             // The row's name may be a nested tree path: key on the dragged file itself.
             let path = job.request.path.clone();

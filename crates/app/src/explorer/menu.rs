@@ -256,6 +256,8 @@ pub(crate) enum MenuCommand {
     ViewPhotos,
     /// Background menu "Sort by": sort by this column, as the Sort button's flyout does.
     SortBy(arke_core::SortColumn),
+    /// The same in search results: by this column, or by relevance (`None`).
+    SortResults(Option<arke_core::SearchColumn>),
     /// Background menu "Sort by": ascending (`true`) or descending.
     SortDirection(bool),
     /// "Sort by": where folders go in this folder (#309).

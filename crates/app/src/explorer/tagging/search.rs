@@ -25,7 +25,7 @@ use arke_core::path::JoinName as _;
 use arke_core::search::Listing;
 use arke_core::tags::{TagId, TagItems, named, row_key};
 use arke_core::{Entry, EntryKind, Fs, Gen, SearchHit, SearchResults};
-use gpui::{App, Context, ScrollStrategy, Task};
+use gpui::{App, Context, Task};
 
 use super::super::scope::Scope;
 use super::super::search_select::Fresh;
@@ -445,7 +445,7 @@ impl Explorer {
             _task: task,
         });
         if why == Fresh::Query {
-            self.search.scroll.scroll_to_item(0, ScrollStrategy::Top);
+            self.scroll_to_top();
             self.search.cursor = None;
             self.similar.unfocus();
         }

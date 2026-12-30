@@ -496,7 +496,7 @@ impl HoverList for RecycleBin {
         let from = item.from.display().to_string();
         Facts {
             line,
-            was_in: Some(t!("sel.was_in", folder = from).into_owned()),
+            place: Some(t!("sel.was_in", folder = from).into_owned()),
         }
     }
 

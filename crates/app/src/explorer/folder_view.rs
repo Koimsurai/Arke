@@ -15,7 +15,8 @@
 //!   the rest as it is shown. Leaving a folder records nothing.
 //! - Checking the box records the folder as it is shown, so the ones inside get what is on
 //!   screen. Unchecked again, the folder keeps its view and the ones inside go back to the defaults.
-//! - Search results neither record nor apply: they aren't a folder.
+//! - Search results neither record nor apply: they aren't a folder. They come in the view the
+//!   last search was left in, whatever the setting (`on_screen.rs`).
 //! - Columns view is a way of browsing: moving to the parent, a subfolder, a sibling or a folder in
 //!   a level above that was on screen (what the columns themselves do) keeps the columns and the
 //!   sort instead of switching per folder.
@@ -562,6 +563,11 @@ impl Explorer {
         }
     }
 
+    /// The size icons come in where none was picked, from Settings.
+    pub(super) const fn default_icon_size(&self) -> IconSize {
+        self.folder_view.defaults.2
+    }
+
     /// The memory was reset or finished loading.
     pub(super) fn on_folder_views_changed(
         &mut self,
@@ -574,6 +580,11 @@ impl Explorer {
         };
         if resets != self.folder_view.resets {
             self.folder_view.resets = resets;
+            if self.search.mode {
+                let was = self.shown_view();
+                self.recall_look(cx);
+                self.list_view_changed(was, cx);
+            }
             let picked = self.folder_view.picked != Picked::default();
             if self.folder_view.applied || (self.folder_view.enabled && picked) {
                 self.folder_view.applied = false;
@@ -593,6 +604,11 @@ impl Explorer {
         }
         if loaded && !self.folder_view.loaded {
             self.folder_view.loaded = true;
+            if self.search.mode && self.search.look.is_none() {
+                let was = self.shown_view();
+                self.recall_look(cx);
+                self.list_view_changed(was, cx);
+            }
             // The file arrived after this tab opened its folder: show it the way it was left,
             // unless the user already picked something here
             if self.folder_view.enabled

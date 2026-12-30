@@ -422,7 +422,7 @@ impl Explorer {
                     // results (off, no text, still building).
                     .when(
                         self.failed.is_none()
-                            && (self.search.mode || self.view_mode == ViewMode::Details)
+                            && self.shown_view() == ViewMode::Details
                             && !(self.search.global && self.search.results.is_none()),
                         |d| d.child(self.render_header(cx)),
                     )
@@ -544,13 +544,14 @@ impl Explorer {
 
     /// What [`layout::fit`] needs to know about this pane.
     pub(super) fn fit_input(&self, bar: Pixels, window: Pixels) -> layout::FitInput {
+        let details = self.shown_view() == ViewMode::Details;
         let mut input = layout::FitInput {
             bar,
             window,
-            details: self.view_mode == ViewMode::Details && !self.search.mode,
+            details: details && !self.search.mode,
             checkboxes: self.display.show_checkboxes,
             columns_view: self.columns_active(),
-            search: self.search.mode,
+            search: details && self.search.mode,
             // A split tab's preview pane is drawn once for the tab, not by each side.
             wants_preview: self.display.preview_pane && (!self.pane.split || self.columns_active()),
             preview_user: crate::prefs::preview_width(),

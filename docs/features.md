@@ -256,7 +256,13 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   btrfs snapshots, the btrfs top level, shares, removable disks or `/proc`, `/sys`, `/dev`, `/run`.
 - Search inside files, including PDF and Office documents, in a folder and its subfolders.
 - A search of a folder's subfolders goes through every item below it however many there are, and
-  lets go of the memory it used as soon as you leave the search.
+  lets go of the memory it used as soon as you leave the search. Every match is listed: more are
+  loaded as you scroll to the end, and "Select all" and "Invert selection" take those too.
+- Search results show in every view but columns, with pictures, keys, selecting and renaming as in
+  a folder. A search opens in the view and icon size the last one was left in (Details the first
+  time), whatever the folder's own view, and so does the shelf opened as a tab, apart from the
+  searches. The views without a Location column say where an item is in its tip. "Sort by" in the
+  empty space's menu sorts results by relevance, name, location, date or size.
 - A tab keeps its search, each side of a split tab its own: the text, the filters and where it
   searches come back with the last tabs, with a saved workspace and with a reopened tab. Only these
   are saved, never the results: the search runs again when the tab is first shown, and a tab in the

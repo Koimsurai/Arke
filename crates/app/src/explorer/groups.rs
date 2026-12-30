@@ -548,21 +548,21 @@ impl Explorer {
             && !self.columns_active()
     }
 
-    /// Grouped grid layout, or `None` when not grouping. Not grouped but with "Similar results" to
-    /// draw, the same layout without sections.
+    /// Grouped grid layout, or `None` when not grouping, as in search results. Not grouped but with
+    /// "Similar results" to draw, the same layout without sections.
     pub(crate) fn grid_groups(&self) -> Option<Rc<GridGroups>> {
         if !self.grid_active() {
             return None;
         }
         let similar = self.similar_row().map(|(at, _)| at);
-        let basis = if self.group_choice().on {
+        let basis = if self.group_choice().on && !self.search.mode {
             Some(self.section_basis()?)
         } else {
             // Nothing to lay out among the tiles.
             similar?;
             None
         };
-        let view = self.view()?;
+        let view = self.list_rows()?;
         let cols = self.measured.grid_cols.max(1);
         let sections = basis.map(|(column, today, apart)| (column, apart, today.day));
         let key = (sections, cols);

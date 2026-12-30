@@ -263,6 +263,7 @@ menu_entries! {
                 .glyph(Icon::ViewPhotos)
                 .keyed("view_photos"),
             C::SortBy(_)
+            | C::SortResults(_)
             | C::SortDirection(_)
             | C::FolderOrder(_)
             | C::GroupOff

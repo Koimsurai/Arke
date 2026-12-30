@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use arke_core::path::JoinName as _;
 use arke_core::{SearchHit, SearchResults, SearchService, SearchSort};
-use gpui::{Context, ScrollStrategy, UniformListScrollHandle};
+use gpui::{Context, UniformListScrollHandle};
 
 use super::search_select::Fresh;
 use super::{Explorer, similar};
@@ -68,6 +68,8 @@ pub(crate) struct Search {
     pub(crate) cursor: Option<usize>,
     /// The results list's scroll position.
     pub(super) scroll: UniformListScrollHandle,
+    /// The view the results are drawn in (`on_screen.rs`), `None` while none was ever picked.
+    pub(super) look: Option<crate::folder_views::ListLook>,
 }
 
 impl Search {
@@ -91,6 +93,7 @@ impl Search {
             asked: super::search_more::Asked::default(),
             cursor: None,
             scroll: UniformListScrollHandle::new(),
+            look: None,
         }
     }
 
@@ -111,6 +114,7 @@ impl Search {
         self.asked = super::search_more::Asked::default();
         self.cursor = None;
         self.global = false;
+        self.look = None;
     }
 }
 
@@ -135,12 +139,14 @@ impl Explorer {
         self.search.mode = on;
         self.refresh_placeholders(&rust_i18n::locale(), cx);
         if on {
+            self.recall_look(cx);
             self.update_search(cx);
         } else {
             self.search.end();
             self.reset_search_pick();
             self.pc_query.close();
         }
+        self.photos_list_changed();
         self.ensure_filtered(cx);
         self.resolve_cursor();
         cx.notify();
@@ -200,7 +206,7 @@ impl Explorer {
             self.search.root = Some(key);
             self.search.gone.clear();
         }
-        self.search.scroll.scroll_to_item(0, ScrollStrategy::Top);
+        self.scroll_to_top();
         self.search.cursor = None;
         self.similar.unfocus();
     }
@@ -264,15 +270,20 @@ impl Explorer {
     }
 
     /// A search results header was clicked: sort by that column, flip it, or (a third click) go
-    /// back to relevance. The results on screen are reordered at once, and the cursor stays on its
-    /// hit. When more match than are listed, the first of all in that order come in their place
-    /// ([`Self::tell_listing`], [`Self::pc_sorted`]).
+    /// back to relevance.
     pub(crate) fn click_search_header(
         &mut self,
         column: arke_core::SearchColumn,
         cx: &mut Context<Self>,
     ) {
-        self.search.sort = arke_core::SearchSort::after_click(self.search.sort, column);
+        self.sort_results(SearchSort::after_click(self.search.sort, column), cx);
+    }
+
+    /// The results come in the order `sort`, or by relevance. Those on screen are reordered at
+    /// once, and the cursor stays on its hit. When more match than are listed, the first of all in
+    /// that order come in their place ([`Self::tell_listing`], [`Self::pc_sorted`]).
+    pub(super) fn sort_results(&mut self, sort: Option<SearchSort>, cx: &mut Context<Self>) {
+        self.search.sort = sort;
         self.tell_listing();
         let Some(results) = self.search.results.as_mut() else {
             cx.notify();
@@ -307,12 +318,12 @@ impl Explorer {
             let picked = self.search_pick.picked;
             self.search.cursor = Some(if others_to_come && !picked { 0 } else { ix });
             if others_to_come {
-                self.search.scroll.scroll_to_item(0, ScrollStrategy::Top);
+                self.scroll_to_top();
             } else {
                 self.show_item(ix);
             }
         } else {
-            self.search.scroll.scroll_to_item(0, ScrollStrategy::Top);
+            self.scroll_to_top();
         }
         self.pc_sorted(cx);
         cx.notify();

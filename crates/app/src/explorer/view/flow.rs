@@ -38,12 +38,12 @@ impl Explorer {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(entries) = self.view() else {
+        let Some(entries) = self.list_rows() else {
             return div().flex_1().into_any_element();
         };
         // The list's own scroll handle, which the marquee, the drag's edge scrolling and the
         // sideways scrollbar read too; only its sideways offset is used here.
-        let handle = self.scroll.0.borrow().base_handle.clone();
+        let handle = self.list_scroll().0.borrow().base_handle.clone();
         let asked = self.list_flow.reveal.take();
         let (flow, scroll) = self.lay_out_flow(&entries, -handle.offset().x, asked, window, cx);
         self.list_flow.set_laid(flow.clone());
@@ -151,9 +151,10 @@ impl Explorer {
         let gap = snap(flow::column_gap());
         let rows = flow::rows_in(view.height, row_h, margins);
         // In a sync root every item has a state after its name, so every row has its room: only
-        // items with more than that one are measured besides the longest names.
+        // items with more than that one are measured besides the longest names. Results from other
+        // folders may have none.
         let in_cloud = self.current_path().is_some_and(|here| self.in_cloud(here));
-        let common = usize::from(in_cloud);
+        let common = usize::from(in_cloud && !self.search.mode);
         let key = WidthKey {
             extensions: self.display.show_extensions,
             text: theme::fs_14(),
@@ -176,8 +177,8 @@ impl Explorer {
         };
         // The tags after the names: none looked up in a folder where nothing is tagged.
         let here = self
-            .current_path()
-            .and_then(|root| Self::folder_tags(root, cx));
+            .list_root()
+            .and_then(|root| Self::folder_tags(root, self.search.mode, cx));
         let tag_text =
             |text: &str| details::text_width(window, text, theme::fs_11(), FontWeight::NORMAL);
         let extra = |entry: &Entry| {

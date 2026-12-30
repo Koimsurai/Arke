@@ -219,6 +219,18 @@ impl Explorer {
             C::ViewColumns => self.view_columns(&crate::explorer::ViewColumns, window, cx),
             C::ViewPhotos => self.view_photos(&crate::explorer::ViewPhotos, window, cx),
             C::SortBy(column) => self.pick_sort_column(column, cx),
+            C::SortResults(column) => {
+                let sort = column.map(|column| match self.search.sort {
+                    Some(sort) if sort.column == column => sort.flipped(),
+                    _ => arke_core::SearchSort::new(column),
+                });
+                self.sort_results(sort, cx);
+            }
+            C::SortDirection(ascending) if self.search.mode => {
+                let sort = self.search.sort;
+                let sort = sort.map(|sort| arke_core::SearchSort { ascending, ..sort });
+                self.sort_results(sort, cx);
+            }
             C::SortDirection(ascending) => self.pick_sort_direction(ascending, cx),
             C::FolderOrder(order) => self.pick_folder_order(order, cx),
             C::GroupOff => self.pick_group_off(cx),

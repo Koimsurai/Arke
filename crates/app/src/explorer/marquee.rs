@@ -28,7 +28,6 @@ use gpui::{
     px,
 };
 
-use super::similar::hit_at_row;
 use super::{Explorer, ViewMode, layout};
 use crate::prefs::Col;
 use crate::press_guard::is_double_click;
@@ -71,17 +70,14 @@ impl MarqueeList for Explorer {
             return;
         };
         let len = rows.len();
-        let hits = if self.search.mode {
-            let similar = self.similar_row().map(|(at, _)| at);
-            self.marquee_rows(area, len, |row| hit_at_row(row, similar))
-        } else if self.photos_active() {
+        let hits = if self.photos_active() {
             self.photo_marquee(area)
         } else if self.flow_active() {
             self.flow_marquee(area, len)
         } else if self.grid_active() {
             self.marquee_tiles(area, len)
         } else {
-            // Grouped rows include headers: map to items and skip the headers.
+            // Rows include headers when grouped, and "Similar results": map to items without them.
             self.marquee_rows(area, len, |row| self.item_at_row(row))
         };
         if !hits.is_empty() {
@@ -158,22 +154,30 @@ impl Explorer {
             return;
         }
         let additive = event.modifiers.control;
-        // Click on empty space clears the selection, like Explorer.
-        let rows = self.list_rows();
-        if let Some(rows) = &rows {
-            self.adopt_implicit(rows);
-        }
-        if !self.search.mode {
-            self.drop_level_pick();
-        }
-        // Before there are results nothing is the user's choice yet.
-        if !additive && (rows.is_some() || !self.search.mode) {
-            self.chosen_mut().clear();
+        if self.press_beside_items(additive) {
             self.set_current_cursor(None);
         }
         let base = self.selected_names();
         self.start_marquee(event.position, base, additive, None);
         cx.notify();
+    }
+
+    /// A press of either button on empty space clears the selection, like Explorer, unless it is
+    /// to be added to. Whether it did: before there are results nothing is the user's choice yet.
+    pub(super) fn press_beside_items(&mut self, additive: bool) -> bool {
+        if self.search.mode {
+            let Some(rows) = self.list_rows() else {
+                return false;
+            };
+            self.adopt_implicit(&rows);
+        } else {
+            self.drop_level_pick();
+        }
+        if additive {
+            return false;
+        }
+        self.chosen_mut().clear();
+        true
     }
 
     /// A left press on item `ix`'s row (`on_name`: on its name). When it lands on the row's blank
@@ -226,15 +230,16 @@ impl Explorer {
         window: &Window,
     ) -> bool {
         let columns = self.columns_active();
+        // Results in Details are carried off by any part of their row.
         let details = self.view_mode == ViewMode::Details && !self.search.mode;
         let flow = self.list_flow.laid().filter(|_| self.flow_active());
         if on_name || !(columns || details || flow.is_some()) {
             return false;
         }
-        let Some(view) = self.view() else {
+        let Some(rows) = self.list_rows() else {
             return false;
         };
-        let Some(entry) = view.get(ix) else {
+        let Some(entry) = rows.get(ix) else {
             return false;
         };
         // Rows start after the list's left inset, moved by its sideways scroll; their content
@@ -282,15 +287,12 @@ impl Explorer {
         area.origin.y -= theme::s_4();
         let tile = self.tile();
         let groups = self.grid_groups();
-        let line = groups
-            .as_ref()
-            .map_or(tile.h, |_| super::groups::slot_height(tile.h));
         let tiles = Tiles {
             across: self.measured.grid_cols,
             left: self.measured.grid_left,
             width: tile.w,
             gap: self.measured.grid_gap,
-            line: self.laid_out_item_height(line),
+            line: self.laid_out_line_height(),
         };
         let Some(groups) = groups else {
             return tiles.hits(area, len);
@@ -314,6 +316,21 @@ impl Explorer {
     /// place in the list into a row, and back.
     pub(super) fn laid_out_row_height(&self) -> Pixels {
         self.laid_out_item_height(self.row_height())
+    }
+
+    /// The same for what the list scrolls by: a row, and among icons a line of tiles, or a slot
+    /// of the grouped grid.
+    pub(super) fn laid_out_line_height(&self) -> Pixels {
+        if !self.grid_active() {
+            return self.laid_out_row_height();
+        }
+        let tile = self.tile().h;
+        let grouped = self.grid_groups().is_some();
+        self.laid_out_item_height(if grouped {
+            super::groups::slot_height(tile)
+        } else {
+            tile
+        })
     }
 
     fn laid_out_item_height(&self, computed: Pixels) -> Pixels {

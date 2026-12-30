@@ -265,8 +265,8 @@ pub(super) fn folder_order(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyE
 pub(super) fn folder_views(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     let remembered = crate::folder_views::FolderViewStore::global(cx)
         .read(cx)
-        .len();
-    let reset = if remembered > 0 {
+        .remembers();
+    let reset = if remembered {
         text_button(
             "reset-folder-views",
             t!("settings.folder_views_reset"),

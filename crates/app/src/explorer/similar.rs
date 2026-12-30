@@ -33,7 +33,7 @@ use gpui::{
 };
 
 use super::groups::Groups;
-use super::{Explorer, Landing, Lines, Step};
+use super::{Explorer, Landing, Lines, Step, ViewMode};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::theme;
@@ -214,10 +214,6 @@ impl Explorer {
         self.similar.focus = true;
         if self.search.mode {
             self.search.cursor = None;
-            let at = self.similar_row().map_or(0, |(at, _)| at);
-            self.search
-                .scroll
-                .scroll_to_item(at, ScrollStrategy::Nearest);
         } else {
             self.cursor = None;
             match landing {
@@ -228,21 +224,22 @@ impl Explorer {
                 // The anchor stays, so Shift goes on past the row.
                 Landing::Extend | Landing::Cursor => self.selection.leave_cursor(),
             }
-            if let Some(row) = self.similar_list_row() {
-                self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
-            }
+        }
+        if let Some(row) = self.similar_list_row() {
+            self.list_scroll()
+                .scroll_to_item(row, ScrollStrategy::Nearest);
         }
         cx.notify();
     }
 
-    /// The row stays under the folder's list, whose items run on past where it would be: in the
-    /// List view's columns and on the photo wall.
+    /// The row stays under the list, whose items run on past where it would be: in the List view's
+    /// columns and on the photo wall.
     fn similar_is_apart(&self) -> bool {
         self.flow_active() || self.photos_active()
     }
 
-    /// Where the row is in the folder's list, in the rows (or the icons' slots) it scrolls by;
-    /// `None` where it isn't in it.
+    /// Where the row is in the list, in the rows (or the icons' slots) it scrolls by; `None` where
+    /// it isn't in it.
     fn similar_list_row(&self) -> Option<usize> {
         let (at, _) = self.similar_row()?;
         if self.similar_is_apart() {
@@ -254,8 +251,9 @@ impl Explorer {
         }
     }
 
-    /// A cursor key in the folder's filtered list (see [`Self::search_move_by`]): the keys go
-    /// where the view takes them, and stop on the row on the way past it.
+    /// A cursor key in the folder's filtered list, or in results in a view other than Details (see
+    /// [`Self::search_move_by`]): the keys go where the view takes them, and stop on the row on
+    /// the way past it.
     fn filter_move_by(
         &mut self,
         step: Step,
@@ -287,7 +285,7 @@ impl Explorer {
             self.land_on(ix, landing, cx);
             return true;
         }
-        let Some(cursor) = self.cursor else {
+        let Some(cursor) = self.current_cursor() else {
             return false;
         };
         let to = self.target(step, window);
@@ -343,7 +341,7 @@ impl Explorer {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if !self.search.mode {
+        if !self.search.mode || self.shown_view() != ViewMode::Details {
             return self.filter_move_by(step, landing, window, cx);
         }
         if matches!(step, Step::Left | Step::Right) {
@@ -392,11 +390,6 @@ impl Explorer {
     pub(crate) fn search_row_count(&self) -> usize {
         let hits = self.search.results.as_ref().map_or(0, |r| r.hits.len());
         hits + usize::from(self.similar_row().is_some())
-    }
-
-    /// List row of hit `ix` (for scrolling to it).
-    pub(crate) fn search_row_of(&self, ix: usize) -> usize {
-        row_of_hit(ix, self.similar_row().map(|(at, _)| at))
     }
 
     /// Opens or closes "Similar results" (a click on the row, or a screen reader's expand and

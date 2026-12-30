@@ -60,11 +60,6 @@ with Report a problem.
 
 ## Search and views
 
-### Search results are only shown as a list
-
-Results from subfolders and the whole computer use the Details view for now. Icons and Photos views
-for search results are tracked in [#1211](https://github.com/Koimsurai/Arke/issues/1211).
-
 ### Whole-computer search misses files changed while Arke was closed
 
 Without the search service, Arke keeps the index current by watching folders while it runs, so

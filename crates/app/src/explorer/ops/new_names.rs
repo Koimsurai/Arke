@@ -137,6 +137,15 @@ impl Explorer {
                 .as_renamed(entry, None)
                 .is_some_and(|renamed| self.selection.contains(&renamed.name))
     }
+
+    /// Whether `entry`, item `ix` of the folder's list or of a search's results, is drawn selected.
+    pub(in crate::explorer) fn drawn_selected(&self, ix: usize, entry: &Entry) -> bool {
+        if self.search.mode {
+            self.item_selected(ix)
+        } else {
+            self.row_selected(entry)
+        }
+    }
 }
 
 #[cfg(test)]

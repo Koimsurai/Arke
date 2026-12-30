@@ -986,12 +986,13 @@ impl Explorer {
             return;
         };
         let may_read = !arke_core::site::off_disk(&page.dir);
+        let mut every = |_: &Entry| true;
         let headers = &mut self.photos.headers;
         headers.want(
             &page.dir,
             &page.entries,
             0,
-            may_read,
+            may_read.then_some(&mut every),
             (&self.services.fs, &self.events_tx),
         );
         if page.days == Some(headers.revision) {

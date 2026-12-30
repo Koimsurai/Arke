@@ -102,7 +102,7 @@ impl Explorer {
     /// Whether the items are one below the other, so a stroke from one to another went over all
     /// between them.
     fn view_in_rows(&self) -> bool {
-        self.search.mode || matches!(self.view_mode, ViewMode::Details | ViewMode::Columns)
+        matches!(self.shown_view(), ViewMode::Details | ViewMode::Columns)
     }
 
     /// The pointer moved over item `ix`.

@@ -39,6 +39,7 @@ use gpui::{
 };
 
 use super::sizes::FolderSize;
+use super::view::cells::hit_location;
 use super::view::decor::Decoration;
 use super::view::tag_marks::tag_mark;
 use super::{Explorer, ViewMode};
@@ -89,8 +90,8 @@ struct Hovered {
 pub(crate) struct Facts {
     /// Size and date.
     pub(crate) line: Vec<String>,
-    /// Where it was, of an item that isn't there any more.
-    pub(crate) was_in: Option<String>,
+    /// Where it is, of a search result, or was, of an item that isn't there any more.
+    pub(crate) place: Option<String>,
 }
 
 /// What the tip says.
@@ -101,7 +102,7 @@ struct Told {
     tags: Vec<Tag>,
     /// The type, and what the file says of itself.
     kind: String,
-    /// Size and date, and where it was: a line each.
+    /// Size and date, and where it is or was: a line each.
     facts: Vec<String>,
 }
 
@@ -339,14 +340,14 @@ fn told<L: HoverList>(list: &L) -> Option<Told> {
     }
     let mut kind = vec![type_label(entry)];
     kind.extend(item.read.iter().flatten().cloned());
-    let Facts { line, was_in } = list.facts_of(item.spot, entry);
+    let Facts { line, place } = list.facts_of(item.spot, entry);
     Some(Told {
         name: (!hover.whole.get()).then(|| SharedString::from(&*entry.name)),
         tags: hover.tags.borrow().clone(),
         kind: kind.join(" · "),
         facts: [line.join(" · ")]
             .into_iter()
-            .chain(was_in)
+            .chain(place)
             .filter(|line| !line.is_empty())
             .collect(),
     })
@@ -371,7 +372,7 @@ impl HoverList for Explorer {
     }
 
     fn hover_view(&self) -> ViewMode {
-        self.view_mode
+        self.shown_view()
     }
 
     fn item_at_spot(&self, spot: Spot) -> Option<(Entry, PathBuf)> {
@@ -402,7 +403,15 @@ impl HoverList for Explorer {
             let date = self.date_text(entry.modified, crate::prefs::full_dates());
             line.push(t!("sel.modified", date = date.to_string()).into_owned());
         }
-        Facts { line, was_in: None }
+        // A search result's folder, which only Details has a column for.
+        let hit = match spot {
+            Spot::List(ix) if self.search.mode => self.search_hit(Some(ix)),
+            _ => None,
+        };
+        let place = hit
+            .filter(|_| self.shown_view() != ViewMode::Details)
+            .map(|hit| hit_location(self.list_root(), &hit));
+        Facts { line, place }
     }
 
     fn readers(&self) -> Option<(Arc<dyn Fs>, Arc<dyn Shell>)> {

@@ -22,6 +22,7 @@ use super::{
     ShowProperties, SpacePreview, Step, ToggleCursor, TypedList as _, ViewColumns, ViewDetails,
     ViewMode, preview, spawn_thread, stays_picked, typed_text,
 };
+use crate::folder_views::ListLook;
 use crate::press_guard::is_double_click;
 use crate::theme;
 
@@ -120,7 +121,7 @@ impl Explorer {
     }
 
     pub(super) fn grid_active(&self) -> bool {
-        self.view_mode == ViewMode::Icons && !self.search.mode
+        self.shown_view() == ViewMode::Icons
     }
 
     /// Scrolls to item `ix` (converted to a row in grid view).
@@ -135,7 +136,7 @@ impl Explorer {
             self.flow_reveal(ix, strategy);
             return;
         }
-        self.scroll.scroll_to_item(self.row_at(ix), strategy);
+        self.list_scroll().scroll_to_item(self.row_at(ix), strategy);
     }
 
     /// The row of the list, as laid out, that item `ix` is in.
@@ -150,33 +151,28 @@ impl Explorer {
         }
     }
 
-    /// The user picked a view mode: show it and remember it for this folder.
+    /// The user picked a view mode: show it and remember it for this folder, or for searches.
+    /// Search results have no levels to show in columns.
     pub(crate) fn pick_view_mode(&mut self, mode: ViewMode, cx: &mut Context<Self>) {
-        if self.view_mode == mode {
+        let no_levels = self.search.mode && mode == ViewMode::Columns;
+        if self.shown_view() == mode || no_levels {
             return;
         }
         self.view_cue.fire();
-        self.set_view_mode(mode, cx);
-        self.remember_folder_view(cx);
+        let icons = self.shown_icon_size();
+        self.pick_look(ListLook { view: mode, icons }, cx);
     }
 
-    /// Shows `mode` without recording it anywhere (defaults, remembered views).
+    /// Shows the folder in `mode` without recording it anywhere (defaults, remembered views).
+    /// Search results in its place stay as they are drawn.
     pub(super) fn set_view_mode(&mut self, mode: ViewMode, cx: &mut Context<Self>) {
-        if self.view_mode == mode {
+        let was = self.view_mode;
+        if was == mode {
             return;
         }
-        // The List view scrolls sideways and the others down (Details only sideways when its
-        // columns are wider than the pane): either starts from the list's corner in the other.
-        if (mode == ViewMode::List) != (self.view_mode == ViewMode::List) {
-            let handle = self.scroll.0.borrow().base_handle.clone();
-            handle.set_offset(gpui::Point::default());
-        }
         self.view_mode = mode;
-        self.photos_view_changed(mode);
-        self.rename_view_changed(cx);
         // Grouped by a date, folders go into the date sections only outside column view.
         self.ensure_sorted(cx);
-        self.icons.recenter |= mode == ViewMode::Icons;
         if mode != ViewMode::Details {
             self.tree_clear();
         }
@@ -184,20 +180,22 @@ impl Explorer {
             // Stops the columns' watches, also in a tab not drawn right now.
             self.column_view.close();
         }
-        if let Some(ix) = self.cursor {
-            self.scroll_to_index(ix, ScrollStrategy::Center);
+        if self.search.mode {
+            // Where the folder was scrolled to was in the other view.
+            let handle = self.scroll.0.borrow().base_handle.clone();
+            handle.set_offset(gpui::Point::default());
+            cx.notify();
         } else {
-            self.scroll_to_top();
+            self.list_view_changed(was, cx);
         }
-        cx.notify();
     }
 
-    /// Scrolls the folder's list back to its start (in the List view, sideways).
+    /// Scrolls the list back to its start (in the List view, sideways).
     pub(super) fn scroll_to_top(&self) {
         if self.flow_active() {
             self.flow_reveal(0, ScrollStrategy::Top);
         } else {
-            self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+            self.list_scroll().scroll_to_item(0, ScrollStrategy::Top);
         }
     }
 

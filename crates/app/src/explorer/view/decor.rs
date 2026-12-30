@@ -127,6 +127,26 @@ impl CloudMarks {
     }
 }
 
+/// What a file may be read for.
+#[derive(Clone, Copy)]
+pub(in crate::explorer) struct Reads {
+    /// Its thumbnail and its own icon ([`Explorer::media_ok`]).
+    pub(in crate::explorer) pictures: bool,
+    /// What takes many reads: the pictures a folder holds, every picture's header
+    /// ([`Explorer::media_is_local`]).
+    pub(in crate::explorer) freely: bool,
+    /// It will never be read, so nothing is to be waited for ([`Explorer::network_unread`]).
+    pub(in crate::explorer) never: bool,
+}
+
+impl Reads {
+    const NONE: Self = Self {
+        pictures: false,
+        freely: false,
+        never: true,
+    };
+}
+
 /// Whether `entry` is named by its path: it is in a folder below the one listed or searched.
 fn is_nested(entry: &Entry) -> bool {
     arke_core::tree::parent(&entry.name).is_some()
@@ -182,7 +202,7 @@ pub(crate) struct Decoration {
 }
 
 impl Explorer {
-    /// What the items `items` of the folder shown (indexes into `entries`, named `names`) are
+    /// What the items `items` of the list shown (indexes into `entries`, named `names`) are
     /// decorated by; `images` are their pictures, and their icons are drawn `icon` wide.
     pub(super) fn marks(
         &mut self,
@@ -194,6 +214,14 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> Marks {
         let apps = self.badges_for(entries, items.clone(), &images, icon, cx);
+        if self.search.mode {
+            let root = self.list_root().map_or_default(Path::to_path_buf);
+            let hits: Vec<Entry> = items.filter_map(|ix| entries.get(ix).cloned()).collect();
+            return Marks {
+                apps,
+                ..self.hit_marks(&root, &hits, images, cx)
+            };
+        }
         let here = self.current_path();
         Marks {
             shares: lists_shares(here),
@@ -217,9 +245,16 @@ impl Explorer {
         }
     }
 
-    /// How many states `entry` of the folder shown has after its name
-    /// ([`Decoration::state_badges`]), `in_cloud` when the folder is in a sync root.
+    /// How many states `entry` of the list shown has after its name
+    /// ([`Decoration::state_badges`]), `in_cloud` when the folder shown is in a sync root.
     pub(super) fn states_of(&self, entry: &Entry, in_cloud: bool) -> usize {
+        if self.search.mode {
+            // What [`Self::hit_marks`] gives them.
+            let here = self.list_root() == self.current_path();
+            let scanned = here && in_cloud && !is_nested(entry);
+            let version = here && self.version_marks.of(&entry.name).is_some();
+            return usize::from(entry.cloud_status(scanned, None).is_some()) + usize::from(version);
+        }
         let clouded = entry.cloud_status(in_cloud, None).is_some();
         let ours = self.version_marks.marks(&entry.name);
         usize::from(clouded || self.is_locked(&entry.name))
@@ -246,11 +281,13 @@ impl Explorer {
         searched_words(&self.query)
     }
 
-    /// What the search hits `hits`, named by their path below `root`, are decorated by.
+    /// What the search hits `hits`, named by their path below `root`, are decorated by; `images`
+    /// are their pictures.
     pub(super) fn hit_marks(
         &mut self,
         root: &Path,
         hits: &[Entry],
+        images: Vec<Option<ItemPicture>>,
         cx: &mut Context<Self>,
     ) -> Marks {
         // "Search in this folder" looks in another folder than the one shown, and a search of the
@@ -261,7 +298,7 @@ impl Explorer {
             self.cloud_rows_shown(&listed, 0..listed.len(), cx);
         }
         Marks {
-            images: self.hit_icons(root, hits, cx),
+            images,
             targets: self.link_targets(Some(root), hits, 0..hits.len(), cx),
             known: self.known_folders(Some(root), hits, 0..hits.len(), cx),
             cut: self.hits_cut(root, hits, cx),
@@ -273,30 +310,62 @@ impl Explorer {
             },
             words: self.searched_words(),
             tags: self.tag_marks(root, hits.iter(), cx),
-            // The icons are too small for an app's badge, as in the other rows.
             ..Marks::default()
         }
     }
 
+    /// What the files of the list below `root` may be read for, as far as their place says for all
+    /// of them: nothing yet for a search of the whole PC (no root), whose hits are on any drive.
+    pub(in crate::explorer) fn reads_below(
+        &self,
+        root: &Path,
+        cx: &mut Context<Self>,
+    ) -> Option<Reads> {
+        (!root.as_os_str().is_empty()).then(|| self.reads_at(root, cx))
+    }
+
+    fn reads_at(&self, path: &Path, cx: &mut Context<Self>) -> Reads {
+        Reads {
+            pictures: self.media_ok(path, cx),
+            freely: self.media_is_local(path, cx),
+            never: self.network_unread(path, cx),
+        }
+    }
+
+    /// What `entry`'s file may be read for; `below` is what [`Self::reads_below`] says.
+    pub(in crate::explorer) fn reads_of(
+        &self,
+        root: &Path,
+        entry: &Entry,
+        below: Option<Reads>,
+        cx: &mut Context<Self>,
+    ) -> Reads {
+        if self.search.mode {
+            let path = root.join_name(&*entry.name);
+            // The index may be behind on which files are only in the cloud, and reading one for
+            // its picture would download it: there only the folder shown is sure.
+            if is_nested(entry) && self.in_cloud(&path) {
+                return Reads::NONE;
+            }
+            return below.unwrap_or_else(|| self.reads_at(&path, cx));
+        }
+        below.unwrap_or(Reads::NONE)
+    }
+
     /// The icons of their own that search hits show once loaded (a program's, the one the user
     /// gave a folder, Windows' for a type), as the rows of their folders do.
-    fn hit_icons(
+    pub(super) fn hit_icons(
         &mut self,
         root: &Path,
         hits: &[Entry],
         cx: &mut Context<Self>,
     ) -> Vec<Option<ItemPicture>> {
-        // Hits of a search of the whole PC (no root) are on any drive, the others on one.
-        let allowed = (!root.as_os_str().is_empty()).then(|| self.media_ok(root, cx));
+        let below = self.reads_below(root, cx);
         let keys: Vec<Option<MediaKey>> = hits
             .iter()
             .map(|hit| {
-                let path = root.join_name(&*hit.name);
-                // The index may be behind on which files are only in the cloud, and reading one
-                // for its icon would download it: there only the folder shown is sure.
-                let sure = !is_nested(hit) || !self.in_cloud(&path);
-                let read = sure && allowed.unwrap_or_else(|| self.media_ok(&path, cx));
-                self.row_icon(root, path, hit, read, cx)
+                let read = self.reads_of(root, hit, below, cx).pictures;
+                self.row_icon(root, root.join_name(&*hit.name), hit, read, cx)
             })
             .collect();
         let view = cx.entity_id();

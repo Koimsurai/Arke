@@ -24,6 +24,16 @@ use crate::workspace::Workspace;
 use crate::workspace::arrange;
 use crate::workspace::sidebar_keys::NavRow;
 
+/// The buttons at a heading's right edge: a click on one isn't a click on the heading as well,
+/// which would collapse the section, or list the workspaces on the tabs' (#3393).
+pub(super) fn heading_end(buttons: impl IntoIterator<Item = AnyElement>) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .children(buttons)
+}
+
 impl Sidebar {
     /// The rows of `section` from `start` on: just expanded by its heading, they drop in under it
     /// like a folder's in the tree.
@@ -96,16 +106,7 @@ impl Sidebar {
                             .child(glyph),
                     ),
             )
-            .when(!buttons.is_empty(), |d| {
-                d.child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        // A click on a button doesn't collapse the section too.
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .children(buttons),
-                )
-            })
+            .when(!buttons.is_empty(), |d| d.child(heading_end(buttons)))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.toggle_section(section, cx);
             }))

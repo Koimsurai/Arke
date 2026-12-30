@@ -553,8 +553,10 @@ impl Sidebar {
                                     .child(n.to_string())
                             })),
                     )
-                    .child(self.new_tab_button(cx))
-                    .child(tab_layout_button(false)),
+                    .child(super::sections::heading_end([
+                        self.new_tab_button(cx).into_any_element(),
+                        tab_layout_button(false).into_any_element(),
+                    ])),
             });
         self.nav_row(
             header,

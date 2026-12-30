@@ -13,15 +13,16 @@
 //! Without its own widths a font's characters are placed by those of the standard fonts, or as
 //! half an em wide: the selection is then a little off, the text it copies isn't.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
-use std::time::{Instant, SystemTime};
+use std::time::Instant;
 
 use lopdf::content::Operation;
 use lopdf::{Dictionary, Document, Object, ObjectId, Permissions};
 use serde::{Deserialize, Serialize};
 
-use super::{Face, Font, FontCache, PageText, TJ_SPACE, has_room, is_pdf, plain, read_page};
+use super::kept::{Kept, read_whole};
+use super::{Face, Font, FontCache, PageText, TJ_SPACE, is_pdf, plain, read_page};
 
 /// Characters placed on one page: no page has as many, but a form drawn over and over may.
 const MAX_CHARS: usize = 1_000_000;
@@ -57,16 +58,7 @@ impl Pages {
     /// Reads the PDF at `path`. `None` if it can't be read, needs a password, may not be copied
     /// from, or would take too much memory. Never on a cloud placeholder: that would download it.
     pub fn open(path: &Path) -> Option<Self> {
-        debug_assert!(!crate::fs::is_ui_thread(), "a whole file is read");
-        let size = std::fs::metadata(path).ok()?.len();
-        if !has_room(size, crate::index::free_memory() as u64) {
-            log::info!(
-                "PDF text: no room to read {} ({size} bytes)",
-                path.display()
-            );
-            return None;
-        }
-        let bytes = std::fs::read(path).ok()?;
+        let bytes = read_whole(path)?;
         // A panic in the parser of an untrusted file costs that file's text only.
         std::panic::catch_unwind(|| Self::parse(&bytes)).ok()?
     }
@@ -109,44 +101,29 @@ impl Pages {
 }
 
 /// Reads the text of one page after another, keeping the file parsed that was asked about last.
-#[derive(Default)]
-pub struct Reader(Option<(Stamp, Option<Pages>)>);
+pub struct Reader(Kept<Pages>);
 
-/// What tells a file from another, and from itself once it was written again.
-#[derive(PartialEq)]
-struct Stamp {
-    path: PathBuf,
-    size: u64,
-    modified: Option<SystemTime>,
+impl Default for Reader {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Reader {
     /// With no file kept.
     pub const fn new() -> Self {
-        Self(None)
+        Self(Kept::new())
     }
 
     /// The text of page `page` (0-based) of the PDF at `path` ([`Pages::text`]); `None` where none
     /// can be had ([`Pages::open`]).
     pub fn text(&mut self, path: &Path, page: u32) -> Option<Vec<TextPiece>> {
-        let meta = std::fs::metadata(path).ok()?;
-        let stamp = Stamp {
-            path: path.to_path_buf(),
-            size: meta.len(),
-            modified: meta.modified().ok(),
-        };
-        if self.0.as_ref().is_none_or(|(kept, _)| *kept != stamp) {
-            // The one before goes first: there may not be room for both.
-            self.0 = None;
-            self.0 = Some((stamp, Pages::open(path)));
-        }
-        let (_, pages) = self.0.as_ref()?;
-        Some(pages.as_ref()?.text(page))
+        Some(self.0.of(path, Pages::open)?.text(page))
     }
 
     /// Lets the file go.
     pub fn forget(&mut self) {
-        self.0 = None;
+        self.0.forget();
     }
 }
 
@@ -1169,25 +1146,11 @@ mod tests {
     /// Encrypted without a password to open it: copied from only where the file allows that.
     #[test]
     fn a_file_that_forbids_copying_gives_no_text() {
-        use lopdf::{EncryptionState, EncryptionVersion};
-        let locked = |permissions| {
-            let mut doc = Document::load_mem(&fixtures::pdf(&[&["text"]], false)).unwrap();
-            let id = Object::string_literal("0123456789abcdef");
-            doc.trailer.set("ID", vec![id.clone(), id]);
-            let version = EncryptionVersion::V2 {
-                document: &doc,
-                owner_password: "owner",
-                user_password: "",
-                key_length: 128,
-                permissions,
-            };
-            let state = EncryptionState::try_from(version).unwrap();
-            doc.encrypt(&state).unwrap();
-            let mut bytes = Vec::new();
-            doc.save_to(&mut bytes).unwrap();
+        let pieces = |copyable| {
+            let bytes = fixtures::locked_pdf(&[&["text"]], copyable);
             Pages::parse(&bytes).map(|pages| pages.text(0).len())
         };
-        assert_eq!(locked(Permissions::all()), Some(1));
-        assert_eq!(locked(Permissions::all() - Permissions::COPYABLE), None);
+        assert_eq!(pieces(true), Some(1));
+        assert_eq!(pieces(false), None);
     }
 }

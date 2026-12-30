@@ -24,9 +24,12 @@
 //!
 //! A preview's text is read the same way, with where on the page it is ([`Pages`]).
 
+mod kept;
 mod placed;
+mod unlocked;
 
 pub use placed::{Pages, Reader, TextPiece};
+pub use unlocked::Unlocked;
 
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -825,6 +828,35 @@ pub mod fixtures {
     /// password (the text itself stays plain).
     pub fn protected_pdf(pages: &[&[&str]]) -> Vec<u8> {
         build(pages, false, true)
+    }
+
+    /// Like [`pdf`], encrypted with AES-256 and only an owner password: it opens without asking,
+    /// but lets nobody print it, nor copy from it unless `copyable`.
+    pub fn locked_pdf(pages: &[&[&str]], copyable: bool) -> Vec<u8> {
+        use lopdf::encryption::crypt_filters::{Aes256CryptFilter, CryptFilter};
+        use lopdf::{Document, EncryptionState, EncryptionVersion, Object, Permissions};
+
+        let mut doc = Document::load_mem(&pdf(pages, false)).expect("a PDF");
+        let id = Object::string_literal("0123456789abcdef");
+        doc.trailer.set("ID", vec![id.clone(), id]);
+        let filter: std::sync::Arc<dyn CryptFilter> = std::sync::Arc::new(Aes256CryptFilter);
+        let mut permissions = Permissions::all() - Permissions::PRINTABLE;
+        permissions.set(Permissions::COPYABLE, copyable);
+        let version = EncryptionVersion::V5 {
+            encrypt_metadata: true,
+            crypt_filters: [(b"StdCF".to_vec(), filter)].into(),
+            file_encryption_key: &[7; 32],
+            stream_filter: b"StdCF".to_vec(),
+            string_filter: b"StdCF".to_vec(),
+            owner_password: "owner",
+            user_password: "",
+            permissions,
+        };
+        let state = EncryptionState::try_from(version).expect("a key");
+        doc.encrypt(&state).expect("encrypted");
+        let mut out = Vec::new();
+        doc.save_to(&mut out).expect("written");
+        out
     }
 
     /// Characters not set in Helvetica get CIDs from 1 in order of appearance.

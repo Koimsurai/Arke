@@ -4,15 +4,18 @@
 
 //! PDF pages for the preview pane and Quick Look, rendered by Windows itself (`Windows.Data.Pdf`,
 //! built into Windows 10 and 11). No third-party PDF library: the page is rendered to a bitmap in
-//! an in-memory stream. Background threads only, and Arke has it done in a process of its own:
+//! an in-memory stream. What encryption Windows can't read is taken off first, in memory, where a
+//! file opens without a password. Background threads only, and Arke has it done in a process of its own:
 //! some files end the process that draws them (over 2 GB on Windows 10).
 
 use std::path::Path;
 
+use arke_core::pdf_text::Unlocked;
 use arke_core::thumbs::Thumbnail;
+use parking_lot::Mutex;
 use windows::Data::Pdf::{PdfDocument, PdfPageRenderOptions};
 use windows::Storage::StorageFile;
-use windows::Storage::Streams::{DataReader, InMemoryRandomAccessStream};
+use windows::Storage::Streams::{DataReader, DataWriter, InMemoryRandomAccessStream};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 use windows::core::{GUID, HSTRING};
 
@@ -52,9 +55,34 @@ pub fn render_page(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender,
     result
 }
 
-fn render(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, PlatformError> {
+/// The last PDF Windows wouldn't open as it is, for the next page of it.
+static UNLOCKED: Mutex<Unlocked> = Mutex::new(Unlocked::new());
+
+/// Opens the PDF at `path`. One encrypted in a way Windows can't read, but that opens without a
+/// password, is opened without its encryption (#2515).
+fn open(path: &Path) -> Result<PdfDocument, PlatformError> {
     let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path.as_os_str()))?.join()?;
-    let document = PdfDocument::LoadFromFileAsync(&file)?.join()?;
+    let refused = match PdfDocument::LoadFromFileAsync(&file)?.join() {
+        Ok(document) => {
+            UNLOCKED.lock().forget();
+            return Ok(document);
+        }
+        Err(refused) => refused,
+    };
+    let stream = InMemoryRandomAccessStream::new()?;
+    let writer = DataWriter::CreateDataWriter(&stream.GetOutputStreamAt(0)?)?;
+    let mut unlocked = UNLOCKED.lock();
+    let Some(bytes) = unlocked.bytes(path) else {
+        return Err(refused.into());
+    };
+    writer.WriteBytes(bytes)?;
+    drop(unlocked);
+    writer.StoreAsync()?.join()?;
+    Ok(PdfDocument::LoadFromStreamAsync(&stream)?.join()?)
+}
+
+fn render(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, PlatformError> {
+    let document = open(path)?;
     let pages = document.PageCount()?;
     if pages == 0 {
         return Err(PlatformError::Unsupported);
@@ -234,5 +262,29 @@ mod tests {
         // Not a PDF: an error, not a panic
         std::fs::write(dir.join("bad.pdf"), b"not a pdf").unwrap();
         assert!(render_page(&dir.join("bad.pdf"), 0, (100, 100)).is_err());
+    }
+
+    /// #2515: a PDF encrypted with AES-256 only to restrict copying shows its pages, as in any
+    /// viewer. Windows itself refuses it.
+    #[test]
+    fn a_pdf_that_only_restricts_copying_is_drawn() {
+        use arke_core::pdf_text::fixtures;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("locked.pdf");
+        let pages: &[&[&str]] = &[&["one"], &["two"]];
+        std::fs::write(&path, fixtures::locked_pdf(pages, false)).unwrap();
+        for page in [0, 1] {
+            let drawn = render_page(&path, page, (306, 396)).unwrap();
+            assert_eq!(
+                (drawn.pages, drawn.image.width, drawn.image.height),
+                (2, 306, 396)
+            );
+            assert!(
+                drawn.image.rgba.iter().any(|&v| v < 128),
+                "its text is there"
+            );
+        }
+        std::fs::write(&path, fixtures::protected_pdf(pages)).unwrap();
+        assert!(render_page(&path, 0, (306, 396)).is_err(), "a password");
     }
 }

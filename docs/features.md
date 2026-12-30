@@ -221,7 +221,7 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   `.vbs`...).
 - Text in a preview can be selected and copied. In Quick Look the Select all key takes all of the
   text shown (text and code, Markdown, Word, the slide shown) or of every page of a PDF. A scanned
-  PDF has no text to select.
+  PDF has no text to select, and one that forbids copying gives none.
 - Videos show a frame, PDFs their first page and EPUB books their cover as their thumbnail.
 - In the icons view a shortcut to a picture or video shows the target's thumbnail with the
   shortcut arrow, as File Explorer does. Only targets on fixed local disks are looked at: one on a

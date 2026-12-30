@@ -14,7 +14,7 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use gpui::{Bounds, Modifiers, MouseButton, Pixels, point, px, size};
+use gpui::{Bounds, Focusable as _, Modifiers, MouseButton, Pixels, point, px, size};
 
 use super::kit::{
     bounds, change_and_settle as change, click_and_settle as click, current, drawn, settle,
@@ -472,6 +472,79 @@ fn the_bin_hides_and_a_click_shows(cx: &mut TestAppContext) {
     click(cx, "layout-done");
     assert_eq!(current(cx).hidden_sections, [SidebarSection::Network]);
     assert!(!drawn(cx, "hidden-section-network"));
+}
+
+/// #3090: the title row's search box goes to the bin, or hides with Delete, and stays faded in its
+/// place while the editor is open. Dragged, nothing offers to take it but the bin.
+#[gpui::test]
+fn the_search_box_can_be_hidden(cx: &mut TestAppContext) {
+    let (_ws, _view, cx) = open(cx);
+    let at = bounds(cx, "filter-box");
+    edit(cx);
+    assert!(over(cx, "layout-piece-search_box", "filter-box"));
+    let end = hold(cx, "layout-piece-search_box", "layout-tray");
+    assert!(
+        !drawn(cx, "layout-region-nav-pane"),
+        "no place in the pane bar for it"
+    );
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
+    settle(cx);
+    assert_eq!(current(cx).nav_hidden, ["search_box"]);
+    assert!(told(cx, &crate::layout::hidden_text(Item::SearchBox, true)));
+    assert!(over(cx, "layout-piece-search_box", "filter-box"), "faded");
+    click(cx, "layout-piece-search_box");
+    assert!(current(cx).nav_hidden.is_empty());
+
+    tab_to(cx, &t!("layout.search_box"));
+    cx.simulate_keystrokes("delete");
+    settle(cx);
+    assert_eq!(current(cx).nav_hidden, ["search_box"]);
+    click(cx, "layout-done");
+    assert!(!drawn(cx, "filter-box"));
+
+    edit(cx);
+    click(cx, "layout-reset");
+    click(cx, "layout-done");
+    assert_eq!(bounds(cx, "filter-box"), at, "back where it was");
+}
+
+/// Hidden, the search box is there from Ctrl+F until it is left empty, in a folder and on Home; a
+/// search in it stays in sight.
+#[gpui::test]
+fn a_hidden_search_box_shows_while_it_is_used(cx: &mut TestAppContext) {
+    let in_files = |view: &Entity<Explorer>, cx: &mut VisualTestContext| {
+        cx.update(|window, cx| view.read(cx).focus_handle(cx).is_focused(window))
+    };
+    let (_ws, view, cx) = open(cx);
+    let at = bounds(cx, "filter-box");
+    change(cx, |st| {
+        crate::layout::set_hidden(st, Item::SearchBox, true);
+    });
+    assert!(!drawn(cx, "filter-box"));
+
+    cx.simulate_keystrokes("ctrl-f");
+    settle(cx);
+    assert_eq!(bounds(cx, "filter-box"), at, "where it always was");
+    cx.simulate_input("f1");
+    settle(cx);
+    cx.simulate_keystrokes("down");
+    settle(cx);
+    assert!(drawn(cx, "filter-box"), "it says what is listed");
+    assert!(in_files(&view, cx));
+    cx.simulate_keystrokes("ctrl-f escape");
+    settle(cx);
+    assert!(!drawn(cx, "filter-box"), "empty and left");
+    assert!(in_files(&view, cx));
+
+    open_home(cx, false);
+    settle(cx);
+    assert!(!drawn(cx, "page-search"));
+    cx.simulate_keystrokes("ctrl-f");
+    settle(cx);
+    assert!(drawn(cx, "page-search"));
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert!(!drawn(cx, "page-search"));
 }
 
 /// A button dragged from the bar down to the bin passes the end of the file list: the list

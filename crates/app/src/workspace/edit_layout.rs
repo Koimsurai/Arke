@@ -33,7 +33,8 @@
 //!   with a line where it lands, and the others slide out of the way (the sidebar's rows too).
 //! - Hidden items keep their place, faded with a badge: a click shows one again. Dragged to the
 //!   red bin at the dock's end an item is hidden; one that can't be (the tabs) isn't taken, the
-//!   bin fading and saying so. The sidebar's button only hides: it stays where it is (#948).
+//!   bin fading and saying so. The sidebar's button (#948) and the title row's search box (#3090)
+//!   only hide: they stay where they are, and only the bin takes them.
 //! - The dock lies under the window's content (which it pushes up, so it covers nothing):
 //!   "Edit layout" with a one-line hint (the tip, the first time; under the pointer, what the
 //!   item is), Reset all, Cancel and Done; the preview, where the tabs go (the sidebar, the title
@@ -84,6 +85,7 @@ pub(in crate::workspace) const fn item_icon(item: Item) -> Icon {
         Item::Refresh => Icon::Refresh,
         Item::EditLayout | Item::Rename => Icon::Rename,
         Item::SidebarToggle => Icon::Sidebar,
+        Item::SearchBox => Icon::Search,
         Item::Paste => Icon::Paste,
         Item::NewFolder => Icon::FolderPlus,
         Item::Peer | Item::Copy => Icon::Copy,
@@ -441,9 +443,9 @@ impl Arrangement {
         let mut stops: Vec<Stop> = self.nav_top.iter().map(|i| Stop::Piece(*i)).collect();
         stops.extend(places::with_places(&self.sections, &self.places));
         stops.extend(self.foot.iter().map(|i| Stop::Piece(*i)));
-        // The sidebar's button (#948), which only hides: after the sections, so they keep
-        // their places after the navigation group's.
-        stops.push(Stop::Piece(Item::SidebarToggle));
+        // The sidebar's button (#948) and the search box (#3090), which only hide: after the
+        // sections, so they keep their places after the navigation group's.
+        stops.extend([Item::SidebarToggle, Item::SearchBox].map(Stop::Piece));
         stops.extend(self.nav_pane.iter().map(|i| Stop::Piece(*i)));
         stops.extend(
             self.actions
@@ -475,14 +477,15 @@ impl Arrangement {
     }
 
     /// The items the window draws itself, which the editor puts its handles over: the
-    /// navigation group's and the sidebar's sections (the pane bar's are the editor's own).
+    /// navigation group's, the sidebar's sections and the search box (the pane bar's are the
+    /// editor's own).
     fn window_pieces(&self) -> impl Iterator<Item = Item> + '_ {
         self.nav_top
             .iter()
             .chain(&self.sections)
             .chain(&self.foot)
             .copied()
-            .chain(std::iter::once(Item::SidebarToggle))
+            .chain([Item::SidebarToggle, Item::SearchBox])
     }
 }
 
@@ -602,10 +605,15 @@ fn on_pane_bar(target: Target) -> bool {
     )
 }
 
+/// Whether `item` is one of the navigation group's buttons that move. The sidebar's button and the
+/// search box stay where they are: only the bin takes them.
+fn moves_in_nav(item: Item) -> bool {
+    item.region() == Region::Nav && item.orderable()
+}
+
 /// Whether `target` takes `item`: what a drag over it lights up for.
 fn takes(target: Target, item: Item) -> bool {
-    // The sidebar's button stays where it is: only the bin takes it.
-    let nav = item.region() == Region::Nav && item.orderable();
+    let nav = moves_in_nav(item);
     if nav && on_pane_bar(target) {
         return true;
     }
@@ -623,7 +631,7 @@ fn takes(target: Target, item: Item) -> bool {
 /// region is where the drag left it. What screen readers are told, or `None` when nothing
 /// changed.
 fn land(s: &mut Settings, target: Target, item: Item, scene: Scene) -> Option<String> {
-    let nav = item.region() == Region::Nav && item.orderable();
+    let nav = moves_in_nav(item);
     if nav && on_pane_bar(target) {
         return place_nav(s, item, NavPlace::PaneBar, None);
     }
@@ -1386,7 +1394,7 @@ impl Paint {
                 this.hover_layout(stop, *over, cx);
             }))
             // The Shelf moves with the favorites (R-7): picked up, it went nowhere (#1027).
-            .when(item.orderable(), |d| d.on_drag(
+            .when(item.orderable() || hideable(item), |d| d.on_drag(
                 DraggedPiece { item },
                 move |dragged: &DraggedPiece, grab, _, cx| {
                     reorder.lift(dragged.item, grab);
@@ -1537,10 +1545,7 @@ impl Paint {
     /// the drop and lighting while it is over it. Nothing otherwise, so no empty box asks what
     /// it is for.
     fn places(&self, arrangement: &Arrangement, cx: &Context<Workspace>) -> Vec<AnyElement> {
-        let dragging_nav = self
-            .dragging
-            .is_some_and(|item| item.region() == Region::Nav);
-        if !dragging_nav || !arrangement.nav_top.is_empty() {
+        if !self.dragging.is_some_and(moves_in_nav) || !arrangement.nav_top.is_empty() {
             return Vec::new();
         }
         // The sidebar's top row, after its mark (the pane bar's place is the editor's bar's own,
@@ -1758,9 +1763,7 @@ impl Paint {
                         .map(|item| self.bar_tile(*item, arrangement.is_hidden(*item), cx)),
                 )
         };
-        let dragging_nav = self
-            .dragging
-            .is_some_and(|item| item.region() == Region::Nav);
+        let dragging_nav = self.dragging.is_some_and(moves_in_nav);
         let nav = (!arrangement.nav_pane.is_empty() || dragging_nav).then(|| {
             tiles(
                 "layout-region-nav-pane",

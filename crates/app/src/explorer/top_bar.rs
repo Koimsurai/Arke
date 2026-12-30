@@ -455,6 +455,12 @@ impl Explorer {
             };
             cx.default_global::<PathBoxSlot>().title.set(Some(place));
         }
+        let used =
+            state != SearchBox::Idle { text: false } || self.filter_input.read(cx).menu_open();
+        let search = crate::page_filter::title_box(used, window, cx).map(|d| {
+            d.flex_none()
+                .child(self.render_search(state, width, window, cx))
+        });
         let mut controls: Vec<AnyElement> = Vec::new();
         controls.push(
             div()
@@ -470,7 +476,7 @@ impl Explorer {
                     Some(lead) => Self::title_drag("search-lead", cx).w(lead),
                     None => Self::title_drag("search-lead", cx).flex_1(),
                 })
-                .child(self.render_search(state, width, window, cx))
+                .children(search)
                 .child(Self::title_drag("search-trail", cx).flex_1())
                 .into_any_element(),
         );

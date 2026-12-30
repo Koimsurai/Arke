@@ -5239,3 +5239,21 @@ layout.shown_done:
   uk: "Показано: %{name}"
   sk: "Zobrazené: %{name}"
   cs: "Zobrazeno: %{name}"
+layout.search_box:
+  en: Search box
+  zh-TW: 搜尋框
+  zh-CN: 搜索框
+  de: Suchfeld
+  es: Cuadro de búsqueda
+  pt-BR: Caixa de pesquisa
+  ja: 検索ボックス
+  ru: Поле поиска
+  fr: Zone de recherche
+  ko: 검색 상자
+  th: กล่องค้นหา
+  vi: Hộp tìm kiếm
+  it: Casella di ricerca
+  pl: Pole wyszukiwania
+  uk: Поле пошуку
+  sk: Vyhľadávacie pole
+  cs: Vyhledávací pole

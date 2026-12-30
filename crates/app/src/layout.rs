@@ -87,6 +87,9 @@ pub(crate) enum Item {
     /// (#948): it can be hidden (Ctrl+B still works) but stays where it is, so it is in no
     /// region's order.
     SidebarToggle,
+    /// The search box in the title row (#3090): hidden, it is only there while it is used
+    /// (Ctrl+F). It stays where it is, so it is in no region's order either.
+    SearchBox,
     Paste,
     NewFolder,
     /// Copy to and Move to the other side, in split view (one item, as their divider ends them).
@@ -170,14 +173,17 @@ impl Area {
         }
     }
 
-    /// The items that can be hidden in it, in their built-in order (the sidebar's button after
-    /// the navigation group's).
+    /// The items that can be hidden in it, in their built-in order (the sidebar's button and the
+    /// search box after the navigation group's).
     fn hideable(self) -> impl Iterator<Item = Item> {
-        let toggle = (self == Self::Nav).then_some(Item::SidebarToggle);
+        let fixed: &[Item] = match self {
+            Self::Nav => &[Item::SidebarToggle, Item::SearchBox],
+            Self::PaneBar | Self::Sidebar => &[],
+        };
         self.regions()
             .iter()
             .flat_map(|r| r.items().iter().copied())
-            .chain(toggle)
+            .chain(fixed.iter().copied())
             .filter(|item| item.hideable())
     }
 
@@ -202,12 +208,13 @@ impl Area {
 
 impl Item {
     /// Every item.
-    pub(crate) const ALL: [Self; 26] = [
+    pub(crate) const ALL: [Self; 27] = [
         Self::Back,
         Self::Forward,
         Self::Refresh,
         Self::EditLayout,
         Self::SidebarToggle,
+        Self::SearchBox,
         Self::Paste,
         Self::NewFolder,
         Self::Peer,
@@ -239,6 +246,7 @@ impl Item {
             Self::Refresh => "refresh",
             Self::EditLayout => "edit_layout",
             Self::SidebarToggle => "sidebar_toggle",
+            Self::SearchBox => "search_box",
             Self::Paste => "paste",
             Self::NewFolder => "new_folder",
             Self::Peer => "peer",
@@ -266,9 +274,12 @@ impl Item {
     /// The region it is in.
     pub(crate) const fn region(self) -> Region {
         match self {
-            Self::Back | Self::Forward | Self::Refresh | Self::EditLayout | Self::SidebarToggle => {
-                Region::Nav
-            }
+            Self::Back
+            | Self::Forward
+            | Self::Refresh
+            | Self::EditLayout
+            | Self::SidebarToggle
+            | Self::SearchBox => Region::Nav,
             Self::Paste
             | Self::NewFolder
             | Self::Peer
@@ -300,9 +311,9 @@ impl Item {
 
     /// Whether it moves among the others of its region (for the navigation group's buttons,
     /// among those at its place): all but the sidebar's button, which stays at the right of the
-    /// sidebar's top row.
+    /// sidebar's top row, and the search box in the title row.
     pub(crate) const fn orderable(self) -> bool {
-        !matches!(self, Self::SidebarToggle)
+        !matches!(self, Self::SidebarToggle | Self::SearchBox)
     }
 
     /// Its name in menus and in what screen readers are told.
@@ -313,6 +324,7 @@ impl Item {
             Self::Refresh => t!("layout.refresh"),
             Self::EditLayout => t!("layout.edit"),
             Self::SidebarToggle => t!("layout.sidebar_toggle"),
+            Self::SearchBox => t!("layout.search_box"),
             Self::Paste => t!("ctx.paste"),
             Self::NewFolder => t!("ctx.new_folder"),
             Self::Peer => t!("layout.peer"),
@@ -1313,29 +1325,26 @@ mod tests {
         );
     }
 
-    /// Back, Forward and the sidebar's button can be hidden (#948), the button with the
-    /// navigation group's, and come back from its "Show hidden items"; the button stays where it
-    /// is.
+    /// Back, Forward, the sidebar's button (#948) and the search box (#3090) can be hidden, the
+    /// last two with the navigation group's, and come back from its "Show hidden items"; those two
+    /// stay where they are.
     #[test]
-    fn back_and_the_sidebar_button_hide_too() {
+    fn back_the_sidebar_button_and_the_search_box_hide_too() {
         let mut s = Settings::default();
-        set_hidden(&mut s, Item::Back, true);
-        set_hidden(&mut s, Item::SidebarToggle, true);
-        assert_eq!(s.nav_hidden, ["back", "sidebar_toggle"]);
-        assert_eq!(
-            hidden_items(Area::Nav, &s),
-            [Item::Back, Item::SidebarToggle]
-        );
+        let hidden = [Item::Back, Item::SidebarToggle, Item::SearchBox];
+        for item in hidden {
+            set_hidden(&mut s, item, true);
+        }
+        assert_eq!(s.nav_hidden, ["back", "sidebar_toggle", "search_box"]);
+        assert_eq!(hidden_items(Area::Nav, &s), hidden);
         assert_eq!(nav_at(NavPlace::SidebarTop, &s)[0], Item::Forward);
-        assert!(!move_nav(
-            &mut s,
-            Item::SidebarToggle,
-            NavPlace::PaneBar,
-            None
-        ));
-        assert!(!nav_order(NavPlace::SidebarTop, &s).contains(&Item::SidebarToggle));
-        set_hidden(&mut s, Item::Back, false);
-        set_hidden(&mut s, Item::SidebarToggle, false);
+        for item in [Item::SidebarToggle, Item::SearchBox] {
+            assert!(!move_nav(&mut s, item, NavPlace::PaneBar, None));
+            assert!(!nav_order(NavPlace::SidebarTop, &s).contains(&item));
+        }
+        for item in hidden {
+            set_hidden(&mut s, item, false);
+        }
         assert!(is_builtin(Area::Nav, &s));
     }
 

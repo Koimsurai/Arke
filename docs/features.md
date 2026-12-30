@@ -174,7 +174,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 
 - The layout editor, the pen beside Refresh: drag the pane bar's buttons and the sidebar's sections
   where you want them and hide what you don't use, Back, Forward and the sidebar's button too (with
-  all of them gone, the sidebar's top row goes). It works from the keyboard too, and Reset all puts
+  all of them gone, the sidebar's top row goes). The search box in the title bar can go as well:
+  Ctrl+F brings it up for as long as you use it. It works from the keyboard too, and Reset all puts
   everything back.
 - The sidebar can be made wider by dragging its edge and collapses to a column of icons (Ctrl+B,
   or its edge dragged most of the way in; the column's edge drags it open again), which can open

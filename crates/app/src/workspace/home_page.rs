@@ -895,7 +895,7 @@ impl Workspace {
         let middle = Self::page_title_middle(
             t!("home.title").into_owned(),
             Icon::KfHome,
-            search.map(IntoElement::into_any_element),
+            search.and_then(|s| crate::page_filter::in_title(&s, window, cx)),
             ["home-drag", "home-drag-end"],
             &cx.entity().downgrade(),
             window,

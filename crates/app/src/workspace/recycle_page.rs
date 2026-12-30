@@ -282,7 +282,7 @@ impl Workspace {
             let middle = Self::page_title_middle(
                 t!("recycle.title").into_owned(),
                 Icon::Trash,
-                search.map(IntoElement::into_any_element),
+                search.and_then(|s| crate::page_filter::in_title(&s, window, cx)),
                 ["recycle-drag", "recycle-drag-end"],
                 &cx.entity().downgrade(),
                 window,

@@ -1160,7 +1160,8 @@ impl Workspace {
     }
 
     /// A click on a folder in the sidebar: opens it here, or with Ctrl in a new tab, in the
-    /// background or with Shift too in front, as a link in a browser (#291).
+    /// background or with Shift too in front, as a link in a browser (#291). With Home shown it
+    /// does what a pick on Home does: a tab already on the folder comes forward (#3099).
     pub(super) fn open_clicked(
         &mut self,
         path: PathBuf,
@@ -1174,6 +1175,8 @@ impl Workspace {
         if modifiers.control {
             let at = self.end_of_tabs();
             self.open_folder_tab(path, at, modifiers.shift, window, cx);
+        } else if self.home_open() {
+            self.run_home_event(&crate::home::HomeEvent::OpenFolder(path), window, cx);
         } else {
             self.navigate_active(path, window, cx);
         }

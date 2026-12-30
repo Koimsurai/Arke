@@ -310,7 +310,12 @@ impl PreviewPane {
             .child(
                 div()
                     .absolute()
-                    .bottom(theme::s_8())
+                    // Above the scrollbar a page wider than the frame has.
+                    .bottom(if slots.zoom > 1. {
+                        theme::s_16()
+                    } else {
+                        theme::s_8()
+                    })
                     .left_0()
                     .right_0()
                     .flex()

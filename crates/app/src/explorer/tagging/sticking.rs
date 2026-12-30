@@ -3,7 +3,7 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! Sticking one tag on item after item (#312): the pointer carries it, in every window, until Esc,
-//! a right click or another double click on the tag.
+//! a right click or the tag's brush again.
 //!
 //! - A press on an item puts the tag on it, or takes it off; held down and drawn over others, they
 //!   get what the first one got. With the keyboard Space does it to what is selected.

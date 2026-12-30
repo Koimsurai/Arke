@@ -229,7 +229,9 @@ In the list:
 | --- | --- |
 | Type a name | Find a tag; what no tag is called is offered as a new one |
 | Up, Down | Previous or next tag |
-| Enter | Keep the tag's items highlighted, or stop; on a new name, make the tag |
+| Enter | List what has the tag on this PC; on a new name, make the tag |
+| Ctrl+Enter, Ctrl+Space | Add the tag to those listed, or take it out |
+| Shift+Enter | List the tags from the last one picked to this one |
 | F2 | The tag's name, color, "Tag one item after another" and Delete |
 | Shift+Alt+Up, Down, Home, End | Move the tag one place, or to the first or last place |
 | Tab, Shift+Tab | The other controls of the list |

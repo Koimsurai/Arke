@@ -271,6 +271,13 @@ fn the_ages_go_on_by_themselves(cx: &mut TestAppContext) {
         cx.run_until_parked();
         view.update(cx, |v, _| v.renders) - before
     };
+    // What opening the folder started on real threads (the drive's check, the icons) answers in
+    // its own time, each with a draw: a stretch of real time without one comes first.
+    let mut quiet = 0;
+    while quiet < 10 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        quiet = if draws(cx, 0) == 0 { quiet + 1 } else { 0 };
+    }
     assert_eq!(draws(cx, 28), 0, "5 hours still");
     assert!(draws(cx, 3) > 0, "6 hours");
 

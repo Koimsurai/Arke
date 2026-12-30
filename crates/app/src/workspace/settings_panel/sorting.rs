@@ -323,6 +323,16 @@ pub(super) fn columns(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyEleme
         .into_any_element()
 }
 
+/// A line of the columns' card: every other row shaded (#1395).
+pub(super) fn stripe_rows(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    sub_row(
+        t!("settings.stripe_rows"),
+        switch("stripe-rows", p.s.stripe_rows, |st| {
+            st.stripe_rows = !st.stripe_rows;
+        }),
+    )
+}
+
 /// Short or full dates, each with the time now written that way.
 pub(super) fn dates_options() -> [(bool, Cow<'static, str>); 2] {
     [

@@ -35,7 +35,7 @@ use std::time::SystemTime;
 use arke_core::{Entry, SortColumn, SortSpec};
 use gpui::{AnyElement, ClickEvent, Context, SharedString, div, prelude::*, px, svg};
 
-use super::{Explorer, ViewMode};
+use super::{Explorer, Stripe, ViewMode};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::press_guard::is_double_click;
@@ -121,6 +121,8 @@ pub(crate) struct Groups {
     row_of: Vec<u32>,
     /// Items of the collapsed sections, in order.
     pub(crate) hidden: Vec<Range<usize>>,
+    /// Each section's first item, in order.
+    starts: Vec<usize>,
 }
 
 /// Cached layouts, queried on every render.
@@ -365,6 +367,30 @@ impl GridGroups {
 impl Groups {
     pub(crate) fn row_of(&self, ix: usize) -> usize {
         self.row_of.get(ix).map_or(ix, |r| *r as usize)
+    }
+
+    /// Where the item is in its section.
+    fn place_of(&self, ix: usize) -> usize {
+        let after = self.starts.partition_point(|start| *start <= ix);
+        after.checked_sub(1).map_or(ix, |at| ix - self.starts[at])
+    }
+}
+
+/// How the rows of Details are shaded (#1395), looked up once for the rows drawn.
+pub(super) struct Stripes {
+    on: bool,
+    groups: Option<Rc<Groups>>,
+    /// The first item under "Similar results".
+    similar: Option<usize>,
+}
+
+impl Stripes {
+    /// Item `ix`'s part in it: counted from its section's first item, or from under "Similar
+    /// results".
+    pub(super) fn at(&self, ix: usize) -> Stripe {
+        let below = self.similar.and_then(|at| ix.checked_sub(at));
+        let place = below.unwrap_or_else(|| self.groups.as_ref().map_or(ix, |g| g.place_of(ix)));
+        Stripe::at(self.on, place)
     }
 }
 
@@ -711,15 +737,30 @@ impl Explorer {
             &self.sections.collapsed,
         );
         let hidden = hidden_ranges(&rows);
+        let starts = rows.iter().filter_map(|row| match row {
+            Row::Header { start, .. } => Some(*start),
+            Row::Item(_) => None,
+        });
         let groups = Rc::new(Groups {
             list: ListOf::new(&view),
             key,
+            starts: starts.collect(),
             rows,
             row_of,
             hidden,
         });
         *self.sections.cache.0.borrow_mut() = Some(Rc::clone(&groups));
         Some(groups)
+    }
+
+    /// How the rows on screen are shaded, if Details shows them (`details`).
+    pub(super) fn stripes(&self, details: bool) -> Stripes {
+        let on = details && self.display.stripes;
+        Stripes {
+            on,
+            groups: on.then(|| self.groups()).flatten(),
+            similar: on.then(|| self.similar_row()).flatten().map(|(at, _)| at),
+        }
     }
 
     /// Rows the first `items` items take, headers included when grouping: all of them, or those

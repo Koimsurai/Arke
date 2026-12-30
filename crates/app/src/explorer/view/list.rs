@@ -36,7 +36,7 @@ use super::super::{
 };
 use super::accept_drops_into;
 use super::cells::{
-    KnownHere, NamePress, RenamePlace, copy_flash, date_cell, hit_location, kind_icon,
+    KnownHere, NamePress, RenamePlace, Stripe, copy_flash, date_cell, hit_location, kind_icon,
     lists_shares, location_box, name_cell, names_in, rename_box_h, row_wash, size_cell,
     video_badge,
 };
@@ -364,6 +364,7 @@ impl Explorer {
         is_selected: bool,
         is_cursor: bool,
         focused: bool,
+        stripe: Stripe,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         // A program opens files dropped on it, and a shortcut to a folder takes them into that; it
@@ -390,6 +391,7 @@ impl Explorer {
             is_selected,
             is_cursor,
             focused,
+            stripe,
             drop_ok.as_ref().map(Rc::clone),
         )
         .group_drag_over::<TagDrag>(group, tag_over);
@@ -635,6 +637,7 @@ impl Explorer {
         if cells {
             self.watch_ages(entries.get(range.clone()).unwrap_or_default().iter(), cx);
         }
+        let stripes = self.stripes(cells);
         let rows = range
             .filter_map(|ix| entries.get(ix).map(|entry| (ix, entry)))
             .enumerate()
@@ -652,7 +655,7 @@ impl Explorer {
                 // Where an input method's composition shows (`typing.rs`).
                 let ime_anchor =
                     (focused && cursor == Some(ix)).then(|| self.typing.cursor_probe());
-                self.row_shell(ix, is_selected, is_cursor, focused, cx)
+                self.row_shell(ix, is_selected, is_cursor, focused, stripes.at(ix), cx)
                     .a11y_item(ix, is_selected, cursor == Some(ix), || {
                         self.item_a11y_label(ix, entry, &decor)
                     })
@@ -1667,7 +1670,8 @@ impl Explorer {
         let chosen = self.selected_count();
         let is_cursor = has_ring(cursor == Some(ix), is_selected, chosen);
         let check = self.check_of(ix, is_selected, cx).map(in_row);
-        self.row_shell(ix, is_selected, is_cursor, focused, cx)
+        let stripe = self.stripes(true).at(ix);
+        self.row_shell(ix, is_selected, is_cursor, focused, stripe, cx)
             .a11y_item(ix, is_selected, cursor == Some(ix), || {
                 self.row_a11y_label(&name, entry, decor, Some((hit, location.as_str())))
             })

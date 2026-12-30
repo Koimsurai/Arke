@@ -133,6 +133,7 @@ mod remembered_drives;
 mod remote;
 mod remote_moves;
 mod row_marquee;
+mod row_stripes;
 mod scale;
 mod screen;
 mod search_columns;

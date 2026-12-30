@@ -68,16 +68,25 @@ pub(crate) fn shown_file_name(path: &Path, show_ext: bool) -> SharedString {
 /// highlighted rows keep a gap, as in File Explorer (#448), while the whole row stays the pointer
 /// target. It lies under the row's content and follows the row's hover and the drag over it
 /// through the row's `group`; `drop_ok` is the row's own answer to that drag (`None`: the row
-/// isn't a drop target).
+/// isn't a drop target). A shaded row's `stripe` has the same shape, and gives way to the others.
 pub(crate) fn row_wash(
     ix: usize,
     group: &SharedString,
     is_selected: bool,
     is_cursor: bool,
     focused: bool,
+    stripe: Stripe,
     drop_ok: Option<Rc<Cell<bool>>>,
 ) -> gpui::Div {
     let inset = theme::row_wash_inset();
+    let (selection, hover) = if stripe == Stripe::Off {
+        (theme::list_selection(focused), theme::wash())
+    } else {
+        (
+            theme::list_selection_on_stripes(focused),
+            theme::wash_on_stripes(),
+        )
+    };
     div()
         .debug_selector(move || format!("row-wash-{ix}"))
         .absolute()
@@ -92,13 +101,35 @@ pub(crate) fn row_wash(
         } else {
             theme::clear()
         })
-        .when(is_selected, |d| d.bg(theme::list_selection(focused)))
+        .when(is_selected, |d| d.bg(selection))
         .when(!is_selected, |d| {
-            d.group_hover(group.clone(), |s| s.bg(theme::wash()))
+            d.when(stripe == Stripe::Shaded, |d| d.bg(theme::row_stripe()))
+                .group_hover(group.clone(), |s| s.bg(hover))
         })
         .when_some(drop_ok, |d, drop_ok| {
             told_highlight(d, group.clone(), drop_ok)
         })
+}
+
+/// A row's part in a list that shades every other row (#1395).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Stripe {
+    /// The list doesn't.
+    Off,
+    Plain,
+    Shaded,
+}
+
+impl Stripe {
+    /// The row at `place`, counted from 0 at the top of the list or its section: the second is
+    /// the first one shaded, which leaves the one under a heading plain.
+    pub(crate) const fn at(on: bool, place: usize) -> Self {
+        match (on, place % 2) {
+            (false, _) => Self::Off,
+            (true, 0) => Self::Plain,
+            (true, _) => Self::Shaded,
+        }
+    }
 }
 
 /// Over a row or a tile just copied (Ctrl+C, Copy): the accent's wash once more, fading out, as a

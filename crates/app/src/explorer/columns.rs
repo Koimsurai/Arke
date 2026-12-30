@@ -54,7 +54,7 @@ use super::checks::item_group;
 use super::drop_policy::Role;
 use super::enter::into_zip;
 use super::hover_info::Spot;
-use super::view::cells::{RenamePlace, name_cell, rename_box_h, row_wash};
+use super::view::cells::{RenamePlace, Stripe, name_cell, rename_box_h, row_wash};
 use super::view::decor::{Decoration, Marks};
 use super::view::shells::row_shell;
 use super::{
@@ -810,7 +810,8 @@ impl Explorer {
         let place = place.map(|place| place.look(told.clone().map_or(Look::Not, Look::Told)));
         let selected = marked || picked.is_some();
         let focused = picked == Some(true);
-        let wash = row_wash(ix, &item_group(ix), selected, false, focused, told)
+        let stripe = Stripe::Off;
+        let wash = row_wash(ix, &item_group(ix), selected, false, focused, stripe, told)
             .when(marked && picked.is_none(), |d| d.bg(theme::selection()));
         let row = div()
             .id((part, ix))

@@ -258,6 +258,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
                 "settings.folders",
                 "settings.folder_views",
                 "settings.columns",
+                "settings.stripe_rows",
                 "settings.dates",
                 "settings.size_units",
                 "settings.group_rows",

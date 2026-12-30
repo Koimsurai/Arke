@@ -872,6 +872,8 @@ pub(crate) struct Palette {
     a_line_strong: f32,
     a_wash: f32,
     a_wash_strong: f32,
+    /// Ink over the paper on every other row ([`row_stripe`]).
+    a_stripe: f32,
     a_signal_wash: f32,
     /// The accent over the selected rows of a list that has the keyboard ([`list_selection`]).
     a_selected: f32,
@@ -915,6 +917,7 @@ pub(crate) const LIGHT: Palette = Palette {
     a_line_strong: 0.22,
     a_wash: 0.045,
     a_wash_strong: 0.08,
+    a_stripe: 0.105,
     a_signal_wash: 0.12,
     a_selected: 0.12,
     a_fill_disabled: 0.12,
@@ -949,6 +952,7 @@ pub(crate) const DARK: Palette = Palette {
     a_line_strong: 0.16,
     a_wash: 0.045,
     a_wash_strong: 0.08,
+    a_stripe: 0.11,
     // The signal is bright, so its wash stays low (text on it stays above 9.5:1).
     a_signal_wash: 0.10,
     // Twice the wash: at 0.10 a selected row was hard to find on the dark paper (#1308).
@@ -1697,6 +1701,24 @@ pub fn list_selection(focused: bool) -> Rgba {
         accent_over(&ACCENT_SELECTED, p().a_selected)
     } else {
         wash_strong()
+    }
+}
+
+/// Every other row of the file list, when the rows are shaded.
+pub fn row_stripe() -> Rgba {
+    alpha(p().ink, p().a_stripe)
+}
+/// [`wash`] in a list whose rows are shaded, on a shaded row and a plain one alike: over a stripe,
+/// so the row under the pointer stands out from both.
+pub fn wash_on_stripes() -> Rgba {
+    alpha(p().ink, p().a_stripe + p().a_wash)
+}
+/// [`list_selection`] in a list whose rows are shaded.
+pub fn list_selection_on_stripes(focused: bool) -> Rgba {
+    if focused {
+        list_selection(true)
+    } else {
+        alpha(p().ink, p().a_stripe + p().a_wash_strong)
     }
 }
 
@@ -2827,6 +2849,13 @@ mod tests {
                 contrast(p.ink, mix(p.surface, p.ink, selection))
             );
             assert!(contrast(p.ink, mix(p.surface, p.ink, p.a_wash_strong)) >= 9.5);
+            // Shaded rows: the dates and sizes on them still read, under the pointer and selected
+            // in a pane without the keyboard too.
+            for over in [0., p.a_wash, p.a_wash_strong] {
+                let row = mix(p.surface, p.ink, p.a_stripe + over);
+                let read = contrast(mix(row, p.ink, p.a_muted), row);
+                assert!(read >= 4.5, "stripe + {over} dark={dark}: {read:.2}");
+            }
             // Folder compare badges: their text on their own wash over the paper.
             for color in [p.diff_unique, p.diff_changed] {
                 let washed = mix(p.surface, color, 0.12);

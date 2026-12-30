@@ -1059,6 +1059,15 @@ pub(super) static ROWS: &[Row] = &[
         },
     })),
     Row::new(
+        (P::Browsing, G::Details, 15),
+        "stripe-rows",
+        "settings.stripe_rows",
+        sorting::stripe_rows,
+    )
+    .sub()
+    .words(&["stripes", "striped", "zebra", "alternate", "lines"])
+    .holds(on_off!(stripe_rows)),
+    Row::new(
         (P::Browsing, G::Details, 20),
         "dates",
         "settings.dates",

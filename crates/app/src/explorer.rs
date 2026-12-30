@@ -214,11 +214,11 @@ pub(crate) use view::cells::RENAME_MAX_LINES;
 pub(crate) use view::cells::date_cell;
 pub(crate) use view::cells::location_box;
 pub(crate) use view::cells::size_box;
+pub(crate) use view::cells::{Stripe, row_wash, shown_file_name, shown_name};
 pub(crate) use view::cells::{
     arke_icon, entry_icon, file_icon, kind_icon, known_folder_icon, path_icon, system_icon,
     typed_icon,
 };
-pub(crate) use view::cells::{row_wash, shown_file_name, shown_name};
 #[cfg(test)]
 pub(crate) use view::decor::drawn;
 pub(crate) use view::decor::{Decoration, Marks};
@@ -1402,6 +1402,8 @@ pub(crate) struct DisplayPrefs {
     pub(crate) network_thumbnails: bool,
     /// Mark what Git, Subversion and other programs say of an item (settings).
     pub(crate) status_marks: bool,
+    /// Shade every other row in Details (settings, #1395).
+    stripes: bool,
     /// Names given to mapped drives and network places (settings), shown for their roots.
     pub(crate) place_names: crate::place_names::Names,
     /// Language currently used for input placeholders.
@@ -1430,6 +1432,7 @@ impl DisplayPrefs {
             show_thumbnails: settings.show_thumbnails,
             network_thumbnails: settings.network_thumbnails,
             status_marks: settings.status_marks,
+            stripes: settings.stripe_rows,
             place_names: settings.place_names.clone(),
             language: crate::settings::Language::System,
             show_hidden: settings.show_hidden,
@@ -1453,6 +1456,7 @@ impl DisplayPrefs {
         self.show_thumbnails = settings.show_thumbnails;
         self.network_thumbnails = settings.network_thumbnails;
         self.status_marks = settings.status_marks;
+        self.stripes = settings.stripe_rows;
         if self.place_names != settings.place_names {
             self.place_names = settings.place_names.clone();
         }

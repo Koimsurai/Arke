@@ -27,7 +27,7 @@ use crate::a11y::A11yExt as _;
 use crate::explorer::checks::{CheckList, in_row, item_group, on_tile};
 use crate::explorer::{
     Decoration, DraggedFiles, DragsFiles, Facts, HoverInfo, HoverList, HoverPick, Marks, PointList,
-    RecycledDrag, Spot, ViewMode, ZoomList, ZoomTarget, has_ring, icon_zoom, pages_beside,
+    RecycledDrag, Spot, Stripe, ViewMode, ZoomList, ZoomTarget, has_ring, icon_zoom, pages_beside,
     row_height, row_shell, row_wash, shown_name, stays_picked, tile_line, tile_name, tile_shell,
     tile_visual,
 };
@@ -38,12 +38,18 @@ use crate::theme;
 
 /// What the settings say of how items are shown, read once a frame.
 #[derive(Clone, Copy, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent settings, not a state machine"
+)]
 pub(super) struct Display {
     pub(super) density: Density,
     /// Check boxes beside the items.
     pub(super) checkboxes: bool,
     pub(super) extensions: bool,
     pub(super) thumbnails: bool,
+    /// Every other row in Details is shaded.
+    stripes: bool,
 }
 
 impl Display {
@@ -54,6 +60,7 @@ impl Display {
             checkboxes: settings.show_checkboxes,
             extensions: settings.show_extensions,
             thumbnails: settings.show_thumbnails,
+            stripes: settings.stripe_rows,
         }
     }
 }
@@ -201,6 +208,7 @@ impl RecycleBin {
             drawn.selected,
             drawn.ring,
             drawn.focused,
+            Stripe::at(self.display.stripes, row),
             None,
         );
         let el = self.item_shell(drawn, cx).w_full().px(theme::s_12());

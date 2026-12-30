@@ -1175,6 +1175,25 @@ settings.details_tree:
   uk: Розгортати папки в списку
   sk: Rozbaľovať priečinky v zozname
   cs: Rozbalovat složky v seznamu
+# Every other row of Details has a light background.
+settings.stripe_rows:
+  en: "Shade every other row"
+  zh-TW: "隔行加上淡色底"
+  zh-CN: "隔行加上淡色底"
+  de: Jede zweite Zeile schattieren
+  es: Sombrear una fila de cada dos
+  pt-BR: Sombrear linhas alternadas
+  ja: 1 行おきに背景色を付ける
+  ru: "Затенять строки через одну"
+  fr: "Ombrer une ligne sur deux"
+  ko: "한 줄 건너 음영 표시"
+  th: "แรเงาแถวเว้นแถว"
+  vi: Tô nền xen kẽ các hàng
+  it: Ombreggia una riga sì e una no
+  pl: Cieniuj co drugi wiersz
+  uk: Затінювати рядки через один
+  sk: Tieňovať každý druhý riadok
+  cs: Stínovat každý druhý řádek
 settings.details_tree_desc:
   en: "In Details view, the arrow next to a folder lists its contents right below it. → and ← expand and collapse"
   zh-TW: "詳細資料檢視中，點資料夾旁的箭頭就在下方列出內容。→ 和 ← 展開或收合"

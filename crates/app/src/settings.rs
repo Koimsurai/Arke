@@ -1339,6 +1339,8 @@ pub(crate) struct Settings {
     pub(crate) group_folders_own: bool,
     /// Details view: folders get an expand arrow and list their contents indented below them.
     pub(crate) details_tree: bool,
+    /// Details view: every other row has a light background (#1395).
+    pub(crate) stripe_rows: bool,
     /// Full date and time for modified dates instead of the short form ("Today 07:49").
     pub(crate) full_dates: bool,
     /// Visible columns in details view.
@@ -1673,6 +1675,7 @@ impl Default for Settings {
             group_by: None,
             group_folders_own: false,
             details_tree: false,
+            stripe_rows: false,
             autostart: false,
             start_menu: false,
             start_menu_offered: false,

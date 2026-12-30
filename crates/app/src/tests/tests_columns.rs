@@ -961,6 +961,40 @@ fn dimensions_column_shows_a_jpeg_xl_size(cx: &mut TestAppContext) {
     });
 }
 
+/// #3365: so is an AVIF's or a HEIC's, as it is shown: one stored on its side is upright.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn dimensions_column_shows_avif_and_heic_sizes(cx: &mut TestAppContext) {
+    use arke_core::photo_header::fixtures::heif_head;
+    let dir = r"C:\dim3365";
+    let fs = FakeFs::new();
+    let files = [
+        ("a.avif", heif_head(640, 480, 0)),
+        ("b.heic", heif_head(4032, 3024, 3)),
+    ];
+    let listed = files
+        .iter()
+        .map(|(name, bytes)| file(name, bytes.len() as u64));
+    fs.insert_dir(dir, listed.collect());
+    for (name, bytes) in &files {
+        fs.set_content(format!(r"{dir}\{name}"), bytes.clone());
+    }
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    change_settings(cx, |st| st.show_dimensions = true);
+    for (name, size) in [
+        ("a.avif", ", 640 \u{d7} 480, "),
+        ("b.heic", ", 3024 \u{d7} 4032, "),
+    ] {
+        wait_screen(cx, name, |cx| {
+            screen::connect(cx);
+            screen::Screen::read(cx)
+                .with_role("ListBoxOption")
+                .any(|n| n.label().starts_with(name) && n.label().contains(size))
+        });
+    }
+}
+
 /// #151: a click on the Dimensions header sorts by pixel count, largest first (not by width or
 /// by file size), once every picture's header is read.
 #[gpui::test]

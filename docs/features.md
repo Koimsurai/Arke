@@ -214,7 +214,7 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - Camera raw files (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2 and more) show the preview they carry,
   with the camera and exposure, without any raw codec installed.
 - HEIC, AVIF and JPEG XL pictures show what Windows makes of them, as File Explorer does (it needs
-  the codec for the format installed). A JPEG XL file's size is read from the file itself, for the
+  the codec for the format installed). Their size is read from the file itself, for the
   Dimensions column and the preview's details.
 - A file of a type Arke doesn't know shows the picture its program makes for Windows, if one is
   installed (CorelDRAW, CAD, fonts...), or its content when that is text (`.ahk`, `.csproj`,

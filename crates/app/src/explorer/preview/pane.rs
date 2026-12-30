@@ -26,7 +26,7 @@ use gpui::{
 use super::super::details::DateTexts;
 use super::super::sizes::Total;
 use super::super::{AppEvent, Services, entry_icon, kind_icon, typed_icon};
-use super::load::{PdfCache, gzip_summary, shows_pixel_size};
+use super::load::{PdfCache, gzip_summary};
 use super::quick_look::media_loading;
 use super::select::TextSelect;
 use super::zoom::{DOC_ZOOM_NORMAL, Zoom, actual_size, fit_rect, shown_rect};
@@ -917,10 +917,10 @@ impl PreviewPane {
         if let PreviewBody::Image {
             width,
             height,
+            own_size: true,
             info,
             ..
         } = &preview.body
-            && shows_pixel_size(&preview.path, &preview.entry)
         {
             rows.push((
                 t!("preview.dimensions").to_string(),

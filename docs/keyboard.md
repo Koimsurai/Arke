@@ -82,6 +82,7 @@ Changing files:
 | Shift+Delete | Delete permanently |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste |
 | Ctrl+Insert, Shift+Insert | Copy, paste, as in File Explorer |
+| Ctrl+Shift+V | Paste into the selected folder; with nothing selected, into the folder shown |
 | Ctrl+Shift+C | Copy the path |
 | Ctrl+Shift+N | New folder |
 | Ctrl+Z | Undo the last file operation |

@@ -60,6 +60,8 @@ actions!(
         CopyFiles,
         CutFiles,
         PasteFiles,
+        /// Into the folder selected.
+        PasteIntoSelected,
         /// Shortcuts to the clipboard's files (`menu/commands.rs`).
         PasteShortcut,
         DeleteFiles,

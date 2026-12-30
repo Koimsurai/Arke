@@ -511,6 +511,13 @@ pub(crate) static COMMANDS: &[Command] = &[
         ["ctrl-v", "shift-insert"],
         crate::explorer::ops::PasteFiles
     ),
+    // In a text box it pastes the text there, as Ctrl+V does (#428).
+    command!(
+        files "paste_into",
+        EXPLORER,
+        ["ctrl-shift-v"],
+        crate::explorer::ops::PasteIntoSelected
+    ),
     command!(
         files "paste_shortcut",
         EXPLORER,

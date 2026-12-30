@@ -2638,6 +2638,24 @@ ops.same_folder:
   uk: Обидві панелі показують одну й ту саму папку
   sk: Oba panely zobrazujú ten istý priečinok
   cs: Oba panely zobrazují stejnou složku
+ops.paste_into_one:
+  en: Select just one folder to paste into it
+  zh-TW: "只選一個資料夾，才能貼進去"
+  zh-CN: "只选一个文件夹，才能粘贴进去"
+  de: Wählen Sie genau einen Ordner aus, um darin einzufügen
+  es: Seleccione una sola carpeta para pegar en ella
+  pt-BR: Selecione apenas uma pasta para colar nela
+  ja: 貼り付け先のフォルダーを 1 つだけ選択してください
+  ru: "Чтобы вставить в папку, выделите только её"
+  fr: "Sélectionnez un seul dossier pour y coller"
+  ko: "붙여넣을 폴더를 하나만 선택하세요"
+  th: "เลือกเพียงโฟลเดอร์เดียวเพื่อวางลงในนั้น"
+  vi: Chỉ chọn một thư mục để dán vào đó
+  it: Seleziona una sola cartella per incollarvi
+  pl: Zaznacz tylko jeden folder, aby wkleić do niego
+  uk: Щоб вставити в папку, виділіть лише її
+  sk: Vyberte len jeden priečinok, do ktorého sa má prilepiť
+  cs: Vyberte jen jednu složku, do které se má vložit
 ops.new_folder_name:
   en: New folder
   zh-TW: 新增資料夾

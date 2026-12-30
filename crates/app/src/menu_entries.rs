@@ -349,9 +349,14 @@ menu_entries! {
         entry("open_split", Icon::Split, &["menu.open_in_split"]) => {
             C::OpenInSplit => plain(),
         }
-        // The row reads "Paste", as the empty space's does: only the entry's name tells them apart.
+        // The row reads "Paste", as the empty space's does: only its key and the entry's name tell
+        // them apart.
         entry("paste_into", Icon::Paste, &["menu.paste_into"]) => {
-            C::PasteInto => plain().label("menu.paste").verbs(&["paste"]).puts_in(),
+            C::PasteInto => plain()
+                .label("menu.paste")
+                .keyed("paste_into")
+                .verbs(&["paste"])
+                .puts_in(),
         }
         entry("target", Icon::Folder, &["menu.go_to_link_target", "menu.open_file_location"])
             .row_only() => {

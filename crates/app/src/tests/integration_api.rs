@@ -452,6 +452,7 @@ fn run_dispatches_allowed_commands_and_refuses_the_others(cx: &mut TestAppContex
 
     for blocked in [
         "paste",
+        "paste_into",
         "delete",
         "delete_permanently",
         "new_folder",

@@ -14,9 +14,10 @@ use arke_core::site::off_disk;
 use gpui::{App, Context, Global, Window};
 
 use super::{
-    CopyFiles, CutFiles, JobEnv, OpFollowUp, PasteFiles, job_crashed, made_item,
+    CopyFiles, CutFiles, JobEnv, OpFollowUp, PasteFiles, PasteIntoSelected, job_crashed, made_item,
     stage_and_move_virtual,
 };
+use crate::explorer::copying::PasteTo;
 use crate::explorer::restore_undo::Restoring;
 use crate::explorer::{AppEvent, Explorer, spawn_thread};
 use crate::finish_first::deliver;
@@ -214,33 +215,72 @@ impl Explorer {
         self.paste_into(dest, cx);
     }
 
-    /// Pastes the clipboard's files (or a picture or text, as a new file) into `dest`: the folder
+    /// Ctrl+Shift+V: pastes into the folder selected, as "Paste" in its menu does. With nothing
+    /// selected, or that folder itself on the clipboard (just copied, it is still selected), into
+    /// the folder shown, as Ctrl+V.
+    pub(in crate::explorer) fn paste_into_selected(
+        &mut self,
+        _: &PasteIntoSelected,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(here) = self.current_path().map(PathBuf::from) else {
+            return;
+        };
+        let mut picked = self.selected_items(|path, entry| (path, entry.is_dir_like()));
+        match picked.pop() {
+            None => self.paste_into(here, cx),
+            Some((folder, true)) if picked.is_empty() => {
+                let to = PasteTo {
+                    folder,
+                    unless_copied: Some(here),
+                };
+                self.paste_to(to, cx);
+            }
+            Some(_) => {
+                self.notice.text = Some(t!("ops.paste_into_one").into_owned());
+                cx.notify();
+            }
+        }
+    }
+
+    /// Pastes the clipboard's files (or a picture or text, as a new file) into `folder`: the one
     /// shown, or one of its folders from that folder's menu (#1087).
-    pub(crate) fn paste_into(&mut self, dest: PathBuf, cx: &mut Context<Self>) {
-        if self.refused_in_archive(&dest, cx) {
+    pub(crate) fn paste_into(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        let to = PasteTo {
+            folder,
+            unless_copied: None,
+        };
+        self.paste_to(to, cx);
+    }
+
+    /// [`Self::paste_into`], with another folder to go to when the first can't take it.
+    pub(in crate::explorer) fn paste_to(&mut self, to: PasteTo, cx: &mut Context<Self>) {
+        if self.refused_in_archive(&to.folder, cx) {
             return;
         }
-        if Self::paste_after_copying(&dest, cx) {
+        if Self::paste_after_copying(&to, cx) {
             return;
         }
+        let dest = &to.folder;
         // Items cut on the Recycle Bin page, still what the clipboard holds: moved out of the
         // bin into this folder, which restores them here (#739). A server's folder takes none.
         let cut = cx
             .try_global::<crate::recycle_bin::BinCut>()
             .filter(|cut| cut.seq == self.services.shell.clipboard_seq())
-            .filter(|_| !off_disk(&dest))
+            .filter(|_| !off_disk(dest))
             .map(|cut| Arc::clone(&cut.items));
         if let Some(items) = cut {
-            self.paste_recycled(items, dest, cx);
+            self.paste_recycled(items, to.folder, cx);
             return;
         }
         // No files, but a picture or text: it becomes a new file here (#675). Only format checks
         // decide it; a server's folder is left out (it can't be filled in).
         if !self.services.shell.clipboard_has_files()
             && self.services.shell.clipboard_has_data()
-            && (!off_disk(&dest) || in_archive(&dest))
+            && (!off_disk(dest) || in_archive(dest))
         {
-            self.paste_data_as_file(&dest, cx);
+            self.paste_data_as_file(dest, cx);
             return;
         }
         let shell = Arc::clone(&self.services.shell);
@@ -249,13 +289,16 @@ impl Explorer {
         self.running.start();
         let (job, progress) = self.track_op("op.paste", None, true, cx);
         spawn_thread("paste", move || {
+            let clipboard = shell.clipboard_files();
+            let copied = clipboard.as_ref().ok().and_then(Option::as_ref);
+            let dest = to.with_copied(copied.map_or(&[], |(files, _)| &files.paths));
             let mut follow = OpFollowUp {
                 dest: Some(dest.clone()),
                 job,
                 ..OpFollowUp::default()
             };
             let mut verb = "op.paste";
-            let result = match shell.clipboard_files() {
+            let result = match clipboard {
                 Err(e) => Err(e),
                 // No files on disk: it may still hold virtual ones (a Remote Desktop copy, an
                 // Outlook attachment), which are saved here like a drop (#221).

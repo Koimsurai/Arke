@@ -465,6 +465,7 @@ impl Explorer {
             .on_action(cx.listener(Self::unless_asking(Self::copy_files)))
             .on_action(cx.listener(Self::unless_asking(Self::cut_files)))
             .on_action(cx.listener(Self::unless_asking(Self::paste_files)))
+            .on_action(cx.listener(Self::unless_asking(Self::paste_into_selected)))
             .on_action(cx.listener(Self::unless_asking(Self::paste_shortcut)))
             .on_action(cx.listener(Self::unless_asking(Self::delete_files)))
             .on_action(cx.listener(Self::unless_asking(Self::delete_permanently)))

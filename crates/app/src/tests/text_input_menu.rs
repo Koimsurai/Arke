@@ -826,7 +826,8 @@ fn word_boundaries() {
     assert_eq!(next_word(cjk, 0), 10);
 }
 
-/// Ctrl+Shift+V pastes in the rename box, the address bar and the search box like Ctrl+V (#428).
+/// Ctrl+Shift+V pastes in the rename box, the address bar and the search box like Ctrl+V (#428),
+/// and no files into a folder, as it does in the list.
 #[gpui::test]
 fn ctrl_shift_v_pastes_in_text_boxes(cx: &mut TestAppContext) {
     let (view, cx) = rename_setup(cx);
@@ -850,16 +851,5 @@ fn ctrl_shift_v_pastes_in_text_boxes(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.simulate_keystrokes("ctrl-shift-v");
     assert_eq!(text(&rename, cx), "XY.docx");
-}
-
-/// In the file list Ctrl+Shift+V is still unbound: it does not paste files.
-#[gpui::test]
-fn ctrl_shift_v_in_the_file_list_does_not_paste_files(cx: &mut TestAppContext) {
-    let (view, cx) = rename_setup(cx);
-    cx.write_to_clipboard(gpui::ClipboardItem::new_string("XY".into()));
-    cx.simulate_keystrokes("ctrl-shift-v");
-    cx.run_until_parked();
-    assert!(!super::path_bar::editing_path(cx));
-    assert!(view.update(cx, |v, _| v.renaming.is_none()));
     assert_eq!(view.update(cx, |v, _| v.running.count()), 0);
 }

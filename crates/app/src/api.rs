@@ -1799,6 +1799,7 @@ mod tests {
         );
         for blocked in [
             "paste",
+            "paste_into",
             "paste_shortcut",
             "delete",
             "delete_permanently",
@@ -1823,7 +1824,14 @@ mod tests {
             .map(|c| c["id"].as_str().unwrap())
             .collect();
         assert!(ids.contains(&"refresh") && ids.contains(&"new_tab"));
-        for blocked in ["paste", "delete", "undo", "copy_to_peer", "move_to_peer"] {
+        for blocked in [
+            "paste",
+            "paste_into",
+            "delete",
+            "undo",
+            "copy_to_peer",
+            "move_to_peer",
+        ] {
             assert!(!ids.contains(&blocked), "{blocked}");
         }
         for command in value["commands"].as_array().unwrap() {

@@ -26,9 +26,10 @@ use super::{BinCut, RecycleBin, size_text};
 use crate::a11y::A11yExt as _;
 use crate::explorer::checks::{CheckList, in_row, item_group, on_tile};
 use crate::explorer::{
-    Decoration, DragPreview, DraggedFiles, Facts, HoverInfo, HoverList, HoverPick, Marks,
-    PointList, RecycledDrag, Spot, ViewMode, ZoomList, ZoomTarget, has_ring, icon_zoom, row_height,
-    row_shell, row_wash, shown_name, stays_picked, tile_line, tile_name, tile_shell, tile_visual,
+    Decoration, DraggedFiles, DragsFiles, Facts, HoverInfo, HoverList, HoverPick, Marks, PointList,
+    RecycledDrag, Spot, ViewMode, ZoomList, ZoomTarget, has_ring, icon_zoom, pages_beside,
+    row_height, row_shell, row_wash, shown_name, stays_picked, tile_line, tile_name, tile_shell,
+    tile_visual,
 };
 use crate::media::{ItemPicture, MediaKey};
 use crate::settings::{Density, SettingsStore};
@@ -303,39 +304,34 @@ impl RecycleBin {
             DraggedFiles::from_recycled(source, RecycledDrag { page, item })
         });
         let [pressed, released, right] = [(); 3].map(|()| Arc::clone(now));
-        el.when_some(drag, |d, dragged| {
-            d.on_drag(dragged, |dragged, grab, _, cx| {
-                let preview = DragPreview::start(dragged, grab, cx);
-                cx.new(|_| preview)
-            })
-        })
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                this.row_press(&pressed, row, event, window, cx);
-            }),
-        )
-        .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
-            this.row_released(&released, row, event, cx);
-        }))
-        .on_mouse_down(
-            MouseButton::Right,
-            cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                this.row_right_press(&right, row, window, cx);
-            }),
-        )
-        .on_mouse_move(
-            cx.listener(move |this, event: &MouseMoveEvent, window, cx| {
-                this.on_row_pointer_move(row, event, window, cx);
-                this.hover_info_moved(Spot::List(row), event, window, cx);
-            }),
-        )
-        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-            if !*hovered {
-                this.on_row_pointer_left(row);
-                this.hover_info_left(Spot::List(row), cx);
-            }
-        }))
+        el.when_some(drag, DragsFiles::drags_files)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    this.row_press(&pressed, row, event, window, cx);
+                }),
+            )
+            .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                this.row_released(&released, row, event, cx);
+            }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                    this.row_right_press(&right, row, window, cx);
+                }),
+            )
+            .on_mouse_move(
+                cx.listener(move |this, event: &MouseMoveEvent, window, cx| {
+                    this.on_row_pointer_move(row, event, window, cx);
+                    this.hover_info_moved(Spot::List(row), event, window, cx);
+                }),
+            )
+            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                if !*hovered {
+                    this.on_row_pointer_left(row);
+                    this.hover_info_left(Spot::List(row), cx);
+                }
+            }))
     }
 
     /// What the items at `range` of the list are decorated by: their pictures, which of them are
@@ -397,16 +393,11 @@ impl RecycleBin {
             key.map(|key| key.with_icon_sizes(icon_px, own_px))
         };
         let keys: Vec<Option<MediaKey>> = range.clone().map(&mut key).collect();
-        let ahead = range.end..(range.end + range.len()).min(self.row_count());
-        let back = range.start.saturating_sub(range.len())..range.start;
-        let near: Vec<MediaKey> = ahead.chain(back.rev()).filter_map(&mut key).collect();
-        let wanted = keys.iter().flatten().cloned().chain(near).collect();
+        let near: Vec<MediaKey> = pages_beside(range, self.row_count())
+            .filter_map(&mut key)
+            .collect();
         let view = cx.entity_id();
-        media.update(cx, |m, cx| m.want(view, wanted, cx));
-        let media = media.read(cx);
-        keys.iter()
-            .map(|key| key.as_ref().and_then(|key| media.picture(key)))
-            .collect()
+        media.update(cx, |m, cx| m.pictures(view, &keys, near, cx))
     }
 
     /// The check box of the item `now`, at `row`, when check boxes are on.

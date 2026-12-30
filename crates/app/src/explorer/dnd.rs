@@ -47,10 +47,11 @@ use arke_core::filetype::{FileKind, MAX_THUMBNAIL_SOURCE, can_thumbnail, wants_s
 use arke_core::site::{Site, off_disk, site_of};
 use arke_core::thumbs::{THUMBNAIL_SIZE, Thumbnail, decode_thumbnail};
 use gpui::{
-    AnyElement, App, Bounds, Context, DispatchPhase, DragMoveEvent, Entity, ExternalPaths,
-    InteractiveElement, IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, PlatformInput, Point, Render, RenderImage, SharedString,
-    StyleRefinement, Styled, WeakEntity, Window, canvas, div,
+    AnyElement, App, AppContext as _, Bounds, Context, DispatchPhase, DragMoveEvent, Entity,
+    ExternalPaths, InteractiveElement, IntoElement, Modifiers, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, PlatformInput, Point, Render, RenderImage,
+    SharedString, StatefulInteractiveElement, StyleRefinement, Styled, WeakEntity, Window, canvas,
+    div,
 };
 
 use super::drop_policy::{
@@ -1978,6 +1979,19 @@ pub(crate) trait TakesDrops: InteractiveElement + Sized {
 }
 
 impl<E: InteractiveElement> TakesDrops for E {}
+
+/// Everything files are dragged from has them dragged by this: the card at the pointer and what
+/// starts with the drag ([`DragPreview::start`]) are the same from every list.
+pub(crate) trait DragsFiles: StatefulInteractiveElement + Sized {
+    fn drags_files(self, dragged: DraggedFiles) -> Self {
+        self.on_drag(dragged, |dragged, grab, _, cx| {
+            let preview = DragPreview::start(dragged, grab, cx);
+            cx.new(|_| preview)
+        })
+    }
+}
+
+impl<E: StatefulInteractiveElement> DragsFiles for E {}
 
 /// An area where nothing under the pointer takes a drop (the window, the sidebar's empty space):
 /// says so to the drag card and to the cursor of a drag from another program, unless a place

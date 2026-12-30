@@ -1596,7 +1596,6 @@ impl Explorer {
     fn render_drag_levels(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let popup = self.path_bar.popup.as_ref()?;
         let bar = self.path_bar.bounds.get();
-        let target = cx.entity();
         let rows = popup
             .items
             .as_deref()?
@@ -1617,13 +1616,8 @@ impl Explorer {
                     .icon_element(icon)
                     .selector(format!("path-drop-row-{ix}"))
                     .into_div();
-                Some(super::columns::accept_drops(
-                    row,
-                    dest,
-                    super::drop_policy::Role::Levels,
-                    super::Look::Itself,
-                    &target,
-                ))
+                let place = DropPlace::folder(dest, Role::Levels, Self::drop_tab(cx));
+                Some(row.drop_target(place))
             });
         Some(
             deferred(

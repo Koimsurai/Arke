@@ -125,6 +125,9 @@ own items:
   folder searched, a bin item's where it is in the bin. Never a row: rows move.
 - `explorer/selection.rs`: `press_selection` and `release_selection`, what a press and its release
   select.
+- `explorer/on_screen.rs`: the items a tab's list shows, a folder's or a search's, with their
+  selection, cursor and scrolling. Each of the two keeps its own; what is done to them asks here
+  and never which of the two it is.
 - `explorer/step.rs`: `bind_steps` and `on_steps`, the arrows and the like alone, with Shift and
   with Ctrl, and `Lines`, the item each goes to.
 - `explorer/marquee.rs`: `MarqueeList`, the rectangle: a list says where it lies, and what the
@@ -136,13 +139,19 @@ own items:
 - `explorer/view/shells.rs`: `item_list` and `scrolled`, the list itself, and the row and the tile an
   item is drawn in, with their sizes and washes. What is in them is each list's own.
 - `explorer/view/decor.rs`: `Decoration`, everything an item is marked with: its icon or picture,
-  its name with the words searched for, faded when it is cut.
+  its name with the words searched for, faded when it is cut. The pictures come from
+  `MediaStore::pictures`, which asks for those not loaded yet.
+- `explorer/dnd.rs`: `DragsFiles` and `TakesDrops`, dragging an item and dropping on one.
 - `explorer/checks.rs`, `hover_info.rs`, `icons.rs` and `point.rs`: `CheckList`, `HoverList`,
   `ZoomList` and `PointList`, the check boxes, the tip on an item, Ctrl+wheel and pointing to
   select.
 - `explorer/menu/side.rs`: `PageMenu`, the menu of a page's items. The page says which rows it has
   and what they run (`recycle_bin/menu.rs`); the list of the page's tab draws it as its own, with
   its window, keys and access keys, and what a screen reader is told.
+
+The column view's columns before the current one are drawn, dragged, dropped on and pointed at
+the same way (`Explorer::pointed_at`), but nothing is selected in them: a click there goes to the
+item, so they have no marquee, no check boxes and no keys of their own.
 
 A list too long to sort within a frame is sorted in the background, and the page goes on with the
 one it has (`arke_core::pace::Pace` says which).

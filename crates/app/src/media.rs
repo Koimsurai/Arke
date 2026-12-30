@@ -2514,6 +2514,39 @@ impl MediaStore {
         self.pins.want(view, true, keys);
     }
 
+    /// The pictures of the items `view`'s list draws, by the items' `keys`: those there are
+    /// already ([`Self::picture`]). The others are asked for ([`Self::want`]), and after them the
+    /// ones `near` the items drawn.
+    pub(crate) fn pictures(
+        &mut self,
+        view: EntityId,
+        keys: &[Option<MediaKey>],
+        near: impl IntoIterator<Item = MediaKey>,
+        cx: &mut Context<Self>,
+    ) -> Vec<Option<ItemPicture>> {
+        let wanted = keys.iter().flatten().cloned().chain(near).collect();
+        self.want(view, wanted, cx);
+        self.pictures_there(keys)
+    }
+
+    /// [`Self::pictures`] of a list beside `view`'s main one, asked for after it
+    /// ([`Self::want_side`]).
+    pub(crate) fn side_pictures(
+        &mut self,
+        view: EntityId,
+        keys: &[Option<MediaKey>],
+        cx: &mut Context<Self>,
+    ) -> Vec<Option<ItemPicture>> {
+        self.want_side(view, keys.iter().flatten().cloned().collect(), cx);
+        self.pictures_there(keys)
+    }
+
+    fn pictures_there(&self, keys: &[Option<MediaKey>]) -> Vec<Option<ItemPicture>> {
+        keys.iter()
+            .map(|key| key.as_ref().and_then(|key| self.picture(key)))
+            .collect()
+    }
+
     /// Ends the frame once the update under way is done. Not now: this runs while a window draws,
     /// and `drop_image` skips the window being updated, so its GPU atlas would keep every freed
     /// thumbnail.

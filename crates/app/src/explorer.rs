@@ -133,7 +133,7 @@ mod view;
 mod viewopts;
 
 pub(crate) use dnd::{
-    Added, DragPreview, DraggedFiles, DraggingOutside, DropPlace, Edges, FileDrag, Look,
+    Added, DraggedFiles, DraggingOutside, DragsFiles, DropPlace, Edges, FileDrag, Look,
     PendingDragOut, PendingDrop, RecycledDrag, RightDrag, ScrollAxis, ShelfDrag, TakesDrops,
     clear_drop_hover, decide_other, drop_over, edge_scroller, end_list_drag, favorite_leaves_at,
     forget_shortcuts, hovered_at, in_drop_folder, keys_changed_mid_drag, landing, landing_on,
@@ -142,7 +142,8 @@ pub(crate) use dnd::{
 };
 #[cfg(test)]
 pub(crate) use dnd::{
-    ListDragStart, decide_for_test, drop_for_test, drop_hover_for_test, landed_for_test,
+    DragPreview, ListDragStart, decide_for_test, drop_for_test, drop_hover_for_test,
+    landed_for_test,
 };
 pub(crate) use facts::fixed_by_path;
 pub(crate) use icons::IconSize;
@@ -221,8 +222,8 @@ pub(crate) use view::decor::{Decoration, Marks};
 pub(crate) use view::list::grid_columns;
 // What every list of items is built from.
 pub(crate) use view::shells::{
-    has_ring, item_list, row_height, row_shell, scrolled, tile_line, tile_name, tile_shell,
-    tile_visual,
+    has_ring, item_list, pages_beside, row_height, row_shell, scrolled, tile_line, tile_name,
+    tile_shell, tile_visual,
 };
 pub(crate) use view::toasts::{error_toast_keyed, toast_width};
 

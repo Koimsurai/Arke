@@ -27,7 +27,7 @@ use super::sidebar::{Sidebar, SidebarAction, section_menu};
 use super::sidebar_keys::NavRow;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
-use crate::explorer::{DragPreview, DraggedFiles, ShelfDrag, TakesDrops as _};
+use crate::explorer::{DraggedFiles, DragsFiles as _, ShelfDrag, TakesDrops as _};
 use crate::settings::SidebarSection;
 use crate::shelf::{ShelfItem, ShelfStore};
 use crate::theme;
@@ -328,10 +328,7 @@ impl Sidebar {
                     kind,
                 },
             );
-            header = header.on_drag(dragged, |dragged, grab, _, cx| {
-                let preview = DragPreview::start(dragged, grab, cx);
-                cx.new(|_| preview)
-            });
+            header = header.drags_files(dragged);
         }
         let mut out = vec![header.into_any_element()];
         if !self.shelf_open {

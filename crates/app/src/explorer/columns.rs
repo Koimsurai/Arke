@@ -42,19 +42,21 @@ use arke_core::filetype::FileKind;
 use arke_core::path::JoinName as _;
 use arke_core::{DeltaOutcome, DirModel, DirService, Entry, IoEvent, NavKind, service};
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, ElementId, Entity, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, ScrollHandle, ScrollStrategy, SharedString, Stateful,
-    UniformListScrollHandle, Window, div, point, prelude::*, px, svg,
+    AnyElement, ClickEvent, Context, Div, ElementId, MouseButton, MouseDownEvent, Pixels,
+    ScrollHandle, ScrollStrategy, SharedString, Stateful, UniformListScrollHandle, Window, div,
+    point, prelude::*, px, svg,
 };
 
+use super::checks::item_group;
 use super::drop_policy::Role;
-use super::enter::{into_zip, is_zip};
+use super::enter::into_zip;
 use super::hover_info::Spot;
-use super::view::cells::{RenamePlace, name_cell, rename_box_h};
+use super::view::cells::{RenamePlace, name_cell, rename_box_h, row_wash};
 use super::view::decor::{Decoration, Marks};
+use super::view::shells::row_shell;
 use super::{
-    AppEvent, DragPreview, DraggedFiles, DropPlace, Explorer, HoverList as _, Look,
-    TakesDrops as _, ViewMode, layout,
+    AppEvent, DraggedFiles, DragsFiles as _, DropPlace, Explorer, Look, TakesDrops, ViewMode,
+    layout,
 };
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -65,9 +67,6 @@ use crate::settings::KeepsUnknownKeys;
 use crate::shell::{Place, PlaceKind};
 use crate::splitter::{DragEnd, Splitter};
 use crate::theme;
-
-/// A row's answer to the drag over it, for its highlight ([`Look::Told`]).
-type Told = Rc<Cell<bool>>;
 
 /// Default width of the columns left of the current one
 pub(super) fn parent_w() -> gpui::Pixels {
@@ -527,25 +526,20 @@ impl Explorer {
         }
     }
 
-    /// Right press on an item of a level (#2593): its menu, as [`Self::on_row_right_down`] opens
-    /// a list row's.
-    fn on_level_right_down(
+    /// Right press on row `ix` of `level`'s column (#2593): its item's menu, as
+    /// [`Self::on_row_right_down`] opens a list row's.
+    pub(super) fn on_level_right_down(
         &mut self,
-        dir: PathBuf,
-        name: Arc<str>,
+        (level, ix): (usize, usize),
         event: &MouseDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        cx.stop_propagation();
-        if self.renaming.is_some() || self.stop_sticking(cx) {
-            return;
-        }
-        window.focus(&self.list_focus, cx);
-        self.press.hover_pick.clear();
-        self.pick_in_level(dir, name);
-        self.note_right_press(event.position, cx);
-        self.make_early_menu(event.modifiers.shift, cx);
+        let item = (self.column_view.levels.get(level))
+            .and_then(|column| Some(&column.listing.as_ref()?.model))
+            .and_then(|model| Some((model.path.clone(), Arc::clone(&model.entries.get(ix)?.name))));
+        let Some((dir, name)) = item else { return };
+        self.on_right_down(|this| this.pick_in_level(dir, name), event, window, cx);
     }
 
     /// Starts listing and watching `dir` for its level's column.
@@ -703,84 +697,59 @@ impl Explorer {
             .filter(|p| matches!(p.kind, PlaceKind::Drive { .. }))
     }
 
+    /// `dir` as a place in a column to drop on: into it, as into a folder row of the list.
+    fn column_place(dir: PathBuf, cx: &Context<Self>) -> DropPlace {
+        DropPlace::folder(dir, Role::Column, Self::drop_tab(cx))
+    }
+
     /// Row `ix` of `level`'s column, drawn as the current column's rows are: as high, so the rows
-    /// of all columns line up, as wide as its column, and with their highlight
-    /// ([`row_wash`](super::view::cells::row_wash)). `marked`: what the path goes on to, in the
-    /// neutral selection color, for the focus is in the current column. `picked`: it is what the
-    /// commands are for ([`Self::level_pick`]), selected like a row of the current column, and
-    /// whether the list has the keyboard. `told` says whether the highlight shows a drag over it
-    /// ([`accept_drops`]).
+    /// of all columns line up, as wide as its column, and with their highlight. `marked`: what the
+    /// path goes on to, in the neutral selection color, for the focus is in the current column.
+    /// `picked`: it is what the commands are for ([`Self::level_pick`]), selected like a row of the
+    /// current column, and whether the list has the keyboard. `place`: where a drop on it goes, if
+    /// it takes any.
     fn level_row(
         &self,
         level: usize,
         (part, ix): (&'static str, usize),
-        marked: bool,
-        picked: Option<bool>,
-        told: &Told,
+        (marked, picked): (bool, Option<bool>),
+        place: Option<DropPlace>,
     ) -> Stateful<Div> {
         let up = self.column_view.above() - level;
-        let group = SharedString::from(format!("level-{level}-{ix}"));
-        let told = Some(Rc::clone(told));
+        // The row's answer to the drag over it, for its highlight.
+        let told = place.is_some().then(|| Rc::new(Cell::new(false)));
+        let place = place.map(|place| place.look(told.clone().map_or(Look::Not, Look::Told)));
         let selected = marked || picked.is_some();
         let focused = picked == Some(true);
-        let wash = super::view::cells::row_wash(ix, &group, selected, false, focused, told)
+        let wash = row_wash(ix, &item_group(ix), selected, false, focused, told)
             .when(marked && picked.is_none(), |d| d.bg(theme::selection()));
-        div()
+        let row = div()
             .id((part, ix))
             .debug_selector(move || level_selector(up, &format!("{part}-{ix}")))
-            .group(group)
-            .relative()
             .w_full()
-            .h(self.row_height())
             .px(theme::s_8())
-            .flex()
-            .items_center()
-            .gap(theme::s_8())
             .cursor_pointer()
-            .child(wash)
+            .when_some(place, TakesDrops::drop_target);
+        row_shell(row, ix, self.row_height(), wash).gap(theme::s_8())
     }
 
-    /// Asks for the side column's icons (queued after the middle column's) and returns the ones
-    /// already loaded.
-    fn side_images(
-        &mut self,
-        keys: &[Option<MediaKey>],
-        cx: &mut Context<Self>,
-    ) -> Vec<Option<ItemPicture>> {
-        let view = cx.entity_id();
-        let wanted: Vec<MediaKey> = keys.iter().flatten().cloned().collect();
-        self.media.update(cx, |m, cx| m.want_side(view, wanted, cx));
-        let media = self.media.read(cx);
-        keys.iter()
-            .map(|k| k.as_ref().and_then(|k| media.picture(k)))
-            .collect()
-    }
-
-    /// System icons for the .exe/.lnk/.ico files among `range` of `entries`, a level's items in
-    /// `dir`, like the middle column's, loaded after it so they don't compete.
+    /// The icons of their own of the items `range` of `entries`, a level's in `dir`, as the current
+    /// column shows them, and loaded after it so they don't compete.
     fn level_images(
-        &mut self,
+        &self,
         entries: &[Entry],
         dir: &Path,
         range: Range<usize>,
         cx: &mut Context<Self>,
     ) -> Vec<Option<ItemPicture>> {
-        if !self.media_ok(dir, cx) {
-            return Vec::new();
-        }
-        let icon_px =
-            crate::media::icon_source_px(f32::from(theme::icon()), self.measured.ui_scale);
-        let keys: Vec<Option<MediaKey>> = range
-            .map(|ix| {
-                let entry = entries.get(ix)?;
-                let path = dir.join_name(&*entry.name);
-                let key = self
-                    .media
-                    .update(cx, |media, cx| media.shown_key(path, entry, None, cx))?;
-                Some(key.with_icon_px(icon_px))
-            })
+        let read = self.media_ok(dir, cx);
+        let keys: Vec<Option<MediaKey>> = entries[range]
+            .iter()
+            .map(|entry| self.row_icon(dir, dir.join_name(&*entry.name), entry, read, cx))
             .collect();
-        self.side_images(&keys, cx)
+        let view = cx.entity_id();
+        self.media
+            .update(cx, |m, cx| m.side_pictures(view, &keys, cx))
     }
 
     /// What the items `range` of a level showing `dir` are marked with.
@@ -834,7 +803,7 @@ impl Explorer {
             .map(|(_, entry)| Arc::clone(&entry.name));
         let focused = self.list_focus.is_focused(window);
         let marks = self.level_marks(&entries, &dir, &range, cx);
-        let me = cx.entity();
+        let me = cx.weak_entity();
         let start = range.start;
         range
             .filter_map(|ix| entries.get(ix).map(|e| (ix, e)))
@@ -859,41 +828,26 @@ impl Explorer {
                 let name: Arc<str> = Arc::clone(&entry.name);
                 let parent = dir.clone();
                 // Into a folder, or a zip (#1490).
-                let drop_to = if is_dir {
+                let into = if is_dir {
                     Some(path.clone())
                 } else {
-                    is_zip(&name).then(|| into_zip(&path)).flatten()
+                    into_zip(&path)
                 };
-                // Through a shortcut, into the folder it leads to (#1786).
-                let shortcut = (!is_dir)
-                    .then(|| DropPlace::shortcut(&path, Some(&dir), Self::drop_tab(cx)))
-                    .flatten();
+                let place = match into {
+                    Some(into) => Some(Self::column_place(into, cx)),
+                    // Through a shortcut, into the folder it leads to (#1786).
+                    None => DropPlace::shortcut(&path, Some(&dir), Self::drop_tab(cx)),
+                };
                 // The folder shown on the right is marked.
-                let told = Told::default();
                 let is_picked = picked.as_ref() == Some(&name);
-                self.level_row(level, ("row", ix), current, is_picked.then_some(focused), &told)
-                    .map(|row| Self::with_level_menu(row, (dir.clone(), Arc::clone(&name)), cx))
+                let look = (current, is_picked.then_some(focused));
+                self.level_row(level, ("row", ix), look, place)
+                    .map(|row| Self::pointed_at(row, spot, cx))
                     .a11y_item(ix, current || is_picked, false, || {
                         crate::a11y::item_label(&shown, &decor.spoken_tags())
                     })
                     // Its item drags like a list row's (#525).
-                    .on_drag(
-                        DraggedFiles::from_level(me.downgrade(), level, ix),
-                        |dragged, grab, _, cx| {
-                            let preview = DragPreview::start(dragged, grab, cx);
-                            cx.new(|_| preview)
-                        },
-                    )
-                    .on_mouse_move(cx.listener(
-                        move |this, event: &gpui::MouseMoveEvent, window, cx| {
-                            this.hover_info_moved(spot, event, window, cx);
-                        },
-                    ))
-                    .on_hover(cx.listener(move |this, over: &bool, _, cx| {
-                        if !*over {
-                            this.hover_info_left(spot, cx);
-                        }
-                    }))
+                    .drags_files(DraggedFiles::from_level(me.clone(), level, ix))
                     .map(|row| decor.dress(row))
                     .child(decor.visual(
                         entry,
@@ -902,14 +856,7 @@ impl Explorer {
                         self.measured.ui_scale,
                     ))
                     .child(self.level_name(entry, &dir, &decor, cx))
-                    .when(is_dir, |d| d.child(chevron()))
-                    .when_some(shortcut, |d, place| {
-                        d.drop_target(place.look(Look::Told(Rc::clone(&told))))
-                    })
-                    // A folder here takes drops like a folder row in the list.
-                    .when_some(drop_to, |d, dest| {
-                        accept_drops(d, dest, Role::Column, Look::Told(told), &me)
-                    })
+                    .children(Self::column_row_tail(entry))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         if is_dir {
                             // Sibling folder: go there. It is what was clicked, so the keyboard
@@ -926,60 +873,28 @@ impl Explorer {
             .collect()
     }
 
-    /// `row` of the item `name` in `dir` with the right button's part: a press picks the item, and
-    /// the menu comes on release.
-    fn with_level_menu(
-        row: Stateful<Div>,
-        (dir, name): (PathBuf, Arc<str>),
-        cx: &Context<Self>,
-    ) -> Stateful<Div> {
-        row.on_mouse_down(
-            MouseButton::Right,
-            cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                this.on_level_right_down(dir.clone(), Arc::clone(&name), event, window, cx);
-            }),
-        )
-        // What the window-wide listener doesn't hear yet, as on a list row.
-        .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
-            this.right_press_moved(event, window, cx);
-        }))
-        .on_mouse_up(
-            MouseButton::Right,
-            cx.listener(|this, event: &MouseUpEvent, window, cx| {
-                if !cx.has_global::<super::RightDrag>() {
-                    this.right_press_released(event.position, window, cx);
-                }
-            }),
-        )
-    }
-
     /// The name of `entry` in the level on `dir`, with its tags, or the box while it is renamed.
-    fn level_name(&self, entry: &Entry, dir: &Path, decor: &Decoration, cx: &Context<Self>) -> Div {
+    fn level_name(
+        &self,
+        entry: &Entry,
+        dir: &Path,
+        decor: &Decoration,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let rename = self
             .renaming
             .as_ref()
             .filter(|r| r.name == entry.name && r.level.as_deref() == Some(dir))
             .map(|r| (r.input.clone(), r.problem));
-        let cell = div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .items_center()
-            .gap(theme::s_6());
-        if rename.is_some() {
-            cell.child(name_cell(
-                entry,
-                rename,
-                decor.name_text(),
-                RenamePlace::Row,
-                None,
-                rename_box_h(self.row_height()),
-                None,
-            ))
-        } else {
-            cell.child(div().min_w_0().truncate().child(decor.name_text()))
-                .children(Self::row_tags(decor, false, cx))
-        }
+        name_cell(
+            entry,
+            rename,
+            decor.name_text(),
+            RenamePlace::Row,
+            None,
+            rename_box_h(self.row_height()),
+            Self::row_tags(decor, false, cx),
+        )
     }
 
     /// Rows of the drives (#523), `level`'s column: like folder rows, with the sidebar's drive
@@ -1005,7 +920,6 @@ impl Explorer {
                 .collect()
         };
         let width = self.parent_column_drawn();
-        let me = cx.entity();
         let start = range.start;
         drives
             .into_iter()
@@ -1015,9 +929,8 @@ impl Explorer {
                 let cut = name_width(window, &label) > width - parent_row_chrome(true);
                 let (open, menu_of) = (root.clone(), root.clone());
                 let tip = label.clone();
-                let told = Told::default();
-                let row = self
-                    .level_row(level, ("drive", ix), current, None, &told)
+                let place = Self::column_place(root.clone(), cx);
+                self.level_row(level, ("drive", ix), (current, None), Some(place))
                     // A drive's menu is the one it has in the sidebar.
                     .on_mouse_down(
                         MouseButton::Right,
@@ -1041,8 +954,7 @@ impl Explorer {
                         theme::text_muted(),
                     ))
                     .child(div().flex_1().min_w_0().truncate().child(label))
-                    .child(chevron());
-                accept_drops(row, root, Role::Column, Look::Told(told), &me)
+                    .child(chevron())
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.browse_to(open.clone(), None, cx);
                     }))
@@ -1172,9 +1084,11 @@ impl Explorer {
             (Some(listing), _) => {
                 let dir = &listing.model.path;
                 // The empty space takes drops for the folder the column shows, like the list's
-                // own.
-                let me = cx.entity();
-                let column = accept_drops(column, dir.clone(), Role::Column, Look::Not, &me);
+                // own, and shows nothing of it either.
+                let blank = Self::column_place(dir.clone(), cx)
+                    .not_for_favorites()
+                    .look(Look::Not);
+                let column = column.drop_target(blank);
                 if let Some(failed) = &listing.failed {
                     return level_failed(column, up, dir, &failed.reason);
                 }
@@ -1469,31 +1383,6 @@ impl Explorer {
             }))
             .render(hit, line)
     }
-}
-
-/// Makes `d` take drops into `dest`, as the drop policy says for `role`, with the list's own
-/// functions: the same move or copy, drop menu, undo and card label as a folder row or the list's
-/// background. `look`: what shows that a drag `dest` takes is over it: a column's row tells its
-/// highlight ([`Explorer::level_row`]), the empty space shows nothing, like the list's.
-pub(super) fn accept_drops<E: InteractiveElement>(
-    d: E,
-    dest: PathBuf,
-    role: Role,
-    look: Look,
-    target: &Entity<Explorer>,
-) -> E {
-    let place = DropPlace::folder(
-        dest,
-        role,
-        crate::spring::Target::Explorer(target.downgrade()),
-    );
-    // The column's blank space is a list's, as the list's own (`DropPlace::not_for_favorites`).
-    let place = if matches!(look, Look::Not) {
-        place.not_for_favorites()
-    } else {
-        place
-    };
-    d.drop_target(place.look(look))
 }
 
 /// What tests find a part of a level's column by: the parent's is `parent-…`, one `up` levels above

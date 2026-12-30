@@ -19,7 +19,8 @@ use arke_core::path::{JoinName as _, NameError};
 use arke_core::{Entry, NavKind, SearchHit};
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, KeyBinding, MouseButton,
-    MouseDownEvent, Overflow, Pixels, RenderImage, SharedString, Window, div, prelude::*, px, svg,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Overflow, Pixels, RenderImage, SharedString,
+    Stateful, Window, div, prelude::*, px, svg,
 };
 
 use super::super::checks::{in_row, item_group, on_tile};
@@ -30,7 +31,7 @@ use super::super::search_select::rel_entry;
 use super::super::similar::hit_at_row;
 use super::super::tagging::{TagDrag, carried, tag_over};
 use super::super::{
-    DragPreview, DraggedFiles, DropPlace, ErrorAction, Explorer, GoUp, HoverList as _, Look,
+    DraggedFiles, DragsFiles as _, DropPlace, ErrorAction, Explorer, GoUp, HoverList as _, Look,
     MarqueeList as _, PointList as _, TypedList as _, ViewMode, ZoomList as _, on_steps,
 };
 use super::accept_drops_into;
@@ -42,7 +43,8 @@ use super::cells::{
 use super::decor::Decoration;
 use super::name_text::NameText;
 use super::shells::{
-    has_ring, item_list, row_shell, scrolled, tile_line, tile_name, tile_shell, tile_visual,
+    has_ring, item_list, pages_beside, row_shell, scrolled, tile_line, tile_name, tile_shell,
+    tile_visual,
 };
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -435,18 +437,10 @@ impl Explorer {
         // While a marquee drawn from this item is under way, it drags nothing. While the pointer
         // carries a tag, a press held down sticks it on what it is drawn over.
         let drags = self.row_drags(ix) && carried(cx).is_none();
-        div()
+        let item = div()
             .id(ix)
             // Drag: the selected items (or just this one)
-            .when(drags, |d| {
-                d.on_drag(
-                    DraggedFiles::from_list(source, ix),
-                    |dragged, grab, _, cx| {
-                        let preview = DragPreview::start(dragged, grab, cx);
-                        cx.new(|_| preview)
-                    },
-                )
-            })
+            .when(drags, |d| d.drags_files(DraggedFiles::from_list(source, ix)))
             // Click without drag: in a multi-selection, select only this item (with Ctrl, take it
             // out).
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
@@ -484,38 +478,63 @@ impl Explorer {
                 cx.listener(move |this, event: &MouseDownEvent, _, cx| {
                     this.on_row_middle_down(ix, event.modifiers.control, cx);
                 }),
-            )
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                    this.on_row_right_down(ix, event, window, cx);
-                }),
-            )
-            // The first moves of a right drag, before the window-wide listener exists.
-            .on_mouse_move(cx.listener(move |this, event: &gpui::MouseMoveEvent, window, cx| {
+            );
+        Self::pointed_at(item, Spot::List(ix), cx)
+    }
+
+    /// `item`, drawn for the item at `spot` of the list or of a column before the current one, with
+    /// what the pointer does there besides pressing the left button: the menu and the right drag,
+    /// the tip, and in the list picking what it rests on.
+    pub(in crate::explorer) fn pointed_at(
+        item: Stateful<Div>,
+        spot: Spot,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        item.on_mouse_down(
+            MouseButton::Right,
+            cx.listener(
+                move |this, event: &MouseDownEvent, window, cx| match spot {
+                    Spot::List(ix) => this.on_row_right_down(ix, event, window, cx),
+                    Spot::Level(level, ix) => {
+                        this.on_level_right_down((level, ix), event, window, cx);
+                    }
+                },
+            ),
+        )
+        // The first moves of a right drag, before the window-wide listener exists.
+        .on_mouse_move(
+            cx.listener(move |this, event: &MouseMoveEvent, window, cx| {
                 if this.right_press.is_some() {
                     this.right_press_moved(event, window, cx);
                 }
                 // Single-click mode: resting on the item selects it (#46).
-                this.on_row_pointer_move(ix, event, window, cx);
-                this.hover_info_moved(Spot::List(ix), event, window, cx);
-                this.stick_stroke(ix, event, cx);
-            }))
-            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                if !*hovered {
-                    this.on_row_pointer_left(ix);
-                    this.hover_info_left(Spot::List(ix), cx);
+                if let Spot::List(ix) = spot {
+                    this.on_row_pointer_move(ix, event, window, cx);
                 }
-            }))
-            // Released on the item before the window-wide listener exists (a quick tap).
-            .on_mouse_up(
-                MouseButton::Right,
-                cx.listener(move |this, event: &gpui::MouseUpEvent, window, cx| {
-                    if !cx.has_global::<super::super::RightDrag>() {
-                        this.right_press_released(event.position, window, cx);
-                    }
-                }),
-            )
+                this.hover_info_moved(spot, event, window, cx);
+                if let Spot::List(ix) = spot {
+                    this.stick_stroke(ix, event, cx);
+                }
+            }),
+        )
+        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+            if *hovered {
+                return;
+            }
+            if let Spot::List(ix) = spot {
+                this.on_row_pointer_left(ix);
+            }
+            this.hover_info_left(spot, cx);
+        }))
+        // Released on the item before the window-wide listener exists (a quick tap).
+        .on_mouse_up(
+            MouseButton::Right,
+            cx.listener(|this, event: &MouseUpEvent, window, cx| {
+                if !cx.has_global::<super::super::RightDrag>() {
+                    this.right_press_released(event.position, window, cx);
+                }
+            }),
+        )
     }
 
     /// The name and badges in a Details row's Name column. The compare badge and the cloud glyph
@@ -708,23 +727,11 @@ impl Explorer {
             })
         };
         let keys: Vec<Option<MediaKey>> = range.clone().map(key).collect();
-        // A page ahead, then a page back (scrolling back finds them still decoded).
-        let prefetch_end = (range.end + range.len()).min(entries.len());
-        let prefetch_start = range.start.saturating_sub(range.len());
-        let wanted: Vec<MediaKey> = keys
-            .iter()
-            .flatten()
-            .cloned()
-            .chain((range.end..prefetch_end).filter_map(key))
-            .chain((prefetch_start..range.start).rev().filter_map(key))
-            .collect();
+        let near = pages_beside(&range, entries.len()).filter_map(key);
         let view = cx.entity_id();
-        self.media.update(cx, |m, cx| m.want(view, wanted, cx));
-        let media = self.media.read(cx);
         // A thumbnail decoded for another icon size stands in until this size's arrives.
-        keys.iter()
-            .map(|k| k.as_ref().and_then(|k| media.picture(k)))
-            .collect()
+        self.media
+            .update(cx, |m, cx| m.pictures(view, &keys, near, cx))
     }
 
     /// What the shortcuts and symbolic links among the `wanted` items of `entries` show for what

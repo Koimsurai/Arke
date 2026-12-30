@@ -29,7 +29,7 @@ use crate::a11y::{self, A11yExt as _};
 use crate::assets::Icon;
 use crate::components::{Button, ButtonVariant, IconButton, IconButtonSize};
 use crate::explorer::{
-    DragPreview, DraggedFiles, OnRelease, ShelfDrag, TakesDrops as _, kind_icon, path_icon,
+    DraggedFiles, DragsFiles as _, OnRelease, ShelfDrag, TakesDrops as _, kind_icon, path_icon,
     press_selection, release_selection,
 };
 use crate::folder_icon::folder_icon;
@@ -607,11 +607,7 @@ impl Sidebar {
                     view.downgrade(),
                     self.shelf_drag_from(item, selected),
                 );
-                row.on_drag(dragged, |dragged, grab, _, cx| {
-                    let preview = DragPreview::start(dragged, grab, cx);
-                    cx.new(|_| preview)
-                })
-                .into_any_element()
+                row.drags_files(dragged).into_any_element()
             }
             _ => row.into_any_element(),
         }

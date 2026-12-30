@@ -67,6 +67,14 @@ pub(crate) fn row_height(density: Density, split: bool) -> Pixels {
     }
 }
 
+/// The items a page after the ones at `drawn` of a list of `len`, then those a page before,
+/// nearest first: their pictures are loaded next, so scrolling either way finds them.
+pub(crate) fn pages_beside(drawn: &Range<usize>, len: usize) -> impl Iterator<Item = usize> {
+    let ahead = drawn.end..(drawn.end + drawn.len()).min(len);
+    let back = drawn.start.saturating_sub(drawn.len())..drawn.start;
+    ahead.chain(back.rev())
+}
+
 /// Whether the item the cursor is on has its ring: not when it is all that is selected (`chosen`
 /// items are), which its selection background says already.
 pub(crate) const fn has_ring(at_cursor: bool, selected: bool, chosen: usize) -> bool {

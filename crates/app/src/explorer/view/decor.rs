@@ -18,7 +18,7 @@
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::ops::Range;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -287,8 +287,6 @@ impl Explorer {
         hits: &[Entry],
         cx: &mut Context<Self>,
     ) -> Vec<Option<ItemPicture>> {
-        let icon_px =
-            crate::media::icon_source_px(f32::from(theme::icon()), self.measured.ui_scale);
         // Hits of a search of the whole PC (no root) are on any drive, the others on one.
         let allowed = (!root.as_os_str().is_empty()).then(|| self.media_ok(root, cx));
         let keys: Vec<Option<MediaKey>> = hits
@@ -299,22 +297,33 @@ impl Explorer {
                 // for its icon would download it: there only the folder shown is sure.
                 let sure = !is_nested(hit) || !self.in_cloud(&path);
                 let read = sure && allowed.unwrap_or_else(|| self.media_ok(&path, cx));
-                let key = if read {
-                    self.media
-                        .update(cx, |media, cx| media.shown_key(path, hit, None, cx))
-                } else {
-                    MediaKey::unread(root, hit, false)
-                };
-                key.map(|key| key.with_icon_px(icon_px))
+                self.row_icon(root, path, hit, read, cx)
             })
             .collect();
-        let wanted: Vec<MediaKey> = keys.iter().flatten().cloned().collect();
         let view = cx.entity_id();
-        self.media.update(cx, |m, cx| m.want(view, wanted, cx));
-        let media = self.media.read(cx);
-        keys.iter()
-            .map(|key| key.as_ref().and_then(|key| media.picture(key)))
-            .collect()
+        self.media
+            .update(cx, |m, cx| m.pictures(view, &keys, None, cx))
+    }
+
+    /// The icon of its own that the row of `entry`, at `path` in or below `root`, shows once it is
+    /// loaded. Only if the file may be `read` for it, otherwise its type's, which reads no file.
+    pub(in crate::explorer) fn row_icon(
+        &self,
+        root: &Path,
+        path: PathBuf,
+        entry: &Entry,
+        read: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<MediaKey> {
+        let key = if read {
+            self.media
+                .update(cx, |media, cx| media.shown_key(path, entry, None, cx))
+        } else {
+            MediaKey::unread(root, entry, false)
+        };
+        let side = f32::from(theme::icon());
+        let px = crate::media::icon_source_px(side, self.measured.ui_scale);
+        key.map(|key| key.with_icon_px(px))
     }
 
     /// Which of the search hits are cut and not pasted yet: each is asked with its own folder,

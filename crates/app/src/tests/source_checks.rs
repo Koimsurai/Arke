@@ -890,8 +890,8 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
     (
         "explorer/path_bar.rs",
         0,
-        2,
-        "the path bar: \"...\", and a folder in the bar or its menu",
+        3,
+        "the path bar: \"...\", a folder in the bar, and one in the menu a drag opens",
     ),
     ("explorer/view.rs", 0, 1, "the list's background"),
     (

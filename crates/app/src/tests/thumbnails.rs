@@ -1658,6 +1658,34 @@ fn network_folders_get_no_thumbnails_or_system_icons(cx: &mut TestAppContext) {
     );
 }
 
+/// The columns before the current one show Windows' icon for a type Arke has none for, as the
+/// current one does: also in a network location whose files are left unread.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "UNC paths")]
+fn the_columns_before_the_current_one_have_its_type_icons(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"\\nas\share\cad",
+        vec![dir("sub"), file("roof.dwg", 100), file("app.exe", 100)],
+    );
+    fs.insert_dir(r"\\nas\share\cad\sub", Vec::new());
+    fs.insert_dir(r"C:\w", Vec::new());
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\w");
+    wait_until(cx, &view, "load", loaded(r"C:\w"));
+    set_network_thumbnails(cx, false);
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(r"\\nas\share\cad\sub"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "share", loaded(r"\\nas\share\cad\sub"));
+    cx.dispatch_action(crate::explorer::ViewColumns);
+    draw_with_clock(cx, "the icon of the parent column's drawing", |cx| {
+        loaded_media(&view, cx) == [(PathBuf::from("*.dwg"), MediaKind::SystemIcon)]
+    });
+    assert_eq!(*shell.type_icons.lock(), ["dwg"]);
+    assert!(shell.icons.lock().is_empty(), "no file there is read");
+}
+
 /// Sets "Thumbnails on network locations" (the tests below ask for it explicitly: they are about
 /// how it works, not about its default).
 fn set_network_thumbnails(cx: &mut VisualTestContext, on: bool) {

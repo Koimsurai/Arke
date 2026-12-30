@@ -557,23 +557,17 @@ impl Explorer {
                 })
                 .collect()
         };
-        let wanted: Vec<MediaKey> = keys
-            .iter()
-            .flatten()
-            .cloned()
-            .chain(ahead.iter().filter_map(|&ix| key(ix)))
-            .collect();
+        let near = ahead.iter().filter_map(|&ix| key(ix));
         let view = cx.entity_id();
-        self.media.update(cx, |m, cx| m.want(view, wanted, cx));
-        let media = self.media.read(cx);
-        keys.iter()
-            .zip(&was)
-            .map(|(k, was)| {
-                k.as_ref()
-                    .and_then(|k| media.picture(k))
-                    .or_else(|| was.as_ref().and_then(|w| media.picture(w)))
-            })
-            .collect()
+        self.media.update(cx, |m, cx| {
+            let mut pictures = m.pictures(view, &keys, near, cx);
+            for (picture, was) in pictures.iter_mut().zip(&was) {
+                if picture.is_none() {
+                    *picture = was.as_ref().and_then(|was| m.picture(was));
+                }
+            }
+            pictures
+        })
     }
 
     /// The timeline bar: the period at the top of the screen, a button opening the jump list (the

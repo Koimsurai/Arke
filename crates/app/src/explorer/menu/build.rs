@@ -42,6 +42,25 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let pick = |this: &mut Self| {
+            if this.item_selected(ix) {
+                this.similar.unfocus();
+                this.set_current_cursor(Some(ix));
+            } else {
+                this.pick_only(ix);
+            }
+        };
+        self.on_right_down(pick, event, window, cx);
+    }
+
+    /// Right press on an item that `pick` makes the one the menu is for.
+    pub(in crate::explorer) fn on_right_down(
+        &mut self,
+        pick: impl FnOnce(&mut Self),
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         cx.stop_propagation();
         // Lets go of the tag the pointer carries, and nothing else.
         if self.renaming.is_some() || self.stop_sticking(cx) {
@@ -50,12 +69,7 @@ impl Explorer {
         window.focus(&self.list_focus, cx);
         // This press decides what the menu is for; a pending point-to-select must not (#935).
         self.press.hover_pick.clear();
-        if self.item_selected(ix) {
-            self.similar.unfocus();
-            self.set_current_cursor(Some(ix));
-        } else {
-            self.pick_only(ix);
-        }
+        pick(self);
         // The menu opens on release (`right_press_released`), so the press can still become a
         // right-button drag. It is made now, so what it reads from Windows is under way (#278).
         self.note_right_press(event.position, cx);

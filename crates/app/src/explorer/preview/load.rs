@@ -957,7 +957,11 @@ impl PreviewPane {
             }
             same_item = true;
         }
-        if !same_item {
+        if same_item {
+            // A picture that couldn't be loaded for the zoom may be whole now.
+            let zoom = &mut self.previewer.zoom;
+            zoom.full_asked = zoom.full.is_some();
+        } else {
             // New item: reset "actual size" to fit.
             self.reset_zoom(cx);
         }

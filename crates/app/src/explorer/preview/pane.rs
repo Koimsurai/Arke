@@ -281,6 +281,12 @@ impl PreviewPane {
     pub(crate) fn split_held(&self) -> bool {
         self.previewer.dragging()
     }
+
+    /// The picture zoomed in Quick Look is drawn from its own pixels, not from the preview's.
+    #[cfg(test)]
+    pub(crate) fn zoomed_sharp(&self) -> bool {
+        self.previewer.zoom.on && self.previewer.zoom.full.is_some()
+    }
 }
 
 /// The preview pane's and Quick Look's own state: the read in flight, the boundary under the

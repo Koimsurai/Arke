@@ -548,7 +548,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   inside it changed, and on a hard disk folder sizes and thumbnails read one at a time.
 - File operations show their progress on Arke's taskbar button, yellow while one waits for your
   answer. One that took more than 10 seconds ends with a Windows notification while you are in
-  another program.
+  another program. The button in the title row lists them all, with Undo and Retry, and gets a dot
+  only when one failed or took a while; what was done is cleared from it once the last window
+  closes.
 - Taskbar jump list, safe USB eject, system tray, settings backup. x64 and ARM64 builds, both tested
   on real hardware.
 

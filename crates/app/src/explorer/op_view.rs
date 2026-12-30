@@ -13,15 +13,16 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, ClickEvent, Context, MouseDownEvent, SharedString, Transformation, Window,
-    anchored, deferred, div, prelude::*, px, radians, svg,
+    AnyElement, App, ClickEvent, Context, ListAlignment, ListSizingBehavior, ListState,
+    MouseDownEvent, SharedString, Transformation, Window, anchored, deferred, div, prelude::*, px,
+    radians, svg,
 };
 
 use super::Explorer;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::click_away;
-use crate::op_center::{JobState, OpCenter, TitleParts};
+use crate::op_center::{Job, JobState, OpCenter, TitleParts};
 use crate::shell::OpProgress;
 use crate::theme;
 use crate::workspace::TooltipBelowExt as _;
@@ -120,8 +121,35 @@ struct Row {
     failures: Option<crate::shell::FailureList>,
     /// Waiting in the queue, or for the user's answer: nothing is done yet.
     waits: bool,
-    /// Its card offers Pause, or Resume while `true` ([`crate::op_center::Job::can_pause`]).
+    /// Its card offers Pause, or Resume while `true` ([`Job::can_pause`]).
     pause: Option<bool>,
+}
+
+impl Row {
+    fn of(job: &Job, cx: &App) -> Self {
+        Self {
+            id: job.id,
+            icon: crate::op_center::op_icon(job.verb),
+            title: job.title_parts(),
+            detail: job.detail(),
+            state: job.state.clone(),
+            fraction: job.fraction(),
+            stopping: job.progress.cancel.load(Ordering::Relaxed),
+            progress: Arc::clone(&job.progress),
+            undo: job
+                .undo
+                .filter(|id| crate::explorer::UndoHistory::has(cx, *id)),
+            redo: job
+                .redo
+                .filter(|id| crate::explorer::RedoStack::has(cx, *id)),
+            retry: job.retry.is_some(),
+            // Approved, it runs like any job.
+            admin: job.admin_shown().cloned(),
+            failures: job.failures.clone(),
+            waits: job.queued() || job.asks(),
+            pause: job.can_pause().then(|| job.paused()),
+        }
+    }
 }
 
 /// The progress center's dropdown: whether it is open and its fade out once dismissed. Only
@@ -131,6 +159,47 @@ pub(crate) struct OpsList {
     open: bool,
     /// Just dismissed and fading out (see `motion::Leaving`).
     pub(crate) closing: Option<crate::motion::Leaving<()>>,
+    rows: Rows,
+}
+
+/// The rows of the list, newest first. Every job since a window opened is there, so only the rows
+/// in sight are drawn; they differ in height (an error's text, a list of failed items).
+struct Rows {
+    list: ListState,
+    /// The jobs `list` holds rows for: the newest one's id, and how many.
+    of: Cell<(u64, usize)>,
+}
+
+impl Default for Rows {
+    fn default() -> Self {
+        Self {
+            // What fits in the panel is measured at once: its height is the rows'.
+            list: ListState::new(0, ListAlignment::Top, panel_max_h()),
+            of: Cell::new((0, 0)),
+        }
+    }
+}
+
+impl Rows {
+    /// Takes in the jobs that came and went since the last time it was drawn.
+    fn follow(&self, jobs: &[Job]) {
+        let newest = jobs.last().map_or(0, |job| job.id);
+        let (known, count) = self.of.replace((newest, jobs.len()));
+        if (known, count) == (newest, jobs.len()) {
+            return;
+        }
+        let came = jobs.iter().rev().take_while(|job| job.id != known).count();
+        if count + came != jobs.len() {
+            self.list.reset(jobs.len());
+            return;
+        }
+        let top = self.list.logical_scroll_top();
+        self.list.splice(0..0, came);
+        // Read further down, it stays where it is; at the top, the new ones come into sight.
+        if top.item_ix == 0 && top.offset_in_item == px(0.) {
+            self.list.scroll_to(top);
+        }
+    }
 }
 
 impl OpsList {
@@ -141,15 +210,14 @@ impl OpsList {
 }
 
 impl Explorer {
-    /// The top bar's ring for the jobs `running`: its start and length, and whether all of them
-    /// are paused. Then it stands still, grey, where they got to, as their bars do.
+    /// The top bar's ring for the jobs running: its start and length, and whether all of them are
+    /// `paused`. Then it stands still, grey, where they got to, as their bars do.
     fn header_ring(
         &self,
-        running: &[&Row],
+        paused: bool,
         overall: Option<f32>,
         cx: &mut Context<Self>,
     ) -> (f32, f32, bool) {
-        let paused = running.iter().all(|row| row.pause == Some(true));
         let overall = overall.or_else(|| paused.then_some(0.));
         let (start, sweep) = self.ring_frame(overall, cx);
         (start, sweep, paused)
@@ -177,8 +245,10 @@ impl Explorer {
 
     /// Opens the list (its button, or a click on the progress toast).
     pub(super) fn open_ops(&mut self, cx: &mut Context<Self>) {
-        self.ops_list.open = true;
-        self.ops_list.closing = None;
+        self.ops_list = OpsList {
+            open: true,
+            ..OpsList::default()
+        };
         OpCenter::mark_seen(cx);
         cx.notify();
     }
@@ -189,6 +259,8 @@ impl Explorer {
         if !std::mem::take(&mut self.ops_list.open) {
             return false;
         }
+        // What ended while it was open was seen there.
+        OpCenter::mark_seen(cx);
         crate::motion::Leaving::start(self, (), |this| &mut this.ops_list.closing, cx);
         cx.notify();
         true
@@ -220,43 +292,14 @@ impl Explorer {
         if jobs.is_empty() {
             return None;
         }
-        // Newest first
-        let rows: Vec<Row> = jobs
-            .iter()
-            .rev()
-            .map(|job| Row {
-                id: job.id,
-                icon: crate::op_center::op_icon(job.verb),
-                title: job.title_parts(),
-                detail: job.detail(),
-                state: job.state.clone(),
-                fraction: job.fraction(),
-                stopping: job.progress.cancel.load(Ordering::Relaxed),
-                progress: Arc::clone(&job.progress),
-                undo: job
-                    .undo
-                    .filter(|id| crate::explorer::UndoHistory::has(cx, *id)),
-                redo: job
-                    .redo
-                    .filter(|id| crate::explorer::RedoStack::has(cx, *id)),
-                retry: job.retry.is_some(),
-                // Approved, it runs like any job.
-                admin: job.admin_shown().cloned(),
-                failures: job.failures.clone(),
-                waits: job.queued() || job.asks(),
-                pause: job.can_pause().then(|| job.paused()),
-            })
-            .collect();
-        let running: Vec<&Row> = rows
-            .iter()
-            .filter(|row| row.state == JobState::Running)
-            .collect();
+        let running: Vec<&Job> = jobs.iter().filter(|job| job.running()).collect();
         // Several running: ring shows the average; any unknown total makes it spin.
         let overall = running
             .iter()
-            .map(|row| row.fraction)
+            .map(|job| job.fraction())
             .sum::<Option<f32>>()
             .map(|sum| sum / running.len().max(1) as f32);
+        let paused = running.iter().all(|job| job.can_pause() && job.paused());
         // A card asking about permission waits on the user: the button keeps a dot until then.
         let unseen = OpCenter::unseen(cx).or_else(|| OpCenter::asking_admin(cx).then_some(false));
         let open = self.ops_list.is_open();
@@ -267,12 +310,8 @@ impl Explorer {
         };
         let busy = !running.is_empty();
         // Speed next to the ring (first running job with a known speed)
-        let speed = jobs
-            .iter()
-            .rev()
-            .filter(|job| job.running())
-            .find_map(crate::op_center::Job::speed_text);
-        let ring = busy.then(|| self.header_ring(&running, overall, cx));
+        let speed = running.iter().rev().find_map(|job| job.speed_text());
+        let ring = busy.then(|| self.header_ring(paused, overall, cx));
         let button = button(ring, unseen, open, tip, speed, cx);
         let viewport = window.viewport_size();
         // A short window: the list ends above the window's edge (and scrolls) rather than being
@@ -287,7 +326,7 @@ impl Explorer {
                 return Some(button.into_any_element());
             };
             let panel = crate::motion::leave(
-                panel(rows, max_h, cx),
+                panel(&self.ops_list.rows, max_h, cx),
                 ghost.id("op-center-leave"),
                 0.,
                 -crate::motion::NUDGE,
@@ -299,7 +338,7 @@ impl Explorer {
         });
         let scrim = click_away("op-center-scrim", viewport, close).with_priority(1);
         let panel = crate::motion::appear(
-            panel(rows, max_h, cx),
+            panel(&self.ops_list.rows, max_h, cx),
             "op-center-appear",
             0.,
             -crate::motion::NUDGE,
@@ -339,7 +378,7 @@ impl Explorer {
 
 /// Top bar button: a ring while running (`ring`: its start and length in turns, and whether every
 /// job running is paused, which greys it as their bars are), a check when done, and a dot if
-/// something finished while the list was closed.
+/// something worth a look ended while the list was closed ([`OpCenter::unseen`]).
 fn button(
     ring: Option<(f32, f32, bool)>,
     unseen: Option<bool>,
@@ -384,7 +423,7 @@ fn button(
                 .text_color(theme::text_muted())
                 .into_any_element()
         })
-        // Finished while the list was closed: dot in the top-right (red if anything failed)
+        // Dot in the top-right (red if anything failed)
         .children(unseen.filter(|_| !open).map(|failed| {
             div()
                 .absolute()
@@ -407,22 +446,36 @@ fn button(
 
 /// The open list: the header (title, "Pause queue", "Clear finished"), a hairline, then one row
 /// per job (newest first) with a hairline between rows. The header and the rows share one inset,
-/// so their left and right edges line up.
+/// so their left and right edges line up. A list too long for `max_h` scrolls under its header.
 fn panel(
-    rows: Vec<Row>,
+    rows: &Rows,
     max_h: gpui::Pixels,
     cx: &mut Context<Explorer>,
 ) -> gpui::Stateful<gpui::Div> {
-    let any_finished = rows.iter().any(|row| !row.state.unfinished());
-    let any_running = rows.iter().any(|row| row.state == JobState::Running);
+    let jobs = OpCenter::jobs(cx);
+    rows.follow(jobs);
+    let any_finished = jobs.iter().any(|job| !job.state.unfinished());
+    let any_running = jobs.iter().any(Job::running);
     let paused = crate::op_queue::paused();
-    let mut list: Vec<AnyElement> = Vec::with_capacity(rows.len() * 2);
-    for (ix, row) in rows.into_iter().enumerate() {
-        if ix > 0 {
-            list.push(rule(format!("op-center-rule-{ix}")).into_any_element());
-        }
-        list.push(job_row(ix, row, cx));
-    }
+    let row_w = panel_w() - theme::s_8() * 2.;
+    let list = gpui::list(
+        rows.list.clone(),
+        cx.processor(move |_, ix: usize, _, cx| {
+            let Some(row) = OpCenter::jobs(cx).iter().rev().nth(ix) else {
+                return gpui::Empty.into_any_element();
+            };
+            let row = Row::of(row, cx);
+            div()
+                // The list asks how tall a row is before it knows how wide it is.
+                .w(row_w)
+                .flex()
+                .flex_col()
+                .when(ix > 0, |d| d.child(rule(format!("op-center-rule-{ix}"))))
+                .child(job_row(ix, row, cx))
+                .into_any_element()
+        }),
+    )
+    .with_sizing_behavior(ListSizingBehavior::Infer);
     div()
         .id("op-center-panel")
         .debug_selector(|| "op-center-panel".to_owned())
@@ -430,7 +483,6 @@ fn panel(
         .occlude()
         .w(panel_w())
         .max_h(max_h)
-        .overflow_y_scroll()
         .p(theme::s_8())
         .flex()
         .flex_col()
@@ -441,7 +493,7 @@ fn panel(
         .text_color(theme::text())
         .child(header(any_running || paused, paused, any_finished, cx))
         .child(rule("op-center-header-rule".to_owned()).my(theme::s_4()))
-        .children(list)
+        .child(list)
 }
 
 /// The title with the queue's buttons. They are always both there, greyed out while they have

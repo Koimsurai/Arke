@@ -80,8 +80,6 @@ impl ToastDelays {
     }
 }
 
-/// Finished jobs kept
-const HISTORY_MAX: usize = 20;
 /// Progress poll interval (redraw, speed)
 const TICK: Duration = Duration::from_millis(200);
 /// Speed averages over this window
@@ -234,8 +232,7 @@ impl Job {
         self.state == JobState::Running
     }
 
-    /// It stays in the list however long the list gets, and when the finished ones are cleared:
-    /// it isn't over, or its card asks about permission and waits on the user.
+    /// It stays in the list when the finished ones are cleared: it isn't over, or its card asks about permission and waits on the user.
     fn stays(&self) -> bool {
         self.state.unfinished() || self.admin.is_some()
     }
@@ -733,7 +730,7 @@ pub(crate) struct OpCenter {
     next_id: u64,
     /// The periodic progress task is running
     ticking: bool,
-    /// Something finished while the list was closed: mark the button (`true` if anything failed)
+    /// See [`Self::unseen`].
     unseen: Option<bool>,
     /// What the windows' taskbar buttons were last told (#895): sent again only when it changes.
     taskbar: TaskbarProgress,
@@ -995,11 +992,20 @@ impl OpCenter {
             };
             center.news.finished(job, Instant::now());
             center.ended.extend(job.notice());
-            let failed = matches!(job.state, JobState::Failed(_));
-            center.unseen = Some(center.unseen.unwrap_or(false) || failed);
-            center.trim();
+            let worth_a_look = match job.state {
+                JobState::Failed(_) => Some(true),
+                // It ran long enough to show its progress: whoever waited for it may have looked
+                // away since.
+                JobState::Done { took } if took >= TOAST_DELAY => Some(false),
+                _ => None,
+            };
+            center.unseen = center.unseen.max(worth_a_look);
         });
         Self::notify_ended(cx);
+        // The last window closed while it ran.
+        if crate::resident::is_resident() {
+            Self::forget_ended(cx);
+        }
     }
 
     /// The progress of job `id` if it was cancelled and hasn't told how it ended.
@@ -1426,26 +1432,14 @@ impl OpCenter {
         Some((turn, line.to_owned()))
     }
 
-    /// Keep only the latest finished jobs.
-    fn trim(&mut self) {
-        let finished = self.jobs.iter().filter(|job| !job.stays()).count();
-        let mut drop = finished.saturating_sub(HISTORY_MAX);
-        self.jobs.retain(|job| {
-            if drop > 0 && !job.stays() {
-                drop -= 1;
-                false
-            } else {
-                true
-            }
-        });
-    }
-
     pub(crate) fn jobs(cx: &App) -> &[Job] {
         cx.try_global::<Self>()
             .map_or(&[], |center| center.jobs.as_slice())
     }
 
-    /// Finished while the list was closed and not yet seen: `Some(true)` if any failed.
+    /// A job worth a look ended since the list was last seen, which marks its button: one that
+    /// failed (`Some(true)`), or that took long enough to show its progress. One that was done at
+    /// once, or cancelled, is known to whoever did it (#1594).
     pub(crate) fn unseen(cx: &App) -> Option<bool> {
         cx.try_global::<Self>()?.unseen
     }
@@ -1463,6 +1457,19 @@ impl OpCenter {
             cx.update_global::<Self, _>(|center, _| {
                 center.jobs.retain(Job::stays);
                 center.unseen = None;
+            });
+        }
+    }
+
+    /// No window is open: the next one starts without what was done in those before, except the
+    /// jobs that failed (#1594).
+    pub(crate) fn forget_ended(cx: &mut App) {
+        if cx.has_global::<Self>() {
+            cx.update_global::<Self, _>(|center, _| {
+                center
+                    .jobs
+                    .retain(|job| job.stays() || matches!(job.state, JobState::Failed(_)));
+                center.unseen = center.unseen.filter(|failed| *failed);
             });
         }
     }
@@ -1752,39 +1759,6 @@ mod tests {
             round_eta(Duration::from_millis(200)),
             Duration::from_secs(5)
         );
-    }
-
-    #[test]
-    fn finished_history_is_capped_but_running_jobs_stay() {
-        let job = |id: u64, state: JobState| Job {
-            id,
-            verb: "op.copy",
-            subject: None,
-            progress: Arc::new(OpProgress::default()),
-            started: Instant::now(),
-            state,
-            undo: None,
-            redo: None,
-            retry: None,
-            admin: None,
-            failures: None,
-            answers: Vec::new(),
-            was_queued: false,
-            pace_from: Instant::now(),
-            stopping_since: None,
-            reported: false,
-            paused_at: None,
-            samples: VecDeque::new(),
-        };
-        let mut center = OpCenter::default();
-        center.jobs.push(job(0, JobState::Running));
-        for id in 1..=(HISTORY_MAX as u64 + 5) {
-            center.jobs.push(job(id, JobState::Cancelled));
-        }
-        center.trim();
-        assert_eq!(center.jobs.len(), HISTORY_MAX + 1);
-        assert!(center.jobs[0].running(), "running jobs are never evicted");
-        assert_eq!(center.jobs[1].id, 6, "the oldest are evicted");
     }
 
     /// A cancelled job that doesn't stop (stuck in Windows) is let go after a few seconds: it no

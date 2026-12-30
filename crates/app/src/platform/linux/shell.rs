@@ -938,6 +938,7 @@ impl Shell for SystemShell {
         path: &Path,
         page: u32,
         max: (u32, u32),
+        _: &crate::shell::PdfWanted,
     ) -> Result<crate::shell::PdfRender, ShellError> {
         debug_assert!(!arke_core::fs::is_ui_thread());
         arke_platform::linux::pdf::render_page(path, page, max).map_err(ShellError::from)

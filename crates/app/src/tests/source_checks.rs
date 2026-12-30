@@ -1648,6 +1648,14 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "thumbnail helper process handles; never drawn",
     ),
     (
+        "thumb_host/pages.rs HOSTS",
+        "the processes that draw PDFs' pages; the pages reach the views as events",
+    ),
+    (
+        "thumb_host/pages.rs SHOWN",
+        "how many previews show a PDF, which keeps those processes up; never drawn",
+    ),
+    (
         "thumb_host.rs STATE",
         "thumbnail helper process handle; never drawn",
     ),

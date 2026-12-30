@@ -177,7 +177,7 @@ fn frame_header(line: &[u8]) -> Option<(u64, u64)> {
 }
 
 /// Writes `bytes` as a frame for request `id`.
-fn write_frame(output: &mut dyn Write, id: u64, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_frame(output: &mut dyn Write, id: u64, bytes: &[u8]) -> std::io::Result<()> {
     output.write_all(FRAME)?;
     output.write_all(format!("{id} {}\n", bytes.len()).as_bytes())?;
     output.write_all(bytes)?;

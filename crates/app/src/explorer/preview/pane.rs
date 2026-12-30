@@ -26,7 +26,7 @@ use gpui::{
 use super::super::details::DateTexts;
 use super::super::sizes::Total;
 use super::super::{AppEvent, Services, entry_icon, kind_icon, typed_icon};
-use super::load::{PdfCache, gzip_summary};
+use super::load::{PdfAsk, PdfCache, gzip_summary};
 use super::quick_look::media_loading;
 use super::select::TextSelect;
 use super::zoom::{DOC_ZOOM_NORMAL, Zoom, actual_size, fit_rect, shown_rect};
@@ -305,6 +305,8 @@ pub(crate) struct Previewer {
     pub(super) zoom: Zoom,
     /// Recently rendered PDF pages, so paging back and moving between files is instant.
     pub(super) pdf_cache: PdfCache,
+    /// While the item is a PDF: its pages are wanted, and what draws them stays up.
+    pub(super) pdf_shown: Option<crate::shell::PdfInView>,
     /// The previewed video's or audio file's details, and the read they came from.
     pub(super) media: Option<(u64, arke_core::media_info::MediaDetails)>,
     /// The previewed program's version, and the read it came from.
@@ -356,6 +358,7 @@ impl Previewer {
             unpacked: None,
             zoom: Zoom::default(),
             pdf_cache: PdfCache,
+            pdf_shown: None,
             media: None,
             program: None,
             video: None,
@@ -395,10 +398,22 @@ impl Previewer {
         std::mem::take(&mut self.unpacking).request_cancel();
     }
 
+    /// For a page of the PDF on screen, fitted within `target` device pixels.
+    pub(super) fn pdf_ask(&self, target: (u32, u32)) -> PdfAsk {
+        PdfAsk {
+            target,
+            wanted: self
+                .pdf_shown
+                .as_ref()
+                .map_or_default(crate::shell::PdfInView::wanted),
+        }
+    }
+
     /// Drops the read in flight, and its result should it arrive anyway.
     pub(super) fn drop_read(&mut self) {
         self.generation += 1;
         self.task = None;
+        self.pdf_shown = None;
         self.stop_folder_total();
         self.stop_unpacking();
     }

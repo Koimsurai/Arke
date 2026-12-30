@@ -3,8 +3,9 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! PDF pages for the preview pane and Quick Look, rendered by Windows itself (`Windows.Data.Pdf`,
-//! built into Windows 10 and 11). No third-party PDF library: the page is rendered to PNG in an
-//! in-memory stream and decoded with the `image` crate. Background threads only.
+//! built into Windows 10 and 11). No third-party PDF library: the page is rendered to a bitmap in
+//! an in-memory stream. Background threads only, and Arke has it done in a process of its own:
+//! some files end the process that draws them (over 2 GB on Windows 10).
 
 use std::path::Path;
 
@@ -13,7 +14,7 @@ use windows::Data::Pdf::{PdfDocument, PdfPageRenderOptions};
 use windows::Storage::StorageFile;
 use windows::Storage::Streams::{DataReader, InMemoryRandomAccessStream};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
-use windows::core::HSTRING;
+use windows::core::{GUID, HSTRING};
 
 use crate::types::PdfRender;
 
@@ -21,6 +22,9 @@ use crate::error::PlatformError;
 
 /// Largest side rendered, whatever the caller asks for (a 4K Quick Look at 200 % stays sane).
 const MAX_SIDE: u32 = 4096;
+
+/// `BitmapEncoder.BmpEncoderId`: a page as it is, with nothing to compress and unpack again.
+const BMP_ENCODER: GUID = GUID::from_u128(0x69be_8bb4_d66d_47c8_865a_ed15_8943_3782);
 
 /// Pixel size that fits a `page_w` × `page_h` page (any unit) inside `max`, keeping its aspect
 /// ratio. Never 0, never past [`MAX_SIDE`].
@@ -62,6 +66,7 @@ fn render(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, Platform
     let options = PdfPageRenderOptions::new()?;
     options.SetDestinationWidth(width)?;
     options.SetDestinationHeight(height)?;
+    options.SetBitmapEncoderId(BMP_ENCODER)?;
     let stream = InMemoryRandomAccessStream::new()?;
     pdf_page
         .RenderWithOptionsToStreamAsync(&stream, &options)?
@@ -70,19 +75,64 @@ fn render(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, Platform
     let len = u32::try_from(stream.Size()?).map_err(|_too_big| PlatformError::Unsupported)?;
     let reader = DataReader::CreateDataReader(&stream.GetInputStreamAt(0)?)?;
     let loaded = reader.LoadAsync(len)?.join()?;
-    let mut png = vec![0; loaded as usize];
-    reader.ReadBytes(&mut png)?;
-    let decoded = arke_core::thumbs::load_image(&png, image::ImageFormat::Png)
-        .map_err(|e| PlatformError::Io(std::io::Error::other(e)))?
-        .into_rgba8();
-    Ok(PdfRender {
-        pages,
-        image: Thumbnail {
+    let mut bmp = vec![0; loaded as usize];
+    reader.ReadBytes(&mut bmp)?;
+    let image = if let Some(image) = page_pixels(&bmp) {
+        image
+    } else {
+        // Not how Windows writes them so far.
+        let decoded = arke_core::thumbs::load_image(&bmp, image::ImageFormat::Bmp)
+            .map_err(|e| PlatformError::Io(std::io::Error::other(e)))?
+            .into_rgba8();
+        Thumbnail {
             width: decoded.width(),
             height: decoded.height(),
             rgba: decoded.into_raw(),
-        },
+        }
+    };
+    Ok(PdfRender { pages, image })
+}
+
+/// The pixels of a bitmap file of 32 bits a pixel, uncompressed, which a page comes as: opaque.
+/// `None` for any other.
+fn page_pixels(bmp: &[u8]) -> Option<Thumbnail> {
+    let four = |at: usize| bmp.get(at..at + 4)?.first_chunk::<4>().copied();
+    let two = |at: usize| bmp.get(at..at + 2)?.first_chunk::<2>().copied();
+    let pixels = usize::try_from(u32::from_le_bytes(four(10)?)).ok()?;
+    let width = u32::try_from(i32::from_le_bytes(four(18)?)).ok()?;
+    let height = i32::from_le_bytes(four(22)?);
+    let (bits, packing) = (u16::from_le_bytes(two(28)?), u32::from_le_bytes(four(30)?));
+    if bmp.get(..2)? != b"BM" || width == 0 || height == 0 || bits != 32 || packing != 0 {
+        return None;
+    }
+    let row = usize::try_from(width).ok()?.checked_mul(4)?;
+    let rows = usize::try_from(height.unsigned_abs()).ok()?;
+    let from = bmp.get(pixels..pixels.checked_add(row.checked_mul(rows)?)?)?;
+    let mut rgba = Vec::with_capacity(from.len());
+    let mut add = |row: &[u8]| {
+        let (pixels, _) = row.as_chunks::<4>();
+        rgba.extend(pixels.iter().flat_map(|&[b, g, r, _]| [r, g, b, u8::MAX]));
+    };
+    // The last row comes first, unless the height is negative.
+    if height > 0 {
+        from.rchunks_exact(row).for_each(&mut add);
+    } else {
+        from.chunks_exact(row).for_each(&mut add);
+    }
+    Some(Thumbnail {
+        width,
+        height: height.unsigned_abs(),
+        rgba,
     })
+}
+
+/// Loads what pages are drawn with and keeps it loaded on this thread, so the first page doesn't
+/// wait for that. For the process that draws them, on the thread that does.
+pub fn stay_ready() {
+    // SAFETY: COM for the rest of this thread's life; nothing pairs with it on purpose.
+    let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    let _ = PdfPageRenderOptions::new();
+    let _ = InMemoryRandomAccessStream::new();
 }
 
 #[cfg(test)]
@@ -98,6 +148,38 @@ mod tests {
         // Degenerate input still gives a drawable size, capped at the max side.
         assert_eq!(fit_page(0., 0., (0, 0)), (1, 1));
         assert_eq!(fit_page(10., 20., (100_000, 100_000)), (2048, MAX_SIDE));
+    }
+
+    /// A bitmap of 2 x 2 pixels, `bits` each, its rows from the bottom unless `down`.
+    fn bitmap(bits: u16, down: bool, pixels: &[u8]) -> Vec<u8> {
+        let mut out = b"BM".to_vec();
+        out.extend([0; 8]);
+        out.extend(54_u32.to_le_bytes());
+        out.extend(40_u32.to_le_bytes());
+        out.extend(2_i32.to_le_bytes());
+        out.extend((if down { -2_i32 } else { 2 }).to_le_bytes());
+        out.extend(1_u16.to_le_bytes());
+        out.extend(bits.to_le_bytes());
+        out.extend([0; 24]);
+        out.extend(pixels);
+        out
+    }
+
+    #[test]
+    fn a_page_is_read_from_its_bitmap() {
+        let pixels = [[1, 2, 3, 0], [4, 5, 6, 0], [7, 8, 9, 0], [10, 11, 12, 0]];
+        let flat = pixels.as_flattened();
+        let up = page_pixels(&bitmap(32, false, flat)).unwrap();
+        assert_eq!((up.width, up.height), (2, 2));
+        assert_eq!(
+            up.rgba,
+            [9, 8, 7, 255, 12, 11, 10, 255, 3, 2, 1, 255, 6, 5, 4, 255]
+        );
+        let down = page_pixels(&bitmap(32, true, flat)).unwrap();
+        assert_eq!(down.rgba[..4], [3, 2, 1, 255]);
+        assert!(page_pixels(&bitmap(24, false, flat)).is_none());
+        assert!(page_pixels(&bitmap(32, false, &flat[1..])).is_none(), "cut");
+        assert!(page_pixels(b"BM").is_none());
     }
 
     /// A minimal two-page PDF with a correct cross-reference table.

@@ -13,7 +13,6 @@
 //! is instead of being rendered again.
 
 use std::ops::Range;
-use std::path::Path;
 use std::sync::Arc;
 
 use gpui::{
@@ -21,9 +20,9 @@ use gpui::{
 };
 
 use super::super::{AppEvent, spawn_thread};
+use super::load::draw_pdf;
 use super::pane::PreviewPane;
 use super::{PdfPage, PdfView, PreviewBody};
-use crate::shell::Shell;
 use crate::theme;
 
 /// Pages rendered and kept on each side of the ones in view.
@@ -153,25 +152,6 @@ pub(super) fn fills(have: (u32, u32), slot: (u32, u32)) -> bool {
         && (near(have.0, slot.0) || near(have.1, slot.1))
 }
 
-/// Renders one page on a background thread.
-fn render_page(shell: &dyn Shell, path: &Path, page: u32, target: (u32, u32)) -> Option<PdfPage> {
-    match shell.render_pdf(path, page, target) {
-        Ok(render) => {
-            let (width, height, pages) = (render.image.width, render.image.height, render.pages);
-            crate::media::to_render_image(render.image).map(|image| PdfPage {
-                image,
-                width,
-                height,
-                pages,
-            })
-        }
-        Err(e) => {
-            log::info!("pdf page {page} of {} failed: {e}", path.display());
-            None
-        }
-    }
-}
-
 impl PreviewPane {
     /// The pane's frame on a PDF with several pages: the pages, scrolled through, with the page
     /// in the middle of the frame named at the bottom.
@@ -260,12 +240,13 @@ impl PreviewPane {
         let scale = self.props.screen.1;
         let target = (device(width, scale), device(slot, scale));
         let generation = self.previewer.generation;
+        let ask = self.previewer.pdf_ask(target);
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
-        let Some(preview) = self.preview.as_mut() else {
+        let Some(file) = self.file_to_read() else {
             return Vec::new();
         };
-        let PreviewBody::Pdf(view) = &mut preview.body else {
+        let Some(PreviewBody::Pdf(view)) = self.preview.as_mut().map(|p| &mut p.body) else {
             return Vec::new();
         };
         let pages = view.render.pages;
@@ -296,9 +277,14 @@ impl PreviewPane {
                 continue;
             }
             list.pending.push((page, target));
-            let (shell, tx, path) = (Arc::clone(&shell), tx.clone(), preview.path.clone());
+            let (shell, tx, path) = (Arc::clone(&shell), tx.clone(), file.clone());
+            let ask = ask.clone();
             spawn_thread("pdf-pane-page", move || {
-                let render = render_page(shell.as_ref(), &path, page, target);
+                let render = draw_pdf(shell.as_ref(), &path, page, &ask)
+                    .inspect_err(|e| {
+                        log::info!("pdf page {page} of {} failed: {e}", path.display());
+                    })
+                    .ok();
                 let _ = tx.send(AppEvent::PanePdfPage(RenderedPage {
                     generation,
                     page,

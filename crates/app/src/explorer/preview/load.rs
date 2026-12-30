@@ -29,7 +29,7 @@ use super::{
     PageTurn, PdfPage, PdfView, Preview, PreviewBody, PreviewData, Saved, TEXT_HEAD,
     markdown_lines, saved_since, split_lines, turned,
 };
-use crate::shell::Shell;
+use crate::shell::{PdfWanted, Shell, ShellError};
 
 /// Recently rendered PDF pages (keyed by file identity, page and box), least recently used first.
 /// One cache for all tabs: kept per tab, 12 pages each, a few tabs on large pages could hold
@@ -150,30 +150,40 @@ pub(super) fn page_serves(have: (u32, u32), image: (u32, u32), want: (u32, u32))
     close_enough(have, want) || super::pdf_pane::fills(image, want)
 }
 
-/// Render a PDF page on a background thread.
-pub(super) fn load_pdf(
+/// What a page of a PDF is rendered for.
+#[derive(Clone)]
+pub(super) struct PdfAsk {
+    /// Box, in device pixels, it is fitted within.
+    pub(super) target: (u32, u32),
+    pub(super) wanted: PdfWanted,
+}
+
+/// Renders one page on a background thread.
+pub(super) fn draw_pdf(
     shell: &dyn Shell,
     path: &Path,
     page: u32,
-    target: (u32, u32),
-) -> PreviewData {
-    match shell.render_pdf(path, page, target) {
-        Ok(render) => {
-            let (width, height, pages) = (render.image.width, render.image.height, render.pages);
-            crate::media::to_render_image(render.image).map_or_else(
-                || PreviewData::Unreadable(t!("preview.pdf_unreadable").into_owned()),
-                |image| PreviewData::Pdf {
-                    page,
-                    target,
-                    render: PdfPage {
-                        image,
-                        width,
-                        height,
-                        pages,
-                    },
-                },
-            )
-        }
+    ask: &PdfAsk,
+) -> Result<PdfPage, ShellError> {
+    let render = shell.render_pdf(path, page, ask.target, &ask.wanted)?;
+    let (width, height, pages) = (render.image.width, render.image.height, render.pages);
+    let image = crate::media::to_render_image(render.image).ok_or(ShellError::Unsupported)?;
+    Ok(PdfPage {
+        image,
+        width,
+        height,
+        pages,
+    })
+}
+
+/// [`draw_pdf`] for the page on screen, or what is said instead.
+pub(super) fn load_pdf(shell: &dyn Shell, path: &Path, page: u32, ask: &PdfAsk) -> PreviewData {
+    match draw_pdf(shell, path, page, ask) {
+        Ok(render) => PreviewData::Pdf {
+            page,
+            target: ask.target,
+            render,
+        },
         // Not the file's fault: Windows lacks its PDF component. Said so, and not logged for
         // each file (the thumbnails note it once).
         Err(e) if e.pdf_component_missing() => {
@@ -181,7 +191,11 @@ pub(super) fn load_pdf(
         }
         Err(e) => {
             log::info!("pdf preview of {} failed: {e}", path.display());
-            PreviewData::Unreadable(t!("preview.pdf_unreadable").into_owned())
+            PreviewData::Unreadable(if matches!(e, ShellError::PdfFailed) {
+                e.to_string()
+            } else {
+                t!("preview.pdf_unreadable").into_owned()
+            })
         }
     }
 }
@@ -683,7 +697,7 @@ pub(super) fn load(
     entry: &Entry,
     show_hidden: bool,
     sort: arke_core::SortSpec,
-    pdf_target: (u32, u32),
+    pdf: &PdfAsk,
     svg: &gpui::SvgRenderer,
 ) -> PreviewData {
     // A `.ts` recording is a video (D703), told by its first bytes; so is what a file of a type
@@ -749,7 +763,7 @@ pub(super) fn load(
                 }
             }
         }
-        FileKind::Pdf => match load_pdf(shell, path, 0, pdf_target) {
+        FileKind::Pdf => match load_pdf(shell, path, 0, pdf) {
             // Windows can't draw it, or lacks what it draws PDFs with: the first page as a PDF
             // program's thumbnail provider makes it (#2608), as in the icons view.
             PreviewData::Unreadable(why) => match windows_picture(fs, shell, path, entry) {
@@ -1014,11 +1028,14 @@ impl PreviewPane {
         cx: &mut Context<Self>,
     ) {
         let generation = self.previewer.next_generation();
+        // The new one before the old one goes, so what draws them stays from one to the next.
+        let is_pdf = file_kind(&entry) == FileKind::Pdf && !entry.is_cloud_placeholder();
+        self.previewer.pdf_shown = is_pdf.then(|| self.services.shell.preview_pdf());
+        let pdf = self.previewer.pdf_ask(pdf_target);
         let show_hidden = self.props.show_hidden;
         let sort = self.props.sort;
         let target = entry.clone();
-        if file_kind(&entry) == FileKind::Pdf
-            && !entry.is_cloud_placeholder()
+        if is_pdf
             && let Some(render) = self
                 .previewer
                 .pdf_cache
@@ -1131,7 +1148,7 @@ impl PreviewPane {
                     &target,
                     show_hidden,
                     sort,
-                    pdf_target,
+                    &pdf,
                     &svg,
                 );
                 let unseen = matches!(data, PreviewData::Nothing);
@@ -1173,6 +1190,12 @@ impl PreviewPane {
             .map(|(_, copy)| copy.as_path())
     }
 
+    /// The file more of what is on screen is read from ([`Self::on_disk`]).
+    pub(super) fn file_to_read(&self) -> Option<PathBuf> {
+        let path = &self.preview.as_ref()?.path;
+        Some(self.on_disk(path).unwrap_or(path).to_path_buf())
+    }
+
     /// The file on screen was unpacked to `copy`.
     pub(in crate::explorer) fn unpacked(&mut self, generation: u64, copy: PathBuf) {
         if generation == self.previewer.generation
@@ -1202,6 +1225,7 @@ impl PreviewPane {
         self.previewer.stop_folder_total();
         // And so does what is unpacked for it, when none comes after it.
         if preview.is_none() {
+            self.previewer.pdf_shown = None;
             self.previewer.stop_unpacking();
         }
         // A picture going while the next item loads stays for Quick Look to draw meanwhile
@@ -1319,6 +1343,10 @@ impl PreviewPane {
                         PdfKey::new(&preview.path, &preview.entry, page, target),
                         render.clone(),
                     );
+                    // One whose name doesn't say so is only now known to be a PDF.
+                    self.previewer
+                        .pdf_shown
+                        .get_or_insert_with(|| self.services.shell.preview_pdf());
                     PreviewBody::Pdf(PdfView {
                         page,
                         render,
@@ -1519,6 +1547,10 @@ impl PreviewPane {
     pub(super) fn request_pdf_page(&mut self, page: u32, cx: &mut Context<Self>) {
         let target = self.pdf_target();
         let generation = self.previewer.generation;
+        let ask = self.previewer.pdf_ask(target);
+        let Some(path) = self.file_to_read() else {
+            return;
+        };
         let Some(preview) = self.preview.as_mut() else {
             return;
         };
@@ -1539,11 +1571,10 @@ impl PreviewPane {
             return;
         }
         view.pending = Some((page, target));
-        let path = preview.path.clone();
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
         spawn_thread("pdf-page", move || {
-            let data = load_pdf(shell.as_ref(), &path, page, target);
+            let data = load_pdf(shell.as_ref(), &path, page, &ask);
             let _ = tx.send(AppEvent::Preview { generation, data });
         });
         cx.notify();

@@ -65,15 +65,23 @@ impl OsError {
         }
     }
 
+    /// `REGDB_E_CLASSNOTREG`, 0x80040154
+    const CLASS_NOT_REGISTERED: i32 = -2_147_221_164;
+
+    /// The error [`Self::is_class_not_registered`] is about, found out in another process.
+    pub fn class_not_registered(message: impl Into<String>) -> Self {
+        Self::new(Self::CLASS_NOT_REGISTERED, message)
+    }
+
     /// The system's code for it (on Windows, the HRESULT).
     pub const fn code(&self) -> i32 {
         self.code
     }
 
-    /// "Class not registered" (`REGDB_E_CLASSNOTREG`, 0x80040154): what asking for a Windows
-    /// component that isn't installed answers, as the PDF one is on a slimmed-down Windows.
+    /// "Class not registered": what asking for a Windows component that isn't installed answers,
+    /// as the PDF one is on a slimmed-down Windows.
     pub const fn is_class_not_registered(&self) -> bool {
-        self.code == -2_147_221_164
+        self.code == Self::CLASS_NOT_REGISTERED
     }
 
     /// The system's text for it, as given (it may be empty).

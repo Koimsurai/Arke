@@ -1543,7 +1543,9 @@ fn the_system_is_never_told_a_place_in_an_archive() {
         refused("sheet", system.show_properties(&items, None));
         refused("attributes", system.set_attributes(&items, 1, 0));
         refused("unblock", system.unblock(item));
-        refused("pdf", system.render_pdf(item, 0, (9, 9)).map(drop));
+        let wanted = crate::shell::PdfWanted::default();
+        let page = system.render_pdf(item, 0, (9, 9), &wanted);
+        refused("pdf", page.map(drop));
         refused("link", system.create_shortcuts(&items, disk).map(drop));
         refused(
             "restore",

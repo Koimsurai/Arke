@@ -3094,15 +3094,31 @@ impl Shell for WinShell {
         path: &Path,
         page: u32,
         max: (u32, u32),
+        wanted: &crate::shell::PdfWanted,
     ) -> Result<crate::shell::PdfRender, ShellError> {
-        crate::platform::windows::pdf::render_page(path, page, max)
-            .map_err(ShellError::from)
-            // What a preview finds out, the thumbnails need not ask again.
-            .inspect_err(|e| {
-                if e.pdf_component_missing() {
-                    crate::thumb_host::note_pdf_missing();
-                }
-            })
+        use crate::thumb_host::pages::{PageError, draw};
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        match draw(path, page, max, wanted) {
+            Ok(render) => Ok(render),
+            // No other process may be started here: in this one, which some files end.
+            Err(PageError::NoHost) => {
+                crate::platform::windows::pdf::render_page(path, page, max)
+                    .map_err(ShellError::from)
+            }
+            Err(PageError::Missing(e)) => Err(ShellError::Os(e)),
+            Err(PageError::Failed) => Err(ShellError::PdfFailed),
+            Err(PageError::Unreadable(why)) => Err(ShellError::Host(why)),
+        }
+        // What a preview finds out, the thumbnails need not ask again.
+        .inspect_err(|e| {
+            if e.pdf_component_missing() {
+                crate::thumb_host::note_pdf_missing();
+            }
+        })
+    }
+
+    fn preview_pdf(&self) -> crate::shell::PdfInView {
+        crate::shell::PdfInView::new(Some(Box::new(crate::thumb_host::pages::keep_ready())))
     }
 
     fn pdf_thumbnail(

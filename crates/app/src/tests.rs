@@ -2552,6 +2552,7 @@ impl Shell for FakeShell {
         path: &Path,
         page: u32,
         max: (u32, u32),
+        _: &crate::shell::PdfWanted,
     ) -> Result<crate::shell::PdfRender, ShellError> {
         assert!(
             !arke_core::fs::is_ui_thread(),

@@ -359,6 +359,13 @@ pub(crate) enum ShellError {
     /// is shown for whichever one hit it (Undo, Choose another app, ...).
     #[error("{}", t!("error.unsupported"))]
     Unsupported,
+    /// Windows' PDF component ended the process it ran in, or never answered (#3226).
+    #[error("{}", t!("preview.pdf_failed"))]
+    #[cfg_attr(
+        not(windows),
+        expect(dead_code, reason = "only Windows' component is run that way")
+    )]
+    PdfFailed,
     /// The system has no way to ask for administrator permission (Linux: no `pkexec`, or no
     /// polkit agent to show its prompt), so nothing ran as administrator.
     #[error("{}", t!("elevate.no_prompt"))]
@@ -1146,6 +1153,53 @@ pub(crate) struct MarkSource {
     pub(crate) versions: bool,
     /// The folders it keeps in the cloud. Its marks there say what Arke's own of the cloud do.
     pub(crate) synced: Vec<PathBuf>,
+}
+
+/// Kept by a preview while it shows a PDF ([`Shell::preview_pdf`]).
+pub(crate) struct PdfInView {
+    wanted: PdfWanted,
+    /// Nothing is ever sent: `wanted` hears that it is gone.
+    _until: flume::Sender<()>,
+    /// What the shell keeps up meanwhile.
+    _kept: Option<Box<dyn std::any::Any + Send>>,
+}
+
+impl PdfInView {
+    /// With what the shell keeps up until it is dropped.
+    pub(crate) fn new(kept: Option<Box<dyn std::any::Any + Send>>) -> Self {
+        let (until, gone) = flume::bounded(1);
+        Self {
+            wanted: PdfWanted(Some(gone)),
+            _until: until,
+            _kept: kept,
+        }
+    }
+
+    /// For the pages asked for while it is shown.
+    pub(crate) fn wanted(&self) -> PdfWanted {
+        self.wanted.clone()
+    }
+}
+
+/// Whether anybody still waits for a page of a PDF: until its [`PdfInView`] is dropped. The
+/// default is of no preview.
+#[derive(Clone, Default)]
+pub(crate) struct PdfWanted(Option<flume::Receiver<()>>);
+
+impl PdfWanted {
+    /// Waits for `answers` as long as the page is wanted; `None` once it isn't, or if no preview
+    /// is behind it.
+    #[cfg(windows)]
+    pub(crate) fn wait<T: 'static>(
+        &self,
+        answers: &flume::Receiver<T>,
+    ) -> Option<Result<T, flume::RecvError>> {
+        let gone = self.0.as_ref()?;
+        flume::Selector::new()
+            .recv(answers, Some)
+            .recv(gone, |_| None)
+            .wait()
+    }
 }
 
 pub(crate) trait Shell: Send + Sync + 'static {
@@ -2351,11 +2405,23 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = (request, owner);
         Err(ShellError::Unsupported)
     }
+    /// Told that a PDF is previewed, which it is until what this returns is dropped: where another
+    /// process draws the pages, it starts now and stays. Doesn't block.
+    fn preview_pdf(&self) -> PdfInView {
+        PdfInView::new(None)
+    }
     /// Renders page `page` (0-based) of a PDF to fit within `max` (device pixels), with the
-    /// built-in Windows PDF renderer. Never call it on a cloud placeholder: reading would download
-    /// the file. Background thread.
-    fn render_pdf(&self, path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, ShellError> {
-        let _ = (path, page, max);
+    /// built-in Windows PDF renderer: in a separate process, which some files end. A page may take
+    /// as long as it needs while it is `wanted`. Never call it on a cloud placeholder: reading
+    /// would download the file. Background thread.
+    fn render_pdf(
+        &self,
+        path: &Path,
+        page: u32,
+        max: (u32, u32),
+        wanted: &PdfWanted,
+    ) -> Result<PdfRender, ShellError> {
+        let _ = (path, page, max, wanted);
         Err(ShellError::Unsupported)
     }
     /// The first page of a PDF as a thumbnail fitted within `max_side`, for file lists. Where
@@ -2367,7 +2433,7 @@ pub(crate) trait Shell: Send + Sync + 'static {
         max_side: u32,
     ) -> Result<Option<arke_core::thumbs::Thumbnail>, ShellError> {
         Ok(self
-            .render_pdf(path, 0, (max_side, max_side))
+            .render_pdf(path, 0, (max_side, max_side), &PdfWanted::default())
             .ok()
             .map(|r| r.image))
     }

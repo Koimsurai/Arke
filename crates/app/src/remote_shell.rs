@@ -50,8 +50,8 @@ use parking_lot::Mutex;
 use crate::shell::WindowRef;
 use crate::shell::{
     ClipboardFiles, CloudPin, CloudScan, DragImage, DragImageRequest, DragOutEnd, FileOp, Found,
-    ItemFailure, Landing, NetConnect, OpOutcome, OpProgress, PdfRender, PickRequest, Place, Placed,
-    RecycledItem, Seen, SettledOp, Shell, ShellError, ShellMenu, Undo,
+    ItemFailure, Landing, NetConnect, OpOutcome, OpProgress, PdfInView, PdfRender, PdfWanted,
+    PickRequest, Place, Placed, RecycledItem, Seen, SettledOp, Shell, ShellError, ShellMenu, Undo,
 };
 
 /// Largest file opened from a server (it is downloaded first).
@@ -2689,8 +2689,18 @@ impl Shell for RemoteShell {
             Site::Unknown => String::new(),
         }
     }
-    fn render_pdf(&self, path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, ShellError> {
-        self.inner.render_pdf(&self.local(path, false)?, page, max)
+    fn preview_pdf(&self) -> PdfInView {
+        self.inner.preview_pdf()
+    }
+    fn render_pdf(
+        &self,
+        path: &Path,
+        page: u32,
+        max: (u32, u32),
+        wanted: &PdfWanted,
+    ) -> Result<PdfRender, ShellError> {
+        let path = self.local(path, false)?;
+        self.inner.render_pdf(&path, page, max, wanted)
     }
     fn pdf_thumbnail(
         &self,

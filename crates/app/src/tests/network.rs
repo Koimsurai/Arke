@@ -491,11 +491,9 @@ fn remote_shell_passes_local_calls_through_and_keeps_servers_out() {
     );
     let local = Path::new(r"C:\docs\a.pdf");
     let server = Path::new("sftp://u@h/docs/a.pdf");
-    assert!(shell.render_pdf(local, 0, (10, 10)).is_ok());
-    assert!(matches!(
-        shell.render_pdf(server, 0, (10, 10)),
-        Err(ShellError::NotOnRemote)
-    ));
+    let page = |path| shell.render_pdf(path, 0, (10, 10), &crate::shell::PdfWanted::default());
+    assert!(page(local).is_ok());
+    assert!(matches!(page(server), Err(ShellError::NotOnRemote)));
     assert_eq!(inner.pdf_renders.lock().len(), 1);
     let _ = shell.cloud_scan(Path::new(r"C:\docs"), &[]);
     let _ = shell.cloud_scan(Path::new("sftp://u@h/docs"), &[]);

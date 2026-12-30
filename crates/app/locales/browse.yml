@@ -6437,6 +6437,24 @@ preview.pdf_unreadable:
   uk: Цей PDF не можна переглянути (він може бути захищений або пошкоджений)
   sk: Ukážku tohto súboru PDF nie je možné zobraziť (môže byť chránený alebo poškodený)
   cs: Náhled tohoto PDF nelze zobrazit (může být chráněné nebo poškozené)
+preview.pdf_failed:
+  en: "Windows can't show this PDF (it may be too big for it)"
+  zh-TW: "Windows 顯示不了這個 PDF（可能是檔案太大）"
+  zh-CN: "Windows 无法显示此 PDF（可能是文件太大）"
+  de: "Windows kann dieses PDF nicht anzeigen (es ist möglicherweise zu groß)"
+  es: "Windows no puede mostrar este PDF (puede que sea demasiado grande)"
+  pt-BR: "O Windows não consegue mostrar este PDF (talvez seja grande demais)"
+  ja: "Windows ではこの PDF を表示できません（ファイルが大きすぎる可能性があります）"
+  ru: "Windows не может показать этот PDF (возможно, он слишком большой)"
+  fr: "Windows ne peut pas afficher ce PDF (il est peut-être trop volumineux)"
+  ko: "Windows에서 이 PDF를 표시할 수 없습니다(파일이 너무 클 수 있습니다)"
+  th: "Windows ไม่สามารถแสดง PDF นี้ได้ (ไฟล์อาจใหญ่เกินไป)"
+  vi: "Windows không thể hiển thị PDF này (có thể tệp quá lớn)"
+  it: "Windows non riesce a mostrare questo PDF (potrebbe essere troppo grande)"
+  pl: "System Windows nie może wyświetlić tego pliku PDF (może być za duży)"
+  uk: "Windows не може показати цей PDF (можливо, він завеликий)"
+  sk: "Windows nedokáže zobraziť tento súbor PDF (možno je príliš veľký)"
+  cs: "Windows nedokáže zobrazit toto PDF (možná je příliš velké)"
 preview.pdf_missing:
   en: "This PC's Windows has no PDF preview component"
   zh-TW: "這台電腦的 Windows 沒有 PDF 預覽元件"

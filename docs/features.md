@@ -44,7 +44,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   (which ones, their order and widths). They are for that folder alone; a folder you never set
   shows the defaults in Settings. "Also apply to subfolders" at the bottom of the Sort panel passes
   all of them on to every folder inside, new ones too, except the ones you set themselves. Folders
-  that are mostly pictures and videos open in Icons unless you picked another view there.
+  that are mostly pictures and videos open in Icons unless you picked another view there, or turned
+  that off in Settings › Browsing.
 - The Sort panel has the columns to sort by, two in a row, an arrow up and one down for the
   direction, what to group by and where folders go, each one click away; "Other" under "Group by"
   lists the columns to group by instead of the sort's.

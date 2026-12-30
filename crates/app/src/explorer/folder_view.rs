@@ -103,6 +103,8 @@ pub(super) struct State {
     /// The listing of the folder being opened is still to say whether it is mostly pictures and
     /// videos: nothing of its own was remembered and it would open in Details
     media_check: bool,
+    /// Such a folder opens in icons (settings, #1608)
+    media_icons: bool,
     /// `FolderViewStore::resets` last seen
     resets: u64,
     /// The memory had finished loading when last seen
@@ -122,13 +124,19 @@ pub(super) struct State {
 pub(super) type Defaults = (SortSpec, ViewMode, IconSize);
 
 impl State {
-    pub(super) const fn new(enabled: bool, store: &FolderViewStore, defaults: Defaults) -> Self {
+    pub(super) const fn new(
+        enabled: bool,
+        media_icons: bool,
+        store: &FolderViewStore,
+        defaults: Defaults,
+    ) -> Self {
         Self {
             enabled,
             applied: false,
             downloads: false,
             media: false,
             media_check: false,
+            media_icons,
             resets: store.resets(),
             loaded: store.loaded(),
             defaults,
@@ -393,6 +401,7 @@ impl Explorer {
         };
         self.folder_view.media_check = false;
         if !self.folder_view.enabled
+            || !self.folder_view.media_icons
             || self.search.mode
             || self.view_mode != ViewMode::Details
             || !arke_core::filetype::mostly_media(&model.entries)
@@ -401,6 +410,18 @@ impl Explorer {
         }
         self.folder_view.media = true;
         self.set_view_mode(ViewMode::Icons, cx);
+    }
+
+    /// Settings changed: whether folders of pictures and videos open in Icons (`on`, #1608). Not
+    /// anymore, and the folder shown in them for its pictures goes back to the default view; on
+    /// again, the next one opened does.
+    fn set_media_icons(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.folder_view.media_icons = on;
+        if on || !self.folder_view.media || !self.folder_view.enabled || self.search.mode {
+            return;
+        }
+        self.folder_view.media = false;
+        self.set_view_mode(self.folder_view.defaults.1, cx);
     }
 
     /// The user picked a view or sort: remember it for the folder shown.
@@ -534,7 +555,12 @@ impl Explorer {
     }
 
     /// Settings changed: follow the switch, and say how new defaults apply to this tab.
-    pub(super) const fn folder_view_settings(&mut self, remember: bool) -> DefaultsPolicy {
+    /// `media_icons`: folders of pictures open in icons ([`Self::set_media_icons`]).
+    pub(super) fn folder_view_settings(
+        &mut self,
+        (remember, media_icons): (bool, bool),
+        cx: &mut Context<Self>,
+    ) -> DefaultsPolicy {
         let enabled = remember && self.bench.is_none();
         if enabled != self.folder_view.enabled {
             self.folder_view.enabled = enabled;
@@ -552,6 +578,7 @@ impl Explorer {
                 };
             }
         }
+        self.set_media_icons(media_icons, cx);
         let state = &self.folder_view;
         match (state.enabled, state.applied) {
             (false, _) => DefaultsPolicy::FollowUnchanged,

@@ -1263,6 +1263,9 @@ pub(crate) struct Settings {
     /// Remember the view and sort for each folder (`folder_views.rs`), like Windows File Explorer.
     /// Off: every tab keeps its own view and sort, following the defaults until changed.
     pub(crate) remember_folder_views: bool,
+    /// A folder that is mostly pictures and videos opens in Icons, when nothing is remembered for
+    /// it (#1608). Does nothing without [`Settings::media_icons_can_work`].
+    pub(crate) media_icons: bool,
     /// Keep running in the background after the last window closes, for faster reopening.
     pub(crate) keep_running: bool,
     /// Show folders opened from anywhere in Arke instead of File Explorer (`platform/src/windows/takeover.rs`).
@@ -1586,6 +1589,7 @@ impl Default for Settings {
             default_view: ViewMode::default(),
             default_icon_size: IconSize::default(),
             remember_folder_views: true,
+            media_icons: true,
             keep_running: true,
             open_folders_in_arke: false,
             win_e_opens_arke: false,
@@ -1707,6 +1711,17 @@ impl Settings {
             by: self.group_rows.then_some(self.group_by).flatten(),
             folders_own: self.group_folders_own,
         }
+    }
+
+    /// Whether [`Settings::media_icons`] has a say: a folder is only shown its own way while
+    /// folders remember their views, and icons say no more than Details without thumbnails.
+    pub(crate) const fn media_icons_can_work(&self) -> bool {
+        self.remember_folder_views && self.show_thumbnails
+    }
+
+    /// Whether folders of pictures and videos open in Icons.
+    pub(crate) const fn media_icons_now(&self) -> bool {
+        self.media_icons && self.media_icons_can_work()
     }
 
     /// A share typed in the path bar: no longer removed, so opening it lists it again. Only

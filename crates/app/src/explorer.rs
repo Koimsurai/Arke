@@ -1652,6 +1652,7 @@ impl Explorer {
             // A benchmark measures a fixed view, never one saved by the user
             folder_view: folder_view::State::new(
                 settings.read(cx).settings.remember_folder_views && bench.is_none(),
+                settings.read(cx).settings.media_icons_now(),
                 folder_views.read(cx),
                 defaults,
             ),
@@ -1838,7 +1839,7 @@ impl Explorer {
     fn on_settings_changed(&mut self, settings: Entity<SettingsStore>, cx: &mut Context<Self>) {
         // Every pane of every window runs this at each change: what it needs is read from the
         // shared settings, which are not copied (only the names map, when it changed).
-        let (bar, group, language, remember_views, defaults, show_hidden) = {
+        let (bar, group, language, folder_views, defaults, show_hidden) = {
             let settings = &settings.read(cx).settings;
             // Saved SFTP locations may sign in with a key file (settings load after startup).
             for place in &settings.remote_places {
@@ -1857,7 +1858,7 @@ impl Explorer {
                 crate::layout::Bar::of(settings),
                 settings.default_grouping(),
                 settings.language,
-                settings.remember_folder_views,
+                (settings.remember_folder_views, settings.media_icons_now()),
                 (
                     settings.default_sort(),
                     settings.default_view,
@@ -1887,7 +1888,7 @@ impl Explorer {
         // show the defaults and remembered ones keep theirs. With it off, tabs still on the old
         // defaults follow and tabs changed by hand keep theirs.
         // Folder placement follows the setting unless the folder (or the tab) picked its own.
-        let policy = self.folder_view_settings(remember_views);
+        let policy = self.folder_view_settings(folder_views, cx);
         if let Some((old_sort, old_view, old_icons)) = self.folder_view.new_defaults(defaults) {
             use folder_view::DefaultsPolicy;
             let follow_sort = match policy {

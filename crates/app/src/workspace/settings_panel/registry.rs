@@ -1009,6 +1009,14 @@ pub(super) static ROWS: &[Row] = &[
     )
     .holds(on_off!(remember_folder_views)),
     Row::new(
+        (P::Browsing, G::ViewSort, 60),
+        "media-icons",
+        "settings.media_icons",
+        sorting::media_icons,
+    )
+    .sub()
+    .holds(on_off!(media_icons)),
+    Row::new(
         (P::Browsing, G::Details, 10),
         "columns",
         "settings.columns",

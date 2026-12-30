@@ -8726,3 +8726,21 @@ settings.search_default_arke:
   uk: Власні файли Arke
   sk: Vlastné súbory Arke
   cs: Vlastní soubory Arke
+settings.media_icons:
+  en: Open picture and video folders as icons
+  zh-TW: 圖片和影片資料夾自動以圖示顯示
+  zh-CN: 图片和视频文件夹自动以图标显示
+  de: Bild- und Videoordner als Symbole öffnen
+  es: Abrir como iconos las carpetas de imágenes y vídeos
+  pt-BR: Abrir como ícones as pastas de imagens e vídeos
+  ja: 画像や動画のフォルダーをアイコン表示で開く
+  ru: Открывать папки с изображениями и видео в виде значков
+  fr: Ouvrir en icônes les dossiers d’images et de vidéos
+  ko: 사진과 동영상 폴더를 아이콘으로 열기
+  th: เปิดโฟลเดอร์รูปภาพและวิดีโอเป็นไอคอน
+  vi: Mở thư mục hình ảnh và video ở dạng biểu tượng
+  it: Apri come icone le cartelle di immagini e video
+  pl: Otwieraj foldery ze zdjęciami i wideo jako ikony
+  uk: Відкривати папки із зображеннями й відео як значки
+  sk: Otvárať priečinky s obrázkami a videami ako ikony
+  cs: Otevírat složky s obrázky a videi jako ikony

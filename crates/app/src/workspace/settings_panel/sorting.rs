@@ -14,7 +14,8 @@ use gpui::{
 };
 
 use super::rows::{
-    Flag, card, choice, choice_flagged, readable, set, sub_row, switch, text_button, two_controls,
+    Flag, card, choice, choice_flagged, needs, readable, set, sub_row, switch, text_button,
+    two_controls,
 };
 use super::{Page, SettingsPanel};
 use crate::a11y::A11yExt as _;
@@ -291,6 +292,20 @@ pub(super) fn folder_views(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Any
             theme::s_12(),
             switch("folder-views", p.s.remember_folder_views, |st| {
                 st.remember_folder_views = !st.remember_folder_views;
+            }),
+        ),
+    )
+}
+
+/// Folders of pictures and videos opening in icons (#1608), a line of "Remember view for each
+/// folder": dimmed while that is off or thumbnails don't show, which keep it from happening.
+pub(super) fn media_icons(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    needs(
+        p.s.media_icons_can_work(),
+        sub_row(
+            t!("settings.media_icons"),
+            switch("media-icons", p.s.media_icons, |st| {
+                st.media_icons = !st.media_icons;
             }),
         ),
     )

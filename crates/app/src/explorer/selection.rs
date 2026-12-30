@@ -12,6 +12,7 @@ use arke_core::path::JoinName as _;
 use arke_core::{Entry, NavKind, SearchHit, Selection};
 use gpui::{App, Context, KeyDownEvent, MouseDownEvent, Pixels, ScrollStrategy, Window};
 
+use super::checks::CheckList as _;
 use super::enter::{EnterIn, as_folder, folder_shortcut_target, is_shortcut_file, opens_here};
 use super::packed::say_copies_stay_copies;
 use super::{
@@ -85,72 +86,35 @@ impl Explorer {
         self.model.as_ref().map_or(0, |m| m.entries.len())
     }
 
-    /// Length of the displayed list (filter or search results).
-    pub(super) fn list_len(&self) -> usize {
-        if self.search.mode {
-            self.search.results.as_ref().map_or(0, |r| r.hits.len())
-        } else {
-            self.view().map_or(0, |v| v.len())
-        }
+    /// Item `ix`, or the last one, for a key to go to. `None` when there is none, and while
+    /// renaming, when the keys belong to the input.
+    fn key_target(&self, ix: usize) -> Option<usize> {
+        let last = self.list_len().checked_sub(1)?;
+        self.renaming.is_none().then_some(ix.min(last))
     }
 
-    pub(super) const fn current_cursor(&self) -> Option<usize> {
-        if self.search.mode {
-            self.search.cursor
-        } else {
-            self.cursor
-        }
-    }
-
+    /// Selects only item `ix`.
     pub(crate) fn select_index(&mut self, ix: usize, cx: &mut Context<Self>) {
-        // While renaming, arrow keys belong to the input.
-        if self.renaming.is_some() {
+        let Some(ix) = self.key_target(ix) else {
             return;
-        }
-        let len = self.list_len();
-        if len == 0 {
-            return;
-        }
-        let ix = ix.min(len - 1);
-        if self.search.mode {
-            self.search_select_only(ix);
-            let row = self.search_row_of(ix);
-            self.search
-                .scroll
-                .scroll_to_item(row, ScrollStrategy::Nearest);
-        } else if let Some(view) = self.view() {
+        };
+        if !self.search.mode {
             // Arrow keys never land in a collapsed section; type to select and the like open it.
             self.reveal_item(ix);
-            self.similar.unfocus();
-            self.selection.select_only(&view, ix);
-            self.cursor = Some(ix);
-            self.scroll_to_cursor = None;
-            self.follow_current();
-            self.scroll_to_index(ix, ScrollStrategy::Nearest);
         }
+        self.pick_only(ix);
+        self.show_item(ix);
         cx.notify();
     }
 
     /// Shift+arrow: select from the anchor to `ix`.
     pub(super) fn extend_index(&mut self, ix: usize, cx: &mut Context<Self>) {
-        if self.renaming.is_some() {
+        let Some(ix) = self.key_target(ix) else {
             return;
-        }
-        if self.search.mode {
-            self.search_extend(ix, cx);
-            return;
-        }
-        let Some(view) = self.view() else { return };
-        if view.is_empty() {
-            return;
-        }
-        let ix = ix.min(view.len() - 1);
-        self.similar.unfocus();
-        self.selection.extend_to(&view, ix, false);
-        self.drop_hidden_selection();
-        self.cursor = Some(ix);
-        self.follow_current();
-        self.scroll_to_index(ix, ScrollStrategy::Nearest);
+        };
+        self.pick(ix, |selection, rows| selection.extend_to(rows, ix, false));
+        self.leave_out_collapsed();
+        self.show_item(ix);
         cx.notify();
     }
 
@@ -459,31 +423,15 @@ impl Explorer {
 
     /// Puts the cursor on item `ix` without touching the selection.
     pub(super) fn move_cursor_to(&mut self, ix: usize, cx: &mut Context<Self>) {
-        // While renaming, arrow keys belong to the input.
-        if self.renaming.is_some() {
+        let Some(ix) = self.key_target(ix) else {
             return;
-        }
-        let len = self.list_len();
-        if len == 0 {
-            return;
-        }
-        let ix = ix.min(len - 1);
-        if self.search.mode {
-            self.search_move_cursor(ix);
-            let row = self.search_row_of(ix);
-            self.search
-                .scroll
-                .scroll_to_item(row, ScrollStrategy::Nearest);
-        } else if let Some(view) = self.view() {
+        };
+        if !self.search.mode {
             self.reveal_item(ix);
-            self.similar.unfocus();
             self.drop_level_pick();
-            self.selection.move_cursor(&view, ix);
-            self.cursor = Some(ix);
-            self.scroll_to_cursor = None;
-            self.follow_current();
-            self.scroll_to_index(ix, ScrollStrategy::Nearest);
         }
+        self.pick(ix, |selection, rows| selection.move_cursor(rows, ix));
+        self.show_item(ix);
         cx.notify();
     }
 
@@ -501,16 +449,8 @@ impl Explorer {
             self.preview
                 .update(cx, |preview, cx| preview.drop_pane_selection(cx));
         }
-        if self.search.mode {
-            self.search_select_all();
-            cx.notify();
-            return;
-        }
-        if let Some(view) = self.view() {
-            self.selection.select_all(&view);
-            self.drop_hidden_selection();
-            cx.notify();
-        }
+        self.pick_all(Selection::select_all);
+        cx.notify();
     }
 
     /// "Invert selection" (#879): every item that isn't selected, and none of the ones that are.
@@ -520,19 +460,8 @@ impl Explorer {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.search.mode {
-            if let Some(keys) = self.search_keys() {
-                self.search_pick.picked = true;
-                self.search_pick.selection.invert(&keys);
-                cx.notify();
-            }
-            return;
-        }
-        if let Some(view) = self.view() {
-            self.selection.invert(&view);
-            self.drop_hidden_selection();
-            cx.notify();
-        }
+        self.pick_all(Selection::invert);
+        cx.notify();
     }
 
     pub(super) fn toggle_cursor(
@@ -544,11 +473,8 @@ impl Explorer {
         if self.stick_selected(cx) {
             return;
         }
-        if self.search.mode {
-            self.search_toggle_cursor();
-            cx.notify();
-        } else if let (Some(ix), Some(view)) = (self.cursor, self.view()) {
-            self.selection.toggle(&view, ix);
+        if let Some(ix) = self.current_cursor() {
+            self.pick(ix, |selection, rows| selection.toggle(rows, ix));
             cx.notify();
         }
     }
@@ -600,7 +526,7 @@ impl Explorer {
             return;
         }
         if self.query.is_empty() && self.shows_shelf() {
-            self.search_check_all(false);
+            self.check_all(false, cx);
         } else if !self.query.is_empty() || self.search.mode {
             self.reset_filter(cx);
             self.resolve_cursor();
@@ -970,18 +896,14 @@ impl Explorer {
         {
             self.press.rename = Some(name);
         }
-        if self.search.mode {
-            self.search_press(ix, m, event.click_count);
-        } else if let Some(view) = self.view() {
-            self.similar.unfocus();
-            self.press.on_release =
-                press_selection(&mut self.selection, &view, ix, m, event.click_count)
-                    .map(|what| (ix, what));
-            if m.shift {
-                self.drop_hidden_selection();
-            }
-            self.cursor = Some(ix);
-            self.scroll_to_cursor = None;
+        self.press.on_release = self
+            .pick(ix, |selection, rows| {
+                press_selection(selection, rows, ix, m, event.click_count)
+            })
+            .flatten()
+            .map(|what| (ix, what));
+        if m.shift {
+            self.leave_out_collapsed();
         }
         // Double-click opens. In single-click mode, opening happens on release (`on_row_click`), so
         // don't open again here: the second click would land on whatever is under the cursor in
@@ -1048,15 +970,8 @@ impl Explorer {
     /// Whether the item `name` (as [`Self::hover_key`] has it), and nothing else, is selected: by
     /// the user, not because the results' first hit counts as selected.
     fn is_only_selected(&self, name: &str) -> bool {
-        let selection = if self.search.mode {
-            if !self.search_pick.picked {
-                return false;
-            }
-            &self.search_pick.selection
-        } else {
-            &self.selection
-        };
-        selection.len() == 1 && selection.contains(name)
+        self.chosen()
+            .is_some_and(|chosen| chosen.len() == 1 && chosen.contains(name))
     }
 
     /// Records a press on an item's name; the item's own press handler runs next.
@@ -1124,12 +1039,9 @@ impl Explorer {
         let Some((_, what)) = self.press.on_release.filter(|(on, _)| *on == ix) else {
             return false;
         };
-        let changed = if self.search.mode {
-            self.search_release(ix, what, clicks)
-        } else {
-            self.view()
-                .is_none_or(|view| release_selection(&mut self.selection, &view, ix, what, clicks))
-        };
+        let changed = self
+            .list_rows()
+            .is_none_or(|rows| release_selection(self.chosen_mut(), &rows, ix, what, clicks));
         if changed {
             self.press.on_release = None;
         }
@@ -1212,22 +1124,14 @@ impl PointList for Explorer {
         if self.hover_key(ix).is_none_or(|now| &*now != key) {
             return;
         }
-        if self.search.mode {
-            // Search results: the same pick, on the hits' own selection.
-            let at_cursor = self.search.cursor == Some(ix);
-            if self.search_pick.picked && stays_picked(&self.search_pick.selection, key, at_cursor)
-            {
-                return;
-            }
-            self.search_select_only(ix);
-        } else {
-            let Some(view) = self.view() else { return };
-            if stays_picked(&self.selection, key, self.cursor == Some(ix)) {
-                return;
-            }
-            self.selection.select_only(&view, ix);
-            self.cursor = Some(ix);
+        let at_cursor = self.current_cursor() == Some(ix);
+        if self
+            .chosen()
+            .is_some_and(|chosen| stays_picked(chosen, key, at_cursor))
+        {
+            return;
         }
+        self.pick_only(ix);
         self.press.on_release = None;
         cx.notify();
     }

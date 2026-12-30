@@ -133,7 +133,7 @@ fn ctrl_a_selects_every_result(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes("down ctrl-a");
     assert_eq!(selected(&view, cx), hits);
-    assert_eq!(view.update(cx, |v, _| v.search_selected_count()), 3);
+    assert_eq!(view.update(cx, |v, _| v.selected_count()), 3);
 
     // Ctrl+Space takes the one under the cursor out again.
     cx.simulate_keystrokes("ctrl-space");

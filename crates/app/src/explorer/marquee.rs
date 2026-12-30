@@ -24,10 +24,11 @@
 use std::sync::Arc;
 
 use gpui::{
-    Axis, Bounds, Context, MouseButton, MouseDownEvent, Pixels, Point, UniformListScrollHandle,
-    Window, point, prelude::*, px,
+    Axis, Bounds, Context, MouseButton, MouseDownEvent, Pixels, Point, Window, point, prelude::*,
+    px,
 };
 
+use super::similar::hit_at_row;
 use super::{Explorer, ViewMode, layout};
 use crate::prefs::Col;
 use crate::press_guard::is_double_click;
@@ -59,33 +60,36 @@ impl MarqueeList for Explorer {
         Ground {
             bounds: self.list_bounds.get(),
             rows: self.marquee_origin(),
-            scroll: self.marquee_list().0.borrow().base_handle.clone(),
+            scroll: self.list_scroll().0.borrow().base_handle.clone(),
             strip: self.strip_back(),
             sideways: self.flow_active(),
         }
     }
 
     fn select_in_area(&mut self, area: Bounds<Pixels>, base: Vec<Arc<str>>, toggle: bool) {
-        if self.search.mode {
-            self.apply_search_marquee(area, base, toggle);
-            return;
-        }
-        let Some(view) = self.view() else {
+        let Some(rows) = self.list_rows() else {
             return;
         };
-        let len = view.len();
-        let hits = if self.photos_active() {
+        let len = rows.len();
+        let hits = if self.search.mode {
+            let similar = self.similar_row().map(|(at, _)| at);
+            self.marquee_rows(area, len, |row| hit_at_row(row, similar))
+        } else if self.photos_active() {
             self.photo_marquee(area)
         } else if self.flow_active() {
             self.flow_marquee(area, len)
-        } else if self.view_mode == ViewMode::Icons {
+        } else if self.grid_active() {
             self.marquee_tiles(area, len)
         } else {
             // Grouped rows include headers: map to items and skip the headers.
             self.marquee_rows(area, len, |row| self.item_at_row(row))
         };
-        let (selection, cursor) = (&mut self.selection, &mut self.cursor);
-        select_hits(selection, &view, cursor, &hits, base, toggle);
+        if !hits.is_empty() {
+            self.similar.unfocus();
+        }
+        let mut cursor = self.current_cursor();
+        select_hits(self.chosen_mut(), &rows, &mut cursor, &hits, base, toggle);
+        self.set_current_cursor(cursor);
     }
 
     fn drew_from_row(&mut self) {
@@ -105,17 +109,8 @@ impl MarqueeList for Explorer {
 }
 
 impl Explorer {
-    /// The list the marquee is over: the search results, or the folder's.
-    pub(super) const fn marquee_list(&self) -> &UniformListScrollHandle {
-        if self.search.mode {
-            &self.search.scroll
-        } else {
-            &self.scroll
-        }
-    }
-
     fn scroll_offset(&self) -> Point<Pixels> {
-        self.marquee_list().0.borrow().base_handle.offset()
+        self.list_scroll().0.borrow().base_handle.offset()
     }
 
     /// Marquee works in the plain list or grid, in search results and in the column view's
@@ -164,16 +159,19 @@ impl Explorer {
         }
         let additive = event.modifiers.control;
         // Click on empty space clears the selection, like Explorer.
-        let base = if self.search.mode {
-            self.search_marquee_base(additive)
-        } else {
+        let rows = self.list_rows();
+        if let Some(rows) = &rows {
+            self.adopt_implicit(rows);
+        }
+        if !self.search.mode {
             self.drop_level_pick();
-            if !additive {
-                self.selection.clear();
-                self.cursor = None;
-            }
-            self.selection.names().cloned().collect()
-        };
+        }
+        // Before there are results nothing is the user's choice yet.
+        if !additive && (rows.is_some() || !self.search.mode) {
+            self.chosen_mut().clear();
+            self.set_current_cursor(None);
+        }
+        let base = self.selected_names();
         self.start_marquee(event.position, base, additive, None);
         cx.notify();
     }
@@ -192,22 +190,19 @@ impl Explorer {
         window: &Window,
         cx: &Context<Self>,
     ) -> Option<Vec<Arc<str>>> {
-        let selected = if self.search.mode {
-            self.hit_ix_selected(ix)
-        } else {
-            self.view()
-                .and_then(|v| v.get(ix).map(|e| self.selection.contains(&e.name)))
-                .unwrap_or(false)
-        };
         let blank = || {
             crate::touch_hold::swiped(cx)
                 || self.press_on_blank(ix, on_name, event.position, window)
         };
-        if selected || is_double_click(event.click_count) || !self.marquee_allowed() || !blank() {
+        if self.item_selected(ix)
+            || is_double_click(event.click_count)
+            || !self.marquee_allowed()
+            || !blank()
+        {
             return None;
         }
         Some(if event.modifiers.control {
-            self.selection.names().cloned().collect()
+            self.selected_names()
         } else {
             Vec::new()
         })
@@ -322,7 +317,7 @@ impl Explorer {
     }
 
     fn laid_out_item_height(&self, computed: Pixels) -> Pixels {
-        drawn_height(self.marquee_list(), self.measured.laid_items, computed)
+        drawn_height(self.list_scroll(), self.measured.laid_items, computed)
     }
 
     /// Items whose rows the box (`area`, list content coordinates) reaches into, of `len` items.

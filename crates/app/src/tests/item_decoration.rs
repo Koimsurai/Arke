@@ -384,7 +384,7 @@ fn search_results_have_check_boxes(cx: &mut TestAppContext) {
     cx.simulate_input("zq");
     wait_until(cx, &view, "the hits", |v| final_hits(v).len() == 3);
     frame(cx);
-    let selected = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.search_selected_count());
+    let selected = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.selected_count());
     // The first hit counts as selected until the user picks one.
     assert_eq!(selected(cx), 1);
     let second = cx

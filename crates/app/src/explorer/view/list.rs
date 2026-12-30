@@ -1622,7 +1622,7 @@ impl Explorer {
             .map(|renaming| (renaming.input.clone(), renaming.problem));
         let snippet = hit.snippet.clone().filter(|_| rename.is_none());
         let is_selected = self.hit_selected(ix, hit);
-        let chosen = self.search_selected_count();
+        let chosen = self.selected_count();
         let is_cursor = has_ring(cursor == Some(ix), is_selected, chosen);
         let check = self.check_of(ix, is_selected, cx).map(in_row);
         self.row_shell(ix, is_selected, is_cursor, focused, cx)
@@ -1869,11 +1869,7 @@ impl Explorer {
         let focused = self.list_focus.is_focused(window);
         self.measured.ui_scale = window.scale_factor();
         let body = self.list_body(focused, window, cx);
-        let count = if self.search.mode {
-            self.search.results.as_ref().map_or(0, |r| r.hits.len())
-        } else {
-            self.view().map_or(0, |v| v.len())
-        };
+        let count = self.list_len();
         // A refresh just landed: the list fades back in from blank (#612), styled in place.
         self.refresh_flash
             .list(div(), window)
@@ -1947,7 +1943,7 @@ impl Explorer {
             // A drag resting near the top or bottom scrolls the list; near either side in the
             // List view, which scrolls sideways.
             .children(super::super::dnd::edge_scroller(
-                self.marquee_list().0.borrow().base_handle.clone(),
+                self.list_scroll().0.borrow().base_handle.clone(),
                 if self.flow_active() {
                     super::super::dnd::ScrollAxis::Horizontal
                 } else {

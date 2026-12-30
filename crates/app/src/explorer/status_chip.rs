@@ -58,14 +58,7 @@ impl Explorer {
     /// once their size is known). In search results only the count, once something is selected
     /// (until then the hit under the cursor only stands in for a selection).
     fn chip_selection_text(&self) -> Option<String> {
-        let count = if self.search.mode {
-            if !self.search_pick.picked {
-                return None;
-            }
-            self.search_selected_count()
-        } else {
-            self.selection.len()
-        };
+        let count = self.chosen()?.len();
         if count == 0 {
             return None;
         }

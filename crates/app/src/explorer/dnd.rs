@@ -3025,34 +3025,29 @@ impl Explorer {
                 items: vec![(path, is_dir)],
             };
         }
+        let items = self.drag_items(ix);
         Dragged {
-            paths: self.drag_paths(ix),
-            items: self.drag_items(ix),
+            paths: items.iter().map(|(path, _)| path.clone()).collect(),
+            items,
         }
     }
 
-    /// Paths dragged when starting from item `ix`: the whole selection if it's selected, else just
-    /// that item.
-    pub(crate) fn drag_paths(&self, ix: usize) -> Vec<PathBuf> {
-        if self.search.mode {
-            return self
-                .search_drag_items(ix)
-                .into_iter()
-                .map(|(p, _)| p)
-                .collect();
-        }
-        let selected = self
-            .view()
-            .and_then(|v| v.get(ix).map(|e| self.selection.contains(&e.name)))
-            .unwrap_or(false);
-        if selected {
-            self.selected_targets()
-                .into_iter()
-                .map(|(p, _)| p)
-                .collect()
+    /// What is dragged when starting from item `ix`, and whether each is a folder: the whole
+    /// selection if it's selected, else just that item.
+    pub(crate) fn drag_items(&self, ix: usize) -> Vec<(PathBuf, bool)> {
+        if self.item_selected(ix) {
+            self.menu_targets()
         } else {
-            self.path_at(ix).map(|(p, _)| p).into_iter().collect()
+            self.path_at(ix).into_iter().collect()
         }
+    }
+
+    /// [`Self::drag_items`]' paths.
+    pub(crate) fn drag_paths(&self, ix: usize) -> Vec<PathBuf> {
+        self.drag_items(ix)
+            .into_iter()
+            .map(|(path, _)| path)
+            .collect()
     }
 
     /// What to build the drag image from for item `ix`, the one under the cursor.

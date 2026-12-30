@@ -79,6 +79,7 @@ mod localized_names;
 mod marquee;
 mod navigation;
 pub(crate) use navigation::{PlacesTarget, reload_places_of};
+mod on_screen;
 mod op_view;
 pub(crate) mod ops;
 mod packed;

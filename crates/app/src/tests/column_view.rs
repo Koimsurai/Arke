@@ -1534,6 +1534,20 @@ fn a_level_row_has_its_items_menu(cx: &mut TestAppContext) {
     assert_eq!(here, Some(PathBuf::from(r"C:\m\one")));
 }
 
+/// The key for the shelf takes such an item as "Add to shelf" in its menu does.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_level_row_goes_on_the_shelf_by_key(cx: &mut TestAppContext) {
+    let (_shell, _view, _ws, cx) = drop_columns(cx);
+    super::side_menus::right_click(cx, "parent-row-2");
+    cx.simulate_keystrokes("escape ctrl-shift-a");
+    let shelved: Vec<PathBuf> = cx.update(|_, cx| {
+        let shelf = crate::shelf::ShelfStore::global(cx).read(cx).shelf();
+        shelf.items().iter().map(|item| item.path.clone()).collect()
+    });
+    assert_eq!(shelved, [PathBuf::from(r"C:\m\b.txt")]);
+}
+
 /// #2593: Rename on such an item edits its name where it is.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]

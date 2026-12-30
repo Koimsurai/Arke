@@ -280,10 +280,7 @@ impl Explorer {
             && let Some(ix) = results.hits.iter().position(|h| Arc::ptr_eq(h, &hit))
         {
             self.search.cursor = Some(ix);
-            let row = self.search_row_of(ix);
-            self.search
-                .scroll
-                .scroll_to_item(row, ScrollStrategy::Nearest);
+            self.show_item(ix);
         } else {
             self.search.scroll.scroll_to_item(0, ScrollStrategy::Top);
         }

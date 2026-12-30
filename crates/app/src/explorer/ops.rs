@@ -1679,26 +1679,7 @@ impl Explorer {
     /// Full paths of the selection (only visible items while filtering), with their names. In
     /// search mode, the selected results, which may be in different folders.
     pub(super) fn selected_targets(&self) -> Vec<(PathBuf, Arc<str>)> {
-        if self.search.mode {
-            return self
-                .selected_hits()
-                .into_iter()
-                .map(|(path, hit)| (path, Arc::clone(&hit.entry.name)))
-                .collect();
-        }
-        if let Some((model, picked)) = self.level_pick() {
-            return vec![(
-                model.path.join_name(&*picked.name),
-                Arc::clone(&picked.name),
-            )];
-        }
-        let (Some(model), Some(view)) = (self.model.as_ref(), self.view()) else {
-            return Vec::new();
-        };
-        view.iter()
-            .filter(|e| self.selection.contains(&e.name))
-            .map(|e| (model.path.join_name(&*e.name), Arc::clone(&e.name)))
-            .collect()
+        self.selected_items(|path, entry| (path, Arc::clone(&entry.name)))
     }
 
     /// The paths of the first `most` selected items, for the page around a browser's window.

@@ -192,12 +192,6 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.search.mode {
-            if let Some((name, batch)) = self.hits_to_rename() {
-                self.start_rename_of(name, batch, window, cx);
-            }
-            return;
-        }
         let picked = self
             .level_pick()
             .map(|(model, picked)| (model.path.clone(), Arc::clone(&picked.name)));
@@ -205,18 +199,21 @@ impl Explorer {
             self.start_rename_as(name, false, Some(dir), window, cx);
             return;
         }
-        let name = self.view().and_then(|view| {
-            let entry = match self.cursor {
-                Some(ix) => view.get(ix),
-                // Everything was selected before any item was gone to (#2837).
-                None => view.iter().find(|e| self.selection.contains(&e.name)),
-            };
-            entry.map(|e| Arc::clone(&e.name))
-        });
-        let Some(name) = name else {
+        let rows = self.list_rows().unwrap_or_default();
+        let chosen = self.chosen();
+        let entry = match self.current_cursor() {
+            Some(ix) => rows.get(ix),
+            // Everything was selected before any item was gone to (#2837).
+            None => {
+                chosen.and_then(|chosen| rows.iter().find(|entry| chosen.contains(&entry.name)))
+            }
+        };
+        let Some(name) = entry.map(|entry| Arc::clone(&entry.name)) else {
             // Nothing in the list to rename: a mapped drive or network place open here is the
             // one to rename (the workspace checks it can be).
-            if let Some(path) = self.current_path() {
+            if !self.search.mode
+                && let Some(path) = self.current_path()
+            {
                 cx.emit(crate::explorer::ExplorerEvent::RenamePlace(
                     path.to_path_buf(),
                 ));
@@ -226,27 +223,14 @@ impl Explorer {
         // Multiple selected with the cursor inside: edit the cursor item, then rename all selected
         // to
         // "name (1)", "name (2)", ...
-        let batch: Vec<Arc<str>> = if self.selection.len() > 1 && self.selection.contains(&name) {
-            self.view().map_or_default(|v| {
-                v.iter()
-                    .filter(|e| self.selection.contains(&e.name))
-                    .map(|e| Arc::clone(&e.name))
+        let batch: Vec<Arc<str>> = chosen
+            .filter(|chosen| chosen.len() > 1 && chosen.contains(&name))
+            .map_or_default(|chosen| {
+                rows.iter()
+                    .filter(|entry| chosen.contains(&entry.name))
+                    .map(|entry| Arc::clone(&entry.name))
                     .collect()
-            })
-        } else {
-            Vec::new()
-        };
-        self.start_rename_of(name, batch, window, cx);
-    }
-
-    /// Starts renaming the item `name`, and with it the ones of `batch` when there are several.
-    fn start_rename_of(
-        &mut self,
-        name: Arc<str>,
-        batch: Vec<Arc<str>>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+            });
         self.start_rename(name, window, cx);
         if let Some(renaming) = self.renaming.as_mut() {
             renaming.batch = batch;
@@ -344,21 +328,11 @@ impl Explorer {
         if let Some(dir) = &level {
             self.pick_in_level(dir.clone(), Arc::clone(&name));
             self.reveal_in_level(dir, &name);
-        } else if let Some(view) = self.rename_rows(None)
-            && let Some(ix) = view.iter().position(|e| e.name == name)
+        } else if let Some(rows) = self.list_rows()
+            && let Some(ix) = rows.iter().position(|e| e.name == name)
         {
-            if self.search.mode {
-                self.search_select_only(ix);
-                let row = self.search_row_of(ix);
-                self.search
-                    .scroll
-                    .scroll_to_item(row, ScrollStrategy::Nearest);
-            } else {
-                self.selection.select_only(&view, ix);
-                self.cursor = Some(ix);
-                self.follow_current();
-                self.scroll_to_index(ix, ScrollStrategy::Nearest);
-            }
+            self.pick_only(ix);
+            self.show_item(ix);
         }
         self.renaming = Some(Renaming {
             name,
@@ -755,7 +729,7 @@ impl Explorer {
             return;
         }
         let select = if self.search.mode {
-            let selection = &mut self.search_pick.selection;
+            let selection = self.chosen_mut();
             selection.select_names(renaming.batch.iter().cloned());
             selection.set_cursor_name(Some(Arc::clone(&renaming.name)));
             Vec::new()
@@ -847,16 +821,9 @@ impl Explorer {
         // `start_rename` selected only the item; a batch keeps its items selected.
         if !renaming.batch.is_empty() {
             let batch = renaming.batch.clone();
-            if again.in_search {
-                let selection = &mut self.search_pick.selection;
-                selection.select_names(batch);
-                selection.set_cursor_name(Some(again.name));
-                return;
-            }
-            self.selection.select_names(batch);
-            self.cursor = self
-                .view()
-                .and_then(|v| v.iter().position(|e| e.name == again.name));
+            let selection = self.chosen_mut();
+            selection.select_names(batch);
+            selection.set_cursor_name(Some(again.name));
         }
     }
 
@@ -864,11 +831,6 @@ impl Explorer {
     /// just took the keyboard) has it, nothing else is being renamed or asked, and the selection
     /// is what the rename left.
     pub(super) fn undisturbed_since(&self, again: &RenameAgain, window: &Window) -> bool {
-        let selection = if again.in_search {
-            &self.search_pick.selection
-        } else {
-            &self.selection
-        };
         self.renaming.is_none()
             && self.search.mode == again.in_search
             && !self.confirm_dialog.is_open()
@@ -878,7 +840,9 @@ impl Explorer {
                 let picked = self.level_pick();
                 picked.is_some_and(|(model, e)| model.path == level && e.name == again.name)
             })
-            && selection.len() == again.selected.len()
-            && again.selected.iter().all(|name| selection.contains(name))
+            && self.chosen().is_some_and(|chosen| {
+                chosen.len() == again.selected.len()
+                    && again.selected.iter().all(|name| chosen.contains(name))
+            })
     }
 }

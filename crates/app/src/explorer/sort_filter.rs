@@ -462,12 +462,7 @@ impl Explorer {
                     return;
                 }
                 // Enter opens the item under the cursor, or the first one if there's no cursor.
-                let ix = if self.search.mode {
-                    self.search.cursor
-                } else {
-                    self.cursor
-                }
-                .unwrap_or(0);
+                let ix = self.current_cursor().unwrap_or(0);
                 if ix < self.list_len() {
                     // A folder opens in the list: the cursor goes there, as with a click, so the
                     // search box doesn't stay focused and pop its options open (#76). So may a
@@ -667,12 +662,6 @@ impl Explorer {
             cx.notify();
             return;
         }
-        let ix = if self.search.mode {
-            self.search.cursor
-        } else {
-            self.cursor
-        }
-        .unwrap_or(0);
-        self.select_index(ix, cx);
+        self.select_index(self.current_cursor().unwrap_or(0), cx);
     }
 }

@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use arke_core::archive::{archive_kind, folder_name_for};
-use arke_core::path::{JoinName as _, shown_name};
+use arke_core::path::shown_name;
 use arke_remote::mtp::Access;
 use gpui::{App, Context, MouseDownEvent, Pixels, Point, Window, point};
 
@@ -50,15 +50,11 @@ impl Explorer {
         window.focus(&self.list_focus, cx);
         // This press decides what the menu is for; a pending point-to-select must not (#935).
         self.press.hover_pick.clear();
-        if self.search.mode {
-            self.search_right_press(ix);
-        } else if let Some(view) = self.view()
-            && let Some(entry) = view.get(ix)
-        {
-            if !self.selection.contains(&entry.name) {
-                self.selection.select_only(&view, ix);
-            }
-            self.cursor = Some(ix);
+        if self.item_selected(ix) {
+            self.similar.unfocus();
+            self.set_current_cursor(Some(ix));
+        } else {
+            self.pick_only(ix);
         }
         // The menu opens on release (`right_press_released`), so the press can still become a
         // right-button drag. It is made now, so what it reads from Windows is under way (#278).
@@ -150,19 +146,7 @@ impl Explorer {
     }
 
     pub(in crate::explorer) fn menu_targets(&self) -> Vec<(PathBuf, bool)> {
-        if self.search.mode {
-            return self.selected_hit_items();
-        }
-        if let Some(picked) = self.level_pick_item() {
-            return vec![picked];
-        }
-        let (Some(model), Some(view)) = (self.model.as_ref(), self.view()) else {
-            return Vec::new();
-        };
-        view.iter()
-            .filter(|e| self.selection.contains(&e.name))
-            .map(|e| (model.path.join_name(&*e.name), e.is_dir_like()))
-            .collect()
+        self.selected_items(|path, entry| (path, entry.is_dir_like()))
     }
 
     /// Opens the menu at `position`; with Shift held, the extended one (Windows' Shift-only

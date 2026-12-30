@@ -261,12 +261,7 @@ impl Explorer {
 
     /// The scroll handle of the list under the header (search results or the folder's list).
     fn header_list(&self) -> gpui::ScrollHandle {
-        let handle = if self.search.mode {
-            &self.search.scroll
-        } else {
-            &self.scroll
-        };
-        handle.0.borrow().base_handle.clone()
+        self.list_scroll().0.borrow().base_handle.clone()
     }
 
     // ───────────────────────── Header ─────────────────────────

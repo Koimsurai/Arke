@@ -5,9 +5,9 @@
 //! Selecting in search results (#413) and opening a hit's folder from its Location (#398).
 //!
 //! The results use the file list's own [`Selection`], keyed by each hit's path below the search
-//! root (`rel`, unique where names repeat across folders). Clicks with Ctrl and Shift, the keys,
-//! Ctrl+A and the marquee make the same `Selection` calls as in a folder, and the actions (menu,
-//! clipboard, drag, delete, shelf) take [`Explorer::selected_hits`].
+//! root (`rel`, unique where names repeat across folders). What the presses, the keys and the
+//! marquee do to it is what they do in a folder (`on_screen.rs`), and the actions (menu, clipboard,
+//! drag, delete, shelf) take [`Explorer::selected_hits`].
 //!
 //! Until the user selects something, the hit under the cursor counts as selected, as the first
 //! hit always did while results come in; the first gesture makes that the real selection.
@@ -21,10 +21,9 @@ use std::sync::Arc;
 
 use arke_core::path::JoinName as _;
 use arke_core::{Entry, NavKind, SearchHit, SearchResults, Selection};
-use gpui::{Bounds, Context, Modifiers, Pixels, ScrollStrategy, point, px};
+use gpui::{Context, Pixels, point, px};
 
 use super::Explorer;
-use super::selection::{OnRelease, release_selection};
 use super::similar::{hit_at_row, row_of_hit};
 
 /// Most tabs one "Open file location in new tab" opens (#487, #695).
@@ -163,24 +162,6 @@ impl Explorer {
         }
     }
 
-    /// Hit `ix` is selected (`false` past the end).
-    pub(super) fn hit_ix_selected(&self, ix: usize) -> bool {
-        self.search
-            .results
-            .as_ref()
-            .and_then(|r| r.hits.get(ix))
-            .is_some_and(|hit| self.hit_selected(ix, hit))
-    }
-
-    /// How many hits are selected.
-    pub(crate) fn search_selected_count(&self) -> usize {
-        if self.search_pick.picked {
-            self.search_pick.selection.len()
-        } else {
-            usize::from(self.search_hit(self.search.cursor).is_some())
-        }
-    }
-
     /// The selected hits in list order, with their full paths.
     pub(crate) fn selected_hits(&self) -> Vec<(PathBuf, Arc<SearchHit>)> {
         let Some(results) = self.search.results.as_ref() else {
@@ -205,27 +186,10 @@ impl Explorer {
             .collect()
     }
 
-    /// The selected hits with whether each is a folder (menus, the shelf).
-    pub(crate) fn selected_hit_items(&self) -> Vec<(PathBuf, bool)> {
-        self.selected_hits()
-            .into_iter()
-            .map(|(path, hit)| (path, hit.entry.is_dir_like()))
-            .collect()
-    }
-
-    /// Dragged from hit `ix`: the selection if `ix` is in it, else just that hit.
-    pub(crate) fn search_drag_items(&self, ix: usize) -> Vec<(PathBuf, bool)> {
-        if self.hit_ix_selected(ix) {
-            self.selected_hit_items()
-        } else {
-            self.path_at(ix).into_iter().collect()
-        }
-    }
-
-    /// The first gesture makes the hit under the cursor the real selection, so Ctrl and Shift
-    /// start from it.
-    fn adopt_implicit(&mut self, keys: &[Entry]) {
-        if self.search_pick.picked {
+    /// The first gesture in results makes the hit under the cursor the real selection, so Ctrl and
+    /// Shift start from it. `keys`: the hits' ([`Self::search_keys`]).
+    pub(super) fn adopt_implicit(&mut self, keys: &[Entry]) {
+        if !self.search.mode || self.search_pick.picked {
             return;
         }
         self.search_pick.picked = true;
@@ -233,135 +197,6 @@ impl Explorer {
         if let Some(ix) = self.search.cursor {
             self.search_pick.selection.select_only(keys, ix);
         }
-    }
-
-    /// Left press on hit `ix`, as in a folder's list (`press_selection` in
-    /// `explorer/selection.rs`).
-    pub(super) fn search_press(&mut self, ix: usize, m: Modifiers, click_count: usize) {
-        self.similar.unfocus();
-        self.press.on_release = None;
-        let Some(keys) = self.search_keys() else {
-            return;
-        };
-        self.adopt_implicit(&keys);
-        self.press.on_release = super::selection::press_selection(
-            &mut self.search_pick.selection,
-            &keys,
-            ix,
-            m,
-            click_count,
-        )
-        .map(|what| (ix, what));
-        self.search.cursor = Some(ix);
-    }
-
-    /// The press on hit `ix` was let go ([`release_selection`]). Whether it changed anything.
-    pub(super) fn search_release(&mut self, ix: usize, then: OnRelease, clicks: usize) -> bool {
-        self.search_keys().is_none_or(|keys| {
-            release_selection(&mut self.search_pick.selection, &keys, ix, then, clicks)
-        })
-    }
-
-    /// Whether the user selected some hit, so that every hit's check box shows; the one that only
-    /// counts as selected until then shows its own.
-    pub(super) fn search_picked_some(&self) -> bool {
-        self.search_pick.picked && !self.search_pick.selection.is_empty()
-    }
-
-    /// A click on hit `ix`'s check box: in or out of the selection, as a Ctrl+click.
-    pub(super) fn search_check(&mut self, ix: usize) {
-        let Some(keys) = self.search_keys() else {
-            return;
-        };
-        self.adopt_implicit(&keys);
-        self.search_pick.selection.toggle(&keys, ix);
-        self.search.cursor = Some(ix);
-        self.press.on_release = None;
-        self.similar.unfocus();
-    }
-
-    /// The header's check box: every hit, or none.
-    pub(super) fn search_check_all(&mut self, all: bool) {
-        if all {
-            self.search_select_all();
-        } else {
-            self.search_pick.picked = true;
-            self.search_pick.selection.clear();
-            self.search.cursor = None;
-        }
-        self.similar.unfocus();
-    }
-
-    /// Selects only hit `ix` (arrow keys, a click inside a multi-selection, a right-click
-    /// outside it).
-    pub(super) fn search_select_only(&mut self, ix: usize) {
-        let Some(keys) = self.search_keys() else {
-            return;
-        };
-        self.search_pick.picked = true;
-        self.search_pick.selection.select_only(&keys, ix);
-        self.search.cursor = Some(ix);
-        self.similar.unfocus();
-    }
-
-    /// Ctrl+arrows: the cursor goes to hit `ix`, and what is selected stays as it is. The hit the
-    /// cursor was on, which counted as selected until the user chose, becomes the real selection
-    /// first.
-    pub(super) fn search_move_cursor(&mut self, ix: usize) {
-        let Some(keys) = self.search_keys() else {
-            return;
-        };
-        self.adopt_implicit(&keys);
-        self.search_pick.selection.move_cursor(&keys, ix);
-        self.search.cursor = Some(ix);
-        self.similar.unfocus();
-    }
-
-    /// Right press on hit `ix`: selects only it unless it is selected already.
-    pub(super) fn search_right_press(&mut self, ix: usize) {
-        if !self.hit_ix_selected(ix) {
-            self.search_select_only(ix);
-        }
-        self.search.cursor = Some(ix);
-        self.similar.unfocus();
-    }
-
-    /// Shift+arrows: selects from the anchor to hit `ix`.
-    pub(super) fn search_extend(&mut self, ix: usize, cx: &mut Context<Self>) {
-        let Some(keys) = self.search_keys() else {
-            return;
-        };
-        let Some(last) = keys.len().checked_sub(1) else {
-            return;
-        };
-        let ix = ix.min(last);
-        self.adopt_implicit(&keys);
-        self.search_pick.selection.extend_to(&keys, ix, false);
-        self.search.cursor = Some(ix);
-        self.similar.unfocus();
-        let row = self.search_row_of(ix);
-        self.search
-            .scroll
-            .scroll_to_item(row, ScrollStrategy::Nearest);
-        cx.notify();
-    }
-
-    /// Ctrl+A: every hit.
-    pub(super) fn search_select_all(&mut self) {
-        let Some(keys) = self.search_keys() else {
-            return;
-        };
-        self.search_pick.picked = true;
-        self.search_pick.selection.select_all(&keys);
-    }
-
-    /// Ctrl+Space: the hit under the cursor in or out of the selection.
-    pub(super) fn search_toggle_cursor(&mut self) {
-        let (Some(ix), Some(keys)) = (self.search.cursor, self.search_keys()) else {
-            return;
-        };
-        self.adopt_implicit(&keys);
-        self.search_pick.selection.toggle(&keys, ix);
     }
 
     /// Fresh results on screen, less what was deleted or moved away and in the order the header
@@ -505,41 +340,6 @@ impl Explorer {
             selection.set_cursor_name(Some(Arc::clone(&keys[ix].name)));
         }
         self.search.cursor = Some(ix);
-    }
-
-    /// A marquee starts on empty space: without Ctrl the selection is cleared. Returns the
-    /// selection it starts from (kept with Ctrl).
-    pub(super) fn search_marquee_base(&mut self, additive: bool) -> Vec<Arc<str>> {
-        let Some(keys) = self.search_keys() else {
-            return Vec::new();
-        };
-        self.adopt_implicit(&keys);
-        if !additive {
-            self.search_pick.selection.clear();
-            self.search.cursor = None;
-        }
-        self.search_pick.selection.names().cloned().collect()
-    }
-
-    /// The marquee covers `area` (list content coordinates): `base` and the hits it reaches
-    /// into are selected, or with `toggle` (Ctrl, #1950) flipped.
-    pub(super) fn apply_search_marquee(
-        &mut self,
-        area: Bounds<Pixels>,
-        base: Vec<Arc<str>>,
-        toggle: bool,
-    ) {
-        let Some(keys) = self.search_keys() else {
-            return;
-        };
-        let at = self.similar_row().map(|(at, _)| at);
-        let hits = self.marquee_rows(area, keys.len(), |row| hit_at_row(row, at));
-        if !hits.is_empty() {
-            self.similar.unfocus();
-        }
-        let cursor = &mut self.search.cursor;
-        let selection = &mut self.search_pick.selection;
-        super::marquee::select_hits(selection, &keys, cursor, &hits, base, toggle);
     }
 
     // ───────────────────────── Location (#398) ─────────────────────────

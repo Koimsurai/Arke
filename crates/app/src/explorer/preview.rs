@@ -724,8 +724,10 @@ impl Explorer {
             }
             _ => {}
         });
-        if folder_total && let Some((path, bytes)) = self.preview.read(cx).known_folder_total() {
-            self.keep_asked_size(&path, bytes, cx);
+        if folder_total
+            && let Some((path, bytes, asked)) = self.preview.read(cx).known_folder_total()
+        {
+            self.keep_asked_size(&path, bytes, asked, cx);
         }
     }
 

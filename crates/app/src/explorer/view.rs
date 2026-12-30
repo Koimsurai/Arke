@@ -290,7 +290,7 @@ impl Explorer {
         self.sync_reads(cx);
         self.sync_folder_sizes(cx);
         self.sync_status_total();
-        self.sync_asked_sizes();
+        self.sync_asked_sizes(cx);
         self.count_selection(cx);
         self.sync_cloud_states(window, cx);
         self.sync_version_marks(cx);

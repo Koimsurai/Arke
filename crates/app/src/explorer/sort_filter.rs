@@ -16,7 +16,7 @@ use gpui::{Context, Entity, Focusable, ScrollStrategy, Window};
 
 use super::filters::Filtered;
 use super::{
-    Explorer, FILTER_PACE, FocusComputerSearch, FocusFilter, FocusSearch, SelectNext,
+    Explorer, FILTER_PACE, FocusComputerSearch, FocusFilter, FocusSearch, SelectNext, SizesRev,
     ToggleSearchMode, ViewMode, groups, scope,
 };
 use crate::settings::SettingsStore;
@@ -39,7 +39,7 @@ struct SortExtras {
 
 /// The versions of what a sort used: folder sizes, system type names, picture sizes, media details
 /// (`None` where unused).
-type SortRevs = (Option<u64>, Option<u32>, Option<u64>, Option<u64>);
+type SortRevs = (Option<SizesRev>, Option<u32>, Option<u64>, Option<u64>);
 
 /// Returns a sorted copy. When sorting by size, `extras` supplies folder sizes; by Dimensions,
 /// pixel counts; by Length, lengths; by Bitrate, bitrates.
@@ -154,25 +154,48 @@ impl Explorer {
         cx.notify();
     }
 
+    /// The version of the folder sizes to sort the folder `here` by, if the sort goes by size and
+    /// any are known, and whether some are still being worked out.
+    fn sizes_to_sort_by(&self, here: &Path) -> (Option<SizesRev>, bool) {
+        if !self.sort.uses(SortColumn::Size) {
+            return (None, false);
+        }
+        if self.folder_sizes.of(here) {
+            let known = self.folder_sizes.revision();
+            (known.map(SizesRev::Listed), self.folder_sizes.computing())
+        } else {
+            let known = self.asked_sizes.answered(here);
+            (known.map(SizesRev::Asked), self.asked_sizes.computing())
+        }
+    }
+
+    /// The sizes `rev` is a version of (name -> bytes).
+    fn sizes_of(&self, rev: SizesRev) -> Arc<std::collections::HashMap<Arc<str>, u64>> {
+        match rev {
+            SizesRev::Listed(_) => self.folder_sizes.snapshot(),
+            SizesRev::Asked(_) => Arc::new(self.asked_sizes.known()),
+        }
+    }
+
     /// Resorts on the background executor if the list order doesn't match the chosen sort
     /// (100k items take tens of ms, too slow for the UI thread).
     ///
-    /// Sorting by size uses the background-computed folder sizes (`explorer/sizes.rs`). Resort when
-    /// sizes change or when the list changes, since listings from the service carry no folder
-    /// sizes.
+    /// Sorting by size uses the background-computed folder sizes (`explorer/sizes.rs`), or the ones
+    /// asked for where there are none (`explorer/asked_sizes.rs`). Resort when sizes change or when
+    /// the list changes, since listings from the service carry no folder sizes.
     pub(super) fn ensure_sorted(&mut self, cx: &mut Context<Self>) {
         let Some(model) = &self.model else { return };
-        let want = self
-            .sort
-            .uses(SortColumn::Size)
-            .then(|| self.folder_sizes.revision())
-            .flatten();
-        // What this listing was last sorted by, if it was.
+        let (want, sizes_computing) = self.sizes_to_sort_by(&model.path);
+        let have = self
+            .resort
+            .sizes
+            .filter(|o| (o.0, o.1) == (model.generation, model.version))
+            .map(|o| o.2);
+        // The same for the others: what this listing was last sorted by, if it was.
         let sorted_by = |seen: Option<(Gen, u64, u64)>| {
             seen.filter(|o| (o.0, o.1) == (model.generation, model.version))
                 .map(|o| o.2)
         };
-        let have = sorted_by(self.resort.sizes);
         let want_type = self
             .sort
             .uses(SortColumn::Type)
@@ -219,11 +242,7 @@ impl Explorer {
             .resort
             .sizes
             .is_some_and(|o| (o.0, o.1) != (model.generation, model.version));
-        if only_sizes
-            && self.sort.uses(SortColumn::Size)
-            && !listing_changed
-            && self.folder_sizes.computing()
-        {
+        if only_sizes && !listing_changed && sizes_computing {
             // Folder sizes are still coming in: the rows keep their places (sizes fill in where
             // they are) and the list reorders once, when the last one is known. Reordering as
             // each arrived made the rows jump around under the pointer. Not when the listing
@@ -233,7 +252,7 @@ impl Explorer {
         }
         let spec = list_sort;
         let extras = SortExtras {
-            dir_sizes: want.map(|_| self.folder_sizes.snapshot()),
+            dir_sizes: want.map(|rev| self.sizes_of(rev)),
             pixels: want_pixels.map(|_| self.reads.pixel_counts()),
             lengths: want_media
                 .filter(|_| by_length)

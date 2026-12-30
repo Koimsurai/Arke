@@ -357,12 +357,13 @@ const STAYS_LOCAL: &[&str] = &[
     "explorer/compare.rs render_compare_chip",
     "explorer/view/context_bar.rs render_folder_buttons",
     // Shorthands for `compare::toggle`, `action_button` and `ghost_button`, which draw the
-    // Toggle and IconButton components: one per button of the pane bar the user arranges, "New
-    // folder", which is there with and without a selection, and "Extract", which is there in an
-    // archive.
+    // Toggle and IconButton components: one per button of the pane bar the user arranges, Paste and
+    // "New folder", which are there with and without a selection, and "Extract", which is there in
+    // an archive.
     "explorer/compare.rs render_sync_toggle",
     "explorer/compare.rs render_compare_toggle",
     "explorer/view/context_bar.rs selection_button",
+    "explorer/view/context_bar.rs paste_button",
     "explorer/view/context_bar.rs new_folder_button",
     "explorer/view/context_bar.rs extract_button",
     "explorer/bar_layout.rs edit_layout_button",

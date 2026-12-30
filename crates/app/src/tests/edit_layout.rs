@@ -677,15 +677,18 @@ fn the_keyboard_goes_back_where_it_was(cx: &mut TestAppContext) {
 }
 
 /// The preview shows the editor's bar as the pane draws it in one state: with files selected,
-/// the selection's buttons and not Paste or New folder; back to every button.
+/// the folder's and the selection's buttons, with nothing selected the folder's alone; back to
+/// every button.
 #[gpui::test]
 fn the_preview_shows_the_bar_of_one_state(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx);
     edit(cx);
     assert!(drawn(cx, "layout-piece-paste") && drawn(cx, "layout-piece-cut"));
     click(cx, "layout-scene-selected");
-    assert!(drawn(cx, "layout-piece-cut") && !drawn(cx, "layout-piece-paste"));
+    assert!(drawn(cx, "layout-piece-cut") && drawn(cx, "layout-piece-paste"));
     assert!(!drawn(cx, "layout-piece-sync"));
+    click(cx, "layout-scene-plain");
+    assert!(drawn(cx, "layout-piece-paste") && !drawn(cx, "layout-piece-cut"));
     click(cx, "layout-scene-all");
     assert!(drawn(cx, "layout-piece-paste") && drawn(cx, "layout-piece-sync"));
 }

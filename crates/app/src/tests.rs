@@ -107,6 +107,7 @@ mod ops_panel;
 mod own_commands;
 mod page_filter;
 mod paste_data;
+mod paste_into;
 mod phone_writes;
 mod photo_wall;
 mod place_menus;

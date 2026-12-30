@@ -157,8 +157,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - Swipe with two fingers on a touchpad to go back and forward, pinch to size the icons.
 - On a touch screen a finger scrolls the file list the way it can scroll; swiped across that way,
   it selects the items it passes, and swiping on selected items drags them, to other programs too.
-- "New folder" stays in the toolbar while items are selected; where the pane is too narrow it is
-  the first button to move into "⋯".
+- "New folder", and Paste while files are on the clipboard, stay in the toolbar while items are
+  selected; where the pane is too narrow they are the first buttons to move into "⋯".
+- Ctrl+Shift+V pastes into the selected folder, as "Paste" in its menu does.
 - "Paste shortcut" in the menu of a folder's empty space, while files are on the clipboard, makes
   a shortcut to each of them there.
 - A status row under the list: the item count, and for a selection its count and size, with the

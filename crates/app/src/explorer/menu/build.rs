@@ -349,14 +349,21 @@ impl Explorer {
         // The background menu has "Sort by" anyway, and while searching there is no Sort.
         let from_more = std::mem::take(&mut self.row_fold.menu_from_more);
         let row = self.row_fold.row.filter(|_| from_more);
-        // "New folder" folded in with a selection (#2385): the selection's menu has none.
-        if row.is_some_and(|row| self.new_folder_folded(&row)) && !targets.is_empty() {
-            let new_folder = item(
-                lab("new_folder", t!("ctx.new_folder")),
-                KEYED,
-                MenuCommand::NewFolder,
-            );
-            add_rows(&mut entries, vec![MenuEntry::Separator, new_folder]);
+        // "New folder" (#2385) and Paste folded in with a selection, whose menu has neither.
+        if let Some(row) = row.filter(|_| !targets.is_empty()) {
+            let folded = self.folder_commands_folded(&row);
+            if !folded.is_empty() {
+                let rows = folded.into_iter().map(|command| {
+                    let label = if command == MenuCommand::Paste {
+                        lab("paste", t!("ctx.paste"))
+                    } else {
+                        lab("new_folder", t!("ctx.new_folder"))
+                    };
+                    item(label, KEYED, command)
+                });
+                let rows = std::iter::once(MenuEntry::Separator).chain(rows).collect();
+                add_rows(&mut entries, rows);
+            }
         }
         if row.is_some_and(|row| row.sort_folded()) && !self.search.mode && !targets.is_empty() {
             add_rows(

@@ -113,9 +113,9 @@ enum Scene {
     All,
     /// Nothing selected: the folder's buttons.
     Plain,
-    /// Files selected: the selection's buttons.
+    /// Files selected: the folder's and the selection's buttons.
     Selected,
-    /// Files selected in split view: the selection's and the split view's buttons.
+    /// Files selected in split view: the split view's buttons too.
     Split,
 }
 
@@ -124,17 +124,15 @@ impl Scene {
 
     /// Whether the pane bar draws `item` in this state.
     const fn shows(self, item: Item) -> bool {
-        let folder = matches!(item, Item::Paste | Item::NewFolder);
         let selection = matches!(
             item,
             Item::Open | Item::Cut | Item::Copy | Item::Rename | Item::Delete
         );
         let split = matches!(item, Item::Peer | Item::Sync | Item::Compare);
         match self {
-            Self::All => true,
+            Self::All | Self::Split => true,
             Self::Plain => !selection && !split,
-            Self::Selected => !folder && !split,
-            Self::Split => !folder,
+            Self::Selected => !split,
         }
     }
 
@@ -2744,6 +2742,8 @@ mod tests {
         assert_eq!(
             selected.actions,
             [
+                Item::Paste,
+                Item::NewFolder,
                 Item::Open,
                 Item::Cut,
                 Item::Copy,

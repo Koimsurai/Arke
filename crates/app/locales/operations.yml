@@ -908,6 +908,24 @@ fail.read_only:
   uk: "«%{name}» призначений лише для читання"
   sk: "„%{name}“ je iba na čítanie"
   cs: Položka „%{name}“ je jen pro čtení
+fail.write_protected:
+  en: "Can't change “%{name}”: the disk is write-protected"
+  zh-TW: "磁碟有防寫保護，無法處理「%{name}」"
+  zh-CN: "磁盘有写保护，无法处理“%{name}”"
+  de: "„%{name}“ kann nicht geändert werden: Der Datenträger ist schreibgeschützt"
+  es: "No se puede modificar “%{name}”: el disco está protegido contra escritura"
+  pt-BR: "Não é possível alterar “%{name}”: o disco está protegido contra gravação"
+  ja: "ディスクが書き込み禁止のため、「%{name}」を処理できません"
+  ru: "Не удалось изменить «%{name}»: диск защищен от записи"
+  fr: "Impossible de modifier « %{name} » : le disque est protégé en écriture"
+  ko: "디스크가 쓰기 금지되어 있어 “%{name}”을(를) 처리할 수 없습니다"
+  th: "เปลี่ยนแปลง “%{name}” ไม่ได้: ดิสก์มีการป้องกันการเขียน"
+  vi: "Không thể thay đổi “%{name}”: ổ đĩa được bảo vệ chống ghi"
+  it: "Impossibile modificare “%{name}”: il disco è protetto da scrittura"
+  pl: "Nie można zmienić elementu „%{name}”: dysk jest chroniony przed zapisem"
+  uk: "Не вдалося змінити «%{name}»: диск захищено від запису"
+  sk: "„%{name}“ sa nedá zmeniť: disk je chránený proti zápisu"
+  cs: "Položku „%{name}“ nelze změnit: disk je chráněný proti zápisu"
 fail.too_long:
   en: "The path of “%{name}” is too long"
   zh-TW: "「%{name}」的路徑太長"
@@ -1322,6 +1340,24 @@ fail.why_read_only:
   uk: лише для читання
   sk: iba na čítanie
   cs: jen pro čtení
+fail.why_write_protected:
+  en: the disk is write-protected
+  zh-TW: 磁碟有防寫保護
+  zh-CN: 磁盘有写保护
+  de: Datenträger ist schreibgeschützt
+  es: el disco está protegido contra escritura
+  pt-BR: o disco está protegido contra gravação
+  ja: ディスクが書き込み禁止
+  ru: диск защищен от записи
+  fr: le disque est protégé en écriture
+  ko: 디스크가 쓰기 금지됨
+  th: ดิสก์มีการป้องกันการเขียน
+  vi: ổ đĩa được bảo vệ chống ghi
+  it: il disco è protetto da scrittura
+  pl: dysk jest chroniony przed zapisem
+  uk: диск захищено від запису
+  sk: disk je chránený proti zápisu
+  cs: disk je chráněný proti zápisu
 fail.why_too_long:
   en: path too long
   zh-TW: 路徑太長

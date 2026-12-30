@@ -321,6 +321,8 @@ pub(super) fn load_svg(
         width: u32::try_from(rendered_size.width.0).unwrap_or(1),
         height: u32::try_from(rendered_size.height.0).unwrap_or(1),
         image,
+        // A drawing has no size in pixels.
+        own_size: false,
         info: None,
     }
 }
@@ -427,7 +429,7 @@ pub(super) fn markdown_picture(
 }
 
 /// A picture that stands for the file (a video's frame, cover art, a design file's thumbnail),
-/// shown like an image; its size is the picture's.
+/// shown like an image; its size is the picture's, so it is not given as the file's dimensions.
 pub(super) fn picture_data(picture: arke_core::thumbs::Thumbnail) -> PreviewData {
     let (width, height) = (picture.width, picture.height);
     crate::media::to_render_image(picture).map_or(PreviewData::Nothing, |image| {
@@ -435,6 +437,7 @@ pub(super) fn picture_data(picture: arke_core::thumbs::Thumbnail) -> PreviewData
             image,
             width,
             height,
+            own_size: false,
             info: None,
         }
     })
@@ -447,6 +450,7 @@ fn photo_data(photo: arke_core::thumbs::Photo) -> PreviewData {
             image,
             width: photo.width,
             height: photo.height,
+            own_size: true,
             info: photo.info,
         }
     })
@@ -458,11 +462,11 @@ static NO_SIZE_LOGGED: arke_core::once::Seen = arke_core::once::Seen::new();
 /// A picture Arke has no decoder for (HEIC, AVIF, JPEG XL), or can't decode (too big, or damaged
 /// as far as it is concerned): the picture Windows' provider for it makes (#1392, #1657), at the
 /// preview's size, in the thumbnail host. With no provider there is none and the preview is
-/// empty. That picture's size isn't the file's ([`shows_pixel_size`]), but the file's own is read
-/// from its header where Arke reads that (JPEG XL's, #1661, and a picture it decodes elsewhere)
-/// and given instead, so the details and the zoom are the file's. A JPEG XL file whose header
-/// can't be read has no size to give, and no preview; another picture then keeps the size of
-/// the one Windows made.
+/// empty. That picture's size isn't the file's, but the file's own is read from its header where
+/// Arke reads that ([`arke_core::filetype::can_read_photo_header`]) and given instead, so the
+/// details and the zoom are the file's (#1661, #3365). A JPEG XL file whose header can't be read
+/// has no size to give, and no preview; another picture then keeps the size of the one Windows
+/// made, which isn't shown as the file's.
 fn shell_picture(fs: &dyn Fs, shell: &dyn Shell, path: &Path, entry: &Entry) -> PreviewData {
     let Some(picture) = shell.video_thumbnail(path, IMAGE_SIDE).ok().flatten() else {
         return PreviewData::Nothing;
@@ -494,19 +498,21 @@ fn shell_picture(fs: &dyn Fs, shell: &dyn Shell, path: &Path, entry: &Entry) -> 
             image,
             width: meta.width,
             height: meta.height,
+            own_size: true,
             info: None,
         }
     })
 }
 
-/// The size of a JPEG XL picture that has no preview, as on a PC without Windows' extension for
-/// them: the details still say it, as the Dimensions column does (#1661).
+/// The size of a picture only Windows decodes (JPEG XL, HEIC, AVIF) that has no preview, as on a
+/// PC without Windows' extension for them: the details still say it, as the Dimensions column does
+/// (#1661).
 fn unseen_size(
     fs: &dyn Fs,
     path: &Path,
     entry: &Entry,
 ) -> Option<arke_core::media_info::MediaDetails> {
-    if !arke_core::filetype::is_jxl_extension(entry.extension())
+    if !arke_core::filetype::is_shell_image_extension(entry.extension())
         || !arke_core::filetype::can_read_photo_header(entry)
     {
         return None;
@@ -519,22 +525,6 @@ fn unseen_size(
         height: Some(meta.height),
         ..Default::default()
     })
-}
-
-/// Whether an image preview's size is the file's own, to show as its dimensions: not for the
-/// picture that stands for a video, an audio file or a design file, nor for a drawing (SVG), which
-/// has no pixel size of its own, nor for one only Windows decodes, whose picture is the size of
-/// the preview (JPEG XL's is given the file's, [`shell_picture`]).
-pub(super) fn shows_pixel_size(path: &Path, entry: &Entry) -> bool {
-    let ext = entry.extension();
-    let kind = known_kind(path, entry);
-    !matches!(kind, FileKind::Video | FileKind::Audio | FileKind::Font)
-        // A type Arke doesn't know shows the picture its program makes, unless it holds one.
-        && (kind == FileKind::Image || !arke_core::filetype::is_unknown_type(entry))
-        && ext != "svg"
-        && (!arke_core::filetype::is_shell_image_extension(ext)
-            || arke_core::filetype::is_jxl_extension(ext))
-        && arke_core::filetype::design_file(ext).is_none()
 }
 
 /// Media details already read, per file as listed (path, modified, size): moving back to a video
@@ -770,7 +760,7 @@ pub(super) fn load(
         },
         // A frame, or an audio file's cover art, as in the icons view (made by Windows in the
         // thumbnail host). The picture's size is not the file's, so no dimensions are shown for
-        // it ([`shows_pixel_size`]).
+        // it.
         FileKind::Video | FileKind::Audio if size > 0 && !entry.is_cloud_placeholder() => shell
             .video_thumbnail(path, IMAGE_SIDE)
             .ok()
@@ -928,6 +918,25 @@ fn note_decoding(path: &Path, bytes: &[u8], found: Option<arke_core::text::TextE
     }
 }
 
+/// The text in a `.gz` file, all of it there is to show.
+fn unpacked_text(
+    generation: u64,
+    inner: GzipInner,
+    lines: Vec<super::CodeLine>,
+    encoding: super::TextEncoding,
+) -> PreviewBody {
+    let head = TextHead {
+        lines,
+        encoding,
+        source: None,
+    };
+    PreviewBody::Text {
+        doc: Rc::new(TextDoc::new(generation, head, None)),
+        encoding,
+        inner: Some(inner),
+    }
+}
+
 impl PreviewPane {
     /// Shows `entry` at `path`, which the pane's cursor or selection is on. Called on every frame
     /// the preview is on: it reads the item only when it is another one, or the same name saved
@@ -957,7 +966,11 @@ impl PreviewPane {
             }
             same_item = true;
         }
-        if !same_item {
+        if same_item {
+            // A picture that couldn't be loaded for the zoom may be whole now.
+            let zoom = &mut self.previewer.zoom;
+            zoom.full_asked = zoom.full.is_some();
+        } else {
             // New item: reset "actual size" to fit.
             self.reset_zoom(cx);
         }
@@ -1279,11 +1292,13 @@ impl PreviewPane {
                     image,
                     width,
                     height,
+                    own_size,
                     info,
                 } => PreviewBody::Image {
                     image,
                     width,
                     height,
+                    own_size,
                     info,
                 },
                 PreviewData::Text(head) => PreviewBody::Text {
@@ -1292,19 +1307,7 @@ impl PreviewPane {
                     inner: None,
                 },
                 PreviewData::Gzip { inner, text } => match text {
-                    Some((lines, encoding)) => PreviewBody::Text {
-                        doc: Rc::new(TextDoc::new(
-                            generation,
-                            TextHead {
-                                lines,
-                                encoding,
-                                source: None,
-                            },
-                            None,
-                        )),
-                        encoding,
-                        inner: Some(inner),
-                    },
+                    Some((lines, encoding)) => unpacked_text(generation, inner, lines, encoding),
                     None => PreviewBody::Gzip(inner),
                 },
                 PreviewData::Pdf {

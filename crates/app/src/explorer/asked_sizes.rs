@@ -13,6 +13,9 @@
 //!
 //! - A size the preview pane was asked for (`preview/folder_total.rs`) joins them, and the pane
 //!   takes over the ones worked out here.
+//! - Sorted by size, the list reorders by them once the last one asked for is in, as it does for
+//!   the sizes it works out itself (#3230). A size the preview only found in the cache fills in
+//!   where the row is: going from folder to folder doesn't move the rows.
 //! - Leaving the folder, searching or F5 forgets them and stops the walk.
 //! - A folder that couldn't be read isn't offered again in that folder.
 
@@ -37,6 +40,9 @@ pub(super) struct AskedSizes {
     walks: Vec<TotalWalk>,
     /// Bumped whenever `sizes` changes (the selection's totals are kept until it does).
     rev: u64,
+    /// `rev` when the last answer to a click came in: what a list sorted by size goes by. `None`
+    /// while nothing was asked for.
+    answered: Option<u64>,
 }
 
 impl AskedSizes {
@@ -44,10 +50,32 @@ impl AskedSizes {
         self.rev
     }
 
+    /// The version of the sizes to sort the folder `here` by, if a click asked for any there.
+    pub(super) fn answered(&self, here: &Path) -> Option<u64> {
+        self.answered.filter(|_| self.dir.as_deref() == Some(here))
+    }
+
+    /// Some are still being worked out.
+    pub(super) fn computing(&self) -> bool {
+        self.sizes.values().any(|t| *t == Total::Calculating)
+    }
+
+    /// The ones known (name -> bytes), for sorting.
+    pub(super) fn known(&self) -> HashMap<Arc<str>, u64> {
+        self.sizes
+            .iter()
+            .filter_map(|(name, total)| match total {
+                Total::Known(bytes) => Some((Arc::clone(name), *bytes)),
+                Total::Calculating | Total::Unknown | Total::Ask => None,
+            })
+            .collect()
+    }
+
     /// Forgets them and stops the walks.
     fn clear(&mut self) {
         self.walks.clear();
         self.dir = None;
+        self.answered = None;
         if !self.sizes.is_empty() {
             self.sizes.clear();
             self.rev += 1;
@@ -151,20 +179,24 @@ impl Explorer {
         }
         self.asked_sizes.sizes.insert(name, Total::found(bytes));
         self.asked_sizes.rev += 1;
-        if !self
-            .asked_sizes
-            .sizes
-            .values()
-            .any(|t| *t == Total::Calculating)
-        {
+        self.asked_sizes.answered = Some(self.asked_sizes.rev);
+        if !self.asked_sizes.computing() {
             self.asked_sizes.walks.clear();
         }
+        self.ensure_sorted(cx);
         cx.notify();
     }
 
     /// The preview pane knows the size of the folder at `path`: the list and the totals show it
-    /// too, when it is one of the rows and the list doesn't work out sizes here.
-    pub(super) fn keep_asked_size(&mut self, path: &Path, bytes: u64, cx: &mut Context<Self>) {
+    /// too, when it is one of the rows and the list doesn't work out sizes here. `asked`: a click
+    /// there worked it out, and the pane didn't just find it or walk it by itself.
+    pub(super) fn keep_asked_size(
+        &mut self,
+        path: &Path,
+        bytes: u64,
+        asked: bool,
+        cx: &mut Context<Self>,
+    ) {
         let Some(dir) = self.model.as_ref().map(|m| m.path.clone()) else {
             return;
         };
@@ -185,6 +217,10 @@ impl Explorer {
         }
         self.asked_sizes.sizes.insert(name, Total::Known(bytes));
         self.asked_sizes.rev += 1;
+        if asked {
+            self.asked_sizes.answered = Some(self.asked_sizes.rev);
+            self.ensure_sorted(cx);
+        }
         cx.notify();
     }
 
@@ -200,15 +236,18 @@ impl Explorer {
             super::sizes::outdate(folders, cx);
         }
         self.asked_sizes.clear();
+        self.ensure_sorted(cx);
     }
 
     /// Before each render: leaving the folder, or searching, forgets the asked sizes.
-    pub(super) fn sync_asked_sizes(&mut self) {
+    pub(super) fn sync_asked_sizes(&mut self, cx: &mut Context<Self>) {
         let here = self.model.as_ref().map(|m| m.path.as_path());
         if self.asked_sizes.dir.is_some()
             && (self.search.mode || self.asked_sizes.dir.as_deref() != here)
         {
             self.asked_sizes.clear();
+            // Back from the search the folder shows no sizes: nor is it in their order.
+            self.ensure_sorted(cx);
         }
     }
 }

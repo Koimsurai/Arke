@@ -20,9 +20,11 @@
     )
 )]
 
+mod boxes;
 pub mod design;
 pub mod epub;
 pub mod exif;
+mod heif;
 pub mod highlight;
 mod jxl;
 pub mod markdown;

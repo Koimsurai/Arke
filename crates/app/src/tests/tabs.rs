@@ -2452,10 +2452,10 @@ fn ctrl_b_collapses_the_sidebar(cx: &mut TestAppContext) {
 fn ctrl_b_slides_the_sidebar(cx: &mut TestAppContext) {
     crate::motion::force_for_test(true);
     let fs = FakeFs::new();
-    fs.insert_many(r"C:", 1);
-    let (ws, cx) = setup_workspace(cx, fs, r"C:");
+    fs.insert_many(r"C:\", 1);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
-    wait_until(cx, &view, "load", loaded(r"C:"));
+    wait_until(cx, &view, "load", loaded(r"C:\"));
     let width = |cx: &mut VisualTestContext| cx.debug_bounds("sidebar-column").unwrap().size.width;
     let expanded =
         |cx: &mut VisualTestContext| ws.update(cx, |ws, cx| ws.sidebar().read(cx).expand_serial());
@@ -5398,6 +5398,15 @@ fn a_double_click_closes_a_tab_when_set_to(cx: &mut TestAppContext) {
     ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
     double_click(cx, "tab-title-0");
     assert_eq!(tab_count(&ws, cx), 2, "a pinned tab stays");
+
+    // The same on the tabs' icons in the collapsed sidebar (#3382).
+    change(cx, |s| s.sidebar_collapsed = true);
+    double_click(cx, "rail a");
+    assert_eq!(tab_count(&ws, cx), 2, "a pinned tab stays there too");
+    double_click(cx, "rail c");
+    ws.update(cx, |ws, cx| {
+        assert_eq!(all_pane_paths(ws, cx), [vec![p(r"C:\a")]]);
+    });
 }
 
 /// A tab on a folder with a custom icon (#274) shows it, as the folder's favorite does (#1176):

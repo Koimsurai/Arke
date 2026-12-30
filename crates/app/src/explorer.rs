@@ -1038,13 +1038,22 @@ pub(crate) fn claim_cold_start(started_at: Instant) -> bool {
         && !CLAIMED.swap(true, std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Which folder sizes a sort goes by, and their version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SizesRev {
+    /// The ones the list works out itself (`explorer/sizes.rs`).
+    Listed(u64),
+    /// Where it doesn't, the ones a click asked for (`explorer/asked_sizes.rs`).
+    Asked(u64),
+}
+
 /// A sort running in the background: (folder, content version, sort, folder size version, system
 /// type name version, picture size version, media details version) it was started with.
 type SortJob = (
     Gen,
     u64,
     SortSpec,
-    Option<u64>,
+    Option<SizesRev>,
     Option<u32>,
     Option<u64>,
     Option<u64>,
@@ -1062,7 +1071,7 @@ struct Resort {
     type_names: Option<u32>,
     /// Folder size version the current order was sorted with (dir, content version, size
     /// version). `None` if sizes weren't used.
-    sizes: Option<(Gen, u64, u64)>,
+    sizes: Option<(Gen, u64, SizesRev)>,
     /// Picture size version the current order was sorted with (dir, content version, size
     /// version). `None` if the Dimensions column wasn't used.
     pixels: Option<(Gen, u64, u64)>,
@@ -1538,6 +1547,8 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        // As every folder gone to later (`navigation.rs`): this one may be from a saved session.
+        let start_path = arke_core::site::canonical(start_path);
         let (events_tx, dir_service, search, event_loop) =
             Self::start_services(&services, &start_path, cx);
 

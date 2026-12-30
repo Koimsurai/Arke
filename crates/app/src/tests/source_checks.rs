@@ -1631,6 +1631,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
          the views through each tab's `program_marks`",
     ),
     (
+        "platform/windows/overlay_host.rs LOGGED",
+        "the last line logged about them, so it isn't logged again; never drawn",
+    ),
+    (
         "thumb_host.rs PDF_MISSING",
         "Windows has no PDF component, found out once; PDFs are asked of no host after that, and \
          the previews say it; never drawn",

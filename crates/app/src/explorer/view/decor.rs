@@ -220,12 +220,11 @@ impl Explorer {
     /// How many states `entry` of the folder shown has after its name
     /// ([`Decoration::state_badges`]), `in_cloud` when the folder is in a sync root.
     pub(super) fn states_of(&self, entry: &Entry, in_cloud: bool) -> usize {
-        let clouded = entry.cloud_status(in_cloud, None).is_some() || self.is_locked(&entry.name);
-        usize::from(clouded)
+        let clouded = entry.cloud_status(in_cloud, None).is_some();
+        let ours = self.version_marks.marks(&entry.name);
+        usize::from(clouded || self.is_locked(&entry.name))
             + usize::from(self.version_marks.of(&entry.name).is_some())
-            + self
-                .program_marks
-                .count(&entry.name, self.version_marks.marks(&entry.name))
+            + self.program_marks.count(&entry.name, ours, clouded)
     }
 
     /// What [`Self::states_of`] an item comes from, besides the listing: another number once an
@@ -400,6 +399,9 @@ impl Decoration {
             .words
             .as_ref()
             .map_or_default(|words| found_in(words, entry, &name));
+        let cloud = marks.cloud.of(entry);
+        let programs = marks.programs.get(k).into_iter().flatten();
+        let programs = programs.filter(|mark| !(mark.of_cloud && cloud.is_some()));
         Self {
             #[cfg(test)]
             item: Arc::clone(&entry.name),
@@ -409,9 +411,9 @@ impl Decoration {
             link: entry.is_link(),
             shortcut: entry.extension() == "lnk",
             app: marks.apps.get(k).cloned().flatten(),
-            cloud: marks.cloud.of(entry),
+            cloud,
             version: marks.versions.get(&entry.name).copied(),
-            programs: marks.programs.get(k).cloned().unwrap_or_default(),
+            programs: programs.cloned().collect(),
             locked: marks.locked.get(k).copied().unwrap_or(false),
             hidden: entry.dimmed(),
             cut: marks.cut.get(k).copied().unwrap_or(false),

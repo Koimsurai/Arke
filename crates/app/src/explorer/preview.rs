@@ -209,6 +209,9 @@ pub(crate) enum PreviewBody {
         /// Original size (already rotated per EXIF orientation)
         width: u32,
         height: u32,
+        /// Whether that size is the file's, to show as its dimensions; else it is only the size
+        /// of the picture that stands for it
+        own_size: bool,
         /// Capture info (photos only)
         info: Option<PhotoInfo>,
     },
@@ -282,6 +285,8 @@ pub(crate) enum PreviewData {
         /// Original size (already rotated per EXIF orientation)
         width: u32,
         height: u32,
+        /// See [`PreviewBody::Image`]
+        own_size: bool,
         /// Capture info (photos only)
         info: Option<PhotoInfo>,
     },
@@ -724,8 +729,10 @@ impl Explorer {
             }
             _ => {}
         });
-        if folder_total && let Some((path, bytes)) = self.preview.read(cx).known_folder_total() {
-            self.keep_asked_size(&path, bytes, cx);
+        if folder_total
+            && let Some((path, bytes, asked)) = self.preview.read(cx).known_folder_total()
+        {
+            self.keep_asked_size(&path, bytes, asked, cx);
         }
     }
 

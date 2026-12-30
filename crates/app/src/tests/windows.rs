@@ -1767,8 +1767,8 @@ fn a_taken_over_folder_asked_for_again_and_again_always_opens(cx: &mut TestAppCo
 /// #1336: Arke busy for longer than the watcher waits. The watcher showed File Explorer's window
 /// again and said so (`explorer_kept`): the request that comes through afterwards opens nothing,
 /// or the folder would show in Arke and in File Explorer, whose window stays once Arke's closes.
-/// The early path never says so: its launcher was ended, so its folder opens however late, even
-/// when nobody waits for the answer any more. A window still waited for opens as usual.
+/// So does the early path, which has File Explorer open the folder then (#3319). A window still
+/// waited for opens as usual.
 #[gpui::test]
 fn a_takeover_file_explorer_kept_does_not_open_in_arke_as_well(cx: &mut TestAppContext) {
     let fs = fake_fs();
@@ -1783,24 +1783,18 @@ fn a_takeover_file_explorer_kept_does_not_open_in_arke_as_well(cx: &mut TestAppC
         settle(cx);
     };
 
-    // The watcher gave up first: it dropped its receiver and marked the request.
-    let kept = taken_over(r"C:\b", &["file_000000.txt"], false);
-    kept.explorer_kept
-        .store(true, std::sync::atomic::Ordering::SeqCst);
-    ask(cx, kept);
-    assert_eq!(
-        workspaces(cx).len(),
-        1,
-        "File Explorer shows it: nothing here"
-    );
-
-    // From the early path, with nobody waiting any more (`taken_over` drops the receiver).
-    let before = window_ids(cx);
-    let window = opened_window(cx, &before, |cx| {
-        ask(cx, taken_over(r"C:\c", &[], true));
-        true
-    });
-    let _ = loaded_view(cx, window, r"C:\c");
+    // The takeover gave up first: it dropped its receiver and marked the request.
+    for early in [false, true] {
+        let kept = taken_over(r"C:\b", &["file_000000.txt"], early);
+        kept.explorer_kept
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        ask(cx, kept);
+        assert_eq!(
+            workspaces(cx).len(),
+            1,
+            "File Explorer shows it: nothing here (early: {early})"
+        );
+    }
 
     // A window the watcher still waits for.
     let (reply, answered) = flume::bounded(1);
@@ -1813,5 +1807,5 @@ fn a_takeover_file_explorer_kept_does_not_open_in_arke_as_well(cx: &mut TestAppC
     assert!(answer(cx, &answered), "opened and answered");
     let window = opened_window(cx, &before, |_| true);
     let _ = loaded_view(cx, window, r"C:\d");
-    assert_eq!(workspaces(cx).len(), 3);
+    assert_eq!(workspaces(cx).len(), 2);
 }

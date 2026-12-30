@@ -13,6 +13,7 @@
 
 use std::io::{Read, Seek};
 
+use crate::boxes::{BoxAt, box_at};
 use crate::photo_header::read_at;
 
 /// The signature box every container starts with.
@@ -66,26 +67,12 @@ fn container_codestream<R: Read + Seek + ?Sized>(r: &mut R, len: u64) -> Option<
     let mut at = CONTAINER_SIGNATURE.len() as u64;
     let mut code: Vec<u8> = Vec::with_capacity(HEAD);
     for _ in 0..MAX_BOXES {
-        let head = read_at(r, at, 16, len)?;
-        let (Some(small), Some(kind)) = (head.first_chunk::<4>(), head.get(4..8)) else {
+        let Some(BoxAt { kind, body, end }) = box_at(r, at, len) else {
             break;
         };
-        let (header_len, total) = match u32::from_be_bytes(*small) {
-            // The box runs to the end of the file.
-            0 => (8, len.checked_sub(at)?),
-            1 => (
-                16,
-                u64::from_be_bytes(*head.get(8..16)?.first_chunk::<8>()?),
-            ),
-            n => (8, u64::from(n)),
-        };
-        if total < header_len {
-            return None;
-        }
-        let body = at.checked_add(header_len)?;
-        let body_len = total - header_len;
+        let body_len = end - body;
         let wanted = (HEAD - code.len()) as u64;
-        match kind {
+        match &kind {
             b"jxlc" => {
                 code.extend(read_at(r, body, body_len.min(wanted), len)?);
                 break;
@@ -100,7 +87,7 @@ fn container_codestream<R: Read + Seek + ?Sized>(r: &mut R, len: u64) -> Option<
             }
             _ => {}
         }
-        at = at.checked_add(total)?;
+        at = end;
         if at >= len {
             break;
         }
@@ -280,6 +267,7 @@ fn codestream_size(code: &[u8]) -> Option<(u32, u32)> {
 #[cfg(test)]
 pub(crate) mod fixtures {
     use super::CONTAINER_SIGNATURE;
+    use crate::boxes::boxed;
 
     /// Writes bits the way the codestream stores them.
     #[derive(Default)]
@@ -337,17 +325,6 @@ pub(crate) mod fixtures {
         w.codestream()
     }
 
-    /// A box of the container: size, name, body.
-    pub(crate) fn boxed(name: &[u8; 4], body: &[u8]) -> Vec<u8> {
-        let mut out = u32::try_from(body.len() + 8)
-            .unwrap()
-            .to_be_bytes()
-            .to_vec();
-        out.extend_from_slice(name);
-        out.extend_from_slice(body);
-        out
-    }
-
     /// A container with a `jxlc` box holding `code`, after a `ftyp` box.
     pub(crate) fn container(code: &[u8]) -> Vec<u8> {
         let mut out = CONTAINER_SIGNATURE.to_vec();
@@ -359,8 +336,9 @@ pub(crate) mod fixtures {
 
 #[cfg(test)]
 mod tests {
-    use super::fixtures::{BitWriter, boxed, codestream, container};
+    use super::fixtures::{BitWriter, codestream, container};
     use super::*;
+    use crate::boxes::boxed;
     use std::io::Cursor;
 
     fn of(bytes: &[u8]) -> Option<(u32, u32)> {

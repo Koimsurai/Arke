@@ -214,7 +214,7 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - Camera raw files (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2 and more) show the preview they carry,
   with the camera and exposure, without any raw codec installed.
 - HEIC, AVIF and JPEG XL pictures show what Windows makes of them, as File Explorer does (it needs
-  the codec for the format installed). A JPEG XL file's size is read from the file itself, for the
+  the codec for the format installed). Their size is read from the file itself, for the
   Dimensions column and the preview's details.
 - A file of a type Arke doesn't know shows the picture its program makes for Windows, if one is
   installed (CorelDRAW, CAD, fonts...), or its content when that is text (`.ahk`, `.csproj`,
@@ -372,7 +372,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   project's own hooks, sign commits, handle large files kept with LFS), a conflict, or changes that
   would be overwritten stop it before anything has changed: it says why and offers the terminal.
 - What other programs mark files with in File Explorer (Google Drive's sync state, the lock of a
-  program that encrypts files) stands there too. Each program is asked in a process of its own: a
+  program that encrypts files) stands there too, except a sync client's in its own folder, where
+  Arke already shows how each file stands. Each program is asked in a process of its own: a
   slow one delays only its own marks, and one that hangs is left out until Arke is started again.
   Both kinds can be turned off in Settings › Browsing.
 - Phones, e-book readers, cameras and other devices connected by USB show under This PC: browse

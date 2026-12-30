@@ -516,6 +516,7 @@ pub(crate) fn failure_text(failure: &ItemFailure) -> String {
         FailReason::AccessDenied => t!("fail.access_denied", name = name),
         FailReason::StillBusy => t!("fail.still_busy", name = name),
         FailReason::ReadOnly => t!("fail.read_only", name = name),
+        FailReason::WriteProtected => t!("fail.write_protected", name = name),
         FailReason::PathTooLong => t!("fail.too_long", name = name),
         FailReason::NameTooLong => t!("fail.name_too_long", name = name),
         FailReason::NoRecycleBin => t!("fail.no_recycle_bin", name = name),
@@ -703,6 +704,7 @@ fn failures_summary_text(summary: &FailureSummary) -> String {
         FailReason::AccessDenied => t!("fail.why_denied").into_owned(),
         FailReason::StillBusy => t!("fail.why_still_busy").into_owned(),
         FailReason::ReadOnly => t!("fail.why_read_only").into_owned(),
+        FailReason::WriteProtected => t!("fail.why_write_protected").into_owned(),
         FailReason::PathTooLong => t!("fail.why_too_long").into_owned(),
         FailReason::NameTooLong => t!("fail.why_name_too_long").into_owned(),
         FailReason::NoRecycleBin | FailReason::TooBigForBin => t!("fail.why_no_bin").into_owned(),
@@ -1142,6 +1144,8 @@ pub(crate) struct MarkSource {
     pub(crate) name: gpui::SharedString,
     /// Its marks are Git's or Subversion's, which Arke reads itself in a working copy.
     pub(crate) versions: bool,
+    /// The folders it keeps in the cloud. Its marks there say what Arke's own of the cloud do.
+    pub(crate) synced: Vec<PathBuf>,
 }
 
 pub(crate) trait Shell: Send + Sync + 'static {

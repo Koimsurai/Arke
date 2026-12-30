@@ -33,6 +33,10 @@ pub(super) struct Zoom {
     /// Full-resolution image (long side up to [`ZOOM_SIDE`]); until loaded, the preview image is
     /// scaled up
     pub(super) full: Option<Arc<RenderImage>>,
+    /// It was asked for: once for the picture shown, however often the zoom changes and also when
+    /// it couldn't be loaded. Reading and decoding a big one takes seconds and hundreds of
+    /// megabytes, and a turn of the wheel is many steps (#3394).
+    pub(super) full_asked: bool,
     pub(super) generation: u64,
     /// Image top-left relative to the image area's top-left
     pub(super) pan: Point<Pixels>,
@@ -52,6 +56,7 @@ impl Default for Zoom {
             on: false,
             scale: 0.,
             full: None,
+            full_asked: false,
             generation: 0,
             pan: Point::default(),
             press: None,
@@ -322,6 +327,7 @@ impl PreviewPane {
             crate::media::drop_image_later(sharp.image, cx);
         }
         self.previewer.zoom.svg = SvgZoom::default();
+        self.previewer.zoom.full_asked = false;
         self.previewer.zoom.on = false;
         self.previewer.zoom.press = None;
         self.previewer.zoom.generation += 1;
@@ -438,9 +444,8 @@ impl PreviewPane {
         cx: &mut Context<Self>,
     ) {
         match image {
-            Some(image)
-                if generation == self.previewer.zoom.generation && self.previewer.zoom.on =>
-            {
+            // Also when it was zoomed back out meanwhile: it is not loaded again for this picture.
+            Some(image) if generation == self.previewer.zoom.generation => {
                 if let Some(old) = self.previewer.zoom.full.replace(image) {
                     crate::media::drop_image_later(old, cx);
                 }
@@ -543,10 +548,10 @@ impl PreviewPane {
     }
 
     /// The preview image is at most `IMAGE_SIDE` on the long side; when zoomed, load a sharp one
-    /// in the background if the original is larger.
+    /// in the background if the original is larger, once ([`Zoom::full_asked`]).
     pub(super) fn load_full_image(&mut self, path: PathBuf, width: u32, height: u32) {
-        if self.previewer.zoom.full.is_none() && width.max(height) > IMAGE_SIDE {
-            self.previewer.zoom.generation += 1;
+        if !self.previewer.zoom.full_asked && width.max(height) > IMAGE_SIDE {
+            self.previewer.zoom.full_asked = true;
             let generation = self.previewer.zoom.generation;
             let fs = Arc::clone(&self.services.fs);
             let shell = Arc::clone(&self.services.shell);
@@ -556,8 +561,8 @@ impl PreviewPane {
                     .extension()
                     .and_then(|ext| ext.to_str())
                     .map_or_default(str::to_ascii_lowercase);
-                // A picture only Windows can decode (JPEG XL: the one of these whose size is the
-                // file's, so the only one that gets here) is asked for at the zoom's size.
+                // A picture only Windows can decode (JPEG XL, HEIC, AVIF) is asked for at the zoom's
+                // size. One whose size couldn't be read has the preview's, so it doesn't get here.
                 if arke_core::filetype::is_shell_image_extension(&extension) {
                     let picture = shell.video_thumbnail(&path, ZOOM_SIDE).ok().flatten();
                     let image = picture.and_then(crate::media::to_render_image);

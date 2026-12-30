@@ -19,7 +19,7 @@ use gpui::{
 };
 
 use super::super::AppEvent;
-use super::load::{gzip_summary, shows_pixel_size};
+use super::load::gzip_summary;
 use super::pane::{PreviewEvent, PreviewPane, archive_summary, media_placeholder, preview_icon};
 use super::zoom::{
     DOC_ZOOM_NORMAL, actual_size, fit_rect, pinch_notches, shown_rect, visible_part, wheel_notches,
@@ -576,9 +576,12 @@ impl PreviewPane {
                     }
                 }
                 match body {
-                    PreviewBody::Image { width, height, .. }
-                        if shows_pixel_size(&preview.path, entry) =>
-                    {
+                    PreviewBody::Image {
+                        width,
+                        height,
+                        own_size: true,
+                        ..
+                    } => {
                         parts.push(format!("{width} × {height}"));
                     }
                     PreviewBody::Pdf(view) => {

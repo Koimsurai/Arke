@@ -5942,6 +5942,24 @@ conflict.title:
   uk: Деякі імена вже зайняті
   sk: Niektoré názvy sú už obsadené
   cs: Některé názvy jsou již obsazené
+conflict.title_one:
+  en: "Name already taken"
+  zh-TW: "名稱已被使用"
+  zh-CN: "名称已被占用"
+  de: "Name ist schon vergeben"
+  es: "El nombre ya existe"
+  pt-BR: "O nome já existe"
+  ja: "同じ名前の項目があります"
+  ru: "Имя уже занято"
+  fr: "Nom déjà pris"
+  ko: "이름이 같은 항목이 있습니다"
+  th: "ชื่อซ้ำกัน"
+  vi: Tên đã được sử dụng
+  it: Nome già in uso
+  pl: Nazwa jest już zajęta
+  uk: Ім’я вже зайняте
+  sk: Názov je už obsadený
+  cs: Název je již obsazený
 conflict.one:
   en: "“%{dest}” already has an item named “%{name}”."
   zh-TW: "「%{dest}」裡已經有名為「%{name}」的項目。"
@@ -5996,42 +6014,24 @@ conflict.merged:
   uk: Папки з однаковими іменами об’єднуються, а елементи всередині них з однаковими іменами теж наведено.
   sk: Priečinky s rovnakým názvom sa zlúčia a uvedené sú aj položky s rovnakými názvami v nich.
   cs: Složky se stejným názvem se sloučí a uvedeny jsou také položky se stejnými názvy v nich.
-conflict.for_all:
-  en: "For all:"
-  zh-TW: "全部："
-  zh-CN: "全部："
-  de: "Für alle:"
-  es: "Para todos:"
-  pt-BR: "Para todos:"
-  ja: "すべて："
-  ru: "Для всех:"
-  fr: "Pour tous :"
-  ko: "모두:"
-  th: "สำหรับทั้งหมด:"
-  vi: "Cho tất cả:"
-  it: "Per tutti:"
-  pl: "Dla wszystkich:"
-  uk: "Для всіх:"
-  sk: "Pre všetky:"
-  cs: "Pro všechny:"
 conflict.all_keep_both:
-  en: "Keep both"
+  en: "Keep both for all"
   zh-TW: "全部保留兩者"
   zh-CN: "全部保留两者"
-  de: "Alle behalten"
-  es: "Conservar ambos"
-  pt-BR: "Manter ambos"
+  de: "Alle beide behalten"
+  es: "Conservar ambos en todos"
+  pt-BR: "Manter ambos em todos"
   ja: "すべて両方を残す"
-  ru: "Сохранить оба"
-  fr: "Conserver les deux"
+  ru: "Сохранить оба для всех"
+  fr: "Tout conserver en double"
   ko: "모두 둘 다 유지"
-  th: "เก็บทั้งสอง"
-  vi: Giữ cả hai
-  it: Mantieni entrambi
-  pl: Zachowaj oba
-  uk: Залишити обидва
-  sk: Ponechať obe
-  cs: Ponechat obě
+  th: "เก็บทั้งสองทั้งหมด"
+  vi: Giữ cả hai cho tất cả
+  it: Mantieni entrambi per tutti
+  pl: Zachowaj oba dla wszystkich
+  uk: Залишити обидва для всіх
+  sk: Ponechať obe pre všetky
+  cs: Ponechat obě u všech
 conflict.all_replace:
   en: "Replace all"
   zh-TW: "全部取代"
@@ -6068,6 +6068,96 @@ conflict.all_skip:
   uk: Пропустити все
   sk: Preskočiť všetky
   cs: Přeskočit vše
+conflict.rest_keep_both:
+  en: "Keep both for the rest"
+  zh-TW: "其餘保留兩者"
+  zh-CN: "其余保留两者"
+  de: "Rest: beide behalten"
+  es: "Conservar ambos en el resto"
+  pt-BR: "Manter ambos no restante"
+  ja: "残りは両方を残す"
+  ru: "Сохранить оба для остальных"
+  fr: "Conserver les deux pour le reste"
+  ko: "나머지는 둘 다 유지"
+  th: "เก็บทั้งสองที่เหลือ"
+  vi: Giữ cả hai cho phần còn lại
+  it: Mantieni entrambi per il resto
+  pl: Zachowaj oba dla reszty
+  uk: Залишити обидва для решти
+  sk: Ponechať obe pre ostatné
+  cs: Ponechat obě u zbytku
+conflict.rest_replace:
+  en: "Replace the rest"
+  zh-TW: "其餘取代"
+  zh-CN: "其余替换"
+  de: "Rest ersetzen"
+  es: "Reemplazar el resto"
+  pt-BR: "Substituir o restante"
+  ja: "残りを置き換える"
+  ru: "Заменить остальные"
+  fr: "Remplacer le reste"
+  ko: "나머지 바꾸기"
+  th: "แทนที่ที่เหลือ"
+  vi: Thay thế phần còn lại
+  it: Sostituisci il resto
+  pl: Zamień resztę
+  uk: Замінити решту
+  sk: Nahradiť ostatné
+  cs: Nahradit zbytek
+conflict.rest_skip:
+  en: "Skip the rest"
+  zh-TW: "其餘略過"
+  zh-CN: "其余跳过"
+  de: "Rest überspringen"
+  es: "Omitir el resto"
+  pt-BR: "Ignorar o restante"
+  ja: "残りをスキップ"
+  ru: "Пропустить остальные"
+  fr: "Ignorer le reste"
+  ko: "나머지 건너뛰기"
+  th: "ข้ามที่เหลือ"
+  vi: Bỏ qua phần còn lại
+  it: Salta il resto
+  pl: Pomiń resztę
+  uk: Пропустити решту
+  sk: Preskočiť ostatné
+  cs: Přeskočit zbytek
+conflict.unanswered_one:
+  en: "%{count} without a choice"
+  zh-TW: "還有 %{count} 個沒選"
+  zh-CN: "还有 %{count} 个没选"
+  de: "Ohne Auswahl: %{count}"
+  es: "Sin elegir: %{count}"
+  pt-BR: "Sem escolha: %{count}"
+  ja: "未選択：%{count} 件"
+  ru: "Без выбора: %{count}"
+  fr: "Sans choix : %{count}"
+  ko: "선택 안 한 항목 %{count}개"
+  th: "ยังไม่ได้เลือก %{count} รายการ"
+  vi: "Còn %{count} mục chưa chọn"
+  it: "Senza scelta: %{count}"
+  pl: "Bez wyboru: %{count}"
+  uk: "Без вибору: %{count}"
+  sk: "Bez voľby: %{count}"
+  cs: "Bez volby: %{count}"
+conflict.unanswered_other:
+  en: "%{count} without a choice"
+  zh-TW: "還有 %{count} 個沒選"
+  zh-CN: "还有 %{count} 个没选"
+  de: "Ohne Auswahl: %{count}"
+  es: "Sin elegir: %{count}"
+  pt-BR: "Sem escolha: %{count}"
+  ja: "未選択：%{count} 件"
+  ru: "Без выбора: %{count}"
+  fr: "Sans choix : %{count}"
+  ko: "선택 안 한 항목 %{count}개"
+  th: "ยังไม่ได้เลือก %{count} รายการ"
+  vi: "Còn %{count} mục chưa chọn"
+  it: "Senza scelta: %{count}"
+  pl: "Bez wyboru: %{count}"
+  uk: "Без вибору: %{count}"
+  sk: "Bez voľby: %{count}"
+  cs: "Bez volby: %{count}"
 conflict.keep_both:
   en: "Keep both"
   zh-TW: "兩者都保留"
@@ -6122,24 +6212,24 @@ conflict.skip:
   uk: Пропустити
   sk: Preskočiť
   cs: Přeskočit
-conflict.go:
-  en: "Continue"
-  zh-TW: "繼續"
-  zh-CN: "继续"
-  de: "Fortfahren"
-  es: "Continuar"
-  pt-BR: "Continuar"
-  ja: "続行"
-  ru: "Продолжить"
-  fr: "Continuer"
-  ko: "계속"
-  th: "ดำเนินการต่อ"
-  vi: Tiếp tục
-  it: Continua
-  pl: Kontynuuj
-  uk: Продовжити
-  sk: Pokračovať
-  cs: Pokračovat
+conflict.start:
+  en: "Start"
+  zh-TW: "開始"
+  zh-CN: "开始"
+  de: "Starten"
+  es: "Empezar"
+  pt-BR: "Começar"
+  ja: "開始"
+  ru: "Начать"
+  fr: "Démarrer"
+  ko: "시작"
+  th: "เริ่ม"
+  vi: Bắt đầu
+  it: Avvia
+  pl: Rozpocznij
+  uk: Почати
+  sk: Spustiť
+  cs: Spustit
 conflict.said_all:
   en: "Set to %{choice}: %{count}. Press %{go} to start"
   zh-TW: "%{count} 項已設為「%{choice}」，按「%{go}」開始"

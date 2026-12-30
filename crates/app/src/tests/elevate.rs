@@ -10,7 +10,6 @@
 
 use super::click_drawn as click;
 use super::*;
-use crate::explorer::Choice;
 use crate::explorer::ErrorAction;
 use crate::op_center::{AdminAsk, AdminPhase, JobState, OpCenter};
 use crate::shell::{Landing, Placed, SettledOp};
@@ -447,10 +446,10 @@ fn name_conflicts_are_settled_before_running_as_administrator(cx: &mut TestAppCo
         view.update(cx, |v, _| {
             assert_eq!(
                 v.conflict_rows(),
-                Some(vec![("a.txt".to_owned(), true, Choice::KeepBoth)])
+                Some(vec![("a.txt".to_owned(), true, None)])
             );
             let (title, body, _) = v.conflict_text().unwrap();
-            assert_eq!(title, t!("conflict.title"));
+            assert_eq!(title, t!("conflict.title_one"));
             assert_eq!(body, t!("conflict.one", name = "a.txt", dest = "pf"));
         });
         assert_eq!(
@@ -476,7 +475,7 @@ fn name_conflicts_are_settled_before_running_as_administrator(cx: &mut TestAppCo
         });
         elevated(&shell).pop().unwrap()
     };
-    // Enter: Keep both, the choice each item starts with.
+    // Enter: Keep both, where the keyboard starts.
     ask(cx);
     cx.simulate_keystrokes("enter");
     let both = settled(cx, 1);
@@ -506,9 +505,8 @@ fn name_conflicts_are_settled_before_running_as_administrator(cx: &mut TestAppCo
     );
     // Skip, by its button: only the free item goes.
     ask(cx);
-    let skip = cx.debug_bounds("conflict-0-2").expect("Skip is drawn");
+    let skip = cx.debug_bounds("conflict-skip").expect("Skip is drawn");
     cx.simulate_click(skip.center(), gpui::Modifiers::none());
-    cx.simulate_keystrokes("enter");
     let skipped = settled(cx, 3);
     assert_eq!(
         skipped.op,
@@ -675,8 +673,8 @@ fn names_settled_before_continue_are_not_asked_again(cx: &mut TestAppContext) {
     wait_until(cx, &view, "load", loaded(r"C:\pf"));
     cx.simulate_keystrokes("ctrl-v");
     wait_until(cx, &view, "asks", |v| v.conflict_rows().is_some());
-    // Replace (Right from Keep both), then go.
-    cx.simulate_keystrokes("right enter");
+    // Replace, by its key, then go.
+    cx.simulate_keystrokes("2 enter");
     wait_until(cx, &view, "refused", |v| v.running.count() == 0);
     cx.run_until_parked();
     let (_, _, ask) = last_job(cx);

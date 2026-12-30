@@ -101,17 +101,17 @@ keyboard starts on the confirm button:
 The question about items that don't fit the Recycle Bin starts on Cancel instead, and Y does nothing
 there.
 
-When a copy or move meets names that are already taken, Arke lists them in one dialog. The
-keyboard starts on Continue:
+When a copy or move meets names that are already taken, Arke lists them in one dialog. Its
+buttons answer and run at once, and the keyboard starts on Keep both:
 
 | Keys | Action |
 | --- | --- |
 | Up · Down · Home · End | Move between the items |
-| Left · Right | The item's previous · next choice (Keep both, Replace, Skip) |
-| 1 · 2 · 3 | Keep both · Replace · Skip for the item |
-| Ctrl+1 · Ctrl+2 · Ctrl+3 | Keep both · Replace · Skip for every item (Replace only where it is offered) |
+| Left · Right | The item's previous · next choice (Keep both, Replace, Skip); with one item, move between the buttons |
+| 1 · 2 · 3 | Keep both · Replace · Skip for the item; with one item, go to that button |
+| Ctrl+1 · Ctrl+2 · Ctrl+3 | Keep both · Replace · Skip for every item (Replace only where it is offered), then Enter starts |
 | Tab · Shift+Tab | Move between the buttons, each item's choices included |
-| Enter · Space | Press the button the keyboard is on (Enter elsewhere: go on with the choices shown) |
+| Enter · Space | Press the button the keyboard is on (Enter elsewhere: keep both where nothing was chosen, and start) |
 | Esc | Cancel: nothing is copied or moved |
 
 ## Views

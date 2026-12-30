@@ -207,7 +207,7 @@ mod tests {
             assert_eq!(all.len(), texts.len() - linux_wordings, "{locale}");
         }
         assert_eq!(Packed.translate("en", "no.such.key"), None);
-        assert_eq!(Packed.translate("xx", "conflict.go"), None);
+        assert_eq!(Packed.translate("xx", "conflict.start"), None);
     }
 
     /// A Linux wording stands for a key that exists and keeps its `%{placeholders}`, or the text

@@ -313,6 +313,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   shortcut to one they open with it, and a script (`.bat`, `.py`, `.vbs`...) runs with them.
 - Batch rename, "Move to new folder", and a move/copy/shortcut menu when you drag with the right mouse
   button or drop with Alt held.
+- A copy or move that meets names already there asks in one dialog, and a click on Keep both, Skip
+  or Replace answers and runs. With several items each can be chosen on its own first; the buttons
+  then answer for the rest, and Start runs once every item has its choice.
 - A rename the system refuses (a name taken, a file in use) brings the rename box back with what you
   typed, unless you have gone on to something else.
 - Renaming a file to a name another file has asks whether to use the first free number instead

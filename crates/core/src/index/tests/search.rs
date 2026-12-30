@@ -665,8 +665,8 @@ fn exact_and_similar_searches_split_the_fuzzy_matches() {
     assert_eq!(added(NameMatch::Similar), [r"C:\new\vxalidrive.zip"]);
 }
 
-/// How many match in all, however few are asked for (#953); not told with a folder's name in the
-/// query, which only the best candidates are held to.
+/// How many match in all, however few are asked for (#953); with a folder's name in the query, which
+/// only the best candidates are held to, not told until all of them are asked for.
 #[test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn matches_past_the_limit_are_counted() {
@@ -683,27 +683,31 @@ fn matches_past_the_limit_are_counted() {
         &|| {},
         false,
     );
-    let count = |text: &str| {
+    let count_up_to = |text: &str, limit: usize| {
         let query = Query {
             names: NameMatch::Exact,
             ..q(text)
         };
         let found = index.search(&Search {
             query: &query,
-            limit: 5,
+            limit,
             show_hidden: false,
             threads: 2,
             within: None,
             collect_matched: false,
             cancel: None,
         });
-        assert!(found.hits.len() <= 5);
+        assert!(found.hits.len() <= limit);
         found.count
     };
+    let count = |text: &str| count_up_to(text, 5);
     assert_eq!(count("report"), Some(30));
     assert_eq!(count("ext:txt"), Some(31));
     assert_eq!(count("nothing"), Some(0));
     assert_eq!(count(r"c\report"), None);
+    assert_eq!(count(r"c\nothing"), Some(0));
+    assert_eq!(count_up_to(r"c\report", 30), Some(30));
+    assert_eq!(count_up_to(r"c\report", usize::MAX), Some(30));
 }
 
 /// Exact names are left out while scanning, not afterwards: many exact matches scoring

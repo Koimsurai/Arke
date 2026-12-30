@@ -20,12 +20,14 @@ use std::time::Duration;
 use parking_lot::RwLock;
 
 use super::cache::{save_with, saved_files, usable_caches};
-use super::{BuildTurns, IndexOptions, IndexService, IndexStatus, Rebuild, RootStatus, spawn};
+use super::{
+    BuildTurns, IndexFound, IndexOptions, IndexService, IndexStatus, Rebuild, RootStatus, spawn,
+};
 use crate::frecency::FrecencySnapshot;
 use crate::fs::Fs;
 use crate::index::RootDrive;
-use crate::index::{BuildRules, Index, IndexHeader, IndexHit, IndexedTree, ItemSink};
-use crate::index_query::{Clock, NameMatch, Wanted};
+use crate::index::{BuildRules, Index, IndexHeader, IndexHit, IndexedTree, ItemSink, best_hits};
+use crate::index_query::{BestBy, Clock, NameMatch, Wanted};
 
 /// A drive's saved files are deleted once it has been away this long; one that comes back
 /// sooner finds its index as it left it.
@@ -229,6 +231,7 @@ impl IndexSet {
             &AtomicBool::new(false),
         )
         .unwrap_or_default()
+        .hits
     }
 
     /// [`IndexService::search_until`] over every drive at once, a thread each (and each drive
@@ -243,18 +246,18 @@ impl IndexSet {
         limit: usize,
         show_hidden: bool,
         cancel: &AtomicBool,
-    ) -> Option<Vec<IndexHit>> {
+    ) -> Option<IndexFound> {
         let wanted = wanted.into();
         let parts = self.parts();
         let search = |part: &Arc<IndexService>| {
             part.search_until(input, clock, wanted, limit, show_hidden, cancel)
         };
         let (first, others) = match parts.as_slice() {
-            [] => return Some(Vec::new()),
+            [] => return Some(IndexFound::joined([], wanted.best, limit)),
             [one] => return search(one),
             [first, others @ ..] => (first, others),
         };
-        let found: Vec<Option<Vec<IndexHit>>> = std::thread::scope(|scope| {
+        let found: Vec<Option<IndexFound>> = std::thread::scope(|scope| {
             let running: Vec<_> = others
                 .iter()
                 .map(|part| {
@@ -279,26 +282,8 @@ impl IndexSet {
             }
             found
         });
-        let mut hits = Vec::new();
-        for one in found {
-            hits.extend(one?);
-        }
-        Some(best(hits, limit))
-    }
-
-    /// [`IndexService::count_until`] over every drive.
-    pub fn count_until(
-        &self,
-        input: &str,
-        clock: Clock,
-        names: NameMatch,
-        show_hidden: bool,
-        cancel: &AtomicBool,
-    ) -> Option<usize> {
-        self.parts()
-            .iter()
-            .map(|part| part.count_until(input, clock, names, show_hidden, cancel))
-            .sum()
+        let found = found.into_iter().collect::<Option<Vec<_>>>()?;
+        Some(IndexFound::joined(found, wanted.best, limit))
     }
 
     /// [`IndexService::frecent_hits`] over every drive.
@@ -315,7 +300,7 @@ impl IndexSet {
         for part in self.parts() {
             hits.extend(part.frecent_hits(input, clock, names, show_hidden, snapshot, max));
         }
-        best(hits, max)
+        best_hits(hits, BestBy::Match, max)
     }
 
     /// [`IndexService::usage_below`] from the drive `dir` is on.
@@ -402,15 +387,6 @@ impl Drop for IndexSet {
         let parts = std::mem::take(&mut *self.inner.parts.write());
         drop(parts);
     }
-}
-
-/// The best `limit` of `hits` (each drive's come sorted), best first; at equal scores in the
-/// order of the drives.
-fn best(mut hits: Vec<IndexHit>, limit: usize) -> Vec<IndexHit> {
-    // Stable: equal scores keep their order.
-    hits.sort_by_key(|hit| Reverse(hit.score()));
-    hits.truncate(limit);
-    hits
 }
 
 impl SetInner {

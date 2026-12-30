@@ -2121,24 +2121,6 @@ info.matched_other:
   uk: "Збігів: %{count}"
   sk: "Zhody: %{count}"
   cs: "Shody: %{count}"
-info.showing_first:
-  en: " (showing the first %{count})"
-  zh-TW: （顯示前 %{count} 個）
-  zh-CN: （显示前 %{count} 个）
-  de: " (die ersten %{count} werden angezeigt)"
-  es: " (se muestran las primeras %{count})"
-  pt-BR: " (mostrando os primeiros %{count})"
-  ja: "（先頭の %{count} 件を表示）"
-  ru: " (показаны первые %{count})"
-  fr: " (affichage des %{count} premiers)"
-  ko: " (처음 %{count}개 표시)"
-  th: " (แสดง %{count} รายการแรก)"
-  vi: " (hiển thị %{count} mục đầu tiên)"
-  it: " (visualizzati i primi %{count})"
-  pl: " (pokazano pierwsze: %{count})"
-  uk: " (показано перші: %{count})"
-  sk: " (zobrazené prvé: %{count})"
-  cs: " (zobrazeno prvních: %{count})"
 info.scanned:
   en: Scanned %{count} items
   zh-TW: 已掃描 %{count} 個項目

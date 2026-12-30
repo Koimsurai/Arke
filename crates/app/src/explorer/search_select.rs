@@ -91,9 +91,9 @@ impl Moves {
 }
 
 /// Puts the hits of `shown` in place of the equal ones in `results`, so what didn't change is the
-/// same hit still.
-fn keep_same_hits(shown: &[Arc<SearchHit>], results: &mut SearchResults) {
-    let known: HashMap<&str, &Arc<SearchHit>> = shown.iter().map(|hit| (&*hit.rel, hit)).collect();
+/// same hit still. Returns whether the ones shown are the first of the results in their order: the
+/// list only goes on, however long it is, and what is shown is all there is to look at.
+fn keep_same_hits(shown: &[Arc<SearchHit>], results: &mut SearchResults) -> bool {
     let same = |a: &Entry, b: &Entry| {
         a.name == b.name
             && a.kind == b.kind
@@ -101,6 +101,20 @@ fn keep_same_hits(shown: &[Arc<SearchHit>], results: &mut SearchResults) {
             && a.modified == b.modified
             && a.attributes == b.attributes
     };
+    let goes_on = shown.len() <= results.hits.len()
+        && shown
+            .iter()
+            .zip(results.hits.iter())
+            .all(|(old, hit)| Arc::ptr_eq(old, hit) || old.rel == hit.rel);
+    if goes_on {
+        for (old, hit) in shown.iter().zip(Arc::make_mut(&mut results.hits)) {
+            if same(&old.entry, &hit.entry) {
+                *hit = Arc::clone(old);
+            }
+        }
+        return true;
+    }
+    let known: HashMap<&str, &Arc<SearchHit>> = shown.iter().map(|hit| (&*hit.rel, hit)).collect();
     results.hits = Arc::new(
         results
             .hits
@@ -114,6 +128,7 @@ fn keep_same_hits(shown: &[Arc<SearchHit>], results: &mut SearchResults) {
             })
             .collect(),
     );
+    false
 }
 
 /// Selection state of the search results (see the module docs).
@@ -204,23 +219,43 @@ impl Explorer {
     /// still there. Returns whether anything is shown otherwise than before.
     pub(super) fn show_search_results(&mut self, results: SearchResults, why: Fresh) -> bool {
         let mut results = self.with_renamed(self.without_gone(results));
-        // The hits shown until now, when these are the same query's.
+        // The hits shown until now, when these are the same query's. Not when these are the first of
+        // more in another order: that is another list, of which the top is wanted.
         let before = self
             .search
             .results
             .as_ref()
-            .filter(|_| why == Fresh::Changed)
+            .filter(|shown| {
+                why == Fresh::Changed
+                    && !(results.more && shown.listing.sort != results.listing.sort)
+            })
             .map(|shown| Arc::clone(&shown.hits));
+        let mut goes_on = false;
         if let Some(shown) = &before {
-            keep_same_hits(shown, &mut results);
+            goes_on = keep_same_hits(shown, &mut results);
             if self.already_lists(&results) {
-                return false;
+                return self.search.results.as_mut().is_some_and(|shown| {
+                    let counts = |r: &SearchResults| (r.matched, r.more);
+                    let recounted = counts(shown) != counts(&results);
+                    shown.listing = results.listing;
+                    (shown.matched, shown.more) = counts(&results);
+                    recounted
+                });
             }
         }
-        let top = before.as_ref().and_then(|_| self.search_top());
-        let results = self.arrange_results(results);
+        let arranged = self.arrange_results(results);
+        // Arranged here, they are in another order than they came in.
+        let goes_on = goes_on && self.search.relevance.is_none();
+        let changed = before.is_some();
+        let top = before
+            .as_ref()
+            .filter(|_| !goes_on)
+            .and_then(|_| self.search_top());
+        let results = arranged;
         let len = results.hits.len();
-        let moves = before.map(|shown| Moves::new(&shown, &results.hits));
+        let moves = before
+            .filter(|_| !goes_on)
+            .map(|shown| Moves::new(&shown, &results.hits));
         self.search.cursor = match (self.search.cursor, &moves) {
             _ if len == 0 => None,
             // On its hit, or on the one now in its place.
@@ -229,7 +264,7 @@ impl Explorer {
             // On "Similar results" (just opened): it stays there.
             (None, _) if self.similar_focused() => None,
             // The user took the selection away: a change elsewhere doesn't bring one.
-            (None, Some(_)) if self.search_pick.picked => None,
+            (None, _) if changed && self.search_pick.picked => None,
             // Nothing is picked out of the whole shelf, as in a folder just opened.
             (None, _) if self.shows_shelf() && self.nothing_to_search() => None,
             (None, _) => Some(0),
@@ -245,11 +280,13 @@ impl Explorer {
         true
     }
 
-    /// Whether `results`, in relevance order and with the hits shown now in place of their equals
+    /// Whether `results`, as they came and with the hits shown now in place of their equals
     /// ([`keep_same_hits`]), are what is listed.
     fn already_lists(&self, results: &SearchResults) -> bool {
+        let in_order = results.listing.sort == self.search.sort;
         self.search.results.as_ref().is_some_and(|shown| {
-            let hits = self.search.relevance.as_ref().unwrap_or(&shown.hits);
+            let relevance = self.search.relevance.as_ref().filter(|_| !in_order);
+            let hits = relevance.unwrap_or(&shown.hits);
             shown.similar == results.similar
                 && hits.len() == results.hits.len()
                 && hits

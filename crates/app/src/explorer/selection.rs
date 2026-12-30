@@ -15,6 +15,7 @@ use gpui::{App, Context, KeyDownEvent, MouseDownEvent, Pixels, ScrollStrategy, W
 use super::checks::CheckList as _;
 use super::enter::{EnterIn, as_folder, folder_shortcut_target, is_shortcut_file, opens_here};
 use super::packed::say_copies_stay_copies;
+use super::search_more::Then;
 use super::{
     AppEvent, Escape, Explorer, ExplorerEvent, GoUp, HoverPick, InvertSelection, Landing, Lines,
     MarqueeList as _, OpenInNewTab, OpenInSplit, OpenLocation, OpenSelected, PointList, SelectAll,
@@ -367,10 +368,20 @@ impl Explorer {
             Step::Last => Some(preview::PageTurn::Last),
             Step::Prev | Step::Next | Step::Left | Step::Right => None,
         };
-        if turn.is_some_and(|turn| self.turn_pdf_page(turn, cx)) || self.search_move(step, w, cx) {
+        if turn.is_some_and(|turn| self.turn_pdf_page(turn, cx)) {
             return;
         }
-        self.select_index(self.target(self.vertical_step(step), w), cx);
+        if !self.search_move(step, w, cx) {
+            self.select_index(self.target(self.vertical_step(step), w), cx);
+        }
+        self.last_of_all(step, Landing::Select, cx);
+    }
+
+    /// End went to the last item listed. It goes on to the last there is, once that is listed.
+    fn last_of_all(&mut self, step: Step, landing: Landing, cx: &mut Context<Self>) {
+        if step == Step::Last {
+            self.once_all_listed(Then::Last(landing), cx);
+        }
     }
 
     /// Up or Down (`step`): in Quick Look over icons or the photo wall, the previous or next item
@@ -397,6 +408,7 @@ impl Explorer {
             return;
         }
         self.extend_index(self.target(step, w), cx);
+        self.last_of_all(step, Landing::Extend, cx);
     }
 
     /// Items sit side by side, so Left and Right move between them: the icons grid, the photo
@@ -415,10 +427,10 @@ impl Explorer {
         if matches!(step, Step::Left | Step::Right) && !self.side_by_side() {
             return;
         }
-        if self.search_cursor_move(step, w, cx) {
-            return;
+        if !self.search_cursor_move(step, w, cx) {
+            self.move_cursor_to(self.target(step, w), cx);
         }
-        self.move_cursor_to(self.target(step, w), cx);
+        self.last_of_all(step, Landing::Cursor, cx);
     }
 
     /// Puts the cursor on item `ix` without touching the selection.
@@ -449,8 +461,14 @@ impl Explorer {
             self.preview
                 .update(cx, |preview, cx| preview.drop_pane_selection(cx));
         }
-        self.pick_all(Selection::select_all);
+        self.pick_everything(cx);
         cx.notify();
+    }
+
+    /// Selects every item; those of a search's results that aren't listed yet once they are.
+    pub(super) fn pick_everything(&mut self, cx: &mut Context<Self>) {
+        self.pick_all(Selection::select_all);
+        self.once_all_listed(Then::SelectAll, cx);
     }
 
     /// "Invert selection" (#879): every item that isn't selected, and none of the ones that are.
@@ -460,7 +478,9 @@ impl Explorer {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.pick_all(Selection::invert);
+        if !self.once_all_listed(Then::Invert, cx) {
+            self.pick_all(Selection::invert);
+        }
         cx.notify();
     }
 

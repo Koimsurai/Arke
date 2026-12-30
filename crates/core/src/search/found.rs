@@ -12,19 +12,24 @@
 //!   search) is kept as a small record, its name in one text shared by all of them.
 //! - Each folder's path below the root is in that text once, for all the items in it.
 //!
-//! The hits the list shows ([`SearchHit`]) are made from these when results are sent, at most
-//! [`super::MAX_HITS`] at a time, and the ones made for the last results are reused.
+//! The hits the list shows ([`SearchHit`]) are made from these when results are sent, as many as it
+//! asked for ([`super::Listing`]), and the ones made for the last results are reused. Which come
+//! first in the order of a column is told from what is kept, without making a hit of each.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use nucleo::pattern::Pattern;
 use parking_lot::RwLock;
 
 use super::{Footprint, SearchHit};
 use crate::entry::{Entry, EntryKind};
 use crate::index::{Index, TreeItem};
+use crate::sort::{
+    SearchColumn, SearchSort, first_by, first_by_name, folder_location, location_places,
+};
 
 /// A kept item: all that the matcher holds of it besides the text it matches. The top bit says
 /// which list of [`Store`] it is in, the rest where.
@@ -121,14 +126,72 @@ impl Store {
         u32::try_from(self.folders.len() - 1).ok()
     }
 
-    /// The prefix of the folder of `indexed` item `at`.
-    fn run_folder(&self, at: usize) -> Option<&str> {
+    /// The folder of `indexed` item `at`.
+    fn run_folder(&self, at: usize) -> Option<u32> {
         let run = self
             .runs
             .partition_point(|&(start, _)| start as usize <= at)
             .checked_sub(1)?;
-        let folder = *self.folders.get(self.runs[run].1 as usize)?;
-        Some(self.text(folder))
+        Some(self.runs[run].1)
+    }
+
+    /// The path of folder `at` below the root, with the separator after it.
+    fn prefix(&self, at: u32) -> Option<&str> {
+        Some(self.text(*self.folders.get(at as usize)?))
+    }
+
+    /// The folder `kept` is in.
+    fn folder_of(&self, kept: Kept) -> Option<u32> {
+        match kept.place() {
+            (true, at) => self.run_folder(at),
+            (false, at) => Some(self.listed.get(at)?.folder),
+        }
+    }
+
+    /// What the index holds of `indexed` item `at`.
+    fn look(&self, at: usize) -> Option<crate::index::Look<'_>> {
+        self.index.as_ref()?.look(*self.indexed.get(at)?)
+    }
+
+    fn file_name_of(&self, kept: Kept) -> Option<&str> {
+        match kept.place() {
+            (true, at) => self.look(at).map(|look| look.name),
+            (false, at) => self.listed.get(at).map(|item| self.text(item.name)),
+        }
+    }
+
+    /// The name `kept` is shown by.
+    fn name_of(&self, kept: Kept) -> &str {
+        let shown = self.extra.get(&kept).and_then(|e| e.shown.as_deref());
+        shown
+            .or_else(|| self.file_name_of(kept))
+            .unwrap_or_default()
+    }
+
+    /// The path of `kept` below the root.
+    fn rel_of(&self, kept: Kept) -> Option<String> {
+        let prefix = self.prefix(self.folder_of(kept)?)?;
+        Some([prefix, self.file_name_of(kept)?].concat())
+    }
+
+    /// The modified time of `kept` as a [`stamp`].
+    fn modified_of(&self, kept: Kept) -> i64 {
+        let modified = match kept.place() {
+            (true, at) => self
+                .look(at)
+                .filter(|look| look.mtime != 0)
+                .map(|look| i64::from(look.mtime) * TICKS_IN_SECOND),
+            (false, at) => self.listed.get(at).map(|item| item.modified),
+        };
+        modified.unwrap_or(NO_TIME)
+    }
+
+    fn size_of(&self, kept: Kept) -> u64 {
+        let size = match kept.place() {
+            (true, at) => self.look(at).map(|look| look.size),
+            (false, at) => self.listed.get(at).map(|item| item.size),
+        };
+        size.unwrap_or_default()
     }
 
     /// The hit for `kept`.
@@ -137,7 +200,8 @@ impl Store {
         let (in_index, at) = kept.place();
         let (prefix, mut entry) = if in_index {
             let id = *self.indexed.get(at)?;
-            (self.run_folder(at)?, self.index.as_ref()?.entry_of(id)?)
+            let prefix = self.prefix(self.run_folder(at)?)?;
+            (prefix, self.index.as_ref()?.entry_of(id)?)
         } else {
             let item = self.listed.get(at)?;
             let entry = Entry::new(
@@ -149,7 +213,7 @@ impl Store {
             )
             .with_created(time_of(item.created))
             .with_mode(item.mode);
-            (self.text(*self.folders.get(item.folder as usize)?), entry)
+            (self.prefix(item.folder)?, entry)
         };
         entry.shown = extra.and_then(|e| e.shown.clone());
         let mut rel = String::with_capacity(prefix.len() + entry.name.len());
@@ -253,6 +317,59 @@ impl Found {
         Some(kept)
     }
 
+    /// The first `upto` of `kept` in the order of `sort`, where those that tie keep their order:
+    /// what [`crate::sort_search_hits`] puts first of all their hits, without making those.
+    pub(super) fn first(&self, kept: &[Kept], sort: SearchSort, upto: usize) -> Vec<Kept> {
+        let store = self.store.read();
+        let up = sort.ascending;
+        let order = match sort.column {
+            SearchColumn::Name => {
+                let names: Vec<&str> = kept.iter().map(|&k| store.name_of(k)).collect();
+                first_by_name(&names, upto, up)
+            }
+            SearchColumn::Location => {
+                let folders = store.folders.iter().map(|&f| store.text(f));
+                let places = location_places(&folders.map(folder_location).collect::<Vec<_>>());
+                let of = |&k: &Kept| store.folder_of(k).map(|folder| places[folder as usize]);
+                let keys: Vec<Option<u32>> = kept.iter().map(of).collect();
+                first_by(kept.len(), upto, up, |a, b| keys[a].cmp(&keys[b]))
+            }
+            SearchColumn::Modified => {
+                let keys: Vec<i64> = kept.iter().map(|&k| store.modified_of(k)).collect();
+                first_by(kept.len(), upto, up, |a, b| keys[a].cmp(&keys[b]))
+            }
+            SearchColumn::Size => {
+                let keys: Vec<u64> = kept.iter().map(|&k| store.size_of(k)).collect();
+                first_by(kept.len(), upto, up, |a, b| keys[a].cmp(&keys[b]))
+            }
+        };
+        drop(store);
+        order.into_iter().map(|at| kept[at]).collect()
+    }
+
+    /// `kept` told apart by the name text of a query: those that have it as typed (`pattern`, an
+    /// exact one, on the path below the root with `on_path`), and the others.
+    pub(super) fn by_exact(
+        &self,
+        kept: Vec<Kept>,
+        pattern: &Pattern,
+        on_path: bool,
+    ) -> (Vec<Kept>, Vec<Kept>) {
+        let mut matcher = nucleo::Matcher::new(nucleo::Config::DEFAULT.match_paths());
+        let mut buf = Vec::new();
+        let store = self.store.read();
+        kept.into_iter().partition(|&k| {
+            if on_path {
+                let rel = store.rel_of(k).unwrap_or_default();
+                let rel = nucleo::Utf32Str::new(&rel, &mut buf);
+                return pattern.score(rel, &mut matcher).is_some();
+            }
+            // A name with every term in its pinyin is an exact match too (#217).
+            let name = store.file_name_of(k).unwrap_or_default();
+            crate::pinyin::name_score(pattern, name, &mut matcher, &mut buf).is_some()
+        })
+    }
+
     /// The hits for `kept`, in that order: the ones in `made` (made for the last results) as they
     /// are, the others made now. `made` is left with these.
     pub(super) fn hits(
@@ -333,6 +450,8 @@ const fn kind_of(byte: u8) -> EntryKind {
 /// Nanoseconds in a tick of [`stamp`]: the 100 ns a Windows file time counts in, so a time read
 /// from the disk there is kept exactly.
 const TICK_NANOS: u128 = 100;
+/// A second in [`stamp`]'s ticks.
+const TICKS_IN_SECOND: i64 = 10_000_000;
 /// A [`stamp`] of no time.
 const NO_TIME: i64 = i64::MIN;
 

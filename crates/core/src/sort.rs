@@ -1151,9 +1151,67 @@ impl SearchSort {
 
 /// The folder part of a hit's path, lowercase, for the Location column.
 fn hit_location(hit: &SearchHit) -> String {
-    hit.rel
-        .rsplit_once(['\\', '/'])
+    path_location(&hit.rel)
+}
+
+/// The folder part of `path`, lowercase, by which the Location column orders.
+pub(crate) fn path_location(path: &str) -> String {
+    path.rsplit_once(['\\', '/'])
         .map_or_else(String::new, |(parent, _)| parent.to_lowercase())
+}
+
+/// `folder` as [`path_location`] gives it for what is in it.
+pub(crate) fn folder_location(folder: &str) -> String {
+    folder.trim_end_matches(['\\', '/']).to_lowercase()
+}
+
+/// The place of each of `folders` ([`folder_location`]) among them in the order of the Location
+/// column; the same text has the same place.
+pub(crate) fn location_places(folders: &[String]) -> Vec<u32> {
+    let mut order: Vec<usize> = (0..folders.len()).collect();
+    order.sort_unstable_by(|&a, &b| natural_cmp(&folders[a], &folders[b]));
+    let mut places = vec![0; folders.len()];
+    let mut place = 0;
+    for pair in order.windows(2) {
+        place += u32::from(folders[pair[0]] != folders[pair[1]]);
+        places[pair[1]] = place;
+    }
+    places
+}
+
+/// The first `upto` of `len` places in the order `cmp` has them (turned round when not `up`), equal
+/// ones as they come: what a stable sort puts first, without sorting the rest.
+pub(crate) fn first_by(
+    len: usize,
+    upto: usize,
+    up: bool,
+    cmp: impl Fn(usize, usize) -> Ordering,
+) -> Vec<usize> {
+    let cmp = |&a: &usize, &b: &usize| {
+        let ord = cmp(a, b);
+        let ord = if up { ord } else { ord.reverse() };
+        ord.then(a.cmp(&b))
+    };
+    let mut order: Vec<usize> = (0..len).collect();
+    if upto < len {
+        order.select_nth_unstable_by(upto, cmp);
+        order.truncate(upto);
+    }
+    order.sort_unstable_by(cmp);
+    order
+}
+
+/// [`first_by`] for items called `names`, in the order of the Name column ([`text_cmp`]).
+pub(crate) fn first_by_name<S: AsRef<str> + Sync>(
+    names: &[S],
+    upto: usize,
+    up: bool,
+) -> Vec<usize> {
+    let keys = NameKey::of_each(names, AsRef::as_ref);
+    first_by(names.len(), upto, up, |a, b| {
+        let same = || names[a].as_ref().cmp(names[b].as_ref());
+        keys[a].cmp(&keys[b]).then_with(same)
+    })
 }
 
 /// `hits` ordered by `sort`. Hits that tie keep the order they came in (relevance), in either

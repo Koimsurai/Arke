@@ -28,7 +28,7 @@ fn cancelled_searches_return_nothing() {
             false,
             &AtomicBool::new(cancel),
         )
-        .map(|hits| hits.len())
+        .map(|found| found.hits.len())
     };
     assert_eq!(run(false), Some(1));
     assert_eq!(run(true), None);
@@ -55,6 +55,7 @@ fn similar_searches_dont_narrow_from_exact_ones() {
         let hits = svc.search_until(input, Clock::default(), names, 10, false, &cancel);
         let mut found: Vec<String> = hits
             .unwrap_or_default()
+            .hits
             .iter()
             .filter_map(|h| Some(h.path.file_name()?.to_string_lossy().into_owned()))
             .collect();
@@ -94,8 +95,8 @@ fn the_hits_are_picked_by_what_they_are_listed_by() {
             best,
         };
         let cancel = AtomicBool::new(false);
-        let hits = svc.search_until(input, Clock::default(), wanted, 2, false, &cancel);
-        let hits = hits.unwrap_or_default();
+        let found = svc.search_until(input, Clock::default(), wanted, 2, false, &cancel);
+        let hits = found.unwrap_or_default().hits;
         let name = |h: &crate::index::IndexHit| {
             h.path.file_name().map(|n| n.to_string_lossy().into_owned())
         };
@@ -115,6 +116,9 @@ fn the_hits_are_picked_by_what_they_are_listed_by() {
             ["a.mp3", newest[1]],
             "{input}"
         );
+        let by_name = |ascending| run(input, BestBy::Name { ascending });
+        assert_eq!(by_name(true), [newest[0], "a.mp3"], "{input}");
+        assert_eq!(by_name(false), ["b.mp3", newest[1]], "{input}");
     }
 
     fs.add_entry(
@@ -126,7 +130,8 @@ fn the_hits_are_picked_by_what_they_are_listed_by() {
         &crate::fs::WatchEvent::Changed(vec![PathBuf::from(r"C:\a\the newest of the songs.mp3")]),
     );
     wait("the new one", || {
-        run(".mp3", BestBy::Newest) == ["the newest of the songs.mp3", newest[0]]
+        run(".mp3", BestBy::Name { ascending: false }) == ["the newest of the songs.mp3", "b.mp3"]
+            && run(".mp3", BestBy::Newest) == ["the newest of the songs.mp3", newest[0]]
     });
 }
 

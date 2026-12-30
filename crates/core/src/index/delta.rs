@@ -24,7 +24,6 @@
 //! ([`Delta::path_of`]). What is below it is found by name under its id as before, so a search,
 //! the sizes and the items under a folder see the whole subtree in its new place at no cost.
 
-use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -34,8 +33,8 @@ use super::merge::seen_flags;
 use super::search::{Search, SearchResult};
 use super::storage::name_entry;
 use super::{
-    FLAG_DIR, FLAG_HIDDEN, FLAG_LINK, FLAG_PRUNED, Index, IndexHit, NO_PARENT, Seen,
-    eq_ignore_case, is_cloud_file, is_indexable, name_hash, rel_components,
+    FLAG_DIR, FLAG_HIDDEN, FLAG_LINK, FLAG_PRUNED, Index, NO_PARENT, Seen, eq_ignore_case,
+    is_cloud_file, is_indexable, name_hash, rel_components,
 };
 
 /// Each delta made anew (for an installed index, or compacted) gets the next one: its local ids
@@ -1157,7 +1156,7 @@ impl Clone for Delta {
 
 impl Index {
     /// What item `id` holds as recorded here.
-    pub(super) fn look(&self, id: u32) -> Option<Look<'_>> {
+    pub(crate) fn look(&self, id: u32) -> Option<Look<'_>> {
         let i = id as usize;
         let node = self.nodes.get(i)?;
         Some(Look {
@@ -1184,18 +1183,6 @@ impl Index {
     pub(super) fn is_there(&self, id: u32, delta: Option<&Delta>) -> bool {
         !self.is_gone(id) || delta.is_some_and(|d| d.replacement(id).is_some())
     }
-}
-
-/// The hits of the main index and of its delta as one list, best first, at most `limit`: each
-/// list comes sorted by score, and at equal scores the main index's keep their place ahead (as
-/// the changes recorded before them were merged in).
-pub fn merge_hits(main: Vec<IndexHit>, delta: Vec<IndexHit>, limit: usize) -> Vec<IndexHit> {
-    let mut all = main;
-    all.extend(delta);
-    // Stable: equal scores keep their order.
-    all.sort_by_key(|hit| Reverse(hit.score));
-    all.truncate(limit);
-    all
 }
 
 #[cfg(test)]
@@ -1246,9 +1233,9 @@ mod tests {
             cancel: Some(&cancel),
         };
         // The main index's hits with their paths as the delta says, as the service searches.
-        let main = index.search_with(&search, Some(delta)).hits;
-        let mine = delta.search(&search).hits;
-        merge_hits(main, mine, 10)
+        let mut hits = index.search_with(&search, Some(delta)).hits;
+        hits.extend(delta.search(&search).hits);
+        crate::index::best_hits(hits, query.best, 10)
             .into_iter()
             .map(|hit| hit.path.display().to_string())
             .collect()

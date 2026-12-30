@@ -907,6 +907,10 @@ fn search_below(
         names: NameMatch::Exact,
         ..Query::parse(query, crate::platform::sys::clock())
     };
+    service.list(arke_core::search::Listing {
+        upto: limit,
+        sort: None,
+    });
     service.start_parsed(folder.to_path_buf(), false, query);
     let deadline = Instant::now() + SEARCH_TIMEOUT;
     let mut last = None;
@@ -926,7 +930,6 @@ fn search_below(
     let hits: Vec<Hit> = results
         .hits
         .iter()
-        .take(limit)
         .map(|hit| {
             let is_dir = hit.entry.is_dir_like();
             Hit {

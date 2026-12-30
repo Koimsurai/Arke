@@ -1574,6 +1574,7 @@ impl Explorer {
         let Some(results) = self.search.results.clone() else {
             return Vec::new();
         };
+        self.drew_items(&range, cx);
         // "Search in this folder": locations start at that folder, below the folder shown.
         let base = self.search_in_name().map(PathBuf::from);
         // "Similar results" (#396) is a row between hits, not a hit.

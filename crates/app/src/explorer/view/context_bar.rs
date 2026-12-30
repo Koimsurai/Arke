@@ -11,7 +11,6 @@ use std::rc::Rc;
 
 use arke_core::format::format_count;
 use arke_core::path::JoinName as _;
-use arke_core::search::MAX_HITS;
 use arke_remote::mtp::Access;
 use gpui::{
     AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, Pixels, SharedString,
@@ -1044,11 +1043,7 @@ impl Explorer {
                 if self.shows_shelf() && self.nothing_to_search() {
                     return vec![tn!("info.items", r.matched as usize).into_owned()];
                 }
-                let mut s = tn!("info.matched", r.matched as usize).into_owned();
-                if r.matched as usize > MAX_HITS {
-                    s.push_str(&t!("info.showing_first", count = format_count(MAX_HITS)));
-                }
-                parts.push(s);
+                parts.push(tn!("info.matched", r.matched as usize).into_owned());
                 if self.searches_tags() {
                     // Nothing was looked through for them but the contents of their files.
                     parts.extend(unread_info(r.unread));

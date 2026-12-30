@@ -22,7 +22,7 @@ use arke_core::content::{ContentReader, Outcome, worth_reading};
 use arke_core::filter::{NameHits, filter_by_query};
 use arke_core::index_query::Query;
 use arke_core::path::JoinName as _;
-use arke_core::search::MAX_HITS;
+use arke_core::search::Listing;
 use arke_core::tags::{TagId, TagItems, named, row_key};
 use arke_core::{Entry, EntryKind, Fs, Gen, SearchHit, SearchResults};
 use gpui::{App, Context, ScrollStrategy, Task};
@@ -259,17 +259,10 @@ impl Looking {
             }
         }
         let depth = self.listed.root.components().count();
-        // The shelf's list is the place to look through many of its items.
-        let most = if self.listed.in_order {
-            usize::MAX
-        } else {
-            MAX_HITS
-        };
         let hits: Vec<Arc<SearchHit>> = names
             .entries
             .iter()
             .filter_map(|entry| found.get(*of.get(&place(entry))?))
-            .take(most)
             .map(|(path, entry, line)| {
                 // The root may be written another way than where the item was tagged.
                 let below = path.components().skip(depth);
@@ -284,6 +277,12 @@ impl Looking {
         SearchResults {
             generation: self.generation,
             root: self.listed.root.clone(),
+            // They are few enough to have a tag each, or to be on the shelf: all of them.
+            listing: Listing {
+                upto: usize::MAX,
+                sort: None,
+            },
+            more: false,
             matched: u32::try_from(names.entries.len()).unwrap_or(u32::MAX),
             similar: names.similar.min(hits.len()),
             hits: Arc::new(hits),

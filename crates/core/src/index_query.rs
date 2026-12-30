@@ -195,15 +195,25 @@ pub enum BestBy {
     Largest,
     /// The smallest.
     Smallest,
+    /// The first by name.
+    Name {
+        /// A to Z.
+        ascending: bool,
+    },
+    /// The first by the folder they are in.
+    Location {
+        /// A to Z.
+        ascending: bool,
+    },
 }
 
 impl BestBy {
-    /// Where an item comes among the matches, larger first; `None` for [`Self::Match`].
-    /// `modified` is Unix seconds.
+    /// Where an item comes among the matches, larger first; `None` for [`Self::Match`] and for an
+    /// order of texts ([`Self::by_text`]), which no number gives. `modified` is Unix seconds.
     #[inline]
     pub(crate) const fn place(self, modified: u32, size: u64) -> Option<u32> {
         match self {
-            Self::Match => None,
+            Self::Match | Self::Name { .. } | Self::Location { .. } => None,
             Self::Newest => Some(modified),
             Self::Oldest => Some(u32::MAX - modified),
             Self::Largest => Some(size_place(size)),
@@ -220,6 +230,16 @@ impl BestBy {
     pub const fn by_size(self) -> bool {
         matches!(self, Self::Largest | Self::Smallest)
     }
+
+    /// The column when names or folders decide what is listed.
+    pub(crate) const fn by_text(self) -> Option<SearchSort> {
+        let (column, ascending) = match self {
+            Self::Name { ascending } => (SearchColumn::Name, ascending),
+            Self::Location { ascending } => (SearchColumn::Location, ascending),
+            _ => return None,
+        };
+        Some(SearchSort { column, ascending })
+    }
 }
 
 /// A size in 32 bits that orders as the sizes do: the bits of a positive float grow with it. Sizes
@@ -229,31 +249,18 @@ const fn size_place(size: u64) -> u32 {
 }
 
 impl From<Option<SearchSort>> for BestBy {
-    /// What to pick for results in the order of `sort`. Names and folders have no value to pick
-    /// by in passing, so those order the best matches.
+    /// What to pick for results in the order of `sort`.
     fn from(sort: Option<SearchSort>) -> Self {
-        match sort {
-            Some(SearchSort {
-                column: SearchColumn::Modified,
-                ascending,
-            }) => {
-                if ascending {
-                    Self::Oldest
-                } else {
-                    Self::Newest
-                }
-            }
-            Some(SearchSort {
-                column: SearchColumn::Size,
-                ascending,
-            }) => {
-                if ascending {
-                    Self::Smallest
-                } else {
-                    Self::Largest
-                }
-            }
-            _ => Self::Match,
+        let Some(SearchSort { column, ascending }) = sort else {
+            return Self::Match;
+        };
+        match (column, ascending) {
+            (SearchColumn::Modified, true) => Self::Oldest,
+            (SearchColumn::Modified, false) => Self::Newest,
+            (SearchColumn::Size, true) => Self::Smallest,
+            (SearchColumn::Size, false) => Self::Largest,
+            (SearchColumn::Name, ascending) => Self::Name { ascending },
+            (SearchColumn::Location, ascending) => Self::Location { ascending },
         }
     }
 }

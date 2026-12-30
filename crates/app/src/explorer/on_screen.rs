@@ -76,9 +76,11 @@ impl Explorer {
         }
     }
 
-    /// The selection, to change: it is the user's from now on.
+    /// The selection, to change: it is the user's from now on. What waited for every hit to be
+    /// listed is no longer meant.
     pub(super) const fn chosen_mut(&mut self) -> &mut Selection {
         if self.search.mode {
+            self.search.asked.then = None;
             self.search_pick.picked = true;
             &mut self.search_pick.selection
         } else {

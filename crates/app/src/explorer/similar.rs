@@ -188,6 +188,10 @@ impl Explorer {
             return self.filter_similar_row();
         }
         let results = self.search.results.as_ref()?;
+        // After the last of the exact ones, which are not all listed yet (`search_more.rs`).
+        if results.more && results.similar == 0 {
+            return None;
+        }
         let opened = self.similar_opened();
         SimilarRow::of(results.hits.len(), results.similar, opened, || {
             self.query_has_similar()
@@ -374,6 +378,16 @@ impl Explorer {
         }
     }
 
+    /// End: to the last stop of the list, "Similar results" when it is closed there.
+    pub(super) fn go_last(&mut self, landing: Landing, cx: &mut Context<Self>) {
+        let closed = matches!(self.similar_row(), Some((_, SimilarRow::Closed)));
+        if closed && !self.quick_look.open && landing != Landing::Extend {
+            self.focus_similar_row(landing, cx);
+        } else if let Some(last) = self.list_len().checked_sub(1) {
+            self.land_on(last, landing, cx);
+        }
+    }
+
     /// Rows in the results list: the hits and the extra row.
     pub(crate) fn search_row_count(&self) -> usize {
         let hits = self.search.results.as_ref().map_or(0, |r| r.hits.len());
@@ -443,6 +457,8 @@ impl Explorer {
         results.hits = Arc::new(results.hits[..exact].to_vec());
         results.matched = u32::try_from(exact).unwrap_or(u32::MAX);
         results.similar = 0;
+        // Similar ones are listed once all the exact ones are.
+        results.more = false;
         // The relevance order has the exact ones first too.
         if let Some(relevance) = self.search.relevance.take() {
             let kept = relevance[..exact.min(relevance.len())].to_vec();

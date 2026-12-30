@@ -108,6 +108,16 @@ pub(super) fn click_at_and_settle(cx: &mut VisualTestContext, at: Point<Pixels>)
     settle(cx);
 }
 
+/// Scrolls the list at `at` to its end with the wheel.
+pub(super) fn wheel_to_end(cx: &mut VisualTestContext, at: Point<Pixels>) {
+    cx.simulate_event(gpui::ScrollEvent {
+        position: at,
+        delta: gpui::ScrollDelta::Lines(gpui::point(0., -1_000_000.)),
+        ..gpui::ScrollEvent::default()
+    });
+    cx.run_until_parked();
+}
+
 /// A press and release of the right button at `at`.
 pub(super) fn right_click_at(cx: &mut VisualTestContext, at: Point<Pixels>) {
     cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());

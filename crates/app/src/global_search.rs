@@ -34,7 +34,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use arke_core::Fs;
 use arke_core::index::{IndexHit, ItemSink, RootDrive};
 use arke_core::index_query::{self as iq, BestBy, NameMatch, Wanted};
-use arke_core::index_service::{IndexOptions, IndexService, IndexSet, IndexStatus, OpenSearches};
+use arke_core::index_service::{
+    IndexFound, IndexOptions, IndexService, IndexSet, IndexStatus, OpenSearches,
+};
 use arke_core::journal::Journal;
 use arke_core::path::JoinName as _;
 use gpui::{App, AppContext, Context, Entity, Global, Subscription, Task};
@@ -848,13 +850,42 @@ fn service_outdated(installed: Option<String>) -> Option<String> {
     }
 }
 
-/// What a "this PC" query found: the names that match as typed and, when looked for, the similar
-/// ones (fuzzy, the exact ones left out).
+/// What a "this PC" query found: the first of the names that match as typed and, once those are all
+/// there and when looked for, of the similar ones (fuzzy, the exact ones left out).
 #[derive(Default)]
 pub(crate) struct Found {
-    pub(crate) exact: Vec<IndexHit>,
+    pub(crate) exact: Pass,
     /// `None` when similar names weren't looked for.
-    pub(crate) similar: Option<Vec<IndexHit>>,
+    pub(crate) similar: Option<Pass>,
+}
+
+/// The names one way of matching found.
+#[derive(Default)]
+pub(crate) struct Pass {
+    pub(crate) hits: Vec<IndexHit>,
+    /// How many match in all; `None` when that can't be told (a query with a folder's name in it
+    /// that has more matches than asked for).
+    pub(crate) total: Option<usize>,
+    /// More match than are in `hits`.
+    pub(crate) more: bool,
+}
+
+impl Pass {
+    /// The first `limit` of `hits`, which has them all when it is shorter and `count` is known.
+    fn new(mut hits: Vec<IndexHit>, count: Option<usize>, limit: usize) -> Self {
+        let more = limit != usize::MAX && (hits.len() >= limit || count.is_none());
+        hits.truncate(limit);
+        Self {
+            // A visited item can be one the index doesn't have.
+            total: if more {
+                count.map(|count| count.max(hits.len()))
+            } else {
+                Some(hits.len())
+            },
+            more,
+            hits,
+        }
+    }
 }
 
 /// What a query looks through: the local drives' index, the network locations', and what the
@@ -885,15 +916,18 @@ fn query_indexes(
     let clock = crate::platform::sys::clock();
     // Top hits from each index, merged and ordered by match quality, then by what the user opens
     // and where it is (`arke_core::rank`); picked by date or size, only by that.
-    let pass = |names: NameMatch| -> Option<Vec<IndexHit>> {
+    let pass = |names: NameMatch, limit: usize| -> Option<Pass> {
         let wanted = Wanted { names, best };
-        let mut hits = service.search_until(query, clock, wanted, limit, false, cancel)?;
+        // Whole batches, so that a longer list starts with this one.
+        let batches = arke_core::rank::batches(limit);
+        let mut found = vec![service.search_until(query, clock, wanted, batches, false, cancel)?];
         for service in *net {
-            hits.extend(service.search_until(query, clock, wanted, limit, false, cancel)?);
+            found.push(service.search_until(query, clock, wanted, batches, false, cancel)?);
         }
         if cancel.load(Ordering::Relaxed) {
             return None;
         }
+        let IndexFound { hits, count } = IndexFound::joined(found, best, batches);
         // Visited items the local index matched but didn't rank high enough to return. Not for
         // network locations: reading an item there can hang on a sleeping NAS.
         let extra = history
@@ -907,17 +941,22 @@ fn query_indexes(
             best,
             ..iq::Query::parse(query, clock)
         };
-        Some(arke_core::rank::merge(
-            hits, extra, &parsed, &signals, limit,
-        ))
+        let hits = arke_core::rank::merge(hits, extra, &parsed, &signals, batches);
+        Some(Pass::new(hits, count, limit))
     };
-    let exact = pass(NameMatch::Exact)?;
+    let exact = pass(NameMatch::Exact, limit)?;
     let wanted =
-        (similar || exact.is_empty()) && iq::has_similar(&iq::Query::parse(query, clock).text);
-    let similar = if wanted {
-        Some(pass(NameMatch::Similar)?)
-    } else {
+        (similar || exact.hits.is_empty()) && iq::has_similar(&iq::Query::parse(query, clock).text);
+    let similar = if !wanted {
         None
+    } else if exact.more {
+        // They come after the last of these.
+        Some(Pass {
+            more: true,
+            ..Pass::default()
+        })
+    } else {
+        Some(pass(NameMatch::Similar, limit - exact.hits.len())?)
     };
     Some(Found { exact, similar })
 }
@@ -972,22 +1011,9 @@ pub(crate) fn search_published(
         net: &net,
         history: crate::search_history::published_for_search(),
     };
-    // One more than asked for tells whether there are more; only then are they counted.
-    let mut hits = query_indexes(&indexes, query, limit + 1, false, BestBy::Match, cancel)
-        .map(|found| found.exact)
-        .ok_or(NotSearchable::Cancelled)?;
-    if hits.len() <= limit {
-        let total = hits.len();
-        return Ok((hits, Some(total)));
-    }
-    hits.truncate(limit);
-    let clock = crate::platform::sys::clock();
-    let total = net
-        .iter()
-        .map(|service| service.count_until(query, clock, NameMatch::Exact, false, cancel))
-        .chain([local.count_until(query, clock, NameMatch::Exact, false, cancel)])
-        .sum::<Option<usize>>();
-    Ok((hits, total))
+    query_indexes(&indexes, query, limit, false, BestBy::Match, cancel)
+        .map(|found| (found.exact.hits, found.exact.total))
+        .ok_or(NotSearchable::Cancelled)
 }
 
 /// Sets the flag when dropped (a search task dropped before its result arrived).

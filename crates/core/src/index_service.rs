@@ -83,6 +83,7 @@ mod search;
 mod set;
 
 pub use open::{Listed, OpenSearch, OpenSearches};
+pub use search::IndexFound;
 pub use set::IndexSet;
 
 /// The delta is made again without the items taken out again once this many more have piled up

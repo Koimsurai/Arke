@@ -879,12 +879,7 @@ fn scroll_bin_to_end(cx: &mut VisualTestContext) {
         .debug_bounds("recycle-list")
         .expect("the list is drawn")
         .center();
-    cx.simulate_event(gpui::ScrollEvent {
-        position: list,
-        delta: gpui::ScrollDelta::Lines(gpui::point(0., -1_000_000.)),
-        ..gpui::ScrollEvent::default()
-    });
-    cx.run_until_parked();
+    kit::wheel_to_end(cx, list);
 }
 
 /// #660: a bin of 20,000 items, big folders among them, read slowly. The first items show as

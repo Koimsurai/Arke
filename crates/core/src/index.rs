@@ -50,12 +50,12 @@ use storage::{Column, Names, name_entry, push_name};
 use tree::Children;
 
 pub use defaults::{DefaultExclusions, DefaultRule, KnownFolders};
-pub use delta::{Delta, Look, Recorded, merge_hits};
+pub use delta::{Delta, Look, Recorded};
 pub use gone::{Aligned, LateRules};
 pub use merge::{MergePlan, Merged};
 pub use persist::{IndexHeader, Readahead, tags as extension_tags};
 pub(crate) use search::{PathMatcher, split_query};
-pub use search::{Search, SearchResult};
+pub use search::{Search, SearchResult, best_hits};
 pub use sizes::IndexedDirSize;
 pub use tree::PrunedFolders;
 

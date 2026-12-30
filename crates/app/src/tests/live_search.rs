@@ -341,6 +341,41 @@ fn sorted_by_date_the_newest_of_all_matches_are_listed(cx: &mut TestAppContext) 
     assert_eq!(pc.queries(), before, "all are listed already");
 }
 
+/// D#1052: scrolled to its end, the list goes on with the next matches, and "Select all" selects
+/// those not listed yet too. The status bar counts them all from the start.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn every_match_can_be_scrolled_to_and_selected(cx: &mut TestAppContext) {
+    const ALL: usize = 4_100;
+    let files = (0..ALL)
+        .map(|i| file(&format!("report-{i:04}.txt"), 1))
+        .collect();
+    let mut pc = Pc::search(cx, files, "report", false);
+    let first = pc.view.update(pc.cx, |v, cx| {
+        assert_eq!(v.info_parts(cx)[0], tn!("info.matched", ALL));
+        final_hits(v)
+    });
+    assert_eq!(first.len(), 1_000);
+    let list = pc.view.update(pc.cx, |v, _| v.list_bounds_for_test());
+    kit::wheel_to_end(pc.cx, list.center());
+    wait_until(pc.cx, &pc.view, "the list goes on", |v| {
+        final_hits(v).len() == 2_000
+    });
+    pc.settle();
+    pc.view.update(pc.cx, |v, _| {
+        assert_eq!(final_hits(v)[..1_000], first, "only added to");
+    });
+    pc.cx.simulate_keystrokes("down ctrl-a");
+    wait_until(pc.cx, &pc.view, "all selected", |v| {
+        v.selected_count() == ALL
+    });
+    // One that comes meanwhile doesn't take the list back.
+    pc.make("report-new.txt");
+    wait_until(pc.cx, &pc.view, "one more", |v| {
+        final_hits(v).len() == ALL + 1
+    });
+}
+
 /// Similar results listed because nothing matched as typed stay when a match comes.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]

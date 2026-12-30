@@ -9,7 +9,6 @@
 //! Details view has a select-all box in the header (all, some, none); grid view puts it top-left.
 //! A folder, search results and the Recycle Bin have them alike ([`CheckList`]).
 
-use arke_core::Selection;
 use gpui::{
     AnyElement, Context, Div, MouseButton, MouseDownEvent, Pixels, SharedString, Stateful, Window,
     div, prelude::*, px, svg,
@@ -186,7 +185,7 @@ impl CheckList for Explorer {
 
     fn check_all(&mut self, all: bool, cx: &mut Context<Self>) {
         if all {
-            self.pick_all(Selection::select_all);
+            self.pick_everything(cx);
         } else {
             self.chosen_mut().clear();
             self.set_current_cursor(None);

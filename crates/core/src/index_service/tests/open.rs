@@ -81,6 +81,7 @@ impl Watching {
                     &AtomicBool::new(false),
                 )
                 .unwrap()
+                .hits
         };
         let mut found = look(NameMatch::Exact);
         let full = found.len() >= self.limit;

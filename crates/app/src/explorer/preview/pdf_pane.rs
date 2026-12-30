@@ -30,7 +30,6 @@ use super::super::{AppEvent, spawn_thread};
 use super::load::draw_pdf;
 use super::page_text::{Surface, text_layer};
 use super::pane::PreviewPane;
-use super::quick_look::afloat;
 use super::zoom::{drawn_box, kept_under};
 use super::{PdfPage, PdfView, PreviewBody};
 use crate::theme;
@@ -237,6 +236,15 @@ pub(super) fn fills(have: (u32, u32), slot: (u32, u32)) -> bool {
         && (near(have.0, slot.0) || near(have.1, slot.1))
 }
 
+/// What tells of the pages at the bottom of the frame, as it looks over them.
+fn afloat<E: Styled>(pill: E) -> E {
+    pill.rounded(theme::R_FULL)
+        .bg(theme::overlay())
+        .shadow(theme::elev_float())
+        .text_size(theme::fs_11())
+        .text_color(theme::text_muted())
+}
+
 /// Until page `page` renders: a blank sheet of the slot's shape, pulsing like the other
 /// placeholders (still once it failed, so nothing keeps drawing).
 fn blank_sheet(page: u32, failed: bool) -> AnyElement {
@@ -288,17 +296,12 @@ impl PreviewPane {
             (self.page_surface(page, surface, cx), None)
         };
         let label = label.map(|label| {
-            div()
-                .px(theme::s_8())
-                .py(theme::s_2())
-                .rounded(theme::R_FULL)
-                .bg(theme::overlay())
-                .shadow(theme::elev_float())
-                .text_size(theme::fs_11())
-                .text_color(theme::text_muted())
-                .child(label)
+            let label = div().px(theme::s_8()).py(theme::s_2()).child(label);
+            afloat(div()).child(label)
         });
-        let chip = self.doc_zoom_chip(false, cx).map(afloat);
+        let chip = self
+            .doc_zoom_chip(false, cx)
+            .map(|chip| afloat(chip).occlude());
         div()
             .relative()
             .size_full()

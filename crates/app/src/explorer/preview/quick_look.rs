@@ -244,7 +244,7 @@ impl PreviewPane {
     }
 
     /// Document zoom chip ("150%") of Quick Look (`look`) or the side pane's PDF, there only while
-    /// zoomed; a click goes back to 100%. It floats over the preview ([`floating`], [`afloat`]).
+    /// zoomed; a click goes back to 100%. What it floats in is the caller's.
     pub(super) fn doc_zoom_chip(
         &self,
         look: bool,
@@ -267,8 +267,9 @@ impl PreviewPane {
                 .id(id)
                 .debug_selector(move || id.into())
                 .a11y_button(tip.clone())
-                .h(theme::h_ctl())
-                .px(theme::s_12())
+                .when(look, |d| d.h(theme::h_ctl()).px(theme::s_12()))
+                // As large as the page's number beside it.
+                .when(!look, |d| d.px(theme::s_8()).py(theme::s_2()))
                 .flex()
                 .items_center()
                 .rounded(theme::R_FULL)
@@ -1390,23 +1391,20 @@ pub(super) fn floating(pill: gpui::Stateful<gpui::Div>, end: bool) -> AnyElement
         .flex()
         .when(end, gpui::Styled::justify_end)
         .when(!end, gpui::Styled::justify_center)
-        .child(afloat(pill))
+        .child(
+            pill.occlude()
+                .h(theme::h_ctl() + theme::s_4())
+                .p(theme::s_2())
+                .flex()
+                .items_center()
+                .gap(theme::s_2())
+                .rounded(theme::R_FULL)
+                .bg(theme::overlay())
+                .shadow(theme::elev_float())
+                .text_size(theme::fs_12())
+                .text_color(theme::text_muted()),
+        )
         .into_any_element()
-}
-
-/// `pill` as it looks floating over a preview.
-pub(super) fn afloat(pill: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
-    pill.occlude()
-        .h(theme::h_ctl() + theme::s_4())
-        .p(theme::s_2())
-        .flex()
-        .items_center()
-        .gap(theme::s_2())
-        .rounded(theme::R_FULL)
-        .bg(theme::overlay())
-        .shadow(theme::elev_float())
-        .text_size(theme::fs_12())
-        .text_color(theme::text_muted())
 }
 
 /// "Open" text button (Quick Look's title bar and its empty states); `primary` fills it with the

@@ -525,6 +525,19 @@ impl Sidebar {
     /// What a press on tab `ix` does, wherever on it: go to it, close it (middle button) or open
     /// its menu.
     fn tab_presses(&self, ix: usize, el: Stateful<Div>) -> Stateful<Div> {
+        self.tab_clicks(ix, el).on_mouse_down(
+            MouseButton::Right,
+            self.on_window(move |this, e: &MouseDownEvent, _, cx| {
+                let items = this.tab_menu(ix, cx);
+                this.open_sidebar_menu(e.position, items, cx);
+            }),
+        )
+    }
+
+    /// The presses of tab `ix` that go to it or close it, on the full sidebar's tab and on the
+    /// collapsed one's icon alike: a click, a double click where that closes a tab (#3382), the
+    /// middle button.
+    pub(in crate::workspace) fn tab_clicks(&self, ix: usize, el: Stateful<Div>) -> Stateful<Div> {
         el.on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
             this.tab_clicked(ix, None, e.click_count(), window, cx);
         }))
@@ -535,13 +548,6 @@ impl Sidebar {
                 if !this.tabs.get(ix).is_some_and(|t| t.pinned) {
                     this.close_tab_with_mouse(ix, window, cx);
                 }
-            }),
-        )
-        .on_mouse_down(
-            MouseButton::Right,
-            self.on_window(move |this, e: &MouseDownEvent, _, cx| {
-                let items = this.tab_menu(ix, cx);
-                this.open_sidebar_menu(e.position, items, cx);
             }),
         )
     }

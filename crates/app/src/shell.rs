@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime};
 
 use arke_core::failure::FailReason;
 use arke_core::path::JoinName as _;
+use arke_core::pdf_text::TextPiece;
 
 pub(crate) use crate::platform::menu_handler;
 pub(crate) use menu_handler::{
@@ -1178,6 +1179,31 @@ impl PdfInView {
     /// For the pages asked for while it is shown.
     pub(crate) fn wanted(&self) -> PdfWanted {
         self.wanted.clone()
+    }
+}
+
+/// The PDF whose text is read in this process, where no other one does it.
+static PDF_TEXT: parking_lot::Mutex<arke_core::pdf_text::Reader> =
+    parking_lot::Mutex::new(arke_core::pdf_text::Reader::new());
+
+/// The text on page `page` of the PDF at `path`, read in this process ([`Shell::pdf_text`]). The
+/// file stays parsed for the next page until a [`PdfTextKept`] is dropped.
+pub(crate) fn read_pdf_text(path: &Path, page: u32) -> Option<Vec<TextPiece>> {
+    debug_assert!(!arke_core::fs::is_ui_thread());
+    PDF_TEXT.lock().text(path, page)
+}
+
+/// Held while a PDF is shown: its text goes with it.
+pub(crate) struct PdfTextKept;
+
+impl Drop for PdfTextKept {
+    fn drop(&mut self) {
+        // A page may be being read just now, which nobody waits for here.
+        if let Some(mut kept) = PDF_TEXT.try_lock() {
+            kept.forget();
+        } else {
+            crate::platform::spawn_thread("pdf-text-rest", || PDF_TEXT.lock().forget());
+        }
     }
 }
 
@@ -2408,7 +2434,7 @@ pub(crate) trait Shell: Send + Sync + 'static {
     /// Told that a PDF is previewed, which it is until what this returns is dropped: where another
     /// process draws the pages, it starts now and stays. Doesn't block.
     fn preview_pdf(&self) -> PdfInView {
-        PdfInView::new(None)
+        PdfInView::new(Some(Box::new(PdfTextKept)))
     }
     /// Renders page `page` (0-based) of a PDF to fit within `max` (device pixels), with the
     /// built-in Windows PDF renderer: in a separate process, which some files end. A page may take
@@ -2423,6 +2449,14 @@ pub(crate) trait Shell: Send + Sync + 'static {
     ) -> Result<PdfRender, ShellError> {
         let _ = (path, page, max, wanted);
         Err(ShellError::Unsupported)
+    }
+    /// The text on page `page` (0-based) of a PDF and where on the page it is, to be selected.
+    /// Empty where the page has none (a scan); `None` where none can be had: the file needs a
+    /// password or may not be copied from. Waits as [`Self::render_pdf`] does, and like it is never
+    /// for a cloud placeholder. Background thread.
+    fn pdf_text(&self, path: &Path, page: u32, wanted: &PdfWanted) -> Option<Vec<TextPiece>> {
+        let _ = wanted;
+        read_pdf_text(path, page)
     }
     /// The first page of a PDF as a thumbnail fitted within `max_side`, for file lists. Where
     /// the shell can, it renders in a separate process so a malformed file can't stall or crash

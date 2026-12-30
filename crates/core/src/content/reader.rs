@@ -110,8 +110,7 @@ impl<T> ContentReader<T> {
         Some(self.outcome(searched, item, cancel))
     }
 
-    /// A PDF is in memory twice at worst, as it is in the file and as parsed: it may take up to
-    /// half of what is `free`, or the rest of the PC would have to make room (0: not known).
+    /// Unless it would take too much of the memory `free` (0: not known).
     fn read_big_pdf(
         &self,
         fs: &dyn Fs,
@@ -120,7 +119,7 @@ impl<T> ContentReader<T> {
         free: u64,
         cancel: &AtomicBool,
     ) -> Searched<String> {
-        if free > 0 && size > free / 4 {
+        if !crate::pdf_text::has_room(size, free) {
             log::info!(
                 "content search: no room to read {} ({size} bytes, {free} free)",
                 path.display()

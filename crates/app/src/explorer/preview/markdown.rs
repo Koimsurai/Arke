@@ -822,6 +822,7 @@ impl MdView {
         let (from, to) = (
             Spot::default(),
             Spot {
+                page: 0,
                 piece: LAST_PIECE,
                 offset: usize::MAX,
             },
@@ -886,6 +887,7 @@ mod tests {
     /// All of the text, with the pictures in `shown` drawn.
     fn all(page: &Page, shown: &[&str]) -> String {
         let to = Spot {
+            page: 0,
             piece: LAST_PIECE,
             offset: usize::MAX,
         };
@@ -994,12 +996,13 @@ mod tests {
             assert!(all(&page, &[]).contains(long));
             let (piece, near) = (cells, TEXT_MAX - 20);
             let from = Spot {
+                page: 0,
                 piece,
                 offset: near,
             };
             let to = Spot {
-                piece,
                 offset: near + 40,
+                ..from
             };
             assert_eq!(page.text(from, to, |_| false), long[near..near + 40]);
         }
@@ -1020,7 +1023,11 @@ mod tests {
     #[test]
     fn a_selection_is_cut_where_it_starts_and_ends() {
         let page = page("zero\n\none-xyz\n\ntwo\n\nthree\n");
-        let spot = |piece, offset| Spot { piece, offset };
+        let spot = |piece, offset| Spot {
+            page: 0,
+            piece,
+            offset,
+        };
         let text = page.text(spot(1, 5), spot(3, 2), |_| false);
         assert_eq!(text, "yz\r\ntwo\r\nth");
     }

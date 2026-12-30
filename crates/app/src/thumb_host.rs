@@ -32,6 +32,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use arke_core::media_info::MediaDetails;
+use arke_core::pdf_text::TextPiece;
 use arke_core::thumbs::Thumbnail;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -77,6 +78,9 @@ enum Kind {
     /// Page `page` (0-based) of a PDF fitted within `max`, for a preview. Its pixels come in a
     /// frame before the reply.
     Page { page: u32, max: (u32, u32) },
+    /// The text on page `page` (0-based) of a PDF, and where it is. The host keeps the file parsed
+    /// for the next page.
+    Text { page: u32 },
     /// Nothing to make: a PDF is shown, so get ready to draw its pages and stay.
     Stay,
     /// Nothing to make: no PDF is shown any more.
@@ -122,6 +126,9 @@ struct Reply {
     /// [`Kind::Page`]: the page.
     #[serde(default)]
     sheet: Option<Sheet>,
+    /// [`Kind::Text`]: the page's text, `None` where none can be had.
+    #[serde(default)]
+    text: Option<Vec<TextPiece>>,
     /// Its pixels, from the frame before the reply.
     #[serde(skip)]
     pixels: Vec<u8>,
@@ -159,6 +166,7 @@ pub(crate) fn run() {
         });
     let mut out = std::io::stdout().lock();
     let mut stays = false;
+    let mut texts = arke_core::pdf_text::Reader::new();
     loop {
         let next = if stays {
             rx.recv().ok()
@@ -174,11 +182,12 @@ pub(crate) fn run() {
             }
             Kind::Rest => {
                 stays = false;
+                texts.forget();
                 continue;
             }
             _ => {}
         }
-        let reply = answer(&request);
+        let reply = answer(&request, &mut texts);
         if reply.sheet.is_some()
             && host_pipe::write_frame(&mut out, reply.id, &reply.pixels).is_err()
         {
@@ -193,8 +202,8 @@ pub(crate) fn run() {
     }
 }
 
-/// What `request` asked for.
-fn answer(request: &Request) -> Reply {
+/// What `request` asked for; `texts` keeps the PDF whose text was asked for last.
+fn answer(request: &Request, texts: &mut arke_core::pdf_text::Reader) -> Reply {
     let mut reply = Reply {
         id: request.id,
         ..Reply::default()
@@ -223,6 +232,7 @@ fn answer(request: &Request) -> Reply {
             }
             Err(why) => reply.why = Some(why),
         },
+        Kind::Text { page } => reply.text = texts.text(&request.path, page),
         kind => match make(kind, &request.path, request.max_side) {
             Ok(t) => match arke_core::thumb_cache::encode(&t) {
                 Some(bytes) => reply.picture = Some(arke_core::format::hex(&bytes)),
@@ -382,6 +392,8 @@ struct State {
     next_id: u64,
     /// Until when not to try starting a host again.
     blocked_until: Option<Instant>,
+    /// The PDF it keeps parsed for its text ([`Kind::Text`]).
+    text_of: Option<PathBuf>,
 }
 
 impl State {
@@ -435,7 +447,12 @@ impl State {
 
     /// Tells the host whether to stay however long nothing is asked of it.
     fn tell(&mut self, stay: bool) {
-        let kind = if stay { Kind::Stay } else { Kind::Rest };
+        let kind = if stay {
+            Kind::Stay
+        } else {
+            self.text_of = None;
+            Kind::Rest
+        };
         let _ = self.send(kind, Path::new(""), 0);
     }
 }

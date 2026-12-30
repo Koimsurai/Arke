@@ -1934,13 +1934,13 @@ impl Explorer {
             .on_action(once(cx.listener(Self::show_properties)))
             .on_action(once(cx.listener(Self::open_location)))
             .on_action(cx.listener(|this, _: &super::super::LookZoomIn, window, cx| {
-                this.look_zoom_key(Some(1), window, cx);
+                this.preview_zoom_key(Some(1), window, cx);
             }))
             .on_action(cx.listener(|this, _: &super::super::LookZoomOut, window, cx| {
-                this.look_zoom_key(Some(-1), window, cx);
+                this.preview_zoom_key(Some(-1), window, cx);
             }))
             .on_action(cx.listener(|this, _: &super::super::LookZoomReset, window, cx| {
-                this.look_zoom_key(None, window, cx);
+                this.preview_zoom_key(None, window, cx);
             }))
             .on_action(cx.listener(|this, _: &super::super::LookOpenWith, _, cx| {
                 this.look_open_with_key(cx);

@@ -3118,7 +3118,23 @@ impl Shell for WinShell {
     }
 
     fn preview_pdf(&self) -> crate::shell::PdfInView {
-        crate::shell::PdfInView::new(Some(Box::new(crate::thumb_host::pages::keep_ready())))
+        crate::shell::PdfInView::new(Some(Box::new((
+            crate::thumb_host::pages::keep_ready(),
+            crate::shell::PdfTextKept,
+        ))))
+    }
+
+    fn pdf_text(
+        &self,
+        path: &Path,
+        page: u32,
+        wanted: &crate::shell::PdfWanted,
+    ) -> Option<Vec<arke_core::pdf_text::TextPiece>> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        crate::thumb_host::pages::text(path, page, wanted).unwrap_or_else(|unavailable| {
+            log::info!("{unavailable}: the text of a PDF is read in this process");
+            crate::shell::read_pdf_text(path, page)
+        })
     }
 
     fn pdf_thumbnail(

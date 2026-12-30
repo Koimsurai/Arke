@@ -40,8 +40,8 @@ mod reader;
 pub use reader::{ContentReader, Outcome};
 
 /// Time spent on one document's text before the next file has its turn; when only such documents
-/// are left, on one page of it.
-const DOCUMENT_TIME: Duration = Duration::from_secs(5);
+/// are left, on one page of it. A preview gives a page's text as long.
+pub(crate) const DOCUMENT_TIME: Duration = Duration::from_secs(5);
 /// Bytes read per step.
 const BLOCK: usize = 64 * 1024;
 /// Bytes sniffed for NUL to tell binary files.

@@ -1514,6 +1514,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "whether this process stays in the background; never drawn",
     ),
     (
+        "shell.rs PDF_TEXT",
+        "the PDF whose text is read in this process, kept parsed; what is read arrives as an event",
+    ),
+    (
         "shell_host.rs ASKED",
         "shell helper process: request watcher; never drawn",
     ),

@@ -2702,6 +2702,15 @@ impl Shell for RemoteShell {
         let path = self.local(path, false)?;
         self.inner.render_pdf(&path, page, max, wanted)
     }
+    fn pdf_text(
+        &self,
+        path: &Path,
+        page: u32,
+        wanted: &PdfWanted,
+    ) -> Option<Vec<arke_core::pdf_text::TextPiece>> {
+        let path = self.local(path, false).ok()?;
+        self.inner.pdf_text(&path, page, wanted)
+    }
     fn pdf_thumbnail(
         &self,
         path: &Path,

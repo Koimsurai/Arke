@@ -114,6 +114,7 @@ mod popup_menus;
 mod preview_info;
 mod preview_markdown;
 mod preview_media;
+mod preview_pdf;
 mod preview_resave;
 mod preview_select;
 mod preview_shelf;
@@ -579,6 +580,9 @@ struct FakeShell {
     /// The system's code every PDF page fails with (`None`: they render), as when Windows has no
     /// PDF component or the file can't be opened.
     pdf_fails_with: Mutex<Option<i32>>,
+    /// The text of each PDF page (`None`: none can be had), and the pages it was asked for.
+    pdf_text: Mutex<Option<Vec<Vec<arke_core::pdf_text::TextPiece>>>>,
+    pdf_text_asked: Mutex<Vec<u32>>,
     /// What `cloud_scan` reports, and the folders and items it was asked about.
     cloud: Mutex<crate::shell::CloudScan>,
     cloud_scans: Mutex<Vec<(PathBuf, Vec<Arc<str>>)>>,
@@ -2577,6 +2581,27 @@ impl Shell for FakeShell {
                 rgba: vec![200; (width * height * 4) as usize],
             },
         })
+    }
+
+    fn pdf_text(
+        &self,
+        _: &Path,
+        page: u32,
+        _: &crate::shell::PdfWanted,
+    ) -> Option<Vec<arke_core::pdf_text::TextPiece>> {
+        assert!(
+            !arke_core::fs::is_ui_thread(),
+            "pdf_text called on the UI thread"
+        );
+        self.pdf_text_asked.lock().push(page);
+        let pages = self.pdf_text.lock();
+        Some(
+            pages
+                .as_ref()?
+                .get(page as usize)
+                .cloned()
+                .unwrap_or_default(),
+        )
     }
 
     fn net_probe(&self) -> Option<Arc<dyn arke_core::net::NetProbe>> {

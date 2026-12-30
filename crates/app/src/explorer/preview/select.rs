@@ -14,6 +14,9 @@
 //! pressed to the spot the pointer is at, across pieces, and each piece draws its part with the
 //! selection color behind it.
 //!
+//! A PDF's page is a picture: its text is known by where on the page it is, and the selection is
+//! drawn over it (`page_text.rs`).
+//!
 //! The keyboard stays with the list, so Space, the arrows and Esc work as before: Ctrl+C copies
 //! the selected text while there is some (`Explorer::copy_files`), and a press anywhere else in
 //! the pane drops the selection, so Ctrl+C copies files again. While Quick Look is open the
@@ -33,6 +36,7 @@ use gpui::{
 
 use super::super::spawn_thread;
 use super::PreviewBody;
+use super::page_text::Sheet;
 use super::pane::{PreviewEvent, PreviewPane};
 use crate::theme;
 
@@ -40,6 +44,8 @@ use crate::theme;
 /// end).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Spot {
+    /// The page the piece is on, of a PDF ([`super::page_text`]). Anything else is one page.
+    pub(crate) page: u32,
     pub(crate) piece: usize,
     pub(crate) offset: usize,
 }
@@ -61,6 +67,10 @@ struct Drawn {
 struct State {
     /// The pieces placed in the last frame, by number and the offset they were drawn from.
     drawn: BTreeMap<(usize, usize), Drawn>,
+    /// The pages of a PDF placed in the last frame.
+    sheets: Vec<Sheet>,
+    /// The pointer was on their text ([`TextSelect::over`]).
+    over: bool,
     /// Documents: every piece's text, in order, for copying (a text file's lines are its own).
     texts: Vec<SharedString>,
     /// Where the selection started; `None` without one.
@@ -83,7 +93,24 @@ impl TextSelect {
     pub(crate) fn begin_frame(&self) {
         let mut state = self.0.borrow_mut();
         state.drawn.clear();
+        state.sheets.clear();
         state.texts.clear();
+    }
+
+    /// Page `sheet` of a PDF was placed.
+    pub(super) fn place_sheet(&self, sheet: Sheet) {
+        self.0.borrow_mut().sheets.push(sheet);
+    }
+
+    /// What `read` finds on the page of a PDF at `at`, if there is one.
+    pub(super) fn on_sheet<T>(
+        &self,
+        at: Point<Pixels>,
+        read: impl FnOnce(&Sheet) -> T,
+    ) -> Option<T> {
+        let state = self.0.borrow();
+        let sheet = state.sheets.iter().find(|s| s.bounds.contains(&at))?;
+        Some(read(sheet))
     }
 
     /// A document's next piece, `text`: its number, the text kept for copying.
@@ -98,6 +125,34 @@ impl TextSelect {
         self.0.borrow().texts.len()
     }
 
+    /// Whether the text of page `page`, placed now, is needed: the selection reaches it, or may
+    /// with the next move.
+    pub(super) fn wants_page(&self, page: u32) -> bool {
+        self.held()
+            || self
+                .selected()
+                .is_some_and(|(from, to)| (from.page..=to.page).contains(&page))
+    }
+
+    /// Whether `at` is on the text of a PDF's page.
+    pub(super) fn over_text(&self, at: Point<Pixels>) -> bool {
+        super::page_text::on_text(&self.0.borrow().sheets, at)
+    }
+
+    /// Whether the pointer was on it when it was last drawn, which its shape says.
+    pub(super) fn over(&self) -> bool {
+        self.0.borrow().over
+    }
+
+    pub(super) fn set_over(&self, over: bool) {
+        self.0.borrow_mut().over = over;
+    }
+
+    /// Whether a selection was started, be it empty yet.
+    pub(super) fn started(&self) -> bool {
+        self.0.borrow().anchor.is_some()
+    }
+
     /// The selection, in text order, unless it is empty.
     pub(crate) fn selected(&self) -> Option<(Spot, Spot)> {
         let (anchor, head) = {
@@ -110,20 +165,7 @@ impl TextSelect {
     /// The bytes of piece `piece`, whose text is `text`, that are selected.
     pub(crate) fn range_in(&self, piece: usize, text: &str) -> Option<Range<usize>> {
         let (from, to) = self.selected()?;
-        if piece < from.piece || piece > to.piece {
-            return None;
-        }
-        let start = if piece == from.piece {
-            text.floor_char_boundary(from.offset.min(text.len()))
-        } else {
-            0
-        };
-        let end = if piece == to.piece {
-            text.floor_char_boundary(to.offset.min(text.len()))
-        } else {
-            text.len()
-        };
-        (start < end).then_some(start..end)
+        part_of((from, to), (0, piece), text).filter(|part| !part.is_empty())
     }
 
     /// An empty box over piece `piece`'s text element that, once the element is placed, records
@@ -170,12 +212,20 @@ impl TextSelect {
     /// The spot at `at`, in the drawn piece there or the nearest one; and that piece's text.
     fn spot_at(&self, at: Point<Pixels>) -> Option<(Spot, SharedString)> {
         let state = self.0.borrow();
+        if !state.sheets.is_empty() {
+            return super::page_text::spot_at(&state.sheets, at);
+        }
         let (&(piece, start), drawn) = state
             .drawn
             .iter()
             .min_by_key(|(_, drawn)| distance(drawn.layout.bounds(), at))?;
         let offset = start + index_at(&drawn.layout, &drawn.text, at);
-        Some((Spot { piece, offset }, drawn.whole.clone()))
+        let spot = Spot {
+            page: 0,
+            piece,
+            offset,
+        };
+        Some((spot, drawn.whole.clone()))
     }
 
     /// The left button went down at `at` on the text, the `clicks`th time in a row: a click starts
@@ -186,26 +236,17 @@ impl TextSelect {
             return false;
         };
         let mut state = self.0.borrow_mut();
-        let piece = spot.piece;
+        let to = |offset| Spot { offset, ..spot };
         match clicks {
             2 if !shift => {
                 let word = crate::text_input::word_at(&text, spot.offset.min(text.len()));
-                state.anchor = Some(Spot {
-                    piece,
-                    offset: word.start,
-                });
-                state.head = Spot {
-                    piece,
-                    offset: word.end,
-                };
+                state.anchor = Some(to(word.start));
+                state.head = to(word.end);
                 state.held = false;
             }
             3.. if !shift => {
-                state.anchor = Some(Spot { piece, offset: 0 });
-                state.head = Spot {
-                    piece,
-                    offset: text.len(),
-                };
+                state.anchor = Some(to(0));
+                state.head = to(text.len());
                 state.held = false;
             }
             _ if shift && state.anchor.is_some() => {
@@ -252,11 +293,12 @@ impl TextSelect {
         state.anchor.take().is_some()
     }
 
-    /// Selects everything up to the end of piece `last`.
-    pub(crate) fn select_all(&self, last: usize) {
+    /// Selects everything up to the end of piece `last` of page `page`.
+    pub(crate) fn select_all(&self, page: u32, last: usize) {
         let mut state = self.0.borrow_mut();
         state.anchor = Some(Spot::default());
         state.head = Spot {
+            page,
             piece: last,
             offset: usize::MAX,
         };
@@ -285,28 +327,40 @@ impl TextSelect {
             .take(last + 1)
             .skip(from.piece)
         {
-            let start = if piece == from.piece {
-                text.floor_char_boundary(from.offset.min(text.len()))
-            } else {
-                0
-            };
-            let end = if piece == to.piece {
-                text.floor_char_boundary(to.offset.min(text.len()))
-            } else {
-                text.len()
-            };
             if piece > from.piece {
                 out.push_str("\r\n");
             }
-            out.push_str(text.get(start..end.max(start)).unwrap_or_default());
+            let part = part_of((from, to), (0, piece), text).unwrap_or_default();
+            out.push_str(text.get(part).unwrap_or_default());
         }
         drop(state);
         out
     }
 }
 
+/// The bytes of `text`, the piece `at` (its page and its number there), between two spots in text
+/// order; `None` for a piece before or after them.
+pub(super) fn part_of(
+    (from, to): (Spot, Spot),
+    at: (u32, usize),
+    text: &str,
+) -> Option<Range<usize>> {
+    let (first, last) = ((from.page, from.piece), (to.page, to.piece));
+    if at < first || at > last {
+        return None;
+    }
+    let cut = |offset: usize| text.floor_char_boundary(offset.min(text.len()));
+    let start = if at == first { cut(from.offset) } else { 0 };
+    let end = if at == last {
+        cut(to.offset)
+    } else {
+        text.len()
+    };
+    Some(start..end.max(start))
+}
+
 /// How far `at` is from `bounds`: up or down first, then sideways.
-fn distance(bounds: Bounds<Pixels>, at: Point<Pixels>) -> (Pixels, Pixels) {
+pub(super) fn distance(bounds: Bounds<Pixels>, at: Point<Pixels>) -> (Pixels, Pixels) {
     let off = |v: Pixels, low: Pixels, high: Pixels| {
         if v < low {
             low - v
@@ -463,22 +517,33 @@ pub(crate) fn text_piece(
 }
 
 /// While a selection is dragged past the top or bottom of the text, the text scrolls by as much,
-/// so the drag reaches what was out of view. Whether it scrolled.
-fn follow_edge(scroll: &ScrollHandle, at: Point<Pixels>) -> bool {
+/// so the drag reaches what was out of view; past its sides too when it is a `page`. Whether it
+/// scrolled.
+fn follow_edge(scroll: &ScrollHandle, at: Point<Pixels>, page: bool) -> bool {
     let view = scroll.bounds();
-    let past = if at.y < view.top() {
-        at.y - view.top()
-    } else if at.y > view.bottom() {
-        at.y - view.bottom()
+    let past = |at: Pixels, start: Pixels, end: Pixels| at - at.clamp(start, end.max(start));
+    let (offset, max) = (scroll.offset(), scroll.max_offset());
+    let down = past(at.y, view.top(), view.bottom());
+    let aside = if page {
+        past(at.x, view.left(), view.right())
     } else {
-        return false;
+        Pixels::ZERO
     };
-    let offset = scroll.offset();
-    let y = (offset.y - past).clamp(-scroll.max_offset().y, Pixels::ZERO);
-    if y == offset.y {
+    if down == Pixels::ZERO && aside == Pixels::ZERO {
         return false;
     }
-    scroll.set_offset(point(offset.x, y));
+    let to = |offset: Pixels, past: Pixels, max: Pixels| {
+        if past == Pixels::ZERO {
+            offset
+        } else {
+            (offset - past).clamp(-max, Pixels::ZERO)
+        }
+    };
+    let to = point(to(offset.x, aside, max.x), to(offset.y, down, max.y));
+    if to == offset {
+        return false;
+    }
+    scroll.set_offset(to);
     true
 }
 
@@ -517,6 +582,10 @@ impl PreviewPane {
                     Box::new(move || job.run())
                 }
                 Some(PreviewBody::Markdown(view)) => Box::new(view.copy_job(from, to)),
+                Some(PreviewBody::Pdf(view)) => match self.pages_copy_job(view, from, to) {
+                    Some(job) => Box::new(job),
+                    None => return false,
+                },
                 Some(_) => {
                     let text = select.recorded_text(from, to);
                     Box::new(move || Some(text))
@@ -538,6 +607,15 @@ impl PreviewPane {
     /// The menu's Select all, and the Select all key in Quick Look: all of the text where the
     /// keys act. Whether there was any: a picture, a list or an empty file has none.
     pub(in crate::explorer) fn select_all_text(&mut self, cx: &mut Context<Self>) -> bool {
+        if let Some(PreviewBody::Pdf(view)) = self.preview.as_ref().map(|p| &p.body) {
+            // Of a page not read yet it isn't known whether it has any.
+            if view.text.has_none(view.render.pages) {
+                return false;
+            }
+            self.keyed_select().select_all(u32::MAX, LAST_PIECE);
+            cx.notify();
+            return true;
+        }
         let last = match self.preview.as_ref() {
             Some(preview) => match &preview.body {
                 PreviewBody::Text { doc, .. } if preview.entry.size > 0 => {
@@ -555,7 +633,7 @@ impl PreviewPane {
         let Some(last) = last else {
             return false;
         };
-        self.keyed_select().select_all(last);
+        self.keyed_select().select_all(0, last);
         cx.notify();
         true
     }
@@ -588,11 +666,11 @@ impl PreviewPane {
     }
 
     /// The pointer moved with a selection held: it follows, and scrolls the text at its edges.
-    fn drag_text(
+    pub(super) fn drag_text(
         &self,
         look: bool,
         event: &MouseMoveEvent,
-        scroll: &ScrollHandle,
+        scroll: Option<&ScrollHandle>,
         cx: &mut Context<Self>,
     ) {
         let select = self.text_select(look);
@@ -600,10 +678,45 @@ impl PreviewPane {
             select.release();
             return;
         }
-        let scrolled = follow_edge(scroll, event.position);
+        let page = matches!(
+            self.preview.as_ref().map(|p| &p.body),
+            Some(PreviewBody::Pdf(_))
+        );
+        let scrolled = scroll.is_some_and(|scroll| follow_edge(scroll, event.position, page));
         if select.drag(event.position) || scrolled {
             cx.notify();
         }
+    }
+
+    /// Drawn while a drag is held: it is followed wherever the pointer goes, as a text box does.
+    /// `moved` hears each move, `ended` that the button went up.
+    pub(super) fn follow_drag(
+        moved: impl Fn(&mut Self, &MouseMoveEvent, &mut Context<Self>) + 'static,
+        ended: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let this = cx.entity();
+        canvas(
+            |_, _, _| {},
+            move |_, (), window, _| {
+                let pane = this.clone();
+                window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture {
+                        pane.update(cx, |pane, cx| moved(pane, e, cx));
+                    }
+                });
+                window.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture && e.button == MouseButton::Left {
+                        this.update(cx, |pane, cx| ended(pane, cx));
+                    }
+                });
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .into_any_element()
     }
 
     /// `body`, a surface's text (Quick Look's when `look`), made selectable: a press starts a
@@ -621,29 +734,12 @@ impl PreviewPane {
             self.previewer.scroll.clone()
         };
         let over = scroll.clone();
-        // While held, the drag is followed wherever the pointer goes, as a text box does.
         let follow = self.text_select(look).held().then(|| {
-            let this = cx.entity();
-            canvas(
-                |_, _, _| {},
-                move |_, (), window, _| {
-                    let moved = this.clone();
-                    window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
-                        if phase == DispatchPhase::Capture {
-                            moved.update(cx, |pane, cx| pane.drag_text(look, e, &scroll, cx));
-                        }
-                    });
-                    window.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
-                        if phase == DispatchPhase::Capture && e.button == MouseButton::Left {
-                            this.update(cx, |pane, _| pane.text_select(look).release());
-                        }
-                    });
-                },
+            Self::follow_drag(
+                move |pane, e, cx| pane.drag_text(look, e, Some(&scroll), cx),
+                move |pane, _| pane.text_select(look).release(),
+                cx,
             )
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
         });
         div()
             .relative()
@@ -664,7 +760,7 @@ impl PreviewPane {
             // the listener above is drawn.
             .on_mouse_move(cx.listener(move |this, e: &MouseMoveEvent, _, cx| {
                 if this.text_select(look).held() {
-                    this.drag_text(look, e, &over, cx);
+                    this.drag_text(look, e, Some(&over), cx);
                 }
             }))
             .on_mouse_up(
@@ -733,10 +829,12 @@ mod tests {
         {
             let mut state = select.0.borrow_mut();
             state.anchor = Some(Spot {
+                page: 0,
                 piece: 3,
                 offset: 2,
             });
             state.head = Spot {
+                page: 0,
                 piece: 1,
                 offset: 5,
             };

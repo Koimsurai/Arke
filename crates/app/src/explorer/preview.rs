@@ -75,6 +75,7 @@ mod load;
 mod markdown;
 mod markdown_view;
 mod office;
+mod page_text;
 mod pane;
 mod pdf_pane;
 mod quick_look;
@@ -338,6 +339,8 @@ pub(crate) struct PdfView {
     pending: Option<(u32, (u32, u32))>,
     /// The pane's own pages, scrolled through
     pane: pdf_pane::PanePages,
+    /// The text on its pages, as far as it was asked for
+    text: page_text::PageTexts,
 }
 
 #[cfg(test)]
@@ -691,6 +694,11 @@ impl Explorer {
             AppEvent::Preview { generation, data } => p.handle_preview(generation, data, cx),
             AppEvent::PreviewUnpacked { generation, copy } => p.unpacked(generation, copy),
             AppEvent::PanePdfPage(page) => p.handle_pane_pdf_page(page, cx),
+            AppEvent::PreviewPdfText {
+                generation,
+                page,
+                text,
+            } => p.handle_page_text(generation, page, text, cx),
             AppEvent::PreviewText { generation, update } => {
                 p.handle_preview_text(generation, update, cx);
             }
@@ -749,15 +757,17 @@ impl Explorer {
         self.preview.update(cx, |p, cx| p.turn_pdf_page(turn, cx))
     }
 
-    /// Ctrl+= / Ctrl+- / Ctrl+0 in Quick Look (see [`PreviewPane::look_zoom_key`]).
-    pub(super) fn look_zoom_key(
+    /// Ctrl+= / Ctrl+- / Ctrl+0: Quick Look's zoom, or that of the PDF in the side preview (see
+    /// [`PreviewPane::zoom_key`]).
+    pub(super) fn preview_zoom_key(
         &mut self,
         steps: Option<i32>,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
+        let side = (self.preview_shown() || self.hosts_shared_preview()) && !self.shows_summary();
         self.preview
-            .update(cx, |p, cx| p.look_zoom_key(steps, window, cx));
+            .update(cx, |p, cx| p.zoom_key(steps, side, window, cx));
     }
 
     /// Ctrl+Shift+Enter in Quick Look (see [`PreviewPane::look_open_with_key`]).
@@ -1120,10 +1130,15 @@ impl Explorer {
         self.display.preview_pane && self.measured.fit.preview
     }
 
+    /// The side preview shows a summary of the selection, not an item.
+    fn shows_summary(&self) -> bool {
+        self.selection.len() > 1 && !self.search.mode
+    }
+
     /// Side preview pane (inside the paper, right of the list).
     /// What the preview pane shows, for screen readers: the item's name and details.
     pub(super) fn preview_a11y_description(&self, cx: &gpui::App) -> Option<String> {
-        if self.selection.len() > 1 && !self.search.mode {
+        if self.shows_summary() {
             return Some(tn!("preview.selected", self.selection.len()).into_owned());
         }
         self.preview.read(cx).a11y_description(cx)
@@ -1152,7 +1167,7 @@ impl Explorer {
     /// props (`sync_preview` hands them over before this is drawn). Drawn as its own view, the
     /// preview redraws without this pane when a read lands.
     pub(super) fn side_preview(&self, frame: impl FnOnce() -> gpui::Div) -> AnyElement {
-        if self.selection.len() > 1 && !self.search.mode {
+        if self.shows_summary() {
             return self.selection_summary(frame());
         }
         self.preview.clone().into_any_element()

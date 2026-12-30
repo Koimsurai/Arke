@@ -330,7 +330,8 @@ actions!(
         FocusOtherPane,
         /// Ctrl+Shift+A: put the selection on the shelf.
         AddToShelf,
-        /// Ctrl+= / Ctrl+- / Ctrl+0 in Quick Look: zoom the preview in, out, back to normal.
+        /// Ctrl+= / Ctrl+- / Ctrl+0: zoom the preview in, out, back to normal, in Quick Look and
+        /// of a PDF in the side pane.
         LookZoomIn,
         LookZoomOut,
         LookZoomReset,
@@ -352,7 +353,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("escape", Escape, list),
         KeyBinding::new("enter", OpenSelected, list),
-        // Only while Quick Look is open; otherwise they pass on.
+        // Only with a preview that zooms; otherwise they pass on.
         KeyBinding::new("ctrl-=", LookZoomIn, list),
         KeyBinding::new("ctrl--", LookZoomOut, list),
         KeyBinding::new("ctrl-0", LookZoomReset, list),
@@ -578,6 +579,12 @@ pub(crate) enum AppEvent {
     },
     /// A page rendered for the preview pane's page list
     PanePdfPage(preview::RenderedPage),
+    /// The text on a page of the previewed PDF; `None`: none can be had from the file.
+    PreviewPdfText {
+        generation: u64,
+        page: u32,
+        text: Option<Vec<arke_core::pdf_text::TextPiece>>,
+    },
     /// More of a previewed text file: its index, or lines read as they come into view.
     PreviewText {
         generation: u64,

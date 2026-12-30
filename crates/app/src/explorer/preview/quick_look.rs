@@ -20,9 +20,11 @@ use gpui::{
 
 use super::super::AppEvent;
 use super::load::gzip_summary;
+use super::page_text::{Surface, text_layer};
 use super::pane::{PreviewEvent, PreviewPane, archive_summary, media_placeholder, preview_icon};
 use super::zoom::{
-    DOC_ZOOM_NORMAL, actual_size, fit_rect, pinch_notches, shown_rect, visible_part, wheel_notches,
+    DOC_ZOOM_NORMAL, DOC_ZOOMS, actual_size, fit_rect, pinch_notches, shown_rect, visible_part,
+    wheel_notches,
 };
 use super::{PageTurn, PdfView, Preview, PreviewBody};
 use crate::a11y::A11yExt as _;
@@ -221,60 +223,78 @@ impl PreviewPane {
             })
             .child(self.quick_look_body(preview, window, cx))
             .children(self.video_note(preview, cx))
-            .children(self.doc_zoom_chip(preview, cx))
-            .child(Self::look_wheel_capture(cx))
+            .children(
+                Self::zooms_in_steps(&preview.body)
+                    .then(|| self.doc_zoom_chip(true, cx))
+                    .flatten()
+                    .map(|chip| floating(chip, true)),
+            )
+            .child(Self::wheel_capture(true, cx))
     }
 
-    /// Document zoom chip ("150%"), shown only while zoomed; a click goes back to 100%. Images
-    /// have their own.
+    /// What Quick Look's document zoom applies to. Images have their own.
+    const fn zooms_in_steps(body: &PreviewBody) -> bool {
+        !matches!(
+            body,
+            PreviewBody::Image { .. }
+                | PreviewBody::Loading(_)
+                | PreviewBody::Nothing
+                | PreviewBody::Gzip(_)
+        )
+    }
+
+    /// Document zoom chip ("150%") of Quick Look (`look`) or the side pane's PDF, there only while
+    /// zoomed; a click goes back to 100%. It floats over the preview ([`floating`], [`afloat`]).
     pub(super) fn doc_zoom_chip(
         &self,
-        preview: &Preview,
+        look: bool,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    ) -> Option<gpui::Stateful<gpui::Div>> {
         // A button on its own: its tooltip below it, as in a bar.
         use crate::workspace::TooltipBelowExt as _;
-        if self.previewer.zoom.doc == DOC_ZOOM_NORMAL
-            || matches!(
-                preview.body,
-                PreviewBody::Image { .. }
-                    | PreviewBody::Loading(_)
-                    | PreviewBody::Nothing
-                    | PreviewBody::Gzip(_)
-            )
-        {
+        let zoom = self.zoom_of(look);
+        if zoom == DOC_ZOOMS[DOC_ZOOM_NORMAL] {
             return None;
         }
+        let (pill, id) = if look {
+            ("ql-doc-zoom-pill", "ql-doc-zoom")
+        } else {
+            ("pane-doc-zoom-pill", "pane-doc-zoom")
+        };
         let tip = SharedString::from(t!("preview.doc_zoom_tip").into_owned());
-        Some(floating(
-            div().id("ql-doc-zoom-pill").child(
-                div()
-                    .id("ql-doc-zoom")
-                    .debug_selector(|| "ql-doc-zoom".into())
-                    .a11y_button(tip.clone())
-                    .h(theme::h_ctl())
-                    .px(theme::s_12())
-                    .flex()
-                    .items_center()
-                    .rounded(theme::R_FULL)
-                    .cursor_pointer()
-                    .hover(|s| s.bg(theme::wash_strong()).text_color(theme::text()))
-                    .tooltip_below(tip)
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.reset_doc_zoom(cx);
-                    }))
-                    .child(format!("{:.0}%", self.doc_zoom() * 100.)),
-            ),
-            true,
-        ))
+        let chip = div().id(pill).child(
+            div()
+                .id(id)
+                .debug_selector(move || id.into())
+                .a11y_button(tip.clone())
+                .h(theme::h_ctl())
+                .px(theme::s_12())
+                .flex()
+                .items_center()
+                .rounded(theme::R_FULL)
+                .cursor_pointer()
+                .hover(|s| s.bg(theme::wash_strong()).text_color(theme::text()))
+                .tooltip_below(tip)
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.step_doc_zoom(look, None, None, cx);
+                }))
+                .child(format!("{:.0}%", zoom * 100.)),
+        );
+        Some(chip)
     }
 
     /// Quick Look's PDF page on the stage, with the page control. Zoomed past fitting, the page
     /// sits in a scroll view: the wheel scrolls it, then turns the page.
     pub(super) fn pdf_look(&self, view: &PdfView, cx: &mut Context<Self>) -> AnyElement {
         let controls = (view.render.pages > 1).then(|| Self::page_controls(view, cx));
+        let text = text_layer(
+            &self.previewer.look_select,
+            view.page,
+            view.text.of(view.page),
+            cx.entity(),
+        );
         if self.doc_zoom() <= 1. {
-            return div()
+            let page = div()
                 .size_full()
                 .pt(pdf_pad())
                 .px(pdf_pad())
@@ -283,7 +303,18 @@ impl PreviewPane {
                     &view.render,
                     self.look_pdf_area(),
                     true,
+                    text,
                 ))
+                .into_any_element();
+            let surface = Surface {
+                look: true,
+                scroll: None,
+                pans: false,
+            };
+            return div()
+                .relative()
+                .size_full()
+                .child(self.page_surface(page, surface, cx))
                 .children(controls)
                 .into_any_element();
         }
@@ -294,13 +325,15 @@ impl PreviewPane {
         )
         .size;
         let sheet = div()
+            .relative()
             .w(page.width)
             .h(page.height)
             .flex_none()
             .rounded(theme::r_4())
             .overflow_hidden()
             .shadow(theme::elev_float())
-            .child(img(Arc::clone(&view.render.image)).size_full());
+            .child(img(Arc::clone(&view.render.image)).size_full())
+            .child(text);
         // Sized explicitly: centered while narrower than the stage, scrolling sideways when wider.
         let width = (page.width + pdf_pad() * 2.).max(self.look_area().width);
         let scroller = div()
@@ -319,11 +352,16 @@ impl PreviewPane {
                     .child(sheet),
             )
             .into_any_element();
+        let surface = Surface {
+            look: true,
+            scroll: Some(self.previewer.look_scroll.clone()),
+            pans: true,
+        };
         div()
             .relative()
             .size_full()
             .child(Self::with_preview_scrollbar(
-                scroller,
+                self.page_surface(scroller, surface, cx),
                 &self.previewer.look_scroll,
                 &self.previewer.look_scrollbar,
             ))
@@ -838,9 +876,10 @@ impl PreviewPane {
         });
     }
 
-    /// Invisible layer over Quick Look's stage taking Ctrl+wheel (zoom) and, on PDFs and slides,
-    /// the wheel at a page's end (page turns) before the content scrolls (capture phase).
-    pub(super) fn look_wheel_capture(cx: &mut Context<Self>) -> AnyElement {
+    /// Invisible layer over Quick Look's stage (`look`) or the side pane's PDF, taking Ctrl+wheel
+    /// (zoom) and, on Quick Look's PDFs and slides, the wheel at a page's end (page turns) before
+    /// the content scrolls (capture phase).
+    pub(super) fn wheel_capture(look: bool, cx: &mut Context<Self>) -> AnyElement {
         let this = cx.entity();
         canvas(
             |bounds, _, _| bounds,
@@ -853,10 +892,11 @@ impl PreviewPane {
                     }
                     let scale = window.scale_factor();
                     let used = pinched.update(cx, |this, cx| {
-                        if !this.props.look_open {
+                        if this.props.look_open != look {
                             return false;
                         }
-                        this.look_zoom_wheel(e.position, pinch_notches(e.delta), scale, cx);
+                        let at = (e.position, bounds.origin);
+                        this.wheel_zooms(look, at, pinch_notches(e.delta), scale, cx);
                         true
                     });
                     if used {
@@ -872,14 +912,15 @@ impl PreviewPane {
                     let delta = e.delta.pixel_delta_by_page(line, line * 3.);
                     let scale = window.scale_factor();
                     let used = this.update(cx, |this, cx| {
-                        if !this.props.look_open {
+                        if this.props.look_open != look {
                             return false;
                         }
                         if e.modifiers.control {
-                            this.look_zoom_wheel(e.position, wheel_notches(delta.y, line), scale, cx);
+                            let at = (e.position, bounds.origin);
+                            this.wheel_zooms(look, at, wheel_notches(delta.y, line), scale, cx);
                             return true;
                         }
-                        this.look_wheel_pages(delta, cx)
+                        look && this.look_wheel_pages(delta, cx)
                     });
                     if used {
                         cx.stop_propagation();
@@ -1349,20 +1390,23 @@ pub(super) fn floating(pill: gpui::Stateful<gpui::Div>, end: bool) -> AnyElement
         .flex()
         .when(end, gpui::Styled::justify_end)
         .when(!end, gpui::Styled::justify_center)
-        .child(
-            pill.occlude()
-                .h(theme::h_ctl() + theme::s_4())
-                .p(theme::s_2())
-                .flex()
-                .items_center()
-                .gap(theme::s_2())
-                .rounded(theme::R_FULL)
-                .bg(theme::overlay())
-                .shadow(theme::elev_float())
-                .text_size(theme::fs_12())
-                .text_color(theme::text_muted()),
-        )
+        .child(afloat(pill))
         .into_any_element()
+}
+
+/// `pill` as it looks floating over a preview.
+pub(super) fn afloat(pill: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
+    pill.occlude()
+        .h(theme::h_ctl() + theme::s_4())
+        .p(theme::s_2())
+        .flex()
+        .items_center()
+        .gap(theme::s_2())
+        .rounded(theme::R_FULL)
+        .bg(theme::overlay())
+        .shadow(theme::elev_float())
+        .text_size(theme::fs_12())
+        .text_color(theme::text_muted())
 }
 
 /// "Open" text button (Quick Look's title bar and its empty states); `primary` fills it with the

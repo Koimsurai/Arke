@@ -338,6 +338,8 @@ pub(crate) struct Previewer {
     /// The text selected in the pane and in Quick Look (#273).
     pub(super) pane_select: TextSelect,
     pub(super) look_select: TextSelect,
+    /// While a zoomed PDF page is dragged about: where the pointer was last.
+    pub(super) page_pan: Option<Point<Pixels>>,
     /// A drag of one of the Quick Look card's edges, which sizes it.
     pub(super) look_drag: Option<super::quick_look::LookDrag>,
     /// The last press in Quick Look was on its card: letting go on the veil doesn't close it.
@@ -376,6 +378,7 @@ impl Previewer {
             look_hscrollbar: ScrollbarDrag::default(),
             pane_select: TextSelect::default(),
             look_select: TextSelect::default(),
+            page_pan: None,
             look_drag: None,
             look_card_press: false,
             folder_total: super::folder_total::FolderTotal::default(),
@@ -534,11 +537,12 @@ impl PreviewPane {
     }
 
     /// The PDF page on screen, centered in `area` (logical pixels): with a hairline edge in the
-    /// pane, `raised` like a sheet on Quick Look's stage.
+    /// pane, `raised` like a sheet on Quick Look's stage. `text` is the page's text layer.
     pub(super) fn pdf_page_view(
         render: &PdfPage,
         area: gpui::Size<Pixels>,
         raised: bool,
+        text: AnyElement,
     ) -> AnyElement {
         let fit = fit_rect(
             Bounds::new(Point::default(), area),
@@ -552,6 +556,7 @@ impl PreviewPane {
             .justify_center()
             .child(
                 div()
+                    .relative()
                     .w(fit.size.width)
                     .h(fit.size.height)
                     .flex_none()
@@ -563,7 +568,8 @@ impl PreviewPane {
                         img(Arc::clone(&render.image))
                             .size_full()
                             .object_fit(ObjectFit::Contain),
-                    ),
+                    )
+                    .child(text),
             )
             .into_any_element()
     }
@@ -1778,11 +1784,7 @@ impl PreviewPane {
                     .child(measure)
                     .child({
                         if let PreviewBody::Pdf(view) = &preview.body {
-                            if view.render.pages > 1 {
-                                self.pane_pdf_pages(view, shown, cx)
-                            } else {
-                                Self::pdf_page_view(&view.render, shown, false)
-                            }
+                            self.pane_pdf(view, shown, cx)
                         } else if let PreviewBody::Slides(view) = &preview.body
                             && view.deck.slides.len() > 1
                         {

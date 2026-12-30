@@ -24,6 +24,7 @@ use super::markdown::{MdHead, MdView, Page, can_parse};
 use super::office::{SlidesView, WorkbookView, load_office};
 use super::pane::PreviewPane;
 use super::text::{Reader, TextDoc, TextHead, TextSource, TextUpdate};
+use super::zoom::DOC_ZOOM_NORMAL;
 use super::{
     ARCHIVE_ITEMS, FOLDER_ITEMS, GzipInner, IMAGE_SIDE, LOADING_GRACE, MdImage, PREVIEW_DELAY,
     PageTurn, PdfPage, PdfView, Preview, PreviewBody, PreviewData, Saved, TEXT_HEAD,
@@ -987,6 +988,7 @@ impl PreviewPane {
         } else {
             // New item: reset "actual size" to fit.
             self.reset_zoom(cx);
+            self.previewer.zoom.pane = DOC_ZOOM_NORMAL;
         }
         self.start_preview(path, entry, pdf_target, cx);
     }
@@ -1051,6 +1053,7 @@ impl PreviewPane {
                         target: pdf_target,
                         pending: None,
                         pane: super::pdf_pane::PanePages::default(),
+                        text: super::page_text::PageTexts::default(),
                     }),
                 }),
                 cx,
@@ -1221,6 +1224,7 @@ impl PreviewPane {
     /// browsing images.
     pub(super) fn set_preview(&mut self, preview: Option<Preview>, cx: &mut Context<Self>) {
         self.reset_text_selection();
+        self.previewer.page_pan = None;
         // A folder's size being worked out belongs to the item that goes.
         self.previewer.stop_folder_total();
         // And so does what is unpacked for it, when none comes after it.
@@ -1353,6 +1357,7 @@ impl PreviewPane {
                         target,
                         pending: None,
                         pane: super::pdf_pane::PanePages::default(),
+                        text: super::page_text::PageTexts::default(),
                     })
                 }
                 PreviewData::Markdown(head) => PreviewBody::Markdown(Rc::new(MdView::new(

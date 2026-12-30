@@ -12,20 +12,24 @@
 //!   page never waits for a process to start.
 //!
 //! They are apart from the thumbnails', which a folder full of PDFs keeps busy.
+//!
+//! One of them reads the text of the pages when it is wanted ([`text`]), and keeps the file parsed
+//! for the next page of it. Pages are drawn by the others meanwhile.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
+use arke_core::pdf_text::TextPiece;
 use arke_core::thumbs::Thumbnail;
 use parking_lot::Mutex;
 
 use super::{HostError, Kind, PDF_MISSING, PDF_MISSING_WHY, State, exchange};
 use crate::shell::{OsError, PdfRender, PdfWanted};
 
-/// Hosts kept for the next page, as many as the pane asks for pages at a time. One more starts
-/// where all are busy, on pages nobody looks at any more as well.
-const KEPT: usize = 2;
+/// Hosts kept for the next page, as many as the pane asks for pages at a time, and the one that
+/// reads the text. One more starts where all are busy, on pages nobody looks at any more as well.
+const KEPT: usize = 3;
 
 struct Hosts {
     /// Running, with nothing to do. One at work is taken out, so this is never locked for long.
@@ -55,13 +59,44 @@ pub(crate) enum PageError {
     Unreadable(String),
 }
 
-/// A host with nothing to do: one that runs if there is any.
+impl Hosts {
+    /// The free one at `at`, or one still to be started.
+    fn take(&mut self, at: Option<usize>) -> State {
+        at.map_or_else(
+            || State {
+                blocked_until: self.blocked_until,
+                ..State::default()
+            },
+            |at| self.free.swap_remove(at),
+        )
+    }
+}
+
+/// A host with nothing to do, for a page: one that runs if there is any, and rather one that keeps
+/// no file for its text.
 fn take() -> State {
     let mut hosts = HOSTS.lock();
-    hosts.free.pop().unwrap_or_else(|| State {
-        blocked_until: hosts.blocked_until,
-        ..State::default()
-    })
+    let keeps_none = |state: &State| state.text_of.is_none();
+    let at = hosts
+        .free
+        .iter()
+        .rposition(keeps_none)
+        .or_else(|| hosts.free.len().checked_sub(1));
+    hosts.take(at)
+}
+
+/// A host for the text of the PDF at `path`: the one that has it, or one that isn't the last to
+/// draw the next page.
+fn take_for_text(path: &Path) -> State {
+    let mut hosts = HOSTS.lock();
+    let reads = |state: &State| state.text_of.is_some();
+    let at = hosts
+        .free
+        .iter()
+        .position(|state| state.text_of.as_deref() == Some(path))
+        .or_else(|| hosts.free.iter().position(reads))
+        .or_else(|| hosts.free.len().checked_sub(1).filter(|&last| last > 0));
+    hosts.take(at)
 }
 
 /// Takes back a host that is done, if it still runs, having told it whether to stay.
@@ -155,6 +190,20 @@ pub(crate) fn draw(
     })
 }
 
+/// The text on page `page` (0-based) of the PDF at `path` and where it is; `Ok(None)` where none can
+/// be had. `Err`: no host can be started here.
+pub(crate) fn text(
+    path: &Path,
+    page: u32,
+    wanted: &PdfWanted,
+) -> Result<Option<Vec<TextPiece>>, HostError> {
+    let mut state = take_for_text(path);
+    state.text_of = Some(path.to_path_buf());
+    let reply = exchange(&mut state, Kind::Text { page }, path, 0, wanted);
+    give_back(state);
+    Ok(reply?.and_then(|reply| reply.text))
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
@@ -205,6 +254,47 @@ mod tests {
         assert!(matches!(ended, Err(PageError::Failed)), "{ended:?}");
         assert!(page("b.pdf", &shown.wanted()).is_ok());
     }
+
+    /// The text of a page comes from a host of its own, the same one for the next page, and the host
+    /// that draws the pages stays free for them.
+    #[test]
+    fn the_text_comes_from_a_host_that_keeps_the_file() {
+        let _serial = SERIAL.lock();
+        forget_pdf_missing();
+        let ready = keep_ready();
+        until("no host started", || !pids().is_empty());
+        let draws = pids();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.pdf");
+        std::fs::write(&path, SAMPLE).unwrap();
+        let shown = PdfInView::new(None);
+        let words = |page| {
+            let pieces = text(&path, page, &shown.wanted()).unwrap()?;
+            Some(pieces.into_iter().map(|p| p.text).collect::<Vec<_>>())
+        };
+        assert_eq!(words(0), Some(vec!["Hello there".to_owned()]));
+        let with_text = pids();
+        assert!(
+            draws.iter().all(|pid| with_text.contains(pid)) && with_text.len() > draws.len(),
+            "another host reads the text: {draws:?} {with_text:?}"
+        );
+        assert_eq!(words(7), Some(Vec::new()), "no such page");
+        assert_eq!(pids().len(), with_text.len(), "the same one again");
+        std::fs::write(&path, b"no PDF").unwrap();
+        assert_eq!(words(0), None);
+        drop(ready);
+    }
+
+    /// One page saying "Hello there".
+    const SAMPLE: &[u8] = b"%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj
+4 0 obj<</Length 47>>stream
+BT /F1 12 Tf 20 100 Td (Hello there) Tj ET     \nendstream endobj
+5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
+trailer<</Root 1 0 R/Size 6>>
+%%EOF";
 
     /// The host is there before the first page is asked for and outlives its idle time while a PDF
     /// is shown; after the last one it ends by itself.

@@ -220,7 +220,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   installed (CorelDRAW, CAD, fonts...), or its content when that is text (`.ahk`, `.csproj`,
   `.vbs`...).
 - Text in a preview can be selected and copied. In Quick Look the Select all key takes all of the
-  text shown (text and code, Markdown, Word, the slide shown).
+  text shown (text and code, Markdown, Word, the slide shown) or of every page of a PDF. A scanned
+  PDF has no text to select.
 - Videos show a frame, PDFs their first page and EPUB books their cover as their thumbnail.
 - In the icons view a shortcut to a picture or video shows the target's thumbnail with the
   shortcut arrow, as File Explorer does. Only targets on fixed local disks are looked at: one on a
@@ -230,8 +231,10 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   whose icon is on another computer has the ordinary one, unless it is on that computer itself.
 - In the icons view a folder shows the pictures it holds on its icon, or frames of its videos, or
   else the type of a file in it; one with nothing in it looks empty (on local drives).
-- Quick Look zooms text, documents and PDF pages (Ctrl+wheel), and Space can go to another preview
-  program, such as QuickLook, instead.
+- Quick Look zooms text, documents and PDF pages (Ctrl+wheel, a pinch, or Ctrl+= and Ctrl+-), and the
+  preview pane zooms PDF pages the same way. What is under the pointer stays there, and dragging
+  beside the text moves a zoomed page.
+- Space can go to another preview program, such as QuickLook, instead.
 
 ## Search
 

@@ -15,6 +15,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use arke_core::path::{key, key_within};
 use arke_core::thumbs::Thumbnail;
 use arke_core::wide;
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WAIT_TIMEOUT, WPARAM};
@@ -38,7 +39,9 @@ use windows::core::PCWSTR;
 
 use crate::windows::fileops::Com;
 use crate::windows::openinfolder::Pidl;
-use crate::windows::{icons, read_reg_string, reg_subkeys, shell_new};
+use crate::windows::{
+    icons, program_version, read_reg_string, reg_subkeys, reg_value_names, shell_new,
+};
 
 /// Where the marks are registered, a key for each, in the order Windows takes them.
 const REGISTERED: &str =
@@ -89,15 +92,141 @@ pub fn components() -> Vec<Component> {
                 let class =
                     read_reg_string(HKEY_LOCAL_MACHINE, &format!(r"{REGISTERED}\{name}"), "")?;
                 let class = class.trim().to_owned();
-                let dll = read_reg_string(
-                    HKEY_CLASSES_ROOT,
-                    &format!(r"CLSID\{class}\InprocServer32"),
-                    "",
-                )?;
-                let dll = shell_new::expand(dll.trim().trim_matches('"'));
-                Some((PathBuf::from(dll), class))
+                Some((class_dll(&class)?, class))
             }),
     )
+}
+
+/// The DLL the class `{...}` is in.
+fn class_dll(class: &str) -> Option<PathBuf> {
+    let dll = read_reg_string(
+        HKEY_CLASSES_ROOT,
+        &format!(r"CLSID\{class}\InprocServer32"),
+        "",
+    )?;
+    let dll = shell_new::expand(dll.trim().trim_matches('"'));
+    Some(PathBuf::from(dll))
+}
+
+/// Where the programs that keep folders in the cloud register each of them.
+const SYNC_ROOTS: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\SyncRootManager";
+
+/// A folder kept in the cloud, as its program registered it.
+pub struct SyncRoot {
+    /// The folder, for each account of this PC that has it.
+    folders: Vec<PathBuf>,
+    /// Files of the program: the one with its icon, and those of its parts in File Explorer.
+    files: Vec<PathBuf>,
+}
+
+/// The folders kept in the cloud on this PC. Only reads the registry.
+pub fn sync_roots() -> Vec<SyncRoot> {
+    reg_subkeys(HKEY_LOCAL_MACHINE, SYNC_ROOTS)
+        .into_iter()
+        .map(|name| {
+            let root = format!(r"{SYNC_ROOTS}\{name}");
+            let accounts = format!(r"{root}\UserSyncRoots");
+            let folders = reg_value_names(HKEY_LOCAL_MACHINE, &accounts)
+                .into_iter()
+                .filter_map(|sid| read_reg_string(HKEY_LOCAL_MACHINE, &accounts, &sid))
+                .map(PathBuf::from)
+                .collect();
+            let files = reg_value_names(HKEY_LOCAL_MACHINE, &root)
+                .into_iter()
+                .filter_map(|value| {
+                    let text = read_reg_string(HKEY_LOCAL_MACHINE, &root, &value)?;
+                    if value.eq_ignore_ascii_case("IconResource") {
+                        let (file, _) = icons::split_icon_reference(&text);
+                        return Some(PathBuf::from(shell_new::expand(file)));
+                    }
+                    class_dll(text.trim().starts_with('{').then_some(text.trim())?)
+                })
+                .collect();
+            SyncRoot { folders, files }
+        })
+        .collect()
+}
+
+/// The folders on this PC that belong to no program alone, as [`key`]s.
+struct SharedFolders {
+    windows: String,
+    /// Those programs have their own folder in.
+    holders: Vec<String>,
+}
+
+impl SharedFolders {
+    fn of_this_pc() -> Self {
+        let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
+        let local = var("LOCALAPPDATA");
+        let holders = [
+            "ProgramFiles",
+            "ProgramFiles(x86)",
+            "ProgramW6432",
+            "CommonProgramFiles",
+            "CommonProgramFiles(x86)",
+            "ProgramData",
+            "APPDATA",
+            "USERPROFILE",
+        ];
+        Self {
+            windows: var("SystemRoot").map_or_default(|dir| key(&dir)),
+            holders: holders
+                .into_iter()
+                .filter_map(var)
+                .chain(local.as_ref().map(|dir| dir.join("Programs")))
+                .chain(local)
+                .map(|dir| key(&dir))
+                .collect(),
+        }
+    }
+
+    /// Whether `one` and `other` are files of the same program: one is in the other's folder, or
+    /// they say they are of the same product. Two that only share a folder further up may be of
+    /// two programs in it.
+    fn same_program(
+        &self,
+        one: &Path,
+        other: &Path,
+        product: impl Fn(&Path) -> Option<String>,
+    ) -> bool {
+        let keys = [key(one), key(other)];
+        if keys.iter().any(|file| key_within(file, &self.windows)) {
+            return false;
+        }
+        let holds = |file: &Path, inner: &str| {
+            file.parent().is_some_and(|folder| {
+                let of_one = folder.parent().is_some()
+                    && !self
+                        .holders
+                        .iter()
+                        .any(|held| key_within(held, &key(folder)));
+                of_one && key_within(inner, &key(folder))
+            })
+        };
+        holds(one, &keys[1])
+            || holds(other, &keys[0])
+            || product(one).is_some_and(|named| product(other) == Some(named))
+    }
+}
+
+/// For each of `components`, in their order, the folders among `roots` its program keeps in the
+/// cloud: its marks there say what Arke's own of the cloud do.
+pub fn synced_by(components: &[&Component], roots: &[SyncRoot]) -> Vec<Vec<PathBuf>> {
+    let shared = SharedFolders::of_this_pc();
+    components
+        .iter()
+        .map(|component| {
+            roots
+                .iter()
+                .filter(|root| {
+                    root.files.iter().any(|file| {
+                        shared.same_program(&component.dll, file, program_version::product)
+                    })
+                })
+                .flat_map(|root| root.folders.iter().cloned())
+                .collect()
+        })
+        .collect()
 }
 
 /// The classes by the DLL they are in.
@@ -519,6 +648,62 @@ mod tests {
         assert_eq!(classes, ["{1} {3}", "{4}"]);
         assert!(!found[0].marks_versions());
         assert!(found[1].marks_versions());
+    }
+
+    /// A sync client's marks are told from those of every other program, also of one installed
+    /// beside it or made by the same company.
+    #[test]
+    fn a_sync_clients_marks_are_known_by_its_files() {
+        let shared = SharedFolders {
+            windows: key(Path::new(r"C:\Windows")),
+            holders: [r"C:\Program Files", r"C:\Users\a\AppData\Local"]
+                .map(|dir| key(Path::new(dir)))
+                .to_vec(),
+        };
+        let product = |file: &Path| {
+            let name = file.file_stem()?.to_str()?;
+            let (product, _) = name.split_once('-')?;
+            Some(product.to_owned())
+        };
+        let same = |one: &str, other: &str| {
+            let (one, other) = (Path::new(one), Path::new(other));
+            let said = shared.same_program(one, other, product);
+            assert_eq!(said, shared.same_program(other, one, product));
+            said
+        };
+        // In the program's folder, or one of its own below it.
+        assert!(same(
+            r"C:\Program Files\Drive\shell\marks.dll",
+            r"c:\program files\drive\Drive.exe"
+        ));
+        assert!(same(
+            r"C:\Users\a\AppData\Local\Drive\marks.dll",
+            r"C:\Users\a\AppData\Local\Drive\res\drive.ico"
+        ));
+        // Elsewhere, but of the same product.
+        assert!(same(
+            r"D:\Apps\Drive\bin\Drive-marks.dll",
+            r"C:\x\Drive-app.exe"
+        ));
+        // Beside it, by the same company, or loose in a folder of many programs.
+        assert!(!same(
+            r"D:\Program Files\Locker\Locker-marks.dll",
+            r"D:\Program Files\Drive\Drive-app.exe"
+        ));
+        assert!(!same(
+            r"C:\Program Files\Maker\Locker\marks.dll",
+            r"C:\Program Files\Maker\Drive\drive.ico"
+        ));
+        assert!(!same(
+            r"C:\Users\a\AppData\Local\Locker\marks.dll",
+            r"C:\Users\a\AppData\Local\drive.ico"
+        ));
+        assert!(!same(r"D:\Locker\marks.dll", r"D:\drive.ico"));
+        // Windows' own icon says nothing of whose folder it is.
+        assert!(!same(
+            r"C:\Windows\System32\marks.dll",
+            r"C:\Windows\System32\imageres.dll"
+        ));
     }
 
     #[test]

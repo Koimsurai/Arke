@@ -365,7 +365,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   told for sure. A project has its mark in the folder it is in, too. Arke reads the records itself,
   so neither program has to be installed.
 - What other programs mark files with in File Explorer (Google Drive's sync state, the lock of a
-  program that encrypts files) stands there too. Each program is asked in a process of its own: a
+  program that encrypts files) stands there too, except a sync client's in its own folder, where
+  Arke already shows how each file stands. Each program is asked in a process of its own: a
   slow one delays only its own marks, and one that hangs is left out until Arke is started again.
   Both kinds can be turned off in Settings › Browsing.
 - Phones, e-book readers, cameras and other devices connected by USB show under This PC: browse

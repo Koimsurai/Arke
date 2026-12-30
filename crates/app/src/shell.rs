@@ -1144,6 +1144,8 @@ pub(crate) struct MarkSource {
     pub(crate) name: gpui::SharedString,
     /// Its marks are Git's or Subversion's, which Arke reads itself in a working copy.
     pub(crate) versions: bool,
+    /// The folders it keeps in the cloud. Its marks there say what Arke's own of the cloud do.
+    pub(crate) synced: Vec<PathBuf>,
 }
 
 pub(crate) trait Shell: Send + Sync + 'static {

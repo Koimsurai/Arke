@@ -643,6 +643,33 @@ fn attributes_can_reach_the_items_inside(cx: &mut TestAppContext) {
     );
 }
 
+/// The attributes change sides when the count ends and the space card is shorter than the one
+/// that held its place: the keyboard stays on the check box it was on.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_keyboard_stays_on_a_card_that_changes_sides(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\r", vec![file("a.txt", 1)]);
+    fs.hang(r"C:\r");
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = props(cx, &fs, &shell, &[(r"C:\r", true)]);
+    ready(cx, &view);
+    cx.run_until_parked();
+    let left = |cx: &mut VisualTestContext| cx.debug_bounds("props-hidden").expect("drawn").left();
+    let before = left(cx);
+    click(cx, "props-hidden");
+    wait_shell("the click", || shell.attribute_calls.lock().len() == 1);
+
+    fs.release(Path::new(r"C:\r"));
+    wait_for(cx, &view, "the count", |v| !v.is_counting_for_test());
+    cx.run_until_parked();
+    assert_ne!(left(cx), before, "the card went to the other side");
+    kit::press(cx, "space");
+    wait_shell("Space on the check box", || {
+        shell.attribute_calls.lock().len() == 2
+    });
+}
+
 /// The window sizes itself to what it shows, and remembers where it was.
 #[gpui::test]
 fn the_window_fits_its_content_and_remembers_its_place(cx: &mut TestAppContext) {

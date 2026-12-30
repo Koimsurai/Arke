@@ -461,6 +461,8 @@ impl Render for Properties {
             };
             let (left, left_h) = stack(left);
             let (right, right_h) = stack(right);
+            // The columns have no id: a card that changes sides once the count ends would come
+            // back with other ids inside, and the keyboard would leave the control it is on.
             let grid = if columns {
                 estimate += left_h.max(right_h);
                 div()
@@ -468,15 +470,13 @@ impl Render for Properties {
                     .items_start()
                     .gap(theme::s_16())
                     .child(
-                        left.id("props-col-left")
-                            .debug_selector(|| "props-col-left".to_owned())
+                        left.debug_selector(|| "props-col-left".to_owned())
                             .flex_1()
                             .min_w_0(),
                     )
                     .when(right_h > 0., |d| {
                         d.child(
                             right
-                                .id("props-col-right")
                                 .debug_selector(|| "props-col-right".to_owned())
                                 .flex_1()
                                 .min_w_0(),
@@ -488,10 +488,7 @@ impl Render for Properties {
                     .flex()
                     .flex_col()
                     .gap(theme::s_12())
-                    .child(
-                        left.id("props-col-left")
-                            .debug_selector(|| "props-col-left".to_owned()),
-                    )
+                    .child(left.debug_selector(|| "props-col-left".to_owned()))
                     .when(right_h > 0., |d| d.child(right))
             };
             div()

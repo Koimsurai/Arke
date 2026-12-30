@@ -43,7 +43,7 @@ use super::super::program_marks::ProgramMark;
 use super::super::tagging::ItemTags;
 use super::super::version_marks::Statuses;
 use super::cells::{
-    app_badge, app_badge_side, entry_icon, file_icon, folder_with_pictures, kind_icon,
+    app_badge, app_badge_side, bands, entry_icon, file_icon, folder_with_pictures, kind_icon,
     known_folder_icon, known_glyph, lists_shares, own_visual, own_visual_side, with_app_badge,
     with_thumbnail_badge,
 };
@@ -673,19 +673,21 @@ impl Decoration {
             ItemIcon::Target(target) => entry_icon(target, icon),
             ItemIcon::Type => entry_icon(entry, icon),
         };
+        let own = match &self.icon {
+            ItemIcon::Own(own) => Some((own, own_visual_side(own, image, icon, scale))),
+            _ => None,
+        };
         let visual = if arrow {
-            with_link_badge(visual, side)
+            let blank = own.map_or_default(|(own, side)| bands(own, side));
+            with_link_badge(visual, side, blank)
         } else {
             visual
         };
         let app = self.app.clone();
-        match &self.icon {
+        match own {
             // A type's own icon from the system shows the app already: it is given none.
-            ItemIcon::Own(own) => {
-                let side = own_visual_side(own, image, icon, scale);
-                with_thumbnail_badge(visual, app, own, side, icon)
-            }
-            _ => with_app_badge(visual, app, icon),
+            Some((own, side)) => with_thumbnail_badge(visual, app, own, side, icon),
+            None => with_app_badge(visual, app, icon),
         }
     }
 

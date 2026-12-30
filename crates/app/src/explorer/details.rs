@@ -1053,13 +1053,19 @@ impl ColumnList for Explorer {
 /// The shortcut arrow where Arke draws it (symlinks, junctions, and a shortcut that shows its
 /// target's thumbnail), over the icon's bottom-left corner, `icon` being the icon's size. It looks
 /// like the shell's overlay, which the icons of `.lnk` files have in them: the same shape, colors,
-/// corner and size, so the two don't differ side by side.
-pub(crate) fn with_link_badge(visual: AnyElement, icon: Pixels) -> AnyElement {
+/// corner and size, so the two don't differ side by side. `blank` is what a thumbnail leaves empty
+/// beside and below itself: the arrow is on the picture's own corner.
+pub(crate) fn with_link_badge(
+    visual: AnyElement,
+    icon: Pixels,
+    blank: (Pixels, Pixels),
+) -> AnyElement {
+    let corner = div().absolute().left(blank.0).bottom(blank.1);
     div()
         .relative()
         .flex_none()
         .child(visual)
-        .child(link_arrow(icon))
+        .child(corner.child(link_arrow(icon)))
         .into_any_element()
 }
 
@@ -1083,6 +1089,7 @@ pub(super) fn link_arrow(icon: Pixels) -> gpui::Div {
             .text_color(color)
     };
     div()
+        .debug_selector(|| "link-arrow".to_owned())
         .absolute()
         // Out by the drawings' blank edge: the plate sits in the corner, as the overlay's does.
         .left(-(size / 16.))

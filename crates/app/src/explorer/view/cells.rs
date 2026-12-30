@@ -498,7 +498,7 @@ pub(crate) fn known_folder_icon(kind: KnownFolder, size: Pixels) -> Option<gpui:
 
 /// How much of a `side` square is left empty at the left and right, and at the top and bottom, by
 /// `image` drawn contained in it.
-fn bands(image: &RenderImage, side: Pixels) -> (Pixels, Pixels) {
+pub(super) fn bands(image: &RenderImage, side: Pixels) -> (Pixels, Pixels) {
     let frame = image.size(0);
     let (w, h) = (frame.width.0 as f32, frame.height.0 as f32);
     let longest = w.max(h);
@@ -554,10 +554,9 @@ pub(super) fn video_badge(
     let (band_x, band_y) = bands(frame, side);
     let mark = (side * 0.14).max(theme::s_16()).min(theme::s_24());
     let inset = theme::s_4();
-    let clear = arrow.map_or(px(0.), |arrow| arrow + theme::s_4());
     Some(
         play_mark(mark, mark * 0.6)
-            .left((band_x + inset).max(clear))
+            .left(band_x + arrow.unwrap_or_default() + inset)
             .bottom(band_y + inset)
             .into_any_element(),
     )
@@ -670,6 +669,8 @@ pub(crate) fn file_icon(icon: Arc<RenderImage>, size: Pixels) -> AnyElement {
     img(icon)
         .debug_selector(|| "file-icon".to_owned())
         .size(size)
+        // As in [`own_visual`].
+        .aspect_square()
         .flex_none()
         .object_fit(ObjectFit::Contain)
         .into_any_element()
@@ -699,7 +700,11 @@ pub(super) fn own_visual_side(
 /// or the one its folder was given.
 pub(super) fn own_visual(image: Arc<RenderImage>, side: Pixels) -> AnyElement {
     img(image)
+        .debug_selector(|| "own-picture".to_owned())
         .size(side)
+        // Else it takes the picture's shape, and in a plain block (under a badge or an arrow) a
+        // portrait one grows past the square, over the name below.
+        .aspect_square()
         .flex_none()
         .rounded(theme::r_4())
         .object_fit(ObjectFit::Contain)

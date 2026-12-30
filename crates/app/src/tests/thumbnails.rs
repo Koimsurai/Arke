@@ -649,6 +649,18 @@ fn online_only_files_ask_for_their_cloud_thumbnail(cx: &mut TestAppContext) {
     );
 }
 
+/// Asserts that the 3:4 picture in `tile` stays in its square, with the link arrow on its corner.
+fn portrait_with_its_arrow(cx: &mut VisualTestContext, tile: &'static str) {
+    let square = super::kit::bounds(cx, tile);
+    assert_eq!(super::kit::bounds(cx, "own-picture"), square);
+    let arrow = super::kit::bounds(cx, "link-arrow");
+    let picture_left = square.left() + square.size.width / 8.;
+    assert!(
+        (arrow.left() - picture_left).abs() < arrow.size.width / 8.,
+        "on the picture's own corner: {arrow:?} {square:?}"
+    );
+}
+
 /// A shortcut to a picture shows the picture's own thumbnail, with the shortcut arrow drawn over
 /// it, as File Explorer does (#1660). Only a target on a fixed disk is looked at: one on a
 /// removable drive or a share, which may be asleep or gone, keeps the shortcut's icon and is never
@@ -657,7 +669,7 @@ fn online_only_files_ask_for_their_cloud_thumbnail(cx: &mut TestAppContext) {
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_shortcut_to_a_picture_shows_its_thumbnail_with_the_arrow(cx: &mut TestAppContext) {
     let desk = r"C:\desk1660";
-    let png = png_bytes(400, 300);
+    let png = png_bytes(300, 400);
     let picture = |name: &str, attributes| {
         Entry::new(name, EntryKind::File, png.len() as u64, None, attributes)
     };
@@ -724,6 +736,7 @@ fn a_shortcut_to_a_picture_shows_its_thumbnail_with_the_arrow(cx: &mut TestAppCo
         std::thread::sleep(Duration::from_millis(5));
     };
     assert_eq!(arrows, ["e-poster.lnk"]);
+    portrait_with_its_arrow(cx, "tile-visual-4");
     let loaded = loaded_media(&view, cx);
     assert!(
         loaded
@@ -2349,6 +2362,27 @@ fn thumbnails_wear_their_apps_icon_but_photos_dont(cx: &mut TestAppContext) {
     });
     draw_frames(cx, 3);
     assert!(!drawn(cx, "app-badge") && !drawn(cx, "video-badge"));
+}
+
+/// A portrait frame stays inside its square with a badge on it, and the badge is on its corner.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_portrait_thumbnail_stays_in_its_square_under_a_badge(cx: &mut TestAppContext) {
+    use super::kit::bounds;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\reels1864", vec![file("portrait.mp4", 100)]);
+    let shell = Arc::new(FakeShell::default());
+    shell.app_icon_types.lock().push("mp4".to_owned());
+    let (view, cx) = setup(cx, fs, shell, r"C:\reels1864");
+    wait_until(cx, &view, "load", loaded(r"C:\reels1864"));
+    cx.simulate_keystrokes("ctrl-shift-2");
+    draw_until(cx, "the badge", |cx| super::kit::drawn(cx, "app-badge"));
+    let square = bounds(cx, "tile-visual-0");
+    assert_eq!(bounds(cx, "own-picture"), square);
+    let (app, right) = (bounds(cx, "app-badge"), square.right());
+    let picture_right = right - square.size.width * (7. / 32.);
+    assert!(app.left() < picture_right && app.right() > picture_right);
+    assert!(app.bottom() > square.bottom() && app.top() < square.bottom());
 }
 
 /// On a disk that seeks, a photo's EXIF preview stands in for its bigger thumbnail and is drawn at

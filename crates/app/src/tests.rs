@@ -2817,11 +2817,17 @@ impl Shell for FakeShell {
         if name.starts_with("unavailable") {
             return Err(ShellError::Host("can't start".into()));
         }
+        let across = max_side * 9 / 16;
+        let (width, height) = if name.starts_with("portrait") {
+            (across, max_side)
+        } else {
+            (max_side, across)
+        };
         Ok(
             (!name.starts_with("broken")).then(|| arke_core::thumbs::Thumbnail {
-                width: max_side,
-                height: max_side * 9 / 16,
-                rgba: vec![128; (max_side * (max_side * 9 / 16) * 4) as usize],
+                width,
+                height,
+                rgba: vec![128; (width * height * 4) as usize],
             }),
         )
     }

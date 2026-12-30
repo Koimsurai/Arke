@@ -1518,11 +1518,9 @@ impl Shell for WinShell {
             "open_many must not run on the UI thread"
         );
         // Files that open with the same program go to it in one call (#747), from whichever
-        // folders they are in (search results, #1979). What starts by itself (programs, scripts,
-        // shortcuts), and paths past `MAX_PATH` (which `open` shortens), open one by one as
-        // before.
+        // folders they are in (search results, #1979). The others open one by one, as before.
         let groups = crate::shell::open_groups(paths, |path| {
-            if crate::shell::runs_itself(path) || path.as_os_str().len() >= 240 {
+            if crate::shell::opens_alone(path) {
                 return None;
             }
             handler_progid(path).map(|progid| progid.to_lowercase())

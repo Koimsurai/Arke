@@ -78,10 +78,7 @@ fn places() -> Option<Places> {
 /// The program the activation file starts: the AppImage itself when Arke runs from one (its
 /// executable is in a folder that is gone once it quits), else this executable.
 fn own_exe() -> Option<PathBuf> {
-    std::env::var_os("APPIMAGE")
-        .filter(|path| !path.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| std::env::current_exe().ok())
+    arke_platform::linux::desktop_entry::launcher().ok()
 }
 
 /// Whether this process may change how the desktop opens folders: not a portable copy, and not

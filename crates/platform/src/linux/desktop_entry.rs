@@ -107,19 +107,31 @@ impl Homes {
 
 /// What starts Arke: the AppImage when it runs from one (its mount point changes at every
 /// start), else the running program, without the ` (deleted)` the kernel appends to the path of
-/// a file an update replaced.
+/// a file an update replaced. The one place that reads `APPIMAGE`.
 pub fn launcher() -> io::Result<PathBuf> {
-    if let Some(image) = std::env::var_os("APPIMAGE").map(PathBuf::from)
+    let var = |name| std::env::var_os(name).map(PathBuf::from);
+    let mount = var("APPDIR");
+    // The running program's path has no links in it; the mount point's may.
+    let mount = mount.map(|dir| fs::canonicalize(&dir).unwrap_or(dir));
+    let exe = std::env::current_exe()?;
+    Ok(launcher_of(exe, var("APPIMAGE"), mount.as_deref()))
+}
+
+/// [`launcher`] of the program at `exe`, with `APPIMAGE` and `APPDIR` (where the image is mounted)
+/// as `image` and `mount`. Every program an AppImage starts inherits both, so they are Arke's own
+/// only when `exe` is in that mount (#3413).
+fn launcher_of(exe: PathBuf, image: Option<PathBuf>, mount: Option<&Path>) -> PathBuf {
+    if mount.is_some_and(|dir| dir.is_absolute() && exe.starts_with(dir))
+        && let Some(image) = image
         && image.is_absolute()
         && image.is_file()
     {
-        return Ok(image);
+        return image;
     }
-    let exe = std::env::current_exe()?;
-    let text = exe.to_string_lossy();
-    Ok(text
-        .strip_suffix(" (deleted)")
-        .map_or_else(|| exe.clone(), PathBuf::from))
+    match exe.to_str().and_then(|p| p.strip_suffix(" (deleted)")) {
+        Some(replaced) => PathBuf::from(replaced),
+        None => exe,
+    }
 }
 
 /// One word of an `Exec` line: quoted when the Desktop Entry spec says it must be, with what it
@@ -404,6 +416,43 @@ mod tests {
             h.icon_file(128),
             Path::new("/h/.local/share/icons/hicolor/128x128/apps/io.github.koimsurai.Arke.png")
         );
+    }
+
+    /// #3413: an AppImage's variables name what starts Arke only when Arke runs from that image,
+    /// not when another AppImage started it.
+    #[test]
+    fn only_arkes_own_appimage_is_what_starts_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let image = tmp.path().join("Some.AppImage");
+        fs::write(&image, b"").unwrap();
+        let mount = tmp.path().join(".mount_SomeAb");
+        let starts = |exe: &Path, image: Option<&Path>, mount: Option<&Path>| {
+            launcher_of(exe.to_path_buf(), image.map(Path::to_path_buf), mount)
+        };
+        let inside = mount.join("usr").join("bin").join("arke");
+        let installed = tmp.path().join("bin").join("arke");
+
+        // Arke's own image.
+        assert_eq!(starts(&inside, Some(&image), Some(&mount)), image);
+        // No image at all.
+        assert_eq!(starts(&installed, None, None), installed);
+        // Another program's image, which started Arke.
+        assert_eq!(starts(&installed, Some(&image), Some(&mount)), installed);
+        // A folder whose name only begins like the mount's.
+        let beside = tmp.path().join(".mount_SomeAbc").join("arke");
+        assert_eq!(starts(&beside, Some(&image), Some(&mount)), beside);
+        // Variables that name nothing.
+        for (image, mount) in [
+            (Some(image.as_path()), None),
+            (Some(image.as_path()), Some(Path::new(""))),
+            (Some(Path::new("")), Some(mount.as_path())),
+            (None, Some(mount.as_path())),
+        ] {
+            assert_eq!(starts(&inside, image, mount), inside);
+        }
+        // An update replaced the program that runs.
+        let replaced = PathBuf::from(format!("{} (deleted)", installed.display()));
+        assert_eq!(starts(&replaced, None, None), installed);
     }
 
     #[test]

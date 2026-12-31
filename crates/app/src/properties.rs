@@ -14,8 +14,8 @@
 //!
 //! Nothing here reads file contents unasked: sizes, times and attributes come from listings and
 //! `GetCompressedFileSize`, so a cloud file that is not on this device is never downloaded. The
-//! only reads are the picture of an image or video (never of a cloud file) and a checksum the
-//! user asks for.
+//! only reads are the picture of an image or video (never of a cloud file) and the checksums the
+//! user asks for (`hashes.rs`).
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -28,8 +28,8 @@ use arke_core::dirsize::{Category, Space};
 use arke_core::exif::PhotoInfo;
 use arke_core::path::shown_name as leaf;
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, KeyBinding, RenderImage, Subscription, Window,
-    actions, prelude::*,
+    App, Context, Entity, FocusHandle, Focusable, KeyBinding, RenderImage, ScrollHandle,
+    Subscription, Window, actions, prelude::*,
 };
 
 use crate::explorer::{Services, spawn_thread};
@@ -43,7 +43,8 @@ mod cards;
 mod commands;
 mod count;
 mod facts;
-mod hash;
+mod hash_card;
+mod hashes;
 mod read;
 mod rename;
 mod view;
@@ -160,16 +161,6 @@ pub(crate) enum Tri {
     On,
 }
 
-/// A checksum, asked for with a click.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum HashState {
-    Idle,
-    /// Percent read so far.
-    Running(u8),
-    Done(String),
-    Failed(String),
-}
-
 /// What background work reports back.
 enum Msg {
     Loaded(Box<Loaded>),
@@ -188,7 +179,10 @@ enum Msg {
     Native(Result<(), String>),
     /// The sharing window closed: whether the folder is shared now, or why it failed.
     Shared(Result<Option<bool>, String>),
-    Hash(HashState),
+    /// How far a run of checksums (its number) is with a file (its place among them).
+    Hash(usize, usize, hashes::Step),
+    /// That run is through its files.
+    HashesDone(usize),
     Unblocked(Result<(), String>),
     /// Reading this drive's file table took this long (ms): remembered for the next count.
     TableTime(String, crate::settings::TableTime),
@@ -215,11 +209,11 @@ pub(crate) struct Properties {
     space: Option<Space>,
     counting: Counting,
     cancel: Arc<AtomicBool>,
-    hash: HashState,
-    hash_cancel: Arc<AtomicBool>,
-    /// The checksum row's control (Calculate, Cancel, Copy): one handle, so the keyboard stays
-    /// on the row as they replace each other (#795).
-    hash_focus: FocusHandle,
+    hashes: hashes::Hashes,
+    /// Opened for the checksums: once they are drawn, their card comes in sight.
+    show_hashes: Cell<bool>,
+    /// The page the cards are on.
+    scroll: ScrollHandle,
     /// Attribute changes on a folder reach what is inside too.
     recursive: bool,
     tx: flume::Sender<Msg>,
@@ -247,7 +241,7 @@ impl Drop for Properties {
     fn drop(&mut self) {
         // A folder still being counted, or a checksum under way, stops with the window.
         self.cancel.store(true, Ordering::Relaxed);
-        self.hash_cancel.store(true, Ordering::Relaxed);
+        self.hashes.stop();
     }
 }
 
@@ -272,6 +266,13 @@ fn count_usize(n: u64) -> usize {
     usize::try_from(n).unwrap_or(usize::MAX)
 }
 
+/// The box of the item's name: a Tab stop like the window's other controls (#795).
+fn name_box(name: String, cx: &mut Context<TextInput>) -> TextInput {
+    let mut input = TextInput::new("", cx).key_stop();
+    input.set_text(name, cx);
+    input
+}
+
 impl Properties {
     pub(crate) fn new(
         services: Services,
@@ -286,12 +287,8 @@ impl Properties {
             [(path, _)] => leaf(path),
             _ => String::new(),
         };
-        let name_input = cx.new(|cx| {
-            // A Tab stop like the window's other controls (#795).
-            let mut input = TextInput::new("", cx).key_stop();
-            input.set_text(name.clone(), cx);
-            input
-        });
+        let name_input = cx.new(|cx| name_box(name.clone(), cx));
+        let (hashes, hash_box) = hashes::Hashes::new(window, cx);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let input_focus = name_input.read(cx).focus_handle(cx);
@@ -316,6 +313,7 @@ impl Properties {
                     }
                 },
             ),
+            hash_box,
             // Clicking elsewhere applies the name, like pressing Enter.
             cx.on_blur(&input_focus, window, |this, window, cx| {
                 this.commit_name(window, cx);
@@ -352,9 +350,9 @@ impl Properties {
             space: None,
             counting: Counting::Running,
             cancel: Arc::new(AtomicBool::new(false)),
-            hash: HashState::Idle,
-            hash_cancel: Arc::new(AtomicBool::new(false)),
-            hash_focus: cx.focus_handle(),
+            hashes,
+            show_hashes: Cell::new(false),
+            scroll: ScrollHandle::new(),
             recursive: false,
             tx,
             name_error: None,
@@ -452,6 +450,7 @@ impl Properties {
     fn handle(&mut self, msg: Msg, cx: &mut Context<Self>) {
         match msg {
             Msg::Loaded(loaded) => {
+                self.hashes.set_files(&loaded);
                 self.loaded = Some(*loaded);
             }
             Msg::TableTime(volume, time) => {
@@ -501,12 +500,8 @@ impl Properties {
                 }
                 Err(error) => self.share_error = Some(error),
             },
-            Msg::Hash(state) => {
-                // Cancelled meanwhile: what arrives late is dropped.
-                if matches!(self.hash, HashState::Running(_)) {
-                    self.hash = state;
-                }
-            }
+            Msg::Hash(run, file, step) => self.hash_step(run, file, step),
+            Msg::HashesDone(run) => self.hashes_done(run),
             Msg::Unblocked(result) => match result {
                 Ok(()) => {
                     self.unblock_error = None;

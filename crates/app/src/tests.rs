@@ -125,6 +125,7 @@ mod preview_shelf;
 mod preview_text;
 mod program_marks;
 mod properties_card;
+mod properties_hashes;
 mod properties_lost;
 mod properties_window;
 mod quick_look;
@@ -3580,6 +3581,13 @@ fn settings(cx: &mut VisualTestContext) -> crate::settings::Settings {
             .settings
             .clone()
     })
+}
+
+/// The menu entries turned off in `s`, without the ones that are off from the start.
+fn turned_off(s: &crate::settings::Settings) -> Vec<String> {
+    let mut off = s.menu_hidden.clone();
+    off.retain(|key| !crate::menu_layout::hidden_at_first().contains(key));
+    off
 }
 
 /// Changes the Network list (the session's, `session_state.rs`) with `f`, and tells what draws

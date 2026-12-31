@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use arke_core::dirsize::{self, Space, Usage};
 
+use super::hashes::Step;
 use super::{Counting, Msg, Row, on_disk_of};
 use crate::explorer::Services;
 use crate::shell::FileDetails;
@@ -349,13 +350,13 @@ impl Throttle {
 /// the last one, which holds all the earlier ones had. Everything else stays, in order.
 pub(super) fn coalesce(batch: Vec<Msg>) -> Vec<Msg> {
     let last_space = batch.iter().rposition(|m| matches!(m, Msg::Space(..)));
-    let last_hash = batch.iter().rposition(|m| matches!(m, Msg::Hash(_)));
+    let last_hash = batch.iter().rposition(|m| matches!(m, Msg::Hash(..)));
     batch
         .into_iter()
         .enumerate()
         .filter(|(i, msg)| match msg {
             Msg::Space(..) => Some(*i) == last_space,
-            Msg::Hash(_) => Some(*i) == last_hash,
+            Msg::Hash(_, _, Step::Percent(_)) => Some(*i) == last_hash,
             _ => true,
         })
         .map(|(_, msg)| msg)
@@ -450,7 +451,6 @@ pub(super) fn count_space(
 #[cfg(test)]
 mod count_folder_tests {
     use super::*;
-    use crate::properties::HashState;
     use crate::settings::TableTime;
     use arke_core::entry::{Entry, EntryKind};
     use arke_core::fake::FakeFs;
@@ -885,19 +885,25 @@ mod count_folder_tests {
                 },
             ),
             counted(2, Counting::Running),
-            Msg::Hash(HashState::Running(10)),
+            Msg::Hash(1, 0, Step::Percent(10)),
+            Msg::Hash(1, 0, Step::Value(Ok("ab".to_owned()))),
             counted(3, Counting::Done),
-            Msg::Hash(HashState::Done("ab".to_owned())),
+            Msg::Hash(1, 1, Step::Percent(0)),
+            Msg::Hash(1, 1, Step::Percent(50)),
             Msg::Action(Ok(())),
         ]);
-        assert_eq!(kept.len(), 4);
+        assert_eq!(kept.len(), 5);
         assert!(matches!(kept[0], Msg::TableTime(..)));
         assert!(
-            matches!(&kept[1], Msg::Space(s, Counting::Done) if s.usage.bytes == 3),
+            matches!(&kept[1], Msg::Hash(1, 0, Step::Value(Ok(_)))),
+            "every file's value"
+        );
+        assert!(
+            matches!(&kept[2], Msg::Space(s, Counting::Done) if s.usage.bytes == 3),
             "the last count"
         );
-        assert!(matches!(&kept[2], Msg::Hash(HashState::Done(_))));
-        assert!(matches!(kept[3], Msg::Action(_)));
+        assert!(matches!(&kept[3], Msg::Hash(1, 1, Step::Percent(50))));
+        assert!(matches!(kept[4], Msg::Action(_)));
         assert!(coalesce(Vec::new()).is_empty());
     }
 

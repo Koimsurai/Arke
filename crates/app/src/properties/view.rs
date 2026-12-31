@@ -459,6 +459,21 @@ impl Render for Properties {
                     .children(cards.into_iter().map(|(c, _)| c));
                 (element, height)
             };
+            // One file's checksums go under the side that is shorter without them, so they stay
+            // there as values are added; several files' take the whole width.
+            let mut below = None;
+            if let Some(hashes) = self.hash_card(window, cx) {
+                let height =
+                    |cards: &[(AnyElement, f32)]| cards.iter().map(|(_, h)| h).sum::<f32>();
+                if self.lists_hashes() {
+                    estimate += hashes.1;
+                    below = Some(hashes.0);
+                } else if columns && height(&left) < height(&right) {
+                    left.push(hashes);
+                } else {
+                    right.push(hashes);
+                }
+            }
             let (left, left_h) = stack(left);
             let (right, right_h) = stack(right);
             // The columns have no id: a card that changes sides once the count ends would come
@@ -497,6 +512,7 @@ impl Render for Properties {
                 .gap(theme::s_12())
                 .child(hero)
                 .child(grid)
+                .children(below)
                 .into_any_element()
         } else {
             estimate += 120.;
@@ -545,6 +561,7 @@ impl Render for Properties {
                             .id("props-scroll")
                             .size_full()
                             .overflow_y_scroll()
+                            .track_scroll(&self.scroll)
                             .p(theme::s_16())
                             .child(body),
                     ),

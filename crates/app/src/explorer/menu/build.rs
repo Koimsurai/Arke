@@ -1108,12 +1108,15 @@ impl Explorer {
                 C::CopyRelativePath,
             ));
         }
+        entries.push(item(
+            lab("reveal", super::reveal_in_file_manager_label()),
+            None,
+            C::RevealInExplorer,
+        ));
+        if !all_folders {
+            entries.push(item(t!("props.hashes"), None, C::Checksums));
+        }
         entries.extend([
-            item(
-                lab("reveal", super::reveal_in_file_manager_label()),
-                None,
-                C::RevealInExplorer,
-            ),
             item(lab("props", t!("menu.properties")), KEYED, C::Properties),
             MenuEntry::Separator,
             more_options(),
@@ -1653,6 +1656,7 @@ fn without_programs(mut entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
                 | C::ImportSettings
                 | C::ToggleSearchNetwork
                 | C::Properties
+                | C::Checksums
         ),
         MenuEntry::Submenu { shell, key, .. } => !shell && *key != Some("open_with"),
         MenuEntry::Actions(_) | MenuEntry::Separator => true,
@@ -1775,7 +1779,7 @@ fn part_cloud_items(mut entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
         has(&pair[0], &["cloud"])
             && has(
                 &pair[1],
-                &["copy_path", "relative_path", "reveal", "properties"],
+                &["copy_path", "relative_path", "reveal", "hash", "properties"],
             )
     });
     if let Some(at) = at {

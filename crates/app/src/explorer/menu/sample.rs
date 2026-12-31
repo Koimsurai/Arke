@@ -651,8 +651,8 @@ fn moving_rows() -> [MenuEntry; 7] {
 }
 
 /// The rows every menu of items ends with: the shelf, the paths, File Explorer, Properties, "More
-/// options" and the icon row.
-fn closing_rows(rows: &mut Vec<MenuEntry>, rename: bool) {
+/// options" and the icon row. `files`: one is among the items, or can be.
+fn closing_rows(rows: &mut Vec<MenuEntry>, files: bool, rename: bool) {
     use MenuCommand as C;
     rows.extend([
         tags_submenu(Vec::new(), true),
@@ -660,6 +660,9 @@ fn closing_rows(rows: &mut Vec<MenuEntry>, rename: bool) {
         row(C::CopyPath),
         row(C::CopyRelativePath),
         row(C::RevealInExplorer),
+    ]);
+    rows.extend(files.then(|| row(C::Checksums)));
+    rows.extend([
         row(C::Properties),
         MenuEntry::Separator,
         more_options(),
@@ -700,7 +703,7 @@ fn file(search: bool) -> Vec<MenuEntry> {
     }
     rows.push(open_with_submenu(&[]));
     rows.push(item(file_pin_label(false), None, C::TogglePin));
-    closing_rows(&mut rows, !search);
+    closing_rows(&mut rows, true, !search);
     rows
 }
 
@@ -728,7 +731,7 @@ fn folder() -> Vec<MenuEntry> {
         row(C::PasteInto),
         row(C::GoToLinkTarget),
     ]);
-    closing_rows(&mut rows, true);
+    closing_rows(&mut rows, false, true);
     rows
 }
 
@@ -751,7 +754,7 @@ fn several() -> Vec<MenuEntry> {
     rows.extend([compress, move_new, row(C::BatchRename)]);
     rows.extend(rest);
     rows.extend([MenuEntry::Separator, row(C::OpenInNewWindow)]);
-    closing_rows(&mut rows, true);
+    closing_rows(&mut rows, true, true);
     rows
 }
 
@@ -934,7 +937,10 @@ mod tests {
     /// Every entry of the layout is in some kind of menu Settings shows, so each can be placed.
     #[test]
     fn every_entry_can_be_placed() {
-        let settings = Settings::default();
+        let settings = Settings {
+            menu_hidden: Vec::new(),
+            ..Settings::default()
+        };
         for key in ENTRIES {
             let found = MenuKind::ALL.iter().any(|&kind| {
                 owners(kind, &settings).contains(&Some(Owner::Entry(key)))

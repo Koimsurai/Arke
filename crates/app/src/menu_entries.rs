@@ -389,6 +389,10 @@ menu_entries! {
         entry("reveal", Icon::Explorer, &[REVEAL]) => {
             C::RevealInExplorer => row("reveal").local(),
         }
+        // Off until it is turned on (`menu_layout::HIDDEN_AT_FIRST`): Properties has it too.
+        entry("hash", Icon::Compare, &["props.hashes"]) => {
+            C::Checksums => plain().local(),
+        }
         entry("properties", Icon::Info, &["menu.properties"]) => {
             C::Properties => row("props").keyed("properties").verbs(&["properties"]).local(),
         }
@@ -469,7 +473,7 @@ mod tests {
                     eject format cleanup search_network forget secure terminal extract archive \
                     set_background import_settings move_new_folder panes new_window open_split \
                     paste_into target open_with tags shelf cloud copy_path relative_path reveal \
-                    properties more_options remove_recent cut copy rename delete"
+                    hash properties more_options remove_recent cut copy rename delete"
             .split_whitespace()
         {
             assert!(keys.contains(&key), "{key}");

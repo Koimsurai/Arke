@@ -238,7 +238,7 @@ fn rows_are_dragged_to_their_place_and_into_the_box(cx: &mut TestAppContext) {
     drag(cx, from, to);
     let st = settings(cx);
     assert!(place_of(&st, "properties") < place_of(&st, "open"));
-    assert!(st.menu_hidden.is_empty());
+    assert!(turned_off(&st).is_empty());
     assert!(
         drawn(cx, "menu-editor entry properties").top() < drawn(cx, "menu-editor entry open").top()
     );
@@ -248,14 +248,14 @@ fn rows_are_dragged_to_their_place_and_into_the_box(cx: &mut TestAppContext) {
         drawn(cx, "menu-editor-hidden"),
     );
     drag(cx, from, to);
-    assert_eq!(settings(cx).menu_hidden, ["shelf"]);
+    assert_eq!(turned_off(&settings(cx)), ["shelf"]);
     assert!(cx.debug_bounds("menu-editor entry shelf").is_none());
     let (from, to) = (
         drawn(cx, "menu-editor hidden shelf"),
         drawn(cx, "menu-editor entry open"),
     );
     drag(cx, from, to);
-    assert!(settings(cx).menu_hidden.is_empty());
+    assert!(turned_off(&settings(cx)).is_empty());
     assert!(cx.debug_bounds("menu-editor entry shelf").is_some());
 
     let (from, to) = (
@@ -263,7 +263,7 @@ fn rows_are_dragged_to_their_place_and_into_the_box(cx: &mut TestAppContext) {
         drawn(cx, "menu-editor-hidden"),
     );
     drag(cx, from, to);
-    assert!(settings(cx).menu_hidden.is_empty(), "Open stays");
+    assert!(turned_off(&settings(cx)).is_empty(), "Open stays");
 }
 
 /// Another program's item goes into the box like Arke's rows, from the mouse and with Delete, and
@@ -291,19 +291,19 @@ fn the_box_takes_other_programs_items_and_says_what_it_does_not(cx: &mut TestApp
         drawn(cx, "menu-editor-hidden"),
     );
     drag(cx, from, to);
-    assert_eq!(settings(cx).menu_hidden, ["item:Print"]);
+    assert_eq!(turned_off(&settings(cx)), ["item:Print"]);
     assert!(cx.debug_bounds("menu-editor item Print").is_none());
     let (from, to) = (
         drawn(cx, "menu-editor hidden item:Print"),
         drawn(cx, "menu-editor entry open"),
     );
     drag(cx, from, to);
-    assert!(settings(cx).menu_hidden.is_empty());
+    assert!(turned_off(&settings(cx)).is_empty());
     assert!(settings(cx).menu_pinned.is_empty(), "not pinned there");
     on_row(cx, "menu-editor item Print");
     cx.simulate_keystrokes("delete");
     refresh(cx);
-    assert_eq!(settings(cx).menu_hidden, ["item:Print"]);
+    assert_eq!(turned_off(&settings(cx)), ["item:Print"]);
 
     // Open, held: over another row, over the box, over nothing, and over the row again.
     let open = drawn(cx, "menu-editor entry open");
@@ -371,11 +371,11 @@ fn rows_that_move_as_one_have_the_keyboard_once(cx: &mut TestAppContext) {
     assert!(reads(cx).is_some());
     cx.simulate_keystrokes("delete");
     refresh(cx);
-    assert_eq!(settings(cx).menu_hidden, ["extract"]);
+    assert_eq!(turned_off(&settings(cx)), ["extract"]);
     on_row(cx, "menu-editor hidden extract");
     cx.simulate_keystrokes("delete");
     refresh(cx);
-    assert!(settings(cx).menu_hidden.is_empty(), "shown again");
+    assert!(turned_off(&settings(cx)).is_empty(), "shown again");
     assert!(cx.debug_bounds("menu-editor entry extract").is_some());
     assert!(settings(cx).menu_layout.is_empty(), "the order as built");
 }
@@ -488,11 +488,11 @@ fn rows_move_and_hide_from_the_keyboard(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes("delete");
     refresh(cx);
-    assert_eq!(settings(cx).menu_hidden, ["shelf"]);
+    assert_eq!(turned_off(&settings(cx)), ["shelf"]);
     assert!(told(cx, &t!("menuorder.hidden")));
     cx.simulate_keystrokes("ctrl-z");
     refresh(cx);
-    assert!(settings(cx).menu_hidden.is_empty(), "taken back");
+    assert!(turned_off(&settings(cx)).is_empty(), "taken back");
 }
 
 /// The rows of a file's menu as the keyboard goes along them, each once: what each moves, and what
@@ -650,6 +650,9 @@ fn tab_stops_once_in_each_list_of_the_menu_order(cx: &mut TestAppContext) {
 fn the_menu_order_lists_are_walked_with_the_arrows_and_space(cx: &mut TestAppContext) {
     use crate::explorer::MenuOwner;
     let cx = menu_order_page(cx);
+    // Nothing in the box at first.
+    change(cx, |s| s.menu_hidden.clear());
+    refresh(cx);
     let stops = menu_stops(cx);
     let names: Vec<String> = stops.iter().map(|(_, label)| label.clone()).collect();
     let last = names.len() - 1;
@@ -711,21 +714,21 @@ fn the_menu_order_lists_are_walked_with_the_arrows_and_space(cx: &mut TestAppCon
         .map(|(_, label)| label.clone());
     on_row(cx, "menu-editor entry shelf");
     cx.simulate_keystrokes("space");
-    assert_eq!(settings(cx).menu_hidden, ["shelf"]);
+    assert_eq!(turned_off(&settings(cx)), ["shelf"]);
     assert_eq!(reads(cx), next, "on to the next row");
     assert!(told(cx, &t!("menuorder.hidden")));
 
     // In the box: back into the menu, the keyboard going with it, the box being empty now.
     on_row(cx, "menu-editor hidden shelf");
     cx.simulate_keystrokes("space");
-    assert!(settings(cx).menu_hidden.is_empty(), "shown again");
+    assert!(turned_off(&settings(cx)).is_empty(), "shown again");
     assert_eq!(reads(cx).as_deref(), Some(names[shelf].as_str()));
     assert!(told(cx, &t!("menuorder.shown")));
 
     // Open is always shown.
     on_row(cx, "menu-editor entry open");
     cx.simulate_keystrokes("space");
-    assert!(settings(cx).menu_hidden.is_empty());
+    assert!(turned_off(&settings(cx)).is_empty());
     assert_eq!(
         reads(cx).as_deref(),
         Some(names[open].as_str()),
@@ -791,7 +794,7 @@ fn the_icon_rows_buttons_take_the_keyboard(cx: &mut TestAppContext) {
 
     // Cut, Copy, Rename and Delete stay in the menu.
     cx.simulate_keystrokes("space");
-    assert!(settings(cx).menu_hidden.is_empty());
+    assert!(turned_off(&settings(cx)).is_empty());
     assert!(told(cx, &t!("menuorder.always_shown")));
 }
 

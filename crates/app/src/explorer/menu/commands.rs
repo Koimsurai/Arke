@@ -324,6 +324,7 @@ impl Explorer {
                 }
                 self.open_properties(targets, cx);
             }
+            C::Checksums => self.open_checksums(targets, cx),
             // Windows' "Choose another app" dialog, with "Always", as Explorer opens it.
             C::ChooseApp => {
                 if let Some((path, false)) = targets.first().cloned() {
@@ -715,6 +716,20 @@ impl Explorer {
     /// and read their pictures, which means downloading them. Of items in an archive it shows what
     /// the archive says (`properties/archived.rs`).
     pub(crate) fn open_properties(&self, targets: Vec<(PathBuf, bool)>, cx: &mut Context<Self>) {
+        self.open_properties_at(targets, false, cx);
+    }
+
+    /// "Checksums": the Properties window of `targets`, at their checksums.
+    fn open_checksums(&self, targets: Vec<(PathBuf, bool)>, cx: &mut Context<Self>) {
+        self.open_properties_at(targets, true, cx);
+    }
+
+    fn open_properties_at(
+        &self,
+        targets: Vec<(PathBuf, bool)>,
+        checksums: bool,
+        cx: &mut Context<Self>,
+    ) {
         let outside = |path: &PathBuf| off_disk(path) && !in_archive(path);
         if targets.iter().any(|(path, _)| outside(path)) {
             return;
@@ -722,7 +737,10 @@ impl Explorer {
         let services = self.services.clone();
         // Opened once the menu or key press that asked for it is done with this window.
         cx.defer(move |cx| {
-            crate::properties::open(services, targets, cx);
+            let opened = crate::properties::open(services, targets, cx);
+            if let Some(window) = opened.filter(|_| checksums) {
+                let _ = window.update(cx, |properties, _, cx| properties.start_at_hashes(cx));
+            }
         });
     }
 }

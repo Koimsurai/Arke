@@ -138,13 +138,13 @@ fn items_are_dragged_out_of_more_options_and_back(cx: &mut TestAppContext) {
     on_row(cx, "menu-editor item Print");
     cx.simulate_keystrokes("delete");
     refresh(cx);
-    assert!(settings(cx).menu_hidden.is_empty());
+    assert!(turned_off(&settings(cx)).is_empty());
     assert!(told(cx, &t!("menuorder.always_shown")));
     click(cx, "menu-editor-pin item Print");
     let from = drawn(cx, "menu-editor pin Print");
     let tray = drawn(cx, "menu-editor-hidden");
     drag(cx, from, tray);
-    assert_eq!(settings(cx).menu_hidden, ["item:Print"]);
+    assert_eq!(turned_off(&settings(cx)), ["item:Print"]);
 }
 
 /// Right or Enter on "More options" goes into its list, Enter on an item pins it and on a pinned

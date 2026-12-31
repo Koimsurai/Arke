@@ -5607,6 +5607,192 @@ props.hash_copy:
   uk: Копіювати
   sk: Kopírovať
   cs: Kopírovat
+props.hashes:
+  en: Checksums
+  zh-TW: 雜湊值
+  zh-CN: 哈希值
+  de: Prüfsummen
+  es: Sumas de comprobación
+  pt-BR: Somas de verificação
+  ja: ハッシュ値
+  ru: "Контрольные суммы"
+  fr: "Sommes de contrôle"
+  ko: "해시 값"
+  th: "ค่าแฮช"
+  vi: Mã băm
+  it: Checksum
+  pl: Sumy kontrolne
+  uk: Контрольні суми
+  sk: Kontrolné súčty
+  cs: Kontrolní součty
+props.hash_copy_all:
+  en: Copy all
+  zh-TW: 全部複製
+  zh-CN: 全部复制
+  de: Alle kopieren
+  es: Copiar todo
+  pt-BR: Copiar tudo
+  ja: すべてコピー
+  ru: "Копировать все"
+  fr: "Tout copier"
+  ko: "모두 복사"
+  th: "คัดลอกทั้งหมด"
+  vi: Sao chép tất cả
+  it: Copia tutto
+  pl: Kopiuj wszystko
+  uk: Копіювати все
+  sk: Kopírovať všetko
+  cs: Kopírovat vše
+# Several files' checksums, under their list: how many are worked out.
+props.hash_progress:
+  en: "%{done} of %{total}"
+  zh-TW: "%{done} / %{total}"
+  zh-CN: "%{done} / %{total}"
+  de: "%{done} von %{total}"
+  es: "%{done} de %{total}"
+  pt-BR: "%{done} de %{total}"
+  ja: "%{done} / %{total}"
+  ru: "%{done} из %{total}"
+  fr: "%{done} sur %{total}"
+  ko: "%{done} / %{total}"
+  th: "%{done} จาก %{total}"
+  vi: "%{done} / %{total}"
+  it: "%{done} di %{total}"
+  pl: "%{done} z %{total}"
+  uk: "%{done} із %{total}"
+  sk: "%{done} z %{total}"
+  cs: "%{done} z %{total}"
+# In place of a checksum that waits for another one to be worked out first.
+props.hash_waiting:
+  en: Waiting
+  zh-TW: 等待中
+  zh-CN: 等待中
+  de: Wartet
+  es: En espera
+  pt-BR: Aguardando
+  ja: 待機中
+  ru: "Ожидание"
+  fr: "En attente"
+  ko: "대기 중"
+  th: "กำลังรอ"
+  vi: Đang chờ
+  it: In attesa
+  pl: Oczekiwanie
+  uk: Очікування
+  sk: Čaká sa
+  cs: Čeká se
+# Label of the box for the checksum the file should have.
+props.hash_compare:
+  en: Compare
+  zh-TW: 比對
+  zh-CN: 比对
+  de: Vergleichen
+  es: Comparar
+  pt-BR: Comparar
+  ja: 比較
+  ru: "Сравнить"
+  fr: "Comparer"
+  ko: "비교"
+  th: "เปรียบเทียบ"
+  vi: So sánh
+  it: Confronta
+  pl: Porównaj
+  uk: Порівняти
+  sk: Porovnať
+  cs: Porovnat
+# In that box while it is empty.
+props.hash_paste:
+  en: Paste the value you were given
+  zh-TW: 貼上別人給的值
+  zh-CN: 粘贴别人给的值
+  de: Erhaltenen Wert einfügen
+  es: Pegue el valor que le dieron
+  pt-BR: Cole o valor que você recebeu
+  ja: 受け取った値を貼り付け
+  ru: "Вставьте полученное значение"
+  fr: "Collez la valeur reçue"
+  ko: "받은 값을 붙여넣으세요"
+  th: "วางค่าที่ได้รับมา"
+  vi: Dán giá trị bạn nhận được
+  it: Incolla il valore ricevuto
+  pl: Wklej otrzymaną wartość
+  uk: Вставте отримане значення
+  sk: Vložte hodnotu, ktorú ste dostali
+  cs: Vložte hodnotu, kterou jste dostali
+props.hash_same:
+  en: It matches
+  zh-TW: 相符
+  zh-CN: 一致
+  de: Stimmt überein
+  es: Coincide
+  pt-BR: Corresponde
+  ja: 一致しています
+  ru: "Совпадает"
+  fr: "Elle correspond"
+  ko: "일치합니다"
+  th: "ตรงกัน"
+  vi: Trùng khớp
+  it: Corrisponde
+  pl: Zgadza się
+  uk: Збігається
+  sk: Zhoduje sa
+  cs: Shoduje se
+props.hash_different:
+  en: "It doesn't match: the file's contents are different"
+  zh-TW: 不相符，檔案內容不一樣
+  zh-CN: 不一致，文件内容不一样
+  de: "Stimmt nicht überein: Der Inhalt der Datei ist ein anderer"
+  es: "No coincide: el contenido del archivo es distinto"
+  pt-BR: "Não corresponde: o conteúdo do arquivo é diferente"
+  ja: 一致しません。ファイルの内容が違います
+  ru: "Не совпадает: содержимое файла другое"
+  fr: "Elle ne correspond pas : le contenu du fichier est différent"
+  ko: "일치하지 않습니다. 파일 내용이 다릅니다"
+  th: "ไม่ตรงกัน เนื้อหาของไฟล์ต่างกัน"
+  vi: Không khớp, nội dung tệp khác
+  it: "Non corrisponde: il contenuto del file è diverso"
+  pl: "Nie zgadza się: zawartość pliku jest inna"
+  uk: "Не збігається: вміст файлу інший"
+  sk: "Nezhoduje sa: obsah súboru je iný"
+  cs: "Neshoduje se: obsah souboru je jiný"
+# The text in the box is none of the checksums offered.
+props.hash_unknown:
+  en: This is not a SHA-256, SHA-1, MD5 or CRC32 value
+  zh-TW: 這不是 SHA-256、SHA-1、MD5 或 CRC32 的值
+  zh-CN: 这不是 SHA-256、SHA-1、MD5 或 CRC32 的值
+  de: Das ist kein SHA-256-, SHA-1-, MD5- oder CRC32-Wert
+  es: No es un valor SHA-256, SHA-1, MD5 ni CRC32
+  pt-BR: Não é um valor SHA-256, SHA-1, MD5 ou CRC32
+  ja: SHA-256、SHA-1、MD5、CRC32 の値ではありません
+  ru: "Это не значение SHA-256, SHA-1, MD5 или CRC32"
+  fr: "Ce n'est pas une valeur SHA-256, SHA-1, MD5 ou CRC32"
+  ko: "SHA-256, SHA-1, MD5, CRC32 값이 아닙니다"
+  th: "ค่านี้ไม่ใช่ SHA-256, SHA-1, MD5 หรือ CRC32"
+  vi: Đây không phải là giá trị SHA-256, SHA-1, MD5 hoặc CRC32
+  it: Non è un valore SHA-256, SHA-1, MD5 o CRC32
+  pl: To nie jest wartość SHA-256, SHA-1, MD5 ani CRC32
+  uk: Це не значення SHA-256, SHA-1, MD5 або CRC32
+  sk: Toto nie je hodnota SHA-256, SHA-1, MD5 ani CRC32
+  cs: Toto není hodnota SHA-256, SHA-1, MD5 ani CRC32
+# After the checksum of a file that another of the files selected has too: their contents are equal.
+props.hash_mark_same:
+  en: Same
+  zh-TW: 相同
+  zh-CN: 相同
+  de: Gleich
+  es: Igual
+  pt-BR: Igual
+  ja: 同じ
+  ru: "Одинаковые"
+  fr: "Identique"
+  ko: "같음"
+  th: "เหมือนกัน"
+  vi: Giống nhau
+  it: Uguale
+  pl: Takie same
+  uk: Однакові
+  sk: Rovnaké
+  cs: Stejné
 props.cancel:
   en: Cancel
   zh-TW: 取消

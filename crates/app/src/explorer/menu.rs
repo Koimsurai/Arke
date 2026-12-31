@@ -282,6 +282,8 @@ pub(crate) enum MenuCommand {
     /// Windows Properties dialog, opened in the menu process so third-party property sheets stay
     /// out of Arke.
     Properties,
+    /// Files: their Properties window, at the checksums.
+    Checksums,
     /// Open with the nth app the user added (see [`open_with_list`]).
     OpenWith(usize),
     /// A file's "Open with" submenu: open with the nth app Windows offers for its type, as read

@@ -1463,7 +1463,7 @@ fn title_row(
     weak: &WeakEntity<SettingsPanel>,
     cx: &mut Context<SettingsPanel>,
 ) -> AnyElement {
-    let changed = !(s.menu_layout.is_empty() && s.menu_hidden.is_empty());
+    let changed = !s.menu_layout.is_empty() || s.menu_hidden != menu_layout::hidden_at_first();
     let reset = {
         let weak = weak.clone();
         Button::new("menu-editor-reset", t!("menupref.reset").into_owned())
@@ -1474,7 +1474,7 @@ fn title_row(
             .on_click(move |_: &ClickEvent, _, cx: &mut App| {
                 edit(&weak, cx, |s, _| {
                     s.menu_layout.clear();
-                    s.menu_hidden.clear();
+                    s.menu_hidden = menu_layout::hidden_at_first();
                     None
                 });
             })
@@ -3246,6 +3246,7 @@ mod tests {
     fn the_box_takes_what_can_go() {
         let mut s = Settings {
             menu_pinned: vec!["Alpha".into()],
+            menu_hidden: Vec::new(),
             ..Settings::default()
         };
         let file = MenuKind::File;
@@ -3280,6 +3281,7 @@ mod tests {
         remember("Directory", None, items(), true);
         let mut s = Settings {
             expand_more_options: true,
+            menu_hidden: Vec::new(),
             ..Settings::default()
         };
         let (file, folder) = (MenuKind::File, MenuKind::Folder);

@@ -1402,7 +1402,8 @@ pub(crate) struct Settings {
     /// Notification area icon while running in the background.
     pub(crate) tray_icon: bool,
     /// Arke context menu entries turned off (keys from `menu_layout::ENTRIES`), and other programs'
-    /// items left out of the main menu (`menu_layout::hidden_item`). What isn't known is kept.
+    /// items left out of the main menu (`menu_layout::hidden_item`). What isn't known is kept. A
+    /// few are off from the start (`menu_layout::hidden_at_first`).
     pub(crate) menu_hidden: Vec<String>,
     /// Arke context menu entries in the order Arke 0.13 and earlier let them be dragged to (keys
     /// from `menu_order::DEFAULT`), empty for the built-in order (#263). Read only to make
@@ -1654,7 +1655,7 @@ impl Default for Settings {
             kib_sizes: false,
             kb_sizes: false,
             tray_icon: true,
-            menu_hidden: Vec::new(),
+            menu_hidden: crate::menu_layout::hidden_at_first(),
             menu_order: Vec::new(),
             menu_layout: Vec::new(),
             menu_pinned: Vec::new(),
@@ -4345,9 +4346,30 @@ mod tests {
         assert_eq!(new.menu_layout, ["open"]);
         // "Compress" turned off took the extract rows with it; now they are two.
         let old = read(br#"{"version": 2, "menu_hidden": ["archive"]}"#);
-        assert_eq!(old.menu_hidden, ["archive", "extract"]);
+        assert_eq!(old.menu_hidden, ["archive", "extract", "hash"]);
         let new = read(br#"{"version": 3, "menu_hidden": ["archive"]}"#);
-        assert_eq!(new.menu_hidden, ["archive"]);
+        assert_eq!(new.menu_hidden, ["archive", "hash"]);
+    }
+
+    /// A menu entry that is off until it is turned on is off in an older version's file too, and
+    /// one turned on since stays on.
+    #[test]
+    fn entries_off_at_first_are_off_in_older_files() {
+        let read =
+            |json: &str| parse_settings(json.as_bytes(), Path::new("settings.json")).unwrap();
+        assert_eq!(Settings::default().menu_hidden, ["hash"]);
+        for old in [
+            r#"{"version": 4, "menu_hidden": []}"#,
+            r#"{"version": 4, "menu_hidden": ["hash"]}"#,
+            r#"{"version": 4}"#,
+        ] {
+            assert_eq!(read(old).menu_hidden, ["hash"], "{old}");
+        }
+        assert!(
+            read(r#"{"version": 5, "menu_hidden": []}"#)
+                .menu_hidden
+                .is_empty()
+        );
     }
 
     /// Thumbnails on network locations are on by default, and a file written while they were off

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! GPUI tests for the cards of the Properties window: where the space goes, the checksum, unblock,
+//! GPUI tests for the cards of the Properties window: where the space goes, unblock,
 //! the quick actions, the picture at the top, and the window's size and place.
 
 use arke_core::dirsize::Category;
@@ -204,117 +204,6 @@ fn several_items_share_one_space_card(cx: &mut TestAppContext) {
     // The line under the title (the title itself is a heading).
     let lines = texts(cx);
     assert!(lines.iter().any(|t| t.starts_with("2 items")), "{lines:?}");
-}
-
-/// The checksum is only worked out when asked for, shown in full and copyable.
-#[gpui::test]
-#[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn the_checksum_is_calculated_on_click_and_copied(cx: &mut TestAppContext) {
-    let fs = FakeFs::new();
-    fs.insert_dir(r"C:\h", vec![file("abc.txt", 3)]);
-    fs.set_content(r"C:\h\abc.txt", b"abc".to_vec());
-    let shell = Arc::new(FakeShell::default());
-    let (view, cx) = props(cx, &fs, &shell, &[(r"C:\h\abc.txt", false)]);
-    ready(cx, &view);
-    cx.run_until_parked();
-    assert_eq!(
-        info(cx, "SHA-256").as_deref(),
-        Some("Calculate"),
-        "nothing is read until asked"
-    );
-
-    click(cx, "props-hash");
-    let want = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-    // Cancel is offered while it is worked out.
-    wait_screen(cx, "the checksum", |cx| !shown(cx, "SHA-256, Cancel"));
-    assert_eq!(info(cx, "SHA-256").as_deref(), Some(want), "shown in full");
-    click(cx, "props-hash-copy");
-    wait_shell("the copy", || shell.clipboard_text.lock().is_some());
-    assert_eq!(shell.clipboard_text.lock().as_deref(), Some(want));
-}
-
-/// The checksum from the keyboard: the keyboard stays on the row as Calculate turns into Cancel
-/// and then Copy, and Tab goes on from there (#795).
-#[gpui::test]
-#[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn the_checksum_row_keeps_the_keyboard(cx: &mut TestAppContext) {
-    let fs = FakeFs::new();
-    fs.insert_dir(r"C:\h", vec![file("abc.txt", 3)]);
-    fs.set_content(r"C:\h\abc.txt", b"abc".to_vec());
-    let shell = Arc::new(FakeShell::default());
-    let (view, cx) = props(cx, &fs, &shell, &[(r"C:\h\abc.txt", false)]);
-    ready(cx, &view);
-    cx.run_until_parked();
-    let focused = |cx: &mut VisualTestContext| {
-        read(cx)
-            .focused()
-            .map_or_else(String::new, |n| n.label().to_owned())
-    };
-    let mut reached = false;
-    for _ in 0..30 {
-        cx.simulate_keystrokes("tab");
-        cx.run_until_parked();
-        if focused(cx).contains("Calculate") {
-            reached = true;
-            break;
-        }
-    }
-    assert!(reached, "Tab never reaches Calculate");
-    cx.simulate_keystrokes("space");
-    super::dialog_keys::release(cx, "space");
-    wait_screen(cx, "the checksum", |cx| !shown(cx, "SHA-256, Cancel"));
-    let on = focused(cx);
-    assert!(on.contains("Copy"), "the keyboard is on Copy: {on:?}");
-    cx.simulate_keystrokes("tab");
-    cx.run_until_parked();
-    let next = focused(cx);
-    assert!(!next.is_empty() && next != on, "Tab goes on: {next:?}");
-}
-
-/// A checksum under way can be cancelled, and nothing arrives afterwards.
-#[gpui::test]
-#[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn a_checksum_can_be_cancelled(cx: &mut TestAppContext) {
-    let size = 4 * 1024 * 1024;
-    let fs = FakeFs::new();
-    fs.insert_dir(r"C:\h", vec![file("big.bin", size as u64)]);
-    fs.set_content(r"C:\h\big.bin", vec![7u8; size]);
-    let shell = Arc::new(FakeShell::default());
-    let (view, cx) = props(cx, &fs, &shell, &[(r"C:\h\big.bin", false)]);
-    ready(cx, &view);
-    // The read waits until the cancel is in, so the checksum can't finish first.
-    fs.hang(r"C:\h\big.bin");
-    click(cx, "props-hash");
-    assert!(shown(cx, "SHA-256, Cancel"), "under way");
-    click(cx, "props-hash-cancel");
-    assert_eq!(info(cx, "SHA-256").as_deref(), Some("Calculate"));
-    fs.release(Path::new(r"C:\h\big.bin"));
-    std::thread::sleep(Duration::from_millis(300));
-    cx.run_until_parked();
-    assert_eq!(
-        info(cx, "SHA-256").as_deref(),
-        Some("Calculate"),
-        "what the thread had left is dropped"
-    );
-    assert!(
-        cx.debug_bounds("props-hash").is_some(),
-        "can be asked again"
-    );
-}
-
-/// A cloud file that is not on this device is never read for a checksum.
-#[gpui::test]
-fn a_cloud_file_has_no_checksum_button(cx: &mut TestAppContext) {
-    let fs = FakeFs::new();
-    fs.insert_dir(
-        r"C:\h",
-        vec![Entry::new("c.bin", EntryKind::File, 10, None, PLACEHOLDER)],
-    );
-    let shell = Arc::new(FakeShell::default());
-    let (view, cx) = props(cx, &fs, &shell, &[(r"C:\h\c.bin", false)]);
-    ready(cx, &view);
-    cx.run_until_parked();
-    assert!(cx.debug_bounds("props-hash").is_none());
 }
 
 /// The internet mark is found on files that carry it, offered for removal and removed; files

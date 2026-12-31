@@ -107,6 +107,7 @@ pub mod archive_path;
 pub mod archive_service;
 #[cfg(windows)]
 pub mod at;
+pub mod checksum;
 pub mod collate;
 pub mod compare;
 pub mod content;

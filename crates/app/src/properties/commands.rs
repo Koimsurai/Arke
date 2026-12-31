@@ -2,20 +2,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! What the window does when asked: the attribute check boxes, the quick actions, the checksum
-//! and closing. Renaming is in `rename.rs`.
+//! What the window does when asked: the attribute check boxes, the quick actions and closing.
+//! Renaming is in `rename.rs`, checksums in `hashes.rs`.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 
 use arke_core::EntryKind;
 use arke_core::path::JoinName as _;
 use arke_core::takeover::Target;
 use gpui::{App, Context, Window};
 
-use super::hash::hash_file;
-use super::{CloseProperties, Counting, HashState, Msg, Properties, Tri};
+use super::{CloseProperties, Counting, Msg, Properties, Tri};
 use crate::explorer::{Explorer, spawn_thread};
 use crate::settings::SettingsStore;
 
@@ -257,47 +256,6 @@ impl Properties {
         cx.notify();
     }
 
-    /// Starts the SHA-256 of the file. Reads it in pieces, so it can be cancelled.
-    pub(crate) fn start_hash(&mut self, cx: &mut Context<Self>) {
-        let Some(row) = self
-            .single()
-            .filter(|r| !r.entry.is_dir_like() && !r.entry.is_cloud_placeholder())
-        else {
-            return;
-        };
-        if matches!(self.hash, HashState::Running(_)) {
-            return;
-        }
-        let path = row.path.clone();
-        let total = row.entry.size;
-        let fs = Arc::clone(&self.services.fs);
-        let tx = self.tx.clone();
-        self.hash_cancel.store(true, Ordering::Relaxed);
-        let cancel = Arc::new(AtomicBool::new(false));
-        self.hash_cancel = Arc::clone(&cancel);
-        self.hash = HashState::Running(0);
-        spawn_thread("properties-hash", move || {
-            let state = match hash_file(&*fs, &path, total, &cancel, &mut |percent| {
-                let _ = tx.send(Msg::Hash(HashState::Running(percent)));
-            }) {
-                Ok(Some(hex)) => HashState::Done(hex),
-                // Cancelled: the window already knows.
-                Ok(None) => return,
-                Err(err) => HashState::Failed(err.to_string()),
-            };
-            let _ = tx.send(Msg::Hash(state));
-        });
-        cx.notify();
-    }
-
-    pub(crate) fn cancel_hash(&mut self, cx: &mut Context<Self>) {
-        self.hash_cancel.store(true, Ordering::Relaxed);
-        if matches!(self.hash, HashState::Running(_)) {
-            self.hash = HashState::Idle;
-        }
-        cx.notify();
-    }
-
     pub(super) fn close(
         &mut self,
         _: &CloseProperties,
@@ -310,7 +268,7 @@ impl Properties {
     /// Closes the window; a folder still being counted stops with it.
     pub(super) fn close_window(&self, window: &mut Window) {
         self.cancel.store(true, Ordering::Relaxed);
-        self.hash_cancel.store(true, Ordering::Relaxed);
+        self.hashes.stop();
         window.remove_window();
     }
 }

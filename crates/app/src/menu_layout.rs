@@ -119,7 +119,7 @@ pub(crate) fn item_of(hidden: &str) -> Option<&str> {
 /// they fit, in groups as there. It draws none of the others just as built; what a layout lacks is
 /// added by it. Only lines every menu with the rows around them has are in it: the one below the
 /// cloud's rows comes with them (`part_cloud_items`).
-pub(crate) const DEFAULT: [&str; 59] = [
+pub(crate) const DEFAULT: [&str; 60] = [
     "icon:cut",
     "icon:copy",
     "icon:rename",
@@ -174,12 +174,21 @@ pub(crate) const DEFAULT: [&str; 59] = [
     "copy_path",
     "relative_path",
     "reveal",
+    "hash",
     "properties",
     LINE,
     "more_options",
     LINE,
     "remove_recent",
 ];
+
+/// The entries that are off until they are turned on in Settings, being of use to few.
+const HIDDEN_AT_FIRST: [&str; 1] = ["hash"];
+
+/// `Settings::menu_hidden` as it is before anything is changed.
+pub(crate) fn hidden_at_first() -> Vec<String> {
+    HIDDEN_AT_FIRST.map(str::to_owned).into()
+}
 
 /// One place of the layout.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1472,7 +1481,7 @@ mod tests {
              - extract - set_background - import_settings - archive move_new_folder \
              batch_rename - panes - new_window open_split paste_into target open_with pin move_place move_group \
              rename_place hide_place disconnect eject format cleanup search_network forget secure terminal tags shelf cloud \
-             copy_path relative_path reveal properties - pin:A more_options - remove_recent"
+             copy_path relative_path reveal hash properties - pin:A more_options - remove_recent"
         );
         let built: Vec<&str> = BACKGROUND.iter().map(|(label, _)| *label).collect();
         assert_eq!(arranged(&BACKGROUND, &Plan::of(&layout)), built);

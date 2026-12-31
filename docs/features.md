@@ -368,10 +368,15 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   downloads, with its name and its mark of the web, not as a link, as in File Explorer.
 - Pasting a picture or text makes a new file of it.
 - A Properties window of its own (Alt+Enter): sizes, where a folder's space goes, attributes, the app
-  a file opens with, SHA-256, unblocking downloaded files, and whether a folder is shared on the
+  a file opens with, checksums, unblocking downloaded files, and whether a folder is shared on the
   network, with Windows' window for sharing it. Windows' own is one click away. A whole
   drive is counted in seconds, from the search index or, with the search service, from the drive's
   file table the way WizTree does.
+- Checksums in the Properties window: SHA-256, SHA-1, MD5 and CRC32, each worked out when you ask for
+  it. Paste the value a site gives and Arke tells which of them it is and whether the file matches.
+  With several files selected they are listed one below the other, the same ones marked, and copied
+  all at once. "Checksums" in the menu of files goes straight there; it is off until you turn it on
+  in Settings › Context menu › Customize menu order.
 
 ## Places
 

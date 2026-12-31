@@ -11,8 +11,8 @@
 //!   is written over but a file the user chose to replace, and a name taken after that is
 //!   refused.
 //! - Deleting on a server is permanent (the explorer confirms first); there is no undo.
-//! - Opening downloads to the cache under `%TEMP%` and opens that copy. Changes to it are not
-//!   uploaded back.
+//! - Opening downloads to the cache under `%TEMP%` and opens that copy. What a program saves in
+//!   it goes back to the server (`send_back` here, `save_back.rs` for when; not to a phone).
 //! - Shell-only features (context menu extensions, Explorer, terminals, shortcuts, icons read
 //!   from the file) answer "not available" for remote paths.
 //! - Phones and other portable devices go the same way, as far as each says it allows; what it
@@ -24,10 +24,12 @@
 
 mod archive_ops;
 mod phone;
+mod send_back;
 mod unpack;
 
 pub(crate) use archive_ops::barred;
 pub(crate) use phone::{device_allows, phone_access};
+pub(crate) use send_back::{Sent, Taken, send_back};
 pub(crate) use unpack::{Staged, start as start_archives};
 
 use std::collections::{HashMap, HashSet};
@@ -388,6 +390,19 @@ fn put_remote(
         remotes.delete(url, &arke_remote::hub::NoProgress)?;
         return put(url);
     }
+    put_beside(remotes, url, |part| {
+        let whole = put(part)?;
+        remotes.keep_permissions(url, part);
+        Ok(whole)
+    })
+}
+
+/// Writes to a name beside the file at `url` with `put`, then puts that in its place.
+fn put_beside(
+    remotes: &Remotes,
+    url: &RemoteUrl,
+    put: impl FnOnce(&RemoteUrl) -> Result<bool, RemoteError>,
+) -> Result<bool, RemoteError> {
     let part = beside(url, "new")?;
     let result = put(&part).and_then(|whole| swap_in(remotes, &part, url).map(|()| whole));
     if result.is_err() {
@@ -1199,6 +1214,12 @@ pub(crate) fn start(
         transport,
         portable: system_portable(),
     });
+    if let Some(dir) = crate::paths::opened_dir() {
+        if let Err(e) = crate::paths::close_to_others(&dir) {
+            log::warn!("the folder for files opened from servers: {e}");
+        }
+        remotes.opened().keep_in(dir);
+    }
     remotes.set_name_encoding(crate::platform::sys::ansi_encoding());
     phone::keep_book(&remotes);
     let mut places = Vec::new();
@@ -1225,9 +1246,11 @@ pub(crate) fn start(
             }
         }
     }
-    let cache = remotes.cache_dir().to_path_buf();
+    let hub = Arc::clone(&remotes);
     crate::explorer::spawn_thread("remote-cache-prune", move || {
-        prune_cache(&cache, SystemTime::now());
+        let now = SystemTime::now();
+        prune_cache(hub.cache_dir(), now);
+        hub.opened().prune(now, CACHE_MAX_AGE, &in_use);
     });
     let (changed, folders) = flume::unbounded::<PathBuf>();
     if CHANGED.set(changed).is_ok() {
@@ -1245,15 +1268,8 @@ pub(crate) fn start(
 static CHANGED: std::sync::OnceLock<flume::Sender<PathBuf>> = std::sync::OnceLock::new();
 
 /// A remote folder changed outside Arke's own operations: a program moved cut items out of it
-/// (#529). Servers send no change notifications, so the panes showing it relist, as after an
-/// operation of Arke's. Any thread.
-#[cfg_attr(
-    not(windows),
-    expect(
-        dead_code,
-        reason = "virtual files for other programs are Windows only (#529)"
-    )
-)]
+/// (#529), or saved a file opened from it (#2920). Servers send no change notifications, so the
+/// panes showing it relist, as after an operation of Arke's. Any thread.
 pub(crate) fn changed_elsewhere(folder: PathBuf) {
     if let Some(changed) = CHANGED.get() {
         let _ = changed.send(folder);
@@ -1762,7 +1778,13 @@ impl Shell for RemoteShell {
     }
     fn open(&self, path: &Path, sort: Option<arke_core::SortSpec>) -> Result<(), ShellError> {
         if let Some(url) = remote(path) {
-            let local = self.remotes.fetch(&url, OPEN_MAX).map_err(|e| match e {
+            // A phone's file isn't sent back: many can't take one in the place of another.
+            let local = if url.scheme.is_mtp() {
+                self.remotes.fetch(&url, OPEN_MAX)
+            } else {
+                self.remotes.open_copy(&url, OPEN_MAX)
+            };
+            let local = local.map_err(|e| match e {
                 // The user is asked before it goes on there (#381, #1404).
                 RemoteError::Elsewhere(server) => ShellError::Elsewhere(server),
                 other => ShellError::from(std::io::Error::from(other)),

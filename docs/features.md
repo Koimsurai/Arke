@@ -387,6 +387,11 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   (`ftp://user:password@host`) signs in with it for the session, as File Explorer does, without
   the password showing anywhere. Mapped drives and network places can get names of their own,
   kept in Arke only.
+- A file opened from an SFTP, WebDAV or FTP server goes back there when the program saves it. If
+  the file on the server was changed since it was opened, Arke asks first: replace it, keep both,
+  or skip. What can't be sent (the server is offline, say) stays on this PC, and Arke says so with
+  a button to try again, also at the next start. A file opened from a phone is a copy, and Arke
+  says that instead.
 - A shared folder can be added as a network location without a drive letter (choose None in "Add
   network location"): it is kept as one of Windows' own network locations, listed under Network as
   "share on server", signed in with Windows' stored credentials, and still there after a restart.

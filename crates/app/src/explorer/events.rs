@@ -232,6 +232,12 @@ impl Explorer {
             } => self.handle_op_finished(verb, result, *follow, cx),
             AppEvent::ConflictAsk(ask) => self.handle_conflict_ask(ask, cx),
             AppEvent::BinAsk(ask) => self.handle_bin_ask(ask, cx),
+            AppEvent::NotSavedBack { text, sign_in } => {
+                self.error = Some(text);
+                // Signing in sends it, too.
+                self.error_action = Some(sign_in.map_or(ErrorAction::SaveBack, ErrorAction::Login));
+                cx.notify();
+            }
             AppEvent::Notice(Ok(msg)) => {
                 self.notice.text = Some(msg);
                 cx.notify();

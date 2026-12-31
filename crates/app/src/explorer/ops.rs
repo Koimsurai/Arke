@@ -2449,7 +2449,7 @@ impl Explorer {
     /// failure (not the user declining to run it as administrator).
     pub(crate) fn needs_user(event: &AppEvent) -> bool {
         match event {
-            AppEvent::ConflictAsk(_) | AppEvent::BinAsk(_) => true,
+            AppEvent::ConflictAsk(_) | AppEvent::BinAsk(_) | AppEvent::NotSavedBack { .. } => true,
             // Or what the user agreed to delete permanently is still to be.
             AppEvent::OpFinished { result, follow, .. } => {
                 (result.is_err() && !follow.refused) || !follow.purge.is_empty()
@@ -2508,7 +2508,11 @@ impl Explorer {
     /// `opened`: this window opened for it, so a failure also shows the operation list, which
     /// the new window's first folder doesn't clear like a toast.
     pub(crate) fn adopt(&mut self, event: AppEvent, opened: bool, cx: &mut Context<Self>) {
-        let failed = !matches!(event, AppEvent::ConflictAsk(_) | AppEvent::BinAsk(_));
+        // What wasn't saved back has ended already (`save_back.rs`).
+        let failed = !matches!(
+            event,
+            AppEvent::ConflictAsk(_) | AppEvent::BinAsk(_) | AppEvent::NotSavedBack { .. }
+        );
         let archive = match &event {
             AppEvent::ExtractDone { job, result, .. } => {
                 result.as_ref().err().map(|e| (*job, "op.extract", e))

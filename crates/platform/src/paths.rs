@@ -281,6 +281,12 @@ pub(crate) fn bin_usage_dir() -> Option<PathBuf> {
     local_file("bin-usage")
 }
 
+/// `opened` in the local folder: the copies of files opened from servers. What is saved in them
+/// may not be on the server yet, so they aren't in a folder that others clean up.
+pub fn opened_dir() -> Option<PathBuf> {
+    local_file("opened")
+}
+
 /// `remote`, where remote files are downloaded to: in Arke's temp folder on Windows, in the cache
 /// folder elsewhere. Always has a value (the temp folder falls back to the Windows folder; without
 /// a home folder it is in [`own_temp_path`]).
@@ -364,6 +370,7 @@ mod tests {
         if let Some(dir) = local_dir() {
             assert_eq!(log_file(), Some(dir.join("arke.log")));
             assert_eq!(bin_usage_dir(), Some(dir.join("bin-usage")));
+            assert_eq!(opened_dir(), Some(dir.join("opened")));
         } else {
             assert_eq!(log_file(), None);
         }

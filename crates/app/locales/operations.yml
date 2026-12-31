@@ -6788,6 +6788,132 @@ remote.opened_copy:
   uk: Це копія. Зміни в ній не зберігаються в початковому місці.
   sk: Toto je kópia. Zmeny v nej sa neukladajú na pôvodné miesto.
   cs: Toto je kopie. Změny v ní se neukládají na původní místo.
+op.save_back:
+  en: Save to the server
+  zh-TW: 存回伺服器
+  zh-CN: 保存回服务器
+  de: Auf dem Server speichern
+  es: Guardar en el servidor
+  pt-BR: Salvar no servidor
+  ja: サーバーに保存
+  ru: Сохранить на сервере
+  fr: Enregistrer sur le serveur
+  ko: 서버에 저장
+  th: บันทึกกลับไปยังเซิร์ฟเวอร์
+  vi: Lưu lên máy chủ
+  it: Salva sul server
+  pl: Zapisz na serwerze
+  uk: Зберегти на сервері
+  sk: Uložiť na server
+  cs: Uložit na server
+save_back.changed_title:
+  en: Changed on the server
+  zh-TW: 伺服器上的檔案已變更
+  zh-CN: 服务器上的文件已更改
+  de: Auf dem Server geändert
+  es: Modificado en el servidor
+  pt-BR: Alterado no servidor
+  ja: サーバー上のファイルが変更されています
+  ru: Файл на сервере изменён
+  fr: Modifié sur le serveur
+  ko: 서버의 파일이 변경됨
+  th: ไฟล์บนเซิร์ฟเวอร์มีการเปลี่ยนแปลง
+  vi: Tệp trên máy chủ đã thay đổi
+  it: Modificato sul server
+  pl: Zmieniono na serwerze
+  uk: Файл на сервері змінено
+  sk: Zmenené na serveri
+  cs: Změněno na serveru
+save_back.changed:
+  en: "“%{name}” in “%{dest}” was changed on the server after you opened it. Replace it with what you saved?"
+  zh-TW: 「%{dest}」裡的「%{name}」在你開啟之後，伺服器上那份被改過。要用你存檔的內容取代嗎？
+  zh-CN: “%{dest}”中的“%{name}”在你打开之后，服务器上的那份被改过。要用你保存的内容替换吗？
+  de: "„%{name}“ in „%{dest}“ wurde auf dem Server geändert, nachdem Sie die Datei geöffnet haben. Durch Ihre gespeicherte Fassung ersetzen?"
+  es: "“%{name}” en “%{dest}” se modificó en el servidor después de que usted lo abriera. ¿Reemplazarlo por lo que ha guardado?"
+  pt-BR: "“%{name}” em “%{dest}” foi alterado no servidor depois que você o abriu. Substituir pelo que você salvou?"
+  ja: 「%{dest}」の「%{name}」は、開いた後にサーバー上で変更されました。保存した内容で置き換えますか？
+  ru: Файл «%{name}» в «%{dest}» был изменён на сервере после того, как вы его открыли. Заменить его вашей сохранённой версией?
+  fr: "« %{name} » dans « %{dest} » a été modifié sur le serveur après que vous l'avez ouvert. Le remplacer par ce que vous avez enregistré ?"
+  ko: “%{dest}”의 “%{name}” 파일이 연 뒤에 서버에서 변경되었습니다. 저장한 내용으로 바꾸시겠습니까?
+  th: “%{name}” ใน “%{dest}” ถูกเปลี่ยนแปลงบนเซิร์ฟเวอร์หลังจากที่คุณเปิด ต้องการแทนที่ด้วยสิ่งที่คุณบันทึกหรือไม่
+  vi: “%{name}” trong “%{dest}” đã bị thay đổi trên máy chủ sau khi bạn mở. Thay thế bằng nội dung bạn đã lưu?
+  it: "“%{name}” in “%{dest}” è stato modificato sul server dopo che lo hai aperto. Sostituirlo con ciò che hai salvato?"
+  pl: "Plik „%{name}” w „%{dest}” został zmieniony na serwerze po jego otwarciu. Zastąpić go zapisaną wersją?"
+  uk: Файл «%{name}» у «%{dest}» було змінено на сервері після того, як ви його відкрили. Замінити його вашою збереженою версією?
+  sk: "Súbor „%{name}“ v „%{dest}“ sa na serveri zmenil po tom, ako ste ho otvorili. Nahradiť ho tým, čo ste uložili?"
+  cs: "Soubor „%{name}“ v „%{dest}“ se na serveru změnil poté, co jste ho otevřeli. Nahradit ho tím, co jste uložili?"
+save_back.failed_title:
+  en: Not saved to the server
+  zh-TW: 還沒存回伺服器
+  zh-CN: 还没保存回服务器
+  de: Nicht auf dem Server gespeichert
+  es: No se guardó en el servidor
+  pt-BR: Não foi salvo no servidor
+  ja: サーバーに保存されていません
+  ru: Не сохранено на сервере
+  fr: Non enregistré sur le serveur
+  ko: 서버에 저장되지 않음
+  th: ยังไม่ได้บันทึกกลับไปยังเซิร์ฟเวอร์
+  vi: Chưa lưu lên máy chủ
+  it: Non salvato sul server
+  pl: Nie zapisano na serwerze
+  uk: Не збережено на сервері
+  sk: Neuložené na serveri
+  cs: Neuloženo na serveru
+save_back.failed:
+  en: "“%{name}” isn't saved to the server yet: %{error}. Your changes are kept on this PC."
+  zh-TW: 「%{name}」還沒存回伺服器：%{error}。你的變更保留在這台電腦上。
+  zh-CN: “%{name}”还没保存回服务器：%{error}。你的更改保留在这台电脑上。
+  de: "„%{name}“ ist noch nicht auf dem Server gespeichert: %{error}. Ihre Änderungen bleiben auf diesem PC erhalten."
+  es: "“%{name}” aún no se ha guardado en el servidor: %{error}. Sus cambios se conservan en este equipo."
+  pt-BR: "“%{name}” ainda não foi salvo no servidor: %{error}. Suas alterações ficam guardadas neste PC."
+  ja: 「%{name}」はまだサーバーに保存されていません：%{error}。変更はこの PC に残っています。
+  ru: "«%{name}» ещё не сохранён на сервере: %{error}. Ваши изменения остаются на этом компьютере."
+  fr: "« %{name} » n'est pas encore enregistré sur le serveur : %{error}. Vos modifications sont conservées sur ce PC."
+  ko: "“%{name}” 파일이 아직 서버에 저장되지 않았습니다: %{error}. 변경한 내용은 이 PC에 보관됩니다."
+  th: "“%{name}” ยังไม่ได้บันทึกกลับไปยังเซิร์ฟเวอร์: %{error} การเปลี่ยนแปลงของคุณยังเก็บอยู่ในพีซีเครื่องนี้"
+  vi: "“%{name}” chưa được lưu lên máy chủ: %{error}. Các thay đổi của bạn được giữ trên PC này."
+  it: "“%{name}” non è ancora salvato sul server: %{error}. Le modifiche restano su questo PC."
+  pl: "Plik „%{name}” nie jest jeszcze zapisany na serwerze: %{error}. Zmiany są zachowane na tym komputerze."
+  uk: "«%{name}» ще не збережено на сервері: %{error}. Ваші зміни залишаються на цьому комп’ютері."
+  sk: "Súbor „%{name}“ ešte nie je uložený na serveri: %{error}. Vaše zmeny zostávajú v tomto počítači."
+  cs: "Soubor „%{name}“ ještě není uložený na serveru: %{error}. Vaše změny zůstávají v tomto počítači."
+save_back.unsent_one:
+  en: "What you saved in “%{name}” isn't on the server yet. Your changes are kept on this PC."
+  zh-TW: 你在「%{name}」存檔的內容還沒存回伺服器。變更保留在這台電腦上。
+  zh-CN: 你在“%{name}”中保存的内容还没保存回服务器。更改保留在这台电脑上。
+  de: "Was Sie in „%{name}“ gespeichert haben, ist noch nicht auf dem Server. Ihre Änderungen bleiben auf diesem PC erhalten."
+  es: "Lo que guardó en “%{name}” aún no está en el servidor. Sus cambios se conservan en este equipo."
+  pt-BR: "O que você salvou em “%{name}” ainda não está no servidor. Suas alterações ficam guardadas neste PC."
+  ja: 「%{name}」に保存した内容はまだサーバーにありません。変更はこの PC に残っています。
+  ru: Сохранённое в «%{name}» ещё не отправлено на сервер. Ваши изменения остаются на этом компьютере.
+  fr: "Ce que vous avez enregistré dans « %{name} » n'est pas encore sur le serveur. Vos modifications sont conservées sur ce PC."
+  ko: “%{name}”에 저장한 내용이 아직 서버에 없습니다. 변경한 내용은 이 PC에 보관됩니다.
+  th: สิ่งที่คุณบันทึกใน “%{name}” ยังไม่อยู่บนเซิร์ฟเวอร์ การเปลี่ยนแปลงของคุณยังเก็บอยู่ในพีซีเครื่องนี้
+  vi: Nội dung bạn đã lưu trong “%{name}” chưa có trên máy chủ. Các thay đổi của bạn được giữ trên PC này.
+  it: Ciò che hai salvato in “%{name}” non è ancora sul server. Le modifiche restano su questo PC.
+  pl: To, co zapisano w pliku „%{name}”, nie jest jeszcze na serwerze. Zmiany są zachowane na tym komputerze.
+  uk: Збережене у «%{name}» ще не надіслано на сервер. Ваші зміни залишаються на цьому комп’ютері.
+  sk: To, čo ste uložili v súbore „%{name}“, ešte nie je na serveri. Vaše zmeny zostávajú v tomto počítači.
+  cs: To, co jste uložili v souboru „%{name}“, ještě není na serveru. Vaše změny zůstávají v tomto počítači.
+save_back.unsent_other:
+  en: "What you saved in %{count} files isn't on their server yet. Your changes are kept on this PC."
+  zh-TW: 你在 %{count} 個檔案存檔的內容還沒存回伺服器。變更保留在這台電腦上。
+  zh-CN: 你在 %{count} 个文件中保存的内容还没保存回服务器。更改保留在这台电脑上。
+  de: Was Sie in %{count} Dateien gespeichert haben, ist noch nicht auf dem Server. Ihre Änderungen bleiben auf diesem PC erhalten.
+  es: Lo que guardó en %{count} archivos aún no está en el servidor. Sus cambios se conservan en este equipo.
+  pt-BR: O que você salvou em %{count} arquivos ainda não está no servidor. Suas alterações ficam guardadas neste PC.
+  ja: "%{count} 個のファイルに保存した内容はまだサーバーにありません。変更はこの PC に残っています。"
+  ru: "Сохранённое в файлах (%{count}) ещё не отправлено на сервер. Ваши изменения остаются на этом компьютере."
+  fr: "Ce que vous avez enregistré dans %{count} fichiers n'est pas encore sur le serveur. Vos modifications sont conservées sur ce PC."
+  ko: 파일 %{count}개에 저장한 내용이 아직 서버에 없습니다. 변경한 내용은 이 PC에 보관됩니다.
+  th: สิ่งที่คุณบันทึกใน %{count} ไฟล์ยังไม่อยู่บนเซิร์ฟเวอร์ การเปลี่ยนแปลงของคุณยังเก็บอยู่ในพีซีเครื่องนี้
+  vi: Nội dung bạn đã lưu trong %{count} tệp chưa có trên máy chủ. Các thay đổi của bạn được giữ trên PC này.
+  it: Ciò che hai salvato in %{count} file non è ancora sul server. Le modifiche restano su questo PC.
+  pl: "To, co zapisano w plikach (%{count}), nie jest jeszcze na serwerze. Zmiany są zachowane na tym komputerze."
+  uk: "Збережене у файлах (%{count}) ще не надіслано на сервер. Ваші зміни залишаються на цьому комп’ютері."
+  sk: "To, čo ste uložili v súboroch (%{count}), ešte nie je na serveri. Vaše zmeny zostávajú v tomto počítači."
+  cs: "To, co jste uložili v souborech (%{count}), ještě není na serveru. Vaše změny zůstávají v tomto počítači."
 error.menu_command_failed:
   en: 'The command didn''t run: %{error}'
   zh-TW: 這個指令沒有執行成功：%{error}

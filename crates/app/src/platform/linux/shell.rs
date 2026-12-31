@@ -265,10 +265,11 @@ pub(crate) fn open_in_other_file_manager(uri: &str) -> bool {
 /// thread.
 fn note_opened(entry: &DesktopEntry, files: &[PathBuf]) {
     let db = MimeDb::system();
-    let own = [
+    let mut own = vec![
         crate::paths::own_temp_path(),
         crate::paths::remote_cache_dir(),
     ];
+    own.extend(crate::paths::opened_dir());
     for path in files.iter().filter(|p| records_as_recent(p, &own)) {
         if let Err(err) = arke_platform::linux::recent::add(path, &db.type_of(path), &entry.exec) {
             log::debug!("recent files: {} not added: {err}", path.display());

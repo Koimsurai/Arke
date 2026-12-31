@@ -666,6 +666,32 @@ impl SftpConn {
             .map_err(sftp_error)
     }
 
+    /// Where the item at `path` really is, every link on the way followed.
+    pub(crate) async fn real_path(&self, path: &str) -> RemoteResult<String> {
+        self.sftp.canonicalize(path).await.map_err(sftp_error)
+    }
+
+    /// Gives the file at `to` the permissions of the one at `from`, where the server says them.
+    /// Whether both belong to the same user and group, as far as the server says.
+    pub(crate) async fn copy_permissions(&self, from: &str, to: &str) -> RemoteResult<bool> {
+        /// What `chmod` sets; the rest of the number says what kind of item it is.
+        const MODE: u32 = 0o7777;
+        let old = self.sftp.metadata(from).await.map_err(sftp_error)?;
+        let new = self.sftp.metadata(to).await.map_err(sftp_error)?;
+        let mode = |meta: &russh_sftp::client::fs::Metadata| meta.permissions.map(|p| p & MODE);
+        if let Some(wanted) = mode(&old).filter(|wanted| mode(&new) != Some(*wanted)) {
+            let wanted = russh_sftp::client::fs::Metadata {
+                permissions: Some(wanted),
+                ..russh_sftp::client::fs::Metadata::empty()
+            };
+            self.sftp
+                .set_metadata(to, wanted)
+                .await
+                .map_err(sftp_error)?;
+        }
+        Ok((old.uid, old.gid) == (new.uid, new.gid))
+    }
+
     /// Up to `len` bytes from the start.
     pub(crate) async fn read_head(&self, path: &str, len: u64) -> RemoteResult<Vec<u8>> {
         let file = self.open(path).await?;

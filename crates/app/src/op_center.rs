@@ -703,6 +703,7 @@ pub(crate) fn op_icon(verb: &str) -> crate::assets::Icon {
     match verb {
         "op.recycle" | "op.delete_permanently" => Icon::Trash,
         "op.move" => Icon::Cut,
+        "op.save_back" => Icon::ArrowUp,
         _ => Icon::Copy,
     }
 }
@@ -903,16 +904,25 @@ impl OpCenter {
         {
             return;
         }
-        let away = Self::away(cx);
-        cx.update_global::<Self, _>(|center, _| {
-            for (title, text) in std::mem::take(&mut center.ended) {
-                if away {
-                    crate::platform::tray::notify(&title, &text);
-                    #[cfg(test)]
-                    center.notified.push((title, text));
-                }
-            }
-        });
+        let ended = cx.update_global::<Self, _>(|center, _| std::mem::take(&mut center.ended));
+        for (title, text) in ended {
+            Self::notify_away(title, text, cx);
+        }
+    }
+
+    /// Has the system say `title` and `text` when no window of Arke is in front: what its windows
+    /// show isn't seen then.
+    #[cfg_attr(
+        not(test),
+        expect(clippy::needless_pass_by_value, reason = "tests keep them")
+    )]
+    pub(crate) fn notify_away(title: String, text: String, cx: &mut App) {
+        if !Self::away(cx) {
+            return;
+        }
+        crate::platform::tray::notify(&title, &text);
+        #[cfg(test)]
+        cx.default_global::<Self>().notified.push((title, text));
     }
 
     /// Tests: the notifications asked for, a title and a line of text each.

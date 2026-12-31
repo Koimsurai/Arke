@@ -38,8 +38,17 @@ struct Ssh {
     channels: HashMap<ChannelId, Channel<Msg>>,
     /// The only prime it has for a group exchange; russh's own choice when there is none.
     group: Option<DhGroup>,
-    /// [`Sftp::ends_at`].
+    limits: Limits,
+}
+
+/// What the server doesn't do as asked.
+#[derive(Clone)]
+struct Limits {
+    /// Files read and written end after this many bytes, as if nothing was wrong.
     ends_at: Arc<AtomicU64>,
+    /// Files there can be written, but none can be added, renamed or deleted: the folders belong
+    /// to someone else.
+    closed: bool,
 }
 
 impl russh::server::Handler for Ssh {
@@ -93,7 +102,7 @@ impl russh::server::Handler for Ssh {
                     root: self.root.clone(),
                     handles: HashMap::new(),
                     next: 0,
-                    ends_at: Arc::clone(&self.ends_at),
+                    limits: self.limits.clone(),
                 };
                 russh_sftp::server::run(channel.into_stream(), sftp).await;
             }
@@ -171,8 +180,7 @@ struct Sftp {
     root: PathBuf,
     handles: HashMap<String, Open>,
     next: u32,
-    /// Files read and written end after this many bytes, as if nothing was wrong.
-    ends_at: Arc<AtomicU64>,
+    limits: Limits,
 }
 
 fn ok(id: u32) -> Status {
@@ -203,8 +211,16 @@ impl Sftp {
 
     /// How many of `len` bytes at `offset` are before the place where files end.
     fn before_end(&self, offset: u64, len: usize) -> usize {
-        let left = (self.ends_at.load(Ordering::SeqCst)).saturating_sub(offset);
+        let left = (self.limits.ends_at.load(Ordering::SeqCst)).saturating_sub(offset);
         usize::try_from(left).map_or(len, |left| left.min(len))
+    }
+
+    /// Refuses what changes which files there are ([`Limits::closed`]).
+    const fn changes_names(&self) -> Result<(), StatusCode> {
+        if self.limits.closed {
+            return Err(StatusCode::PermissionDenied);
+        }
+        Ok(())
     }
 
     fn handle(&mut self, open: Open) -> String {
@@ -239,6 +255,9 @@ impl russh_sftp::server::Handler for Sftp {
         _: FileAttributes,
     ) -> Result<Handle, Self::Error> {
         let path = self.local(&filename);
+        if flags.contains(OpenFlags::CREATE) && !path.exists() {
+            self.changes_names()?;
+        }
         let file = std::fs::File::options()
             .read(flags.contains(OpenFlags::READ))
             .write(flags.contains(OpenFlags::WRITE))
@@ -356,6 +375,7 @@ impl russh_sftp::server::Handler for Sftp {
     }
 
     async fn remove(&mut self, id: u32, filename: String) -> Result<Status, Self::Error> {
+        self.changes_names()?;
         std::fs::remove_file(self.local(&filename)).map_err(|e| code(&e))?;
         Ok(ok(id))
     }
@@ -389,6 +409,7 @@ impl russh_sftp::server::Handler for Sftp {
         oldpath: String,
         newpath: String,
     ) -> Result<Status, Self::Error> {
+        self.changes_names()?;
         std::fs::rename(self.local(&oldpath), self.local(&newpath)).map_err(|e| code(&e))?;
         Ok(ok(id))
     }
@@ -398,7 +419,13 @@ impl russh_sftp::server::Handler for Sftp {
 /// host key comes from `seed`.
 pub fn serve_sftp(root: PathBuf, seed: u8) -> u16 {
     let key = russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&[seed; 32]);
-    serve_with(root, key.into(), russh::Preferred::DEFAULT, None, no_end())
+    serve_with(
+        root,
+        key.into(),
+        russh::Preferred::DEFAULT,
+        None,
+        no_limits(),
+    )
 }
 
 /// [`serve_sftp`] whose files, read and written, end after `ends_at` bytes, as if nothing was
@@ -406,12 +433,30 @@ pub fn serve_sftp(root: PathBuf, seed: u8) -> u16 {
 pub fn serve_sftp_ending(root: PathBuf, ends_at: Arc<AtomicU64>) -> u16 {
     let key = russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&[11; 32]);
     let offered = russh::Preferred::DEFAULT;
-    serve_with(root, key.into(), offered, None, ends_at)
+    let limits = Limits {
+        ends_at,
+        closed: false,
+    };
+    serve_with(root, key.into(), offered, None, limits)
 }
 
-/// Files are whole.
-fn no_end() -> Arc<AtomicU64> {
-    Arc::new(AtomicU64::new(u64::MAX))
+/// [`serve_sftp`] that lets the files there be written, and no other be put beside them.
+pub fn serve_sftp_closed(root: PathBuf) -> u16 {
+    let key = russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&[12; 32]);
+    let limits = Limits {
+        closed: true,
+        ..no_limits()
+    };
+    let offered = russh::Preferred::DEFAULT;
+    serve_with(root, key.into(), offered, None, limits)
+}
+
+/// Files are whole, and it does all it is asked to.
+fn no_limits() -> Limits {
+    Limits {
+        ends_at: Arc::new(AtomicU64::new(u64::MAX)),
+        closed: false,
+    }
 }
 
 /// [`serve_sftp`] with the key exchanges `kex` alone, in its order. In a "group exchange", where
@@ -424,7 +469,7 @@ pub fn serve_sftp_kex(root: PathBuf, kex: &'static [russh::kex::Name], small: bo
         ..russh::Preferred::DEFAULT
     };
     let group = if small { DH_GROUP1 } else { DH_GROUP14 };
-    serve_with(root, key.into(), offered, Some(group), no_end())
+    serve_with(root, key.into(), offered, Some(group), no_limits())
 }
 
 /// [`serve_sftp`] with an RSA host key alone, made for the test; with `sha1`, one it signs with in
@@ -436,7 +481,7 @@ pub fn serve_sftp_rsa(root: PathBuf, sha1: bool) -> u16 {
     if sha1 {
         offered.key = vec![rsa(None)].into();
     }
-    serve_with(root, key, offered, None, no_end())
+    serve_with(root, key, offered, None, no_limits())
 }
 
 fn serve_with(
@@ -444,7 +489,7 @@ fn serve_with(
     key: PrivateKey,
     preferred: russh::Preferred,
     group: Option<DhGroup>,
-    ends_at: Arc<AtomicU64>,
+    limits: Limits,
 ) -> u16 {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -465,7 +510,7 @@ fn serve_with(
                     root: root.clone(),
                     channels: HashMap::new(),
                     group: group.clone(),
-                    ends_at: Arc::clone(&ends_at),
+                    limits: limits.clone(),
                 };
                 let config = Arc::clone(&config);
                 tokio::spawn(async move {

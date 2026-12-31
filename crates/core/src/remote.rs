@@ -62,6 +62,11 @@ impl Scheme {
         matches!(self, Self::Dav | Self::Davs)
     }
 
+    /// SFTP.
+    pub const fn is_sftp(self) -> bool {
+        matches!(self, Self::Sftp)
+    }
+
     /// FTP.
     pub const fn is_ftp(self) -> bool {
         matches!(self, Self::Ftp)

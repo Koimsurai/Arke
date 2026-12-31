@@ -26,6 +26,7 @@ use crate::mtp::{AccessBook, Device, Portable};
 use crate::sftp::{self, SftpConn, SshAuth};
 
 pub mod git;
+pub mod opened;
 mod phone;
 
 /// One SFTP request (listing a folder may take a while on slow links).
@@ -82,6 +83,8 @@ pub struct Remotes {
     /// What the devices said they let be done, as last asked (`hub/phone.rs`).
     phones: Arc<AccessBook>,
     cache_dir: PathBuf,
+    /// The files programs have open from servers (`hub/opened.rs`).
+    opened: opened::Opened,
     /// Passwords typed this session, by origin.
     session: Mutex<HashMap<String, String>>,
     /// SFTP key files, by origin.
@@ -149,6 +152,7 @@ impl Remotes {
             transport: config.transport,
             portable: config.portable,
             phones: Arc::default(),
+            opened: opened::Opened::new(&config.cache_dir),
             cache_dir: config.cache_dir,
             session: Mutex::default(),
             key_files: Mutex::default(),
@@ -280,6 +284,10 @@ impl Remotes {
                 };
             }
         }
+        if result.is_ok() {
+            // What was saved in its files may have waited for this.
+            self.opened.wake(opened::Wake::Server(url.origin()));
+        }
         result
     }
 
@@ -290,6 +298,7 @@ impl Remotes {
     pub fn use_typed_password(&self, url: &RemoteUrl, password: String) {
         self.session.lock().insert(url.origin(), password);
         self.disconnect(url);
+        self.opened.wake(opened::Wake::Server(url.origin()));
     }
 
     /// Forgets the server: session password, saved password and open connection.
@@ -964,7 +973,8 @@ impl Remotes {
     }
 
     /// A local copy of a remote file in the download cache, fetched only if the server's copy
-    /// changed (size or time). For previews and for opening in other apps.
+    /// changed (size or time). For previews, and for opening a phone's file in other apps; a
+    /// server's is opened with [`Self::open_copy`].
     pub fn fetch(&self, url: &RemoteUrl, max: u64) -> RemoteResult<PathBuf> {
         let entry = self.stat(url)?;
         if entry.is_dir_like() {
@@ -977,7 +987,6 @@ impl Remotes {
         let digest = sha2::Sha256::digest(parent.to_string().as_bytes());
         let folder = arke_core::format::hex(&digest[..8]);
         let dir = self.cache_dir.join(folder);
-        std::fs::create_dir_all(&dir)?;
         let local = dir.join(local_name(&entry.name));
         if let Ok(meta) = std::fs::metadata(&local)
             && meta.len() == entry.size
@@ -986,11 +995,25 @@ impl Remotes {
             mark_used(&local);
             return Ok(local);
         }
+        let (part, local) = self.download_beside(url, &entry, &dir, &entry.name)?;
+        put_in_place(&part, &local)?;
+        Ok(local)
+    }
+
+    /// Downloads the file at `url`, listed as `entry`, into the cache folder `dir`, beside the copy
+    /// there. Where it is now, and where it goes ([`put_in_place`]), named as `name` can be here.
+    fn download_beside(
+        &self,
+        url: &RemoteUrl,
+        entry: &Entry,
+        dir: &Path,
+        name: &str,
+    ) -> RemoteResult<(PathBuf, PathBuf)> {
+        std::fs::create_dir_all(dir)?;
+        let local = dir.join(local_name(name));
         let part = local.with_extension("arke-part");
         self.download_file(url, &part, entry.modified, &NoProgress)?;
-        let _ = std::fs::remove_file(&local);
-        std::fs::rename(&part, &local)?;
-        Ok(local)
+        Ok((part, local))
     }
 
     /// Whole file into memory, through the cache (image previews, archive listings).
@@ -1008,6 +1031,12 @@ impl Remotes {
     pub const fn is_dav(url: &RemoteUrl) -> bool {
         matches!(url.scheme, Scheme::Dav | Scheme::Davs)
     }
+}
+
+/// Puts a download that is complete in the place of the older copy.
+fn put_in_place(part: &Path, local: &Path) -> std::io::Result<()> {
+    let _ = std::fs::remove_file(local);
+    std::fs::rename(part, local)
 }
 
 /// Sets a cached copy's last access time to now: the app prunes the cache by when a copy was

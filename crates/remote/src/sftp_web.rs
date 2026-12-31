@@ -63,6 +63,12 @@ impl SftpConn {
     pub(crate) async fn set_modified(&self, _path: &str, _time: SystemTime) -> RemoteResult<()> {
         match *self {}
     }
+    pub(crate) async fn real_path(&self, _path: &str) -> RemoteResult<String> {
+        match *self {}
+    }
+    pub(crate) async fn copy_permissions(&self, _from: &str, _to: &str) -> RemoteResult<bool> {
+        match *self {}
+    }
     pub(crate) async fn mkdir(&self, _path: &str) -> RemoteResult<()> {
         match *self {}
     }

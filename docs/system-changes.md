@@ -12,8 +12,11 @@ Nothing unless you ask. This page lists what each choice changes and how it is u
   menu" one in your Start menu folder.
 - Passwords for SFTP, WebDAV and FTP locations go to Windows Credential Manager, and only when you tick
   "Remember".
-- Files you open from a server are downloaded to `Arke\remote` in your temporary folder, on Linux to
-  `~/.cache/arke/remote`.
+- Files you preview from a server, or open from a phone, are downloaded to `Arke\remote` in your
+  temporary folder, on Linux to `~/.cache/arke/remote`. Files you open from a server are in
+  `%LOCALAPPDATA%\Arke\opened`, on Linux in `~/.local/state/arke/opened`, where Arke sends what you
+  save in them back to the server from. Copies not used for a while are deleted, unless something in
+  them isn't on the server yet.
 - Tags you put on a file or folder are kept in `%APPDATA%\Arke\tags.jsonl`, and their names and colors
   with the item itself, so they are found again when another program moves it: on NTFS and ReFS drives
   and most file servers in a stream beside its data, `arke.tags`, on Linux in the attribute

@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use arke_core::archive_path::{ArchivePath, in_archive};
-use arke_core::site::off_disk;
+use arke_core::site::{Site, site_of};
 use gpui::{App, Context};
 
 use super::enter::{EnterIn, as_folder, opens_here};
@@ -198,14 +198,15 @@ pub(super) fn folder_on_disk(folder: &Path) -> PathBuf {
 }
 
 /// Says, the first time in a run that a file in an archive is opened and the first time one on a
-/// server or a phone is (#2920), that it is a copy: changes to it don't end up where `path` is.
-/// Nothing for a file on the disk.
+/// phone is (#2920), that it is a copy: changes to it don't end up where `path` is. Nothing for a
+/// file on the disk, or on a server, where they do (`save_back.rs`).
 pub(super) fn say_copies_stay_copies(path: &Path, tx: &flume::Sender<AppEvent>) {
     static SAID: [AtomicBool; 2] = [const { AtomicBool::new(false) }; 2];
-    if !off_disk(path) {
-        return;
-    }
-    let packed = in_archive(path);
+    let packed = match site_of(path) {
+        Site::Archive(_) => true,
+        Site::Server(url) if url.scheme.is_mtp() => false,
+        Site::Server(_) | Site::Disk | Site::Unknown => return,
+    };
     if SAID[usize::from(packed)].swap(true, Ordering::Relaxed) {
         return;
     }

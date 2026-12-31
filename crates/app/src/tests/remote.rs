@@ -883,11 +883,11 @@ fn a_folder_changed_outside_arke_is_relisted_where_it_shows(cx: &mut TestAppCont
     });
 }
 
-/// #2920: a program gets a copy of a server's file, which is told once in a run, one file or
-/// several; for a file on the disk nothing is.
+/// #2920: a program gets a copy of a phone's file, which is told once in a run, one file or
+/// several. Nothing is for a file on the disk, or one on a server, where what is saved goes back.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn a_servers_file_is_told_to_open_as_a_copy(cx: &mut TestAppContext) {
+fn a_phones_file_is_told_to_open_as_a_copy(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 3)]);
     let shell = Arc::new(FakeShell::default());
@@ -915,12 +915,12 @@ fn a_servers_file_is_told_to_open_as_a_copy(cx: &mut TestAppContext) {
     };
     open(cx, &[r"C:\o\a.txt"]);
     not_told(cx);
-    open(
-        cx,
-        &["sftp://me@nas/notes.txt", "sftp://me@nas/more notes.txt"],
-    );
+    open(cx, &["sftp://me@nas/notes.txt"]);
+    not_told(cx);
+    let photos = ["mtp://phone/Internal/1.jpg", "mtp://phone/Internal/2.jpg"];
+    open(cx, &photos);
     wait_until(cx, &view, "told", |v| v.notice.text.as_ref() == Some(&told));
-    open(cx, &["sftp://me@nas/last.txt"]);
+    open(cx, &["mtp://phone/Internal/3.jpg"]);
     not_told(cx);
 }
 

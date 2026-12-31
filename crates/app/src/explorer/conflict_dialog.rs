@@ -224,6 +224,13 @@ fn question(ask: &Ask) -> (String, String) {
         FileOp::Copy { dest, .. } | FileOp::Move { dest, .. } => arke_core::path::shown_name(dest),
         _ => String::new(),
     };
+    if let ([one], true) = (scan.conflicts.as_slice(), scan.changed_there) {
+        let body = t!("save_back.changed", name = one.rel, dest = dest);
+        return (
+            t!("save_back.changed_title").into_owned(),
+            body.into_owned(),
+        );
+    }
     let mut body = match scan.conflicts.as_slice() {
         [one] => t!("conflict.one", name = one.rel, dest = dest),
         many => t!(

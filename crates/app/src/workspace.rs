@@ -664,6 +664,7 @@ impl Workspace {
             // Windows' recent files and Quick Access's pins are read again only when they changed
             // since they were (`recent_watch.rs`), not at every activation.
             crate::recent_watch::start(&this.services, cx);
+            crate::save_back::start(&this.services, cx);
             this.home_refresh(cx);
             // A drive may have come or gone without a notice (#1782).
             crate::drive_check::check(&this.services.shell, cx);

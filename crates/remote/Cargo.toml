@@ -13,6 +13,9 @@ parking_lot.workspace = true
 thiserror.workspace = true
 sha2.workspace = true
 rust-i18n.workspace = true
+# The list of the files opened from servers (`hub/opened.rs`)
+serde.workspace = true
+serde_json.workspace = true
 # Names on FTP servers that aren't UTF-8 (the same encoding_rs the platform crate has; no new crate in the build)
 encoding_rs.workspace = true
 tokio = { version = "1", features = ["rt", "time", "sync", "io-util", "macros"] }

@@ -44,7 +44,7 @@ mod columns;
 mod compare;
 mod confirm;
 mod conflict_dialog;
-mod conflicts;
+pub(crate) mod conflicts;
 mod copying;
 mod custom;
 mod details;
@@ -405,6 +405,8 @@ pub(crate) enum ErrorAction {
     ArchivePassword(PathBuf),
     /// Open a terminal in the top folder of this repository, for what Arke doesn't do (#268).
     GitTerminal(PathBuf),
+    /// Send what was saved in files opened from a server again (`save_back.rs`).
+    SaveBack,
 }
 
 #[derive(Clone)]
@@ -490,6 +492,13 @@ pub(crate) enum AppEvent {
     /// Some items of a delete don't fit the Recycle Bin, and it waits for the user to say what to
     /// do before anything moves (`bin_ask.rs`, `confirm.rs`).
     BinAsk(Box<bin_ask::Ask>),
+    /// What was saved in files opened from a server isn't there yet, `text` says why
+    /// (`save_back.rs`).
+    NotSavedBack {
+        text: String,
+        /// The server's folder, when it waits for the user to sign in there.
+        sign_in: Option<PathBuf>,
+    },
     /// A command of Windows' own menu ended: it may have pinned a folder to Quick Access (#1735).
     ShellCommandDone,
     /// Status bar message (Ok) or error (Err), already as display text.

@@ -440,7 +440,8 @@ impl Explorer {
                     ErrorAction::Retry(_)
                     | ErrorAction::RetryOp(_)
                     | ErrorAction::BrokenDrive(_)
-                    | ErrorAction::UnlistedDisc(_) => t!("toast.retry"),
+                    | ErrorAction::UnlistedDisc(_)
+                    | ErrorAction::SaveBack => t!("toast.retry"),
                     ErrorAction::Login(_) => t!("toast.login"),
                     ErrorAction::Unlock(_) => t!("toast.unlock"),
                     ErrorAction::OpenDefault(_) => t!("toast.open_default"),

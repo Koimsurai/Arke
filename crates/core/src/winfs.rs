@@ -934,6 +934,18 @@ pub(crate) fn read_dir(dir: &Path) -> Option<io::Result<crate::fs::DirIter>> {
     find_dir(&pattern, volume)
 }
 
+/// [`crate::at::Folder::list`].
+pub(crate) fn list_open(folder: &std::fs::File, dir: &Path) -> Option<crate::fs::DirIter> {
+    use std::os::windows::io::IntoRawHandle as _;
+    if crate::fs::old_listing() {
+        return None;
+    }
+    let own = HANDLE(folder.try_clone().ok()?.into_raw_handle());
+    // SAFETY: the handle just duplicated, given up by its `File`: nothing else closes it.
+    let own = unsafe { Handle::new(own) };
+    by_handle::entries_of(own, dir).map(|entries| Box::new(entries) as crate::fs::DirIter)
+}
+
 /// Lists what `pattern` (`dir\*`, NUL-terminated) names with `FindFirstFileExW`, asking for large
 /// fetches (std asks for small ones). On a network share each fetch is a round trip to the
 /// server, so a folder of a few hundred files comes back in one instead of a dozen. `None` where

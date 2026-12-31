@@ -8,7 +8,9 @@
 //! `IFileOperation` fails on trees full of links, such as pnpm's `node_modules` junctions:
 //! it shows "Could not find this item" for dangling links, and after Skip the parent folder
 //! can't be removed and the whole operation counts as cancelled. Here:
-//! - Symlinks and junctions are removed as links; their targets are never followed.
+//! - Symlinks and junctions are removed as links; their targets are never followed. A folder stays
+//!   open while it is emptied and its items are removed from that ([`Folder`]), so nothing that
+//!   takes its place meanwhile is touched.
 //! - Missing items count as deleted.
 //! - Items that can't be deleted (in use, access denied) are collected and reported at the
 //!   end while the rest continues.
@@ -28,6 +30,7 @@ use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
+use arke_core::at::Folder;
 use arke_core::fs::Fs as _;
 use arke_core::{EntryKind, RealFs};
 
@@ -46,6 +49,7 @@ const LOGGED_FAILURES: usize = 5;
 
 const FILE_ATTRIBUTE_READONLY: u32 = 0x1;
 const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
+const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 
 /// How long to wait for a file that was just let go: right after an item is recycled, the shell,
 /// the indexer or an antivirus scan may still hold its `$R` data for a moment, so deleting it
@@ -369,12 +373,43 @@ struct Child {
     readonly: bool,
 }
 
-/// Lists `dir` with the attributes the directory listing already carries (large fetches, one
-/// find record per item), so no item needs a stat of its own. Items that can't be read are left
+/// A folder's children, and the folder itself, which they are removed from.
+struct Opened {
+    children: Vec<Child>,
+    folder: Folder,
+}
+
+/// Opens the folder `dir`, in `parent` unless it is the one the walk is for, and lists it. `None`
+/// when it is no folder any more: a link that took its place has nothing to empty, only the link
+/// itself is then removed.
+fn open_dir(dir: &Path, parent: Option<&Folder>) -> io::Result<Option<Opened>> {
+    let folder = match (parent, dir.file_name()) {
+        (Some(parent), Some(name)) => parent.listed(name),
+        _ => Folder::open_listed(dir),
+    };
+    let folder = match folder {
+        Err(e) if e.kind() == io::ErrorKind::NotADirectory => return Ok(None),
+        folder => folder?,
+    };
+    // One open for both. A folder of a cloud drive is listed by its path, since its provider
+    // may fill it only then; what is removed is still what is in this one.
+    let plain = folder.metadata()?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0;
+    let listing = match plain.then(|| folder.list(dir)).flatten() {
+        Some(listing) => listing,
+        None => RealFs.read_dir(dir)?,
+    };
+    Ok(Some(Opened {
+        children: children_of(dir, listing)?,
+        folder,
+    }))
+}
+
+/// The children in `dir`'s `listing`, with the attributes it already carries (large fetches, one
+/// record per item), so no item needs a stat of its own. Items that can't be read are left
 /// out (the folder then can't be removed, which is reported).
-fn list_dir(dir: &Path) -> io::Result<Vec<Child>> {
+fn children_of(dir: &Path, listing: arke_core::fs::DirIter) -> io::Result<Vec<Child>> {
     let mut children = Vec::new();
-    for entry in RealFs.read_dir(dir)?.flatten() {
+    for entry in listing.flatten() {
         // The listing's names are lossy text; a name with unpaired surrogates would point at
         // another path, so such a folder is listed by std instead (exact names).
         if entry.name.contains('\u{FFFD}') {
@@ -394,7 +429,7 @@ fn list_dir(dir: &Path) -> io::Result<Vec<Child>> {
     Ok(children)
 }
 
-/// [`list_dir`] with `std::fs::read_dir`, which keeps names exactly.
+/// The children of `dir` as `std::fs::read_dir` lists them, which keeps names exactly.
 fn list_dir_std(dir: &Path) -> io::Result<Vec<Child>> {
     let mut children = Vec::new();
     for entry in fs::read_dir(dir)?.flatten() {
@@ -454,14 +489,13 @@ fn account(result: io::Result<()>, progress: &OpProgress) -> Option<io::Error> {
     }
 }
 
-/// Removes a file or a link (never what a link points to).
-fn remove_child(child: &Child, patience: &Patience) -> io::Result<()> {
-    patience.run(|| {
-        if child.kind == Kind::DirLink {
-            fs::remove_dir(&child.path)
-        } else {
-            remove_writable(&child.path, child.readonly, |p| fs::remove_file(p))
-        }
+/// Removes a file or a link (never what a link points to) of the open `folder`.
+fn remove_child(child: &Child, folder: &Folder, patience: &Patience) -> io::Result<()> {
+    patience.run(|| match child.path.file_name() {
+        Some(name) if child.kind != Kind::DirLink => folder.remove_file(name, child.readonly),
+        // By its path, since Windows has more to do for a drive mounted there. Only a link or an
+        // empty folder goes this way.
+        _ => fs::remove_dir(&child.path),
     })
 }
 
@@ -1557,6 +1591,59 @@ mod tests {
             fs::read_dir(&dir).unwrap().count() as u64,
             FILES as u64 - done
         );
+    }
+
+    /// Folders moved away while they are emptied, or before it is their turn, with links in their
+    /// place: only what was in the folder deleted goes, and the links themselves.
+    #[test]
+    fn what_takes_a_folders_place_meanwhile_is_not_emptied() {
+        let sb = Sandbox::new("in-place");
+        let kept = sb.0.join("kept");
+        let top = sb.0.join("top");
+        for folder in ["kept", "kept/later", "top/first", "top/first/later"] {
+            for i in 0..3 {
+                sb.file(&format!("{folder}/f{i}.txt"), "x");
+            }
+        }
+        let progress = OpProgress::default();
+        let guard = hook_removals(&progress, {
+            let (first, away, kept) = (top.join("first"), sb.0.join("away"), kept.clone());
+            move |p| {
+                // After the first file: two more in this folder, and the one below it, are to go.
+                if p.done.load(Ordering::Relaxed) == 1 {
+                    fs::rename(&first, &away).unwrap();
+                    junction(&first, &kept);
+                }
+            }
+        });
+        let result = purge(std::slice::from_ref(&top), &progress);
+        drop(guard);
+        assert!(result.is_ok(), "{:?}", result.map_err(|e| e.to_string()));
+        assert!(!top.exists());
+        for folder in ["kept", "kept/later"] {
+            for i in 0..3 {
+                assert!(sb.0.join(folder).join(format!("f{i}.txt")).exists());
+            }
+        }
+        assert_eq!(files_below(&sb.0.join("away")), 0);
+
+        // One that is a link by the time it is looked at.
+        let link = sb.0.join("link");
+        junction(&link, &kept);
+        let open = |path: &Path| open_dir(&arke_core::path::verbatim(path), None).unwrap();
+        assert!(open(&link).is_none());
+        assert_eq!(open(&kept).unwrap().children.len(), 4);
+    }
+
+    fn files_below(dir: &Path) -> usize {
+        fs::read_dir(dir).map_or(0, |items| {
+            items
+                .map(|item| {
+                    let path = item.unwrap().path();
+                    if path.is_dir() { files_below(&path) } else { 1 }
+                })
+                .sum()
+        })
     }
 
     /// Names with unpaired surrogates (legal on NTFS, lossy in a listing) are still deleted.

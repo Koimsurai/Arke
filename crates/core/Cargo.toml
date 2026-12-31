@@ -43,6 +43,7 @@ serde_json.workspace = true
 [target.'cfg(windows)'.dependencies.windows]
 workspace = true
 features = [
+    "Wdk_Foundation",
     "Wdk_Storage_FileSystem",
     "Win32_Globalization",
     "Win32_Security",

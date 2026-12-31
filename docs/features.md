@@ -529,8 +529,8 @@ pick one in Settings › General. Dates and numbers follow Windows' regional for
 
 ## Linux (preview)
 
-Arke also runs on Linux, as a preview that comes with the release candidates for now: X11 and
-Wayland, x86_64 and ARM64. `install.sh` installs it in your home folder without root and keeps it up
+Arke also runs on Linux. It is still a preview, and comes with every release: X11 and Wayland,
+x86_64 and ARM64. `install.sh` installs it in your home folder without root and keeps it up
 to date; `.deb`, `.rpm` and Arch packages install it for the whole system and leave updates to the
 package manager ([packages and distributions](../packaging/linux/README.md)). Not everything on this
 page is there yet: what works so far is tracked in

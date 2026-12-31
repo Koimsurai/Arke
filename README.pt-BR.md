@@ -170,8 +170,8 @@ SmartScreen pode pedir confirmação na primeira vez ([passo a passo](https://ar
 
 ### Prévia para Linux
 
-O Arke também roda no Linux, por enquanto como uma prévia que sai com as versões candidatas (RC): X11 e
-Wayland, x86_64 e ARM64. Este comando o instala na sua pasta pessoal, sem root:
+O Arke também roda no Linux. Ainda é uma prévia, e sai com cada nova versão: X11 e Wayland,
+x86_64 e ARM64. Este comando o instala na sua pasta pessoal, sem root:
 
 ```bash
 curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh

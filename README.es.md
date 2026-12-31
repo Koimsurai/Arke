@@ -171,8 +171,8 @@ SmartScreen puede pedir confirmación la primera vez ([paso a paso](https://arke
 
 ### Versión preliminar para Linux
 
-Arke también funciona en Linux, por ahora como versión preliminar que sale con las versiones candidatas
-(RC): X11 y Wayland, x86_64 y ARM64. Este comando lo instala en su carpeta personal, sin root:
+Arke también funciona en Linux. Todavía es una versión preliminar y sale con cada nueva versión: X11 y
+Wayland, x86_64 y ARM64. Este comando lo instala en su carpeta personal, sin root:
 
 ```bash
 curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh

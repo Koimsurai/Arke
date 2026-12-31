@@ -150,7 +150,7 @@ SmartScreen 可能會要你確認（[照著做](https://arke.page/zh-TW/docs)）
 
 ### Linux 預覽版
 
-Arke 也能在 Linux 上執行，目前是隨候選版（RC）推出的預覽版，支援 X11 和 Wayland、x86_64 和 ARM64。下面的指令會裝到你的家目錄，
+Arke 也能在 Linux 上執行，目前還是預覽版，每次發版都會一起推出，支援 X11 和 Wayland、x86_64 和 ARM64。下面的指令會裝到你的家目錄，
 不需要 root：
 
 ```bash

@@ -147,7 +147,7 @@ Arke は新しいバージョンを GitHub で約 1 時間ごとに確認し、�
 
 ### Linux プレビュー版
 
-Arke は Linux でも動きます。今のところリリース候補版（RC）と一緒に公開するプレビュー版で、X11 と Wayland、x86_64 と ARM64 に対応しています。次のコマンドは root なしでホーム フォルダーにインストールします。
+Arke は Linux でも動きます。まだプレビュー版ですが、リリースごとに一緒に公開していて、X11 と Wayland、x86_64 と ARM64 に対応しています。次のコマンドは root なしでホーム フォルダーにインストールします。
 
 ```bash
 curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh

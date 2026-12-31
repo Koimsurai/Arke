@@ -147,7 +147,7 @@ Arke 大约每小时向 GitHub 检查一次新版本，而且只安装用自己�
 
 ### Linux 预览版
 
-Arke 也能在 Linux 上运行，目前是随候选版（RC）发布的预览版，支持 X11 和 Wayland、x86_64 和 ARM64。下面的命令会装到你的主目录，不需要 root：
+Arke 也能在 Linux 上运行，目前还是预览版，每次发布都会一起提供，支持 X11 和 Wayland、x86_64 和 ARM64。下面的命令会装到你的主目录，不需要 root：
 
 ```bash
 curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh

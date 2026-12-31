@@ -175,8 +175,8 @@ Windows : SmartScreen peut donc demander une confirmation la première fois
 
 ### Préversion pour Linux
 
-Arke fonctionne aussi sous Linux, pour l'instant comme préversion publiée avec les versions candidates
-(RC) : X11 et Wayland, x86_64 et ARM64. Cette commande l'installe dans votre dossier personnel, sans
+Arke fonctionne aussi sous Linux. C'est encore une préversion, publiée avec chaque nouvelle version :
+X11 et Wayland, x86_64 et ARM64. Cette commande l'installe dans votre dossier personnel, sans
 root :
 
 ```bash

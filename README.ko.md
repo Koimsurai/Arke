@@ -166,7 +166,7 @@ Windows용 코드 서명이 없으므로 처음 실행할 때 SmartScreen이 확
 
 ### Linux 미리 보기
 
-Arke는 Linux에서도 실행됩니다. 지금은 릴리스 후보(RC)와 함께 나오는 미리 보기 버전이며 X11과 Wayland,
+Arke는 Linux에서도 실행됩니다. 아직 미리 보기 버전이지만 릴리스마다 함께 나오며 X11과 Wayland,
 x86_64와 ARM64를 지원합니다. 다음 명령은 root 없이 홈 폴더에 설치합니다.
 
 ```bash

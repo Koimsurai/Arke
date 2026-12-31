@@ -173,7 +173,7 @@ codesigniert, daher fragt SmartScreen beim ersten Mal möglicherweise nach einer
 
 ### Linux-Vorschau
 
-Arke läuft auch unter Linux, vorerst als Vorschau, die mit den Release Candidates erscheint: X11 und
+Arke läuft auch unter Linux. Das ist noch eine Vorschau, sie erscheint mit jeder Version: X11 und
 Wayland, x86_64 und ARM64. Dieser Befehl installiert es ohne root in Ihrem Home-Verzeichnis:
 
 ```bash

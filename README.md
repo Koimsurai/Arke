@@ -166,8 +166,8 @@ key. The exes aren't code-signed for Windows, so SmartScreen may ask for confirm
 
 ### Linux preview
 
-Arke runs on Linux too, as a preview that comes with the release candidates for now: X11 and Wayland,
-x86_64 and ARM64. This installs it in your home folder, without root:
+Arke runs on Linux too. It is still a preview, and comes with every release: X11 and Wayland, x86_64
+and ARM64. This installs it in your home folder, without root:
 
 ```bash
 curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh

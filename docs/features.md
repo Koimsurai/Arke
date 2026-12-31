@@ -60,8 +60,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   restores made anywhere (Arke, File Explorer, other programs) on every drive, and Refresh lists it
   again.
 - Dates follow Windows' regional format, and the Size column can show every size in KB, like
-  File Explorer. Every other row in Details can be shaded (Settings › Browsing), counted anew under
-  each group's heading.
+  File Explorer. Every other row in Details can be shaded (in the view options, or Settings ›
+  Browsing), counted anew under each group's heading.
 - Workspaces: the open tabs under a name, an icon and a color, both panes and the pinned tabs with
   them. "+" makes one on a small card, with a name to take or type over. Each
   is an icon in the sidebar's bottom row: a click goes to it, and what was open stays where it was

@@ -120,6 +120,10 @@ impl Explorer {
         if folder && mode == ViewMode::Details {
             choices.push(Choice::Switch(ViewSwitch::DetailsTree));
         }
+        // Results are shaded too.
+        if mode == ViewMode::Details {
+            choices.push(Choice::Switch(ViewSwitch::StripeRows));
+        }
         choices.extend([
             Choice::Switch(ViewSwitch::ShowHidden),
             Choice::Switch(ViewSwitch::ShowExtensions),
@@ -625,6 +629,7 @@ fn toggle_row(
             Some(t!("view.tree_desc")),
             None,
         ),
+        ViewSwitch::StripeRows => ("vo-stripe-rows", t!("settings.stripe_rows"), None, None),
         ViewSwitch::ShowHidden => (
             "vo-show-hidden",
             t!("settings.show_hidden"),

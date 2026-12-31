@@ -10,6 +10,7 @@ use gpui::{Background, Modifiers, Rgba, point, px};
 use super::kit::{bounds, change_and_settle, refresh};
 use super::*;
 use crate::explorer::{FocusSearch, ViewMode};
+use crate::settings::SettingsStore;
 use crate::theme;
 
 /// What is painted as row `ix`'s highlight, if anything can be seen of it.
@@ -97,6 +98,23 @@ fn each_group_starts_with_a_plain_row(cx: &mut TestAppContext) {
     wait_until(cx, &view, "grouped", |v| v.groups().is_some());
     refresh(cx);
     assert_eq!(shaded(cx, 7), [1, 4, 6]);
+}
+
+/// The view options have the switch in Details, and it is the setting; the views whose rows are
+/// never shaded don't.
+#[gpui::test]
+fn the_view_options_shade_the_rows(cx: &mut TestAppContext) {
+    use super::kit::drawn;
+    let (view, cx) = open(cx, &["a", "b", "c", "d"]);
+    click_drawn(cx, "view-options");
+    refresh(cx);
+    click_drawn(cx, "vo-stripe-rows");
+    refresh(cx);
+    assert!(cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.stripe_rows));
+    assert_eq!(shaded(cx, 4), [1, 3], "at once, under the open panel");
+    view.update(cx, |v, cx| v.pick_view_mode(ViewMode::List, cx));
+    refresh(cx);
+    assert!(drawn(cx, "vo-show-hidden") && !drawn(cx, "vo-stripe-rows"));
 }
 
 #[gpui::test]

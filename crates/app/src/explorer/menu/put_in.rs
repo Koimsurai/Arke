@@ -307,23 +307,22 @@ impl Explorer {
         let looked = folder.clone();
         let there = crate::ask::on_thread("put-in", move || fs.stat(&looked).map(drop));
         cx.spawn(async move |this, cx| {
-            let gone = match there.await {
-                Some(Err(err)) if err.kind() == std::io::ErrorKind::NotFound => Some(err),
-                // Anything else is the operation's to tell.
-                _ => None,
-            };
+            // Anything else is the operation's to tell.
+            let gone = matches!(there.await,
+                Some(Err(err)) if err.kind() == std::io::ErrorKind::NotFound);
             let _ = this.update(cx, |this, cx| {
-                let Some(err) = gone else {
+                if !gone {
                     this.run_told_transfer(sources, folder, is_move, cx);
                     return;
-                };
+                }
                 let store = SettingsStore::global(cx).read(cx);
                 store.state.change(|st| {
                     st.put_in
                         .retain(|path| !arke_core::path::same(path, &folder));
                 });
                 let name = crate::place_names::folder_name(&folder);
-                let text = t!("error.open_failed", name = name, error = err).into_owned();
+                let why = t!("fail.why_gone");
+                let text = t!("error.open_failed", name = name, error = why).into_owned();
                 let _ = this.events_tx.send(AppEvent::Notice(Err(text)));
             });
         })

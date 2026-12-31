@@ -155,6 +155,7 @@ pub(crate) use layout::{SharedPreview, col_gap, shared_preview};
 #[cfg(any(windows, test))]
 pub(crate) use menu::learn_warmed_menu;
 pub(crate) use menu::{Pack, app_name, open_in_file_manager_label};
+pub(crate) use op_view::OpsAt;
 // The keys of a menu, which the window's own menus (`workspace/sidebar/menu.rs`) answer too.
 pub(crate) use menu::{
     MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight, MenuUp,

@@ -983,6 +983,7 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
         0,
         "a tab after the last one",
     ),
+    ("workspace/sidebar/recent.rs", 0, 1, "a recent folder"),
     (
         "workspace/sidebar/tabs.rs",
         1,

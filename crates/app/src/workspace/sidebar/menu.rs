@@ -47,6 +47,8 @@ pub(in crate::workspace) enum MenuFor {
     Favorite,
     /// A favorite card on Home (Home shows the tiles only).
     HomeFavorite,
+    /// A recent folder in the sidebar (#1779): a link to it, which its menu takes off the list.
+    Recent,
 }
 
 /// The command of the file list's menus that does what a row of the window's does, for a folder,
@@ -99,7 +101,7 @@ pub(super) const fn place_entry(action: &SidebarAction) -> Option<&'static str> 
         A::DiskCleanup(_) => "cleanup",
         A::ForgetShare(_) | A::ForgetRemote(_) => "forget",
         A::RequireSecure(_) => "secure",
-        A::RemoveRecent(_) => "remove_recent",
+        A::RemoveRecent(_) | A::ForgetRecentFolder(_) => "remove_recent",
         _ => return None,
     })
 }
@@ -156,6 +158,8 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::ForgetShare(_)
         | A::ForgetRemote(_)
         | A::RemoveRecent(_)
+        | A::ForgetRecentFolder(_)
+        | A::ClearRecentFolders
         | A::ShelfRemove(_)
         | A::ShelfClear
         | A::CloseTab(_)
@@ -311,6 +315,8 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::DeleteGroup(_)
         | A::MapDrive
         | A::RemoveRecent(_)
+        | A::ForgetRecentFolder(_)
+        | A::ClearRecentFolders
         | A::SetSidebarPeek(_)
         | A::ToggleFollow(_)
         | A::FavoritesAsList(_)
@@ -394,8 +400,13 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         // A group's own menu.
         A::RenameGroup(_) | A::DeleteGroup(_) => 34,
         // The Recycle Bin row's own commands, a group of their own between opening and the
-        // favorites' rows; a recent file's own row, after its properties (in another menu).
-        A::EmptyRecycleBin | A::RestoreAllRecycled | A::RemoveRecent(_) => 13,
+        // favorites' rows; a recent file's or folder's own row, after its properties, and "Clear
+        // history" (in other menus).
+        A::EmptyRecycleBin
+        | A::RestoreAllRecycled
+        | A::RemoveRecent(_)
+        | A::ForgetRecentFolder(_)
+        | A::ClearRecentFolders => 13,
         A::DisconnectDrive(_)
         | A::EjectDrive(_)
         | A::FormatDrive(_)
@@ -748,6 +759,8 @@ impl Workspace {
         let depth = match at {
             MenuFor::Tree { depth } | MenuFor::PathBar { depth } => depth,
             MenuFor::Favorite | MenuFor::HomeFavorite => 0,
+            // A folder like any in a tree, wherever it is.
+            MenuFor::Recent => 1,
         };
         let top = depth == 0;
         // A folder of the tree is there itself; a favorite is only a link to its folder.
@@ -965,6 +978,11 @@ impl Workspace {
                     },
                 ),
             ]);
+        } else if at == MenuFor::Recent {
+            items.push(row(
+                t!("sidebar.forget_share"),
+                SidebarAction::ForgetRecentFolder(place),
+            ));
         }
         // A favorite whose folder is gone (renamed or deleted elsewhere) keeps the rows that don't
         // need the folder, so it can still be taken off the list.

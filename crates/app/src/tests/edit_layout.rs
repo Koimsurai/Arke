@@ -202,7 +202,9 @@ fn the_shelf_goes_where_it_is_let_go(cx: &mut TestAppContext) {
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     settle(cx);
     click(cx, "layout-done");
-    let order = crate::layout::sections(&current(cx));
+    let settings = current(cx);
+    let mut order = crate::layout::sections(&settings);
+    order.retain(|i| !crate::layout::is_hidden(*i, &settings));
     let place = |item: Item| order.iter().position(|i| *i == item);
     let (shelf, this_pc) = (place(Item::Shelf), place(Item::ThisPc));
     assert!(

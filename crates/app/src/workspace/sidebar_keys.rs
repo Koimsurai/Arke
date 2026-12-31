@@ -61,7 +61,7 @@ actions!(
         SidebarOut,
         /// Enter: open the row.
         SidebarOpen,
-        /// Escape: the Shelf's selection goes first, then back to the list.
+        /// Escape: the Shelf's selection and the operations' list go first, then back to the list.
         SidebarLeave,
         /// Shift+F10 or the Menu key (with or without Shift): the row's menu, beside it.
         SidebarMenu,
@@ -1077,6 +1077,11 @@ impl Workspace {
             .sidebar
             .update(cx, super::sidebar::Sidebar::unselect_shelf)
         {
+            return;
+        }
+        // The operations' list, open from the bottom row, goes before the keyboard does.
+        let view = self.active_view().clone();
+        if view.update(cx, crate::explorer::Explorer::close_ops) {
             return;
         }
         self.focus_active(window, cx);

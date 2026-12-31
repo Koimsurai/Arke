@@ -6,6 +6,24 @@ _version: 2
 # %{name} is substituted; %USERPROFILE% (no braces) is left as is.
 
 # ─── Sidebar
+sidebar.recent_folders:
+  en: Recent folders
+  zh-TW: 最近的資料夾
+  zh-CN: 最近的文件夹
+  de: Zuletzt besuchte Ordner
+  es: Carpetas recientes
+  pt-BR: Pastas recentes
+  ja: 最近のフォルダー
+  ru: "Недавние папки"
+  fr: "Dossiers récents"
+  ko: "최근 폴더"
+  th: "โฟลเดอร์ล่าสุด"
+  vi: Thư mục gần đây
+  it: Cartelle recenti
+  pl: Ostatnie foldery
+  uk: Недавні папки
+  sk: Nedávne priečinky
+  cs: Nedávné složky
 sidebar.this_pc:
   en: This PC
   zh-TW: 此電腦
@@ -5167,6 +5185,24 @@ layout.to_list:
   uk: "Перемістити до списку вище"
   sk: "Presunúť do zoznamu vyššie"
   cs: "Přesunout do seznamu výše"
+layout.to_title_bar:
+  en: "Move to the title bar"
+  zh-TW: "移回標題列"
+  zh-CN: "移回标题栏"
+  de: "In die Titelleiste verschieben"
+  es: "Mover a la barra de título"
+  pt-BR: "Mover para a barra de título"
+  ja: "タイトル バーへ移動"
+  ru: "Переместить в строку заголовка"
+  fr: "Déplacer vers la barre de titre"
+  ko: "제목 표시줄로 이동"
+  th: "ย้ายไปที่แถบชื่อเรื่อง"
+  vi: "Chuyển lên thanh tiêu đề"
+  it: "Sposta nella barra del titolo"
+  pl: "Przenieś na pasek tytułu"
+  uk: "Перемістити в рядок заголовка"
+  sk: "Presunúť do záhlavia"
+  cs: "Přesunout do záhlaví okna"
 layout.to_sidebar:
   en: "Move to sidebar"
   zh-TW: "移回側邊欄頂端"

@@ -167,10 +167,10 @@ screen reader announces the row under it.
 | Shift+F10 or the Menu key | The row's menu, the one its right click opens |
 | Shift+Alt+Up, Down, Left, Right | Move the favorite under the cursor one place, among the tiles or in the list, as dragging it does; past the end of its group it goes on into the next open one, or back out. On a group's title: move the group among the groups |
 | Shift+Alt+Home, End | Move the favorite under the cursor to the first or last place of its group, or of the tiles or the list; a group among the groups |
-| Esc | Go back to the file list without opening anything |
+| Esc | Go back to the file list without opening anything; with the list of file operations open from the bottom row, close that first |
 
-In the row of buttons at the bottom (Settings, the workspaces, the Shelf, the Recycle Bin), Left and
-Right go from button to button, and Up leaves the row: to "Restart to update" while it is shown over
+In the row of buttons at the bottom (Settings, the workspaces, the file operations when they were
+moved there, the Shelf, the Recycle Bin), Left and Right go from button to button, and Up leaves the row: to "Restart to update" while it is shown over
 the row, else to the last item of the Shelf's card while it is open, else to the last row above.
 
 On an item of the Shelf's card:
@@ -211,7 +211,7 @@ moved. Once it closes the keyboard goes back to where it was.
 | --- | --- |
 | Tab, Shift+Tab, or Right, Down, Left, Up | Next or previous item, hidden ones and the drives under This PC and Network too, then the preview's choices, the tabs' places, Reset all, Cancel and Done |
 | Home, End | First item, or Done |
-| Shift+Alt+Left, Right, Up, Down · Shift+Alt+Home, End | Move the item one place · to the first or last place; the navigation buttons go between the sidebar and the toolbar |
+| Shift+Alt+Left, Right, Up, Down · Shift+Alt+Home, End | Move the item one place · to the first or last place; the navigation buttons go between the sidebar and the toolbar, the file operations' button between the title row and the sidebar's bottom row |
 | Delete | Hide the item (it stays where it is, faded) |
 | Enter or Space | Show the hidden item again; pick the choice; press the button |
 | Esc | Close the editor and put everything back as it was |

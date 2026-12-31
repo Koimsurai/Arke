@@ -54,6 +54,7 @@ mod groups;
 mod layout;
 mod menu;
 mod pin_drag;
+mod recent;
 mod sections;
 mod submenu;
 mod tabs;
@@ -255,6 +256,10 @@ pub(super) enum SidebarAction {
     RevealFile(PathBuf),
     /// Takes a recent file off Windows' recent list and off Home at once (#696).
     RemoveRecent(PathBuf),
+    /// Takes a folder off the recent folders (#1779), the path bar's list of them too.
+    ForgetRecentFolder(PathBuf),
+    /// Forgets all of them, as "Clear history" of the path bar's list.
+    ClearRecentFolders,
     CopyPath(PathBuf),
     /// Puts the folder itself on the clipboard, to be pasted as a copy of it, beside "Copy path"
     /// (D#774: only the path was offered, and pasting it made a text file).
@@ -586,8 +591,9 @@ pub(crate) struct Sidebar {
     /// The window's scale factor as of the last frame: what a favorite's icon is asked for at
     /// (#761). The active view's own is only set while it draws a list, which a page hides.
     pub(super) window_scale: std::cell::Cell<f32>,
-    /// The window's height as of the last frame: how many of a folder's rows can be in view.
-    window_height: std::cell::Cell<Pixels>,
+    /// The window's size as of the last frame: how many of a folder's rows can be in view, and the
+    /// room the list of operations has.
+    window_size: std::cell::Cell<gpui::Size<Pixels>>,
     /// The current folder's row in the tree (under This PC or Network) as drawn last: the list it
     /// is in and its index there. A favorite's own row isn't one.
     pub(super) here_row: std::cell::Cell<Option<(Part, usize)>>,
@@ -694,7 +700,7 @@ impl Sidebar {
             reveal: std::cell::Cell::new(false),
             fav_here: std::cell::Cell::new(false),
             window_scale: std::cell::Cell::new(1.),
-            window_height: std::cell::Cell::default(),
+            window_size: std::cell::Cell::default(),
             here_row: std::cell::Cell::new(None),
             snap_tiles: std::cell::Cell::new(false),
             tile_rows: std::cell::Cell::new(0),
@@ -955,12 +961,11 @@ pub(super) enum SidebarEvent {
         position: Point<Pixels>,
         items: Vec<SidebarRow>,
     },
-    /// A tree row was right clicked at `position`: its menu (a favorite's at depth 0 under the
-    /// favorites, a folder's otherwise).
+    /// A folder's row (or a favorite file's) was right clicked at `position`: its menu, for where
+    /// the row is.
     FolderMenu {
         path: PathBuf,
-        depth: usize,
-        favorite: bool,
+        at: MenuFor,
         position: Point<Pixels>,
     },
 }
@@ -1334,7 +1339,7 @@ impl Render for Sidebar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::redraw::drawing(cx.entity_id());
         self.window_scale.set(window.scale_factor());
-        self.window_height.set(window.viewport_size().height);
+        self.window_size.set(window.viewport_size());
         // Each is noted again where it is drawn, if it still is.
         for place in [
             &self.foot_here,

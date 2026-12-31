@@ -3,7 +3,8 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! The sidebar's bottom row: Settings, the saved workspaces with "+" to save the tabs as one, the
-//! Shelf and the Recycle Bin, as icons. It stays while the places and tabs above it scroll, and
+//! Shelf and the Recycle Bin, as icons, and the operations' button where it was moved from the
+//! title row (`explorer/op_view.rs`). It stays while the places and tabs above it scroll, and
 //! is the same with the tabs in the sidebar and on top; the collapsed sidebar stacks the same
 //! buttons at its foot (`rail.rs`). The Shelf and the Recycle Bin can be moved up among the
 //! sections (`layout::move_foot`), and are drawn there then.
@@ -27,7 +28,7 @@ use super::{FileDropTarget as _, Sidebar, SidebarAction, SidebarRow, row};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::Target as DropTarget;
-use crate::explorer::{Added, DropPlace, drop_over, landing, landing_on};
+use crate::explorer::{Added, DropPlace, Explorer, OpsAt, drop_over, landing, landing_on};
 use crate::layout::Item;
 use crate::layout::marks::{self, Mark};
 use crate::saved_workspaces::{SavedWorkspace, WorkspaceStore};
@@ -270,8 +271,9 @@ impl Sidebar {
         &self,
         items: Vec<(Item, bool)>,
         alone: bool,
-        cx: &Context<Self>,
+        cx: &mut Context<Self>,
     ) -> AnyElement {
+        let operations = self.foot_operations(cx);
         let marked = |d: Div| marks::mark(d, Mark::SidebarFoot);
         div()
             .when(alone, gpui::Styled::mt_auto)
@@ -292,6 +294,7 @@ impl Sidebar {
                     .gap(theme::s_2())
                     .child(self.foot_settings(Shape::Row, cx))
                     .child(self.foot_workspaces_row(cx))
+                    .children(operations)
                     .children(items.into_iter().map(|(item, hidden)| {
                         let button = match item {
                             Item::Shelf => self.foot_shelf(Shape::Row, cx),
@@ -316,9 +319,48 @@ impl Sidebar {
         let s = &store.read(cx).settings;
         crate::layout::foot(s)
             .into_iter()
+            // It comes and goes with the operations ([`Self::foot_operations`]).
+            .filter(|item| *item != Item::Operations)
             .map(|item| (item, crate::layout::is_hidden(item, s)))
             .filter(|(_, hidden)| !hidden || marks::on())
             .collect()
+    }
+
+    /// The operations' button and its list, while there are any and the layout has it in the row
+    /// (#1793); in the title row otherwise.
+    fn foot_operations(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let view = self.props.view.clone()?;
+        let open = view.read(cx).ops_list.is_open();
+        let toggle = |this: &Workspace, cx: &mut Context<Workspace>| {
+            let view = this.active_view().clone();
+            view.update(cx, Explorer::toggle_ops);
+        };
+        let fold: Expand = Rc::new(move |this, want, cx| {
+            if want != open {
+                toggle(this, cx);
+            }
+        });
+        let menu = |cx: &App| super::sections::item_menu(Item::Operations, cx);
+        let dress = |el: Stateful<Div>| {
+            let el = el.on_mouse_down(
+                MouseButton::Right,
+                self.on_window(move |this, e: &MouseDownEvent, _, cx| {
+                    this.open_sidebar_menu(e.position, menu(cx), cx);
+                }),
+            );
+            self.foot_keys_folding(
+                el,
+                Shape::Row,
+                "operations",
+                Rc::new(move |this, _, cx| toggle(this, cx)),
+                Some(Rc::new(move |_, cx| menu(cx))),
+                Some((open, fold)),
+            )
+        };
+        let viewport = self.window_size.get();
+        view.update(cx, |view, cx| {
+            view.render_op_center(OpsAt::Foot, dress, viewport, cx)
+        })
     }
 
     /// What a resting drag is told of the Shelf, beside its button.

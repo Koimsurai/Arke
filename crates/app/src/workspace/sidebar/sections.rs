@@ -237,6 +237,7 @@ pub(super) fn section_id(section: SidebarSection) -> (&'static str, SharedString
         SidebarSection::Shelf => ("shelf-row", t!("shelf.title")),
         // The Recycle Bin's row, not a heading, as for the Shelf.
         SidebarSection::RecycleBin => ("open-recycle", t!("recycle.title")),
+        SidebarSection::RecentFolders => ("recent-header", t!("sidebar.recent_folders")),
     };
     (id, title.into_owned().into())
 }
@@ -251,6 +252,7 @@ const fn section_icon(section: SidebarSection) -> Icon {
         SidebarSection::Network => Icon::Globe,
         SidebarSection::Shelf => Icon::Shelf,
         SidebarSection::RecycleBin => Icon::Trash,
+        SidebarSection::RecentFolders => Icon::History,
     }
 }
 
@@ -305,6 +307,14 @@ pub(in crate::workspace) fn item_menu(item: Item, cx: &App) -> Vec<SidebarRow> {
                 SidebarAction::Layout(super::super::arrange::LayoutAction::DefaultFolders),
             ));
         }
+    }
+    if item == Item::RecentFolders
+        && SettingsStore::try_global(cx).is_some_and(|s| !s.read(cx).state.get().recent.is_empty())
+    {
+        items.push(row(
+            t!("menu.clear_history"),
+            SidebarAction::ClearRecentFolders,
+        ));
     }
     items.extend(arrange::item_rows(item, &shown));
     items.extend(arrange::foot_row(item, cx));

@@ -105,17 +105,8 @@ impl Workspace {
             SidebarEvent::OpenMenu { position, items } => {
                 self.open_sidebar_menu(*position, items.clone(), cx);
             }
-            SidebarEvent::FolderMenu {
-                path,
-                depth,
-                favorite,
-                position,
-            } => {
-                let menu = if *favorite && *depth == 0 {
-                    self.favorite_menu(path, cx)
-                } else {
-                    self.tree_menu(path, *depth, cx)
-                };
+            SidebarEvent::FolderMenu { path, at, position } => {
+                let menu = self.folder_menu(path, *at, cx);
                 self.open_folder_menu(*position, menu, false, window, cx);
             }
         }
@@ -217,6 +208,10 @@ impl Workspace {
             SidebarAction::RemoveRecent(path) => {
                 self.remove_recent_on_home(&path, cx);
             }
+            SidebarAction::ForgetRecentFolder(path) => {
+                crate::session_state::forget_recent_folder(&path, cx);
+            }
+            SidebarAction::ClearRecentFolders => crate::session_state::clear_recent_folders(cx),
             // As the file list's menu writes it: in the style set in Settings › Context menu.
             SidebarAction::CopyPath(path) => {
                 self.active_view().read(cx).copy_paths(&[(path, true)], cx);

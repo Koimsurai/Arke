@@ -33,8 +33,10 @@ pub(crate) enum Mark {
     /// The sidebar's places, under the headings too: the sidebar region reaches past its last
     /// heading to the rows under it.
     SidebarPlaces,
-    /// The sidebar's bottom row: a place of the Shelf and the Recycle Bin.
+    /// The sidebar's bottom row: a place of the Shelf, the Recycle Bin and the operations' button.
     SidebarFoot,
+    /// The room of the operations' button in the title row, while it is in the bottom row.
+    TitleOps,
     /// The active pane's bar: a place of the navigation group.
     PaneBar,
     /// The other pane's bar, in a split tab: the editor draws the same bar there, following.

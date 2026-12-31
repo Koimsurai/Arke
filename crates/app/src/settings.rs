@@ -121,6 +121,9 @@ pub(crate) enum SidebarSection {
     /// The Recycle Bin's row, a section of its own since 0.13 (#1026): hidden while it isn't
     /// pinned (`Settings::recycle_pinned`), never stored in `hidden_sections`.
     RecycleBin,
+    /// The folders visited last (#1779), hidden until the user shows it
+    /// (`Settings::sidebar_recent`), never stored in `hidden_sections`.
+    RecentFolders,
 }
 
 /// A part of the Home page that can be hidden on its own (#1551), in the order Home draws them.
@@ -1066,6 +1069,8 @@ pub(crate) struct Settings {
     pub(crate) quick_access_seen: Option<Vec<PathBuf>>,
     /// Recycle Bin row at the end of the pinned list.
     pub(crate) recycle_pinned: bool,
+    /// The recent folders are a section of the sidebar (#1779).
+    pub(crate) sidebar_recent: bool,
     pub(crate) tab_layout: TabLayout,
     /// Where the tab strip is drawn with the tabs on top (layout edit mode).
     pub(crate) tab_strip_place: TabStripPlace,
@@ -1510,6 +1515,7 @@ impl Default for Settings {
             favorites: None,
             quick_access_seen: None,
             recycle_pinned: true,
+            sidebar_recent: false,
             tab_layout: TabLayout::default(),
             tab_strip_place: TabStripPlace::default(),
             one_tab_per_folder: true,
@@ -2129,6 +2135,9 @@ impl Settings {
         if section == SidebarSection::RecycleBin {
             return !self.recycle_pinned;
         }
+        if section == SidebarSection::RecentFolders {
+            return !self.sidebar_recent;
+        }
         if section == SidebarSection::Home {
             return !self.home_on();
         }
@@ -2274,6 +2283,10 @@ impl Settings {
     pub(crate) fn set_hidden(&mut self, section: SidebarSection, hidden: bool) {
         if section == SidebarSection::RecycleBin {
             self.recycle_pinned = !hidden;
+            return;
+        }
+        if section == SidebarSection::RecentFolders {
+            self.sidebar_recent = !hidden;
             return;
         }
         let at = self.hidden_sections.iter().position(|s| *s == section);

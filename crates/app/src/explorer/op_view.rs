@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! Operation center in the top bar: a progress ring button that shows while file operations run or
-//! just finished, opening a list. State lives in `op_center.rs` (global, shared by all tabs); this
-//! only draws.
+//! Operation center in the top bar, or in the sidebar's bottom row where the layout has it
+//! (#1793, [`OpsAt`]): a progress ring button that shows while file operations run or just
+//! finished, opening a list. State lives in `op_center.rs` (global, shared by all tabs); this only
+//! draws.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -13,16 +14,19 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, ListAlignment, ListSizingBehavior, ListState,
-    MouseDownEvent, SharedString, Transformation, Window, anchored, deferred, div, prelude::*, px,
-    radians, svg,
+    AnyElement, App, ClickEvent, Context, Div, ListAlignment, ListSizingBehavior, ListState,
+    MouseDownEvent, Pixels, SharedString, Size, Stateful, Transformation, Window, anchored,
+    deferred, div, prelude::*, px, radians, svg,
 };
 
 use super::Explorer;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::click_away;
+use crate::layout::Item;
+use crate::layout::marks::{self, Mark};
 use crate::op_center::{Job, JobState, OpCenter, TitleParts};
+use crate::settings::SettingsStore;
 use crate::shell::OpProgress;
 use crate::theme;
 use crate::workspace::TooltipBelowExt as _;
@@ -50,6 +54,58 @@ const SPINNER_PERIOD_MS: u128 = 1200;
 const RING_FRAME: Duration = Duration::from_millis(33);
 /// Share of the gap to the real progress the ring covers each frame
 const RING_EASE: f32 = 0.35;
+
+/// Where the button is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OpsAt {
+    /// At the end of the title row, its list under it.
+    Title,
+    /// In the sidebar's bottom row, its list over it.
+    Foot,
+}
+
+impl OpsAt {
+    /// Where it is now: in the bottom row where the layout has it there, while the sidebar is open.
+    /// Collapsed or with nothing in it, the sidebar has no such row, and it is in the title row.
+    pub(crate) fn now(cx: &App) -> Self {
+        let in_foot = SettingsStore::try_global(cx)
+            .is_some_and(|s| crate::layout::foot(&s.read(cx).settings).contains(&Item::Operations));
+        if in_foot && !theme::sidebar_collapsed() && !theme::sidebar_gone() {
+            Self::Foot
+        } else {
+            Self::Title
+        }
+    }
+
+    /// The side of the button, as of those beside it.
+    fn side(self) -> Pixels {
+        match self {
+            Self::Title => theme::h_ctl(),
+            Self::Foot => theme::h_row_side(),
+        }
+    }
+
+    /// How tall the list can be in a window `height` tall: a short one's ends at the window's edge
+    /// (and scrolls) rather than being pushed over its own button.
+    fn list_room(self, height: Pixels) -> Pixels {
+        let taken = match self {
+            // Under the button, which is centered in the title row.
+            Self::Title => (theme::h_bar() + theme::h_ctl()) / 2.,
+            Self::Foot => theme::paper_gap() + theme::h_row_side(),
+        };
+        panel_max_h()
+            .min(height - taken - theme::s_4() - theme::s_8())
+            .max(theme::h_ctl() * 2.)
+    }
+
+    /// Which way the list comes in from its button, and leaves to it.
+    fn nudge(self) -> f32 {
+        match self {
+            Self::Title => -crate::motion::NUDGE,
+            Self::Foot => crate::motion::NUDGE,
+        }
+    }
+}
 
 /// Progress ring state of one Explorer: where the ring is drawn now, and whether its next frame is
 /// already scheduled.
@@ -237,7 +293,7 @@ impl Explorer {
     }
 
     /// Opens or closes the list from its button; closing it there fades it out.
-    fn toggle_ops(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_ops(&mut self, cx: &mut Context<Self>) {
         if !self.close_ops(cx) {
             self.open_ops(cx);
         }
@@ -253,9 +309,9 @@ impl Explorer {
         cx.notify();
     }
 
-    /// Dismisses the list (its button or a click outside): it fades out. Returns whether it was
-    /// open.
-    fn close_ops(&mut self, cx: &mut Context<Self>) -> bool {
+    /// Dismisses the list (its button, a click outside, or Esc in the sidebar): it fades out.
+    /// Returns whether it was open.
+    pub(crate) fn close_ops(&mut self, cx: &mut Context<Self>) -> bool {
         if !std::mem::take(&mut self.ops_list.open) {
             return false;
         }
@@ -266,14 +322,23 @@ impl Explorer {
         true
     }
 
-    /// Top bar button plus its open list, with the line a screen reader is told of the jobs
-    /// ([`crate::op_news`]); takes no space when there are no jobs.
-    pub(super) fn render_op_center(
+    /// The button plus its open list where it is `at`, with the line a screen reader is told of the
+    /// jobs ([`crate::op_news`]); takes no space when there are no jobs, or when it is in the other
+    /// place. `dress` adds what the button has there. While the layout editor is open it is always
+    /// drawn, to be moved, and the title row keeps its room when it isn't there.
+    pub(crate) fn render_op_center(
         &self,
-        window: &Window,
+        at: OpsAt,
+        dress: impl FnOnce(Stateful<Div>) -> AnyElement,
+        viewport: Size<Pixels>,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let button = self.op_center_and_list(window, cx)?;
+        if OpsAt::now(cx) != at {
+            return (at == OpsAt::Title && marks::on()).then(|| {
+                marks::mark(div().flex_none().size(at.side()), Mark::TitleOps).into_any_element()
+            });
+        }
+        let button = self.op_center_and_list(at, dress, viewport, cx)?;
         let (turn, line) = OpCenter::news(cx).unzip();
         Some(
             div()
@@ -287,9 +352,15 @@ impl Explorer {
         )
     }
 
-    fn op_center_and_list(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn op_center_and_list(
+        &self,
+        at: OpsAt,
+        dress: impl FnOnce(Stateful<Div>) -> AnyElement,
+        viewport: Size<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let jobs = OpCenter::jobs(cx);
-        if jobs.is_empty() {
+        if jobs.is_empty() && !marks::on() {
             return None;
         }
         let running: Vec<&Job> = jobs.iter().filter(|job| job.running()).collect();
@@ -309,29 +380,26 @@ impl Explorer {
             t!("ops.center_running", count = running.len()).into_owned()
         };
         let busy = !running.is_empty();
-        // Speed next to the ring (first running job with a known speed)
-        let speed = running.iter().rev().find_map(|job| job.speed_text());
+        // Speed next to the ring (first running job with a known speed); the bottom row's buttons
+        // are icons, and the list says it.
+        let speed = (at == OpsAt::Title)
+            .then(|| running.iter().rev().find_map(|job| job.speed_text()))
+            .flatten();
         let ring = busy.then(|| self.header_ring(paused, overall, cx));
-        let button = button(ring, unseen, open, tip, speed, cx);
-        let viewport = window.viewport_size();
-        // A short window: the list ends above the window's edge (and scrolls) rather than being
-        // pushed up over its own button. It opens under the button, which is centered in the
-        // title row.
-        let top = (theme::h_bar() + theme::h_ctl()) / 2. + theme::s_4();
-        let max_h = panel_max_h()
-            .min(viewport.height - top - theme::s_8())
-            .max(theme::h_ctl() * 2.);
+        let button = button(at, ring, unseen, open, tip, speed, cx);
+        let button = dress(marks::mark(button, Mark::Item(Item::Operations)));
+        let max_h = at.list_room(viewport.height);
         if !open {
             let Some(ghost) = &self.ops_list.closing else {
-                return Some(button.into_any_element());
+                return Some(button);
             };
             let panel = crate::motion::leave(
                 panel(&self.ops_list.rows, max_h, cx),
                 ghost.id("op-center-leave"),
                 0.,
-                -crate::motion::NUDGE,
+                at.nudge(),
             );
-            return Some(Self::op_center_with(button, None, panel));
+            return Some(Self::op_center_with(at, button, None, panel));
         }
         let close = cx.listener(|this, _: &MouseDownEvent, _, cx| {
             this.close_ops(cx);
@@ -341,21 +409,27 @@ impl Explorer {
             panel(&self.ops_list.rows, max_h, cx),
             "op-center-appear",
             0.,
-            -crate::motion::NUDGE,
+            at.nudge(),
         );
-        Some(Self::op_center_with(button, Some(scrim), panel))
+        Some(Self::op_center_with(at, button, Some(scrim), panel))
     }
 
-    /// The button with its list (open, or fading out) under it, right-aligned and kept inside the
-    /// window; `scrim` closes it on a click elsewhere.
+    /// The button with its list (open, or fading out) under it, right-aligned, or over it where it
+    /// is in the bottom row; kept inside the window. `scrim` closes it on a click elsewhere.
     fn op_center_with(
-        button: gpui::Stateful<gpui::Div>,
+        at: OpsAt,
+        button: AnyElement,
         scrim: Option<gpui::Deferred>,
         panel: AnyElement,
     ) -> AnyElement {
+        let away = at.side() + theme::s_4();
+        let (place, corner) = match at {
+            OpsAt::Title => (div().top(away).right_0(), gpui::Anchor::TopRight),
+            OpsAt::Foot => (div().bottom(away).left_0(), gpui::Anchor::BottomLeft),
+        };
         let flyout = deferred(
             anchored()
-                .anchor(gpui::Anchor::TopRight)
+                .anchor(corner)
                 .snap_to_window_with_margin(theme::s_8())
                 .child(panel),
         )
@@ -365,21 +439,16 @@ impl Explorer {
             .flex_none()
             .child(button)
             .children(scrim)
-            .child(
-                div()
-                    .absolute()
-                    .top(theme::h_ctl() + theme::s_4())
-                    .right_0()
-                    .child(flyout),
-            )
+            .child(place.absolute().child(flyout))
             .into_any_element()
     }
 }
 
-/// Top bar button: a ring while running (`ring`: its start and length in turns, and whether every
+/// The button: a ring while running (`ring`: its start and length in turns, and whether every
 /// job running is paused, which greys it as their bars are), a check when done, and a dot if
 /// something worth a look ended while the list was closed ([`OpCenter::unseen`]).
 fn button(
+    at: OpsAt,
     ring: Option<(f32, f32, bool)>,
     unseen: Option<bool>,
     open: bool,
@@ -392,12 +461,16 @@ fn button(
         .id("op-center")
         .debug_selector(|| "op-center".to_owned())
         .a11y_button(tip.clone())
-        .a11y_open_close(open, cx.entity().downgrade(), |this, _, cx| {
-            this.toggle_ops(cx);
+        .map(|d| match at {
+            OpsAt::Title => d.a11y_open_close(open, cx.entity().downgrade(), |this, _, cx| {
+                this.toggle_ops(cx);
+            }),
+            // The sidebar's keys open and close it (`Sidebar::foot_ops`).
+            OpsAt::Foot => d.aria_expanded(open),
         })
         .relative()
-        .h(theme::h_ctl())
-        .min_w(theme::h_ctl())
+        .h(at.side())
+        .min_w(at.side())
         .px(if speed.is_some() { theme::s_8() } else { px(0.) })
         .gap(theme::s_6())
         .flex()
@@ -438,7 +511,10 @@ fn button(
                 })
         }))
         // No tooltip while its list is open: it would sit on top of it.
-        .when(!open, |d| d.tooltip_below(tip))
+        .when(!open, |d| match at {
+            OpsAt::Title => d.tooltip_below(tip),
+            OpsAt::Foot => d.tooltip(crate::workspace::tooltip(tip)),
+        })
         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
             this.toggle_ops(cx);
         }))

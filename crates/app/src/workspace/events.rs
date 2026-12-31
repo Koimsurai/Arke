@@ -123,7 +123,11 @@ impl Workspace {
         // The recent folders and the Network list change in memory only, written at the next
         // moment that saves the session (`session_state.rs`); no setting changes.
         SettingsStore::global(cx).update(cx, |s, cx| {
-            s.state.remember(path, s.settings.remember_folders);
+            let visited = s.state.remember(path, s.settings.remember_folders);
+            // Every window's sidebar lists the recent folders, once they are shown there (#1779).
+            if visited && s.settings.sidebar_recent {
+                cx.notify();
+            }
             s.remember_share(path, cx);
         });
         self.pane_navigated(tab_ix, pane_ix, path, cx);

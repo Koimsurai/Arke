@@ -486,8 +486,9 @@ impl SessionKeeper {
     }
 
     /// Puts a folder that was opened first in the recent folders ([`SessionState::remember`]).
-    pub(crate) fn remember(&self, path: &Path, on: bool) {
-        self.change_if(|st| st.remember(path, on));
+    /// Returns whether that changed them.
+    pub(crate) fn remember(&self, path: &Path, on: bool) -> bool {
+        self.change_if(|st| st.remember(path, on))
     }
 
     /// The file was read: `loaded` is the state from now on, with the folders visited since the
@@ -636,11 +637,33 @@ pub(crate) fn save_soon(cx: &mut App) {
 /// "Clear history" (the path bar's list and its menu): the recent folders are forgotten, and
 /// written so at once, as any choice the user makes, the jump list's too.
 pub(crate) fn clear_recent_folders(cx: &mut App) {
-    SettingsStore::global(cx)
-        .read(cx)
-        .state
-        .change(|st| st.recent.clear());
+    change_recent(Vec::clear, cx);
+}
+
+/// Takes `path` out of the recent folders, however it is spelled there, as [`clear_recent_folders`]
+/// takes them all.
+pub(crate) fn forget_recent_folder(path: &Path, cx: &mut App) {
+    change_recent(
+        |recent| recent.retain(|p| !arke_core::path::same(p, path)),
+        cx,
+    );
+}
+
+/// The user changed the recent folders: written at once, and the sidebars that list them draw
+/// again.
+fn change_recent(f: impl FnOnce(&mut Vec<PathBuf>), cx: &mut App) {
+    SettingsStore::global(cx).update(cx, |s, cx| {
+        s.state.change(|st| f(&mut st.recent));
+        cx.notify();
+    });
     save_soon(cx);
+}
+
+/// `recent` (newest first, as it is kept) with each place once, however it was spelled.
+pub(crate) fn each_place_once(recent: &[PathBuf]) -> impl Iterator<Item = &PathBuf> {
+    (recent.iter().enumerate())
+        .filter(|(ix, path)| !recent[..*ix].iter().any(|p| arke_core::path::same(p, path)))
+        .map(|(_, path)| path)
 }
 
 #[cfg(test)]

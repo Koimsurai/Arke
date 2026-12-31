@@ -19,13 +19,15 @@ use arke_core::archive_path::{holding_file, in_archive};
 use arke_core::filetype::FileKind;
 use arke_core::path::JoinName as _;
 use gpui::{
-    AnimationExt, AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, Pixels,
-    SharedString, div, prelude::*, relative, svg,
+    AnimationExt, AnyElement, App, ClickEvent, Context, Div, Entity, MouseButton, MouseDownEvent,
+    Pixels, SharedString, Stateful, div, prelude::*, relative, svg,
 };
 
 use super::sections::{section_id, section_rule};
 use super::tree_run::{Run, RunRows, child_index, pitch};
-use super::{FileDropTarget as _, Sidebar, SidebarAction, SidebarEvent, display_name, place_icon};
+use super::{
+    FileDropTarget as _, MenuFor, Sidebar, SidebarAction, SidebarEvent, display_name, place_icon,
+};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{IconButton, IconButtonSize};
@@ -35,6 +37,7 @@ use crate::folder_icon::folder_icon;
 use crate::place_names::{remote_label, share_label};
 use crate::settings::{SettingsStore, SidebarSection};
 use crate::shell::{KnownFolder, Place, PlaceKind};
+use crate::text_input::TextInput;
 use crate::theme;
 use crate::workspace::sidebar_keys::{Expand, NavRow};
 use crate::workspace::{Tooltip, TooltipBelowExt as _, Workspace};
@@ -58,6 +61,23 @@ fn row_chrome() -> Pixels {
 /// How much taller a drive's row is than a folder's: room for the usage bar under its name.
 fn drive_row_extra() -> gpui::Pixels {
     theme::s_6()
+}
+
+/// How a row with nothing under it is drawn ([`Sidebar::flat_row`]): a favorite that is a file, or
+/// a recent folder.
+pub(super) struct FlatRow<'a> {
+    pub(super) key: SharedString,
+    pub(super) selector: String,
+    pub(super) label: String,
+    /// In light text at the row's end: what tells it from another of the same name.
+    pub(super) aside: Option<String>,
+    pub(super) icon: AnyElement,
+    pub(super) tip: Option<SharedString>,
+    /// The box its name is typed in.
+    pub(super) renaming: Option<Entity<TextInput>>,
+    /// The title of the group it is in.
+    pub(super) parent: Option<&'a SharedString>,
+    pub(super) at: MenuFor,
 }
 
 /// What a tree row shows before its name.
@@ -518,7 +538,7 @@ impl Sidebar {
 
     /// A folder row's icon, its own if it has one. The sidebar draws the active pane's icons, so
     /// without a pane it has only the plain one.
-    fn tree_folder_icon(&self, path: Rc<Path>, cx: &App) -> AnyElement {
+    pub(super) fn tree_folder_icon(&self, path: Rc<Path>, cx: &App) -> AnyElement {
         match &self.props.view {
             Some(view) => folder_icon(&view.read(cx).media, path, theme::icon()).into_any_element(),
             None => kind_icon(FileKind::Folder, theme::icon()),
@@ -792,8 +812,7 @@ impl Sidebar {
                         cx.stop_propagation();
                         cx.emit(SidebarEvent::FolderMenu {
                             path: menu_path.to_path_buf(),
-                            depth,
-                            favorite,
+                            at: tree_menu_at(favorite, depth),
                             position: e.position,
                         });
                     }),
@@ -1028,7 +1047,7 @@ impl Sidebar {
     /// What to look into while a folder is listed: as many rows as the window has room for.
     /// `toward`: the folder the tree is opening to.
     fn first_look(&self, toward: Option<PathBuf>) -> FirstLook {
-        let rows = (self.window_height.get() / pitch()).ceil().max(0.);
+        let rows = (self.window_size.get().height / pitch()).ceil().max(0.);
         FirstLook {
             rows: rows as usize,
             toward,
@@ -1046,22 +1065,62 @@ impl Sidebar {
         parent: Option<&SharedString>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let level = self.keys.nest.get();
-        let key = tree_key(true, 0, path);
         let renaming = self.favorite_rename_box(path);
-        let shared: Rc<Path> = Rc::from(path);
-        let (open, middle, menu_path) =
-            (Rc::clone(&shared), Rc::clone(&shared), Rc::clone(&shared));
         // A name the row cuts off shows whole on hover (#1672).
-        let cut_tip = if renaming.is_none() {
+        let tip = if renaming.is_none() {
             self.cut_off_tip(&label, Pixels::ZERO, cx)
         } else {
             None
         };
+        let row = FlatRow {
+            key: tree_key(true, 0, path),
+            selector: format!("sidebar {label}"),
+            label,
+            aside: None,
+            icon: own.map_or_else(
+                || path_icon(path, theme::icon()),
+                |icon| file_icon(icon, theme::icon()),
+            ),
+            tip,
+            renaming,
+            parent,
+            at: MenuFor::Favorite,
+        };
+        self.flat_row(path, row, |row, _| row, cx)
+    }
+
+    /// The row of `path` drawn as `row` says, with nothing under it: its icon and its name. A
+    /// favorite's keeps the room of a chevron, so it lines up with the folders of its list. `more`
+    /// adds what only some have.
+    pub(super) fn flat_row(
+        &self,
+        path: &Path,
+        row: FlatRow<'_>,
+        more: impl FnOnce(Stateful<Div>, &mut Context<Self>) -> Stateful<Div>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let FlatRow {
+            key,
+            selector,
+            label,
+            aside,
+            icon,
+            tip,
+            renaming,
+            parent,
+            at,
+        } = row;
+        let level = self.keys.nest.get();
+        let shared: Rc<Path> = Rc::from(path);
+        let (open, middle, menu_path) =
+            (Rc::clone(&shared), Rc::clone(&shared), Rc::clone(&shared));
+        let in_list = at == MenuFor::Favorite;
         let row = div()
             .id(key.clone())
-            .a11y_lazy(gpui::Role::TreeItem, || label.clone())
-            .debug_selector(|| format!("sidebar {label}"))
+            .a11y_lazy(gpui::Role::TreeItem, || {
+                crate::a11y::item_label(&label, aside.as_slice())
+            })
+            .debug_selector(|| selector)
             .aria_level(level)
             .a11y_tree_row(None, parent)
             .relative()
@@ -1070,20 +1129,18 @@ impl Sidebar {
             .flex_none()
             .items_center()
             .gap(theme::s_4())
-            .pl(theme::s_4())
+            .pl(if in_list { theme::s_4() } else { theme::s_8() })
             .pr(theme::s_8())
             .rounded(theme::r_8())
             .cursor_pointer()
             .hover(|s| s.bg(theme::wash()))
-            .child(div().size(theme::s_20()).flex_none())
-            .child(own.map_or_else(
-                || path_icon(path, theme::icon()),
-                |icon| file_icon(icon, theme::icon()),
-            ))
+            .when(in_list, |d| d.child(div().size(theme::s_20()).flex_none()))
+            .child(icon)
             .child(match renaming {
                 Some(input) => crate::place_names::rename_box(input),
                 None => tree_label(label, None).into_any_element(),
             })
+            .children(aside.map(row_aside))
             .on_click(cx.listener(move |_, e: &ClickEvent, _, cx| {
                 // One open per click, however many clicks: a double-click doesn't open it twice.
                 if e.click_count() <= 1 {
@@ -1108,29 +1165,33 @@ impl Sidebar {
                     cx.stop_propagation();
                     cx.emit(SidebarEvent::FolderMenu {
                         path: menu_path.to_path_buf(),
-                        depth: 0,
-                        favorite: true,
+                        at,
                         position: e.position,
                     });
                 }),
             )
-            .when_some(cut_tip, |d, tip| d.tooltip(crate::workspace::tooltip(tip)));
-        let at = shared;
+            .when_some(tip, |d, tip| d.tooltip(crate::workspace::tooltip(tip)));
+        let row = more(row, cx);
         self.nav_row(
             row,
             key,
             false,
             move || {
-                let open = Rc::clone(&at);
-                let menu = Rc::clone(&at);
+                let open = Rc::clone(&shared);
+                let menu = shared;
                 NavRow {
                     depth: level + 1,
                     expanded: None,
-                    open: Rc::new(move |this, _, cx| {
-                        this.open_favorite_file(&open, cx);
+                    open: Rc::new(move |this, window, cx| {
+                        if in_list {
+                            this.open_favorite_file(&open, cx);
+                        } else {
+                            let path = open.to_path_buf();
+                            this.open_clicked(path, gpui::Modifiers::default(), window, cx);
+                        }
                     }),
                     expand: None,
-                    menu: Some(Rc::new(move |this, cx| this.favorite_menu(&menu, cx))),
+                    menu: Some(Rc::new(move |this, cx| this.folder_menu(&menu, at, cx))),
                     // Given its place in the list where the list is drawn (`SidebarKeys::set_pin`).
                     pin: None,
                     section: None,
@@ -1371,16 +1432,21 @@ fn tree_nav(
             })
         }),
         menu: Some(Rc::new(move |this, cx| {
-            if favorite && depth == 0 {
-                this.favorite_menu(&menu, cx)
-            } else {
-                this.tree_menu(&menu, depth, cx)
-            }
+            this.folder_menu(&menu, tree_menu_at(favorite, depth), cx)
         })),
         // A favorite's row is given its place in the list where the list is drawn
         // (`SidebarKeys::set_pin`).
         pin: None,
         section: None,
+    }
+}
+
+/// Whose menu a row of the tree has: a favorite's own one, or a folder's at `depth`.
+const fn tree_menu_at(favorite: bool, depth: usize) -> MenuFor {
+    if favorite && depth == 0 {
+        MenuFor::Favorite
+    } else {
+        MenuFor::Tree { depth }
     }
 }
 
@@ -2061,6 +2127,17 @@ impl Sidebar {
             });
         });
     }
+}
+
+/// The light text at a row's right end, which leaves the name the larger part of the row.
+fn row_aside(text: String) -> impl IntoElement {
+    div()
+        .flex_none()
+        .max_w(relative(0.4))
+        .truncate()
+        .text_size(theme::fs_12())
+        .text_color(theme::text_subtle())
+        .child(text)
 }
 
 /// Tree row label. Drives add their free space on the right and a usage bar under both, which

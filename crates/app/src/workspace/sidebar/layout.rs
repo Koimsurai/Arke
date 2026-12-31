@@ -300,6 +300,7 @@ impl Sidebar {
         let this_pc_hidden = settings.is_hidden(SidebarSection::ThisPc);
         let network_collapsed = settings.is_collapsed(SidebarSection::Network);
         let network_hidden = settings.is_hidden(SidebarSection::Network);
+        let recent_hidden = settings.is_hidden(SidebarSection::RecentFolders);
         let shelf_hidden = settings.is_hidden(SidebarSection::Shelf);
         let recycle_hidden = settings.is_hidden(SidebarSection::RecycleBin);
         let favorites_hidden = settings.is_hidden(SidebarSection::Favorites);
@@ -380,6 +381,13 @@ impl Sidebar {
                             items.push(section_rule("shelf-row"));
                         }
                         items.extend(self.render_shelf(indented, cx));
+                    }
+                }
+                Item::RecentFolders => {
+                    if !recent_hidden {
+                        self.render_recent(places, current, rule, &mut items, cx);
+                    } else if editing {
+                        items.push(hidden_section_row(Item::RecentFolders));
                     }
                 }
                 Item::ThisPc => {

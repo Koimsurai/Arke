@@ -206,7 +206,7 @@ macro_rules! settings {
 
 settings! {
     plain:
-        recycle_pinned one_tab_per_folder
+        recycle_pinned sidebar_recent one_tab_per_folder
         double_click_closes_tab preview_pane
         external_preview external_preview_switch global_search search_skip_build_dirs
         search_history remember_folders remember_commands home_recent_files

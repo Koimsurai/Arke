@@ -192,7 +192,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   button, the Recycle Bin's and the Shelf's have their right-click menus. Settings, the workspaces,
   the Shelf and the Recycle Bin are icons in one row at its foot, wherever the tabs are; the last two
   can be moved up into the list with "Edit layout" or from their menus. The Shelf's shows how many
-  items it holds, the Recycle Bin's whether something is in it. The sidebar's
+  items it holds, the Recycle Bin's whether something is in it. "Edit layout" also turns on a
+  section with the last five folders you were in (off until then), newest first and without your
+  favorites, each with the name of the folder it is in. The sidebar's
   sections collapse with a click on their heading, and the folder tree follows the folder you're
   in (also when it is a favorite, which stays the marked row, or on a mapped drive under
   Network); what it opens on the way stays open until you close it. Network drives show how full
@@ -559,7 +561,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   answer. One that took more than 10 seconds ends with a Windows notification while you are in
   another program. The button in the title row lists them all, with Undo and Retry, and gets a dot
   only when one failed or took a while; what was done is cleared from it once the last window
-  closes.
+  closes. "Edit layout" can move that button to the sidebar's bottom row; it is back in the title
+  row while the sidebar is collapsed.
 - Taskbar jump list, safe USB eject, system tray, settings backup. x64 and ARM64 builds, both tested
   on real hardware.
 

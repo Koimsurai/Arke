@@ -140,16 +140,10 @@ const RECENT_SHOWN: usize = 20;
 /// The locations the recent list shows: `recent` (newest first, as the settings keep it) with each
 /// place once, however it was spelled, and no more than [`RECENT_SHOWN`].
 fn recent_locations(recent: &[PathBuf]) -> Vec<PathBuf> {
-    let mut shown: Vec<PathBuf> = Vec::new();
-    for path in recent {
-        if shown.len() == RECENT_SHOWN {
-            break;
-        }
-        if !shown.iter().any(|p| arke_core::path::same(p, path)) {
-            shown.push(path.clone());
-        }
-    }
-    shown
+    crate::session_state::each_place_once(recent)
+        .take(RECENT_SHOWN)
+        .cloned()
+        .collect()
 }
 
 /// Columns of text a recent location gets in the menu before its middle is left out (a wide

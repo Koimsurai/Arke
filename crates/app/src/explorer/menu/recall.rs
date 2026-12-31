@@ -473,11 +473,13 @@ impl ContextMenu {
         let places: &[Place] = before
             .as_ref()
             .map_or_default(|known| known.places.as_slice());
-        let rows: Vec<MenuEntry> = places
+        let mut rows: Vec<MenuEntry> = places
             .iter()
             .enumerate()
             .map(|(ix, place)| as_it_was(ix, place))
             .collect();
+        // All of these names are known.
+        let _ = (self.pin_names).apply(&mut rows, |name| self.hides_name(name));
         let slots = places.iter().map(|place| match place {
             Place::Line => Slot::Line,
             Place::Row(_) => Slot::Waiting,
@@ -557,6 +559,15 @@ impl ContextMenu {
     /// Whether item `ix` of the other programs' isn't the real one yet.
     pub(super) fn is_waiting(&self, ix: usize) -> bool {
         (self.recall.as_ref()).is_some_and(|recall| recall.slots.get(ix) == Some(&Slot::Waiting))
+    }
+
+    /// The commands of the last menu for this kind of item, by the names it had them under.
+    pub(super) fn recalled_items(
+        &self,
+    ) -> impl Iterator<Item = (&str, Option<crate::shell::Access>)> {
+        let rows = self.recall.iter().flat_map(Recall::rows);
+        rows.filter(|(_, row)| !row.submenu && !row.text.contains('…'))
+            .map(|(_, row)| (row.text.as_str(), row.access))
     }
 
     /// What item `ix` of the other programs' was known by, if it isn't there this time.

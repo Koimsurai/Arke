@@ -348,7 +348,9 @@ fn windows_items_join_every_menu_once(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     *shell.packaged_types.lock() = vec![(
         TERMINAL.into(),
-        vec![".txt".into(), r"Directory\Background".into()],
+        [".txt", "Directory", r"Directory\Background"]
+            .map(Into::into)
+            .into(),
     )];
     let windows_row = |id, key: &str, verb: &str| ShellMenuEntry::Item {
         access: None,

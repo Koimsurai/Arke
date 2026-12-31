@@ -60,6 +60,7 @@ mod lazy;
 mod new_types;
 mod open_with;
 mod parts;
+mod pin_names;
 mod recall;
 mod render;
 mod sample;
@@ -869,6 +870,8 @@ pub(crate) struct ContextMenu {
     pinned_keys: Vec<String>,
     /// Which of two commands of one name each pin is on (`Settings::menu_pin_verbs`).
     pin_verbs: std::collections::BTreeMap<String, String>,
+    /// What else the pinned commands are called (`pin_names.rs`).
+    pin_names: pin_names::PinNames,
     /// Expanded for the first time: a strip at the top says the items can be pinned, and the
     /// first pin flashes.
     pin_tip: bool,
@@ -1079,6 +1082,7 @@ impl ContextMenu {
             loading_rows: 1,
             pinned_keys: Vec::new(),
             pin_verbs: std::collections::BTreeMap::new(),
+            pin_names: pin_names::PinNames::default(),
             pin_tip: false,
             pin_flash: false,
             pin_hint: false,

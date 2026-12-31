@@ -17,6 +17,7 @@ use arke_core::path::JoinName as _;
 pub(crate) use crate::platform::menu_handler;
 pub(crate) use menu_handler::{
     COMMAND_OWNER, HandlerKind, MenuHandler, SEND_TO, VERB_OWNER, item_kind_known, kind_matches,
+    own_verb,
 };
 
 // What platform calls fail with (`platform/error.rs`); [`ShellError`] has the text for it.

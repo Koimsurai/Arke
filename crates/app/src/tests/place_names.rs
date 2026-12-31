@@ -873,8 +873,7 @@ fn a_folders_menu_has_the_windows_items_in_it(cx: &mut TestAppContext) {
     // Windows Terminal's own "Open in Terminal", read on its own as a packaged command: the menu
     // has Arke's.
     let terminal = "{9F156763-7844-4DC4-B2B1-901F640F5155}";
-    // (The fake shell says every item's kind is `.txt`.)
-    *shell.packaged_types.lock() = vec![(terminal.into(), vec![".txt".into()])];
+    *shell.packaged_types.lock() = vec![(terminal.into(), vec!["Directory".into()])];
     shell.extensions.lock().push((
         crate::shell::MenuHandler::command(terminal),
         vec![crate::shell::ShellMenuEntry::Item {

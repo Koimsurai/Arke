@@ -1834,11 +1834,13 @@ impl Shell for FakeShell {
         self.shell_released.lock().push(session);
     }
 
-    fn shell_menu_kind(&self, _paths: &[PathBuf], background: bool) -> Option<String> {
+    fn shell_menu_kind(&self, paths: &[PathBuf], background: bool) -> Option<String> {
         assert!(!arke_core::fs::is_ui_thread());
         Some(
             if background {
                 r"Directory\Background"
+            } else if paths.iter().all(|path| path.extension().is_none()) {
+                "Directory"
             } else {
                 ".txt"
             }

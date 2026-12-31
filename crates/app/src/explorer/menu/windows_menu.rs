@@ -65,20 +65,27 @@ impl ContextMenu {
         find_pinned_as(rows, key, self.pin_verbs.get(key).map(String::as_str))
     }
 
-    /// Tells what was read apart where only the type of file it makes differs ([`tell_apart`]).
-    pub(super) fn tell_apart(&mut self, pinned: &[String]) {
+    /// Tells what was read apart where only the type of file it makes differs ([`tell_apart`]), and
+    /// knows a pinned command by another name of its. Returns such names not known before, each
+    /// with the pin key.
+    pub(super) fn tell_apart(&mut self, pinned: &[String]) -> Vec<(String, String)> {
         let verbs = &self.pin_verbs;
+        let hidden = |name: &str| self.hidden_items.iter().any(|hidden| hidden == name);
+        let mut learned = Vec::new();
         if let Some(rows) = shell_rows_mut(
             self.expanded,
             self.shell_slot,
             &mut self.entries,
             &mut self.source,
         ) {
+            learned.extend(self.pin_names.apply(rows, hidden));
             tell_apart(rows, pinned, verbs);
         }
         for (_, rows) in &mut self.parts {
+            learned.extend(self.pin_names.apply(rows, hidden));
             tell_apart(rows, pinned, verbs);
         }
+        learned
     }
 
     /// The submenu that `row`, a plain item in the whole Windows menu, is where its program was
@@ -111,7 +118,8 @@ impl ContextMenu {
         let pinned = |key: &str| self.pinned_keys.iter().any(|k| k == key);
         let Some(key) = entry_pin(entry) else {
             // One pinned and not there this time is greyed at the top, not here as well.
-            return self.gone_item(ix).is_some_and(pinned);
+            let gone = self.gone_item(ix);
+            return gone.is_some_and(|name| pinned(self.pin_names.key_of(name)));
         };
         if !pinned(key) {
             return false;
@@ -425,16 +433,20 @@ impl ContextMenu {
         }
         self.shell_children()?;
         if let Some(entry) = self.read_pin(key) {
-            remember_pin(key, entry);
+            // The access key it has under another name is in that kind of item's own rows.
+            remember_pin(key, entry, !self.pin_names.is_other(entry, key));
             return Some(entry.clone());
         }
         if let Some(ix) = self.coming.iter().position(|k| k == key) {
-            return coming_row(key, ix);
+            let mut row = coming_row(key, ix)?;
+            self.call_as_here(&mut row, key);
+            return Some(row);
         }
         if !self.gone_pins.contains(key) {
             return None;
         }
         let mut row = coming_row(key, 0)?;
+        self.call_as_here(&mut row, key);
         grey(&mut row);
         Some(row)
     }
@@ -453,13 +465,17 @@ impl ContextMenu {
             Some(_) => return None,
             None if self.absent.contains(key) => return None,
             None => {
-                let label = pin_label_of(key).to_owned();
+                let (label, access) = self.name_here(key).unwrap_or_else(|| {
+                    let label = pin_label_of(key);
+                    (label, crate::menu_pin_looks::access(key, label))
+                });
                 // Just pinned, it has the icon it had as an item.
                 let icon = crate::menu_pin_looks::icon(key).or_else(|| crate::menu_rows::icon(key));
+                let label = label.to_owned().into();
                 MenuItem {
-                    access: crate::menu_pin_looks::access(key, &label),
+                    access,
                     icon,
-                    ..text_row(label.into(), None, MenuCommand::MoreOptions, false)
+                    ..text_row(label, None, MenuCommand::MoreOptions, false)
                 }
             }
         };
@@ -1664,15 +1680,18 @@ pub(super) fn tell_apart(
     }
 }
 
-/// Remembers how pinned row `key` looked, for drawing it ahead next time (`menu_pin_looks`).
-fn remember_pin(key: &str, entry: &MenuEntry) {
+/// Remembers how pinned row `key` looked, for drawing it ahead next time (`menu_pin_looks`), with
+/// its access key where `keeps_access`.
+fn remember_pin(key: &str, entry: &MenuEntry, keeps_access: bool) {
     let (icon, access, submenu) = match entry {
         MenuEntry::Item(MenuItem { icon, access, .. }) => (icon, access, false),
         MenuEntry::Submenu { icon, access, .. } => (icon, access, true),
         MenuEntry::Actions(_) | MenuEntry::Separator => return,
     };
     crate::menu_pin_looks::remember(key, icon.as_ref(), submenu);
-    crate::menu_pin_looks::remember_access(key, *access);
+    if keeps_access {
+        crate::menu_pin_looks::remember_access(key, *access);
+    }
 }
 
 /// Whether pinned row `key` was last seen as a whole submenu: drawn ahead as one

@@ -150,8 +150,6 @@ impl fmt::Display for Logged<'_> {
     }
 }
 
-/// `scheme://rest` -> (scheme, rest). Also accepts `scheme:\\rest`, which is what a URL becomes
-/// after a round trip through Windows path normalization.
 /// What was typed or pasted as a remote address with a password in it, as File Explorer takes one
 /// (`ftp://user:password@host/dir`, #1169): the address without the password, and the password
 /// (`%XX` escapes decoded). `None` when it names no password. The password is for signing in
@@ -160,9 +158,15 @@ impl fmt::Display for Logged<'_> {
 pub fn split_password(text: &str) -> Option<(String, String)> {
     let text = text.trim().trim_matches('"').trim();
     let (_, rest) = split_scheme(text)?;
-    let end = rest.find(['/', '\\']).unwrap_or(rest.len());
+    // A password with a `/` in it, which should have been escaped, leaves an address that names no
+    // server up to there: it goes on to the `@`.
+    let end = if names_no_target(text) {
+        None
+    } else {
+        rest.find(['/', '\\'])
+    };
     // The last `@` ends the user and password: one in the password needn't be escaped.
-    let at = rest[..end].rfind('@')?;
+    let at = rest[..end.unwrap_or(rest.len())].rfind('@')?;
     let (user, password) = rest[..at].split_once(':')?;
     if user.is_empty() {
         return None;
@@ -174,6 +178,52 @@ pub fn split_password(text: &str) -> Option<(String, String)> {
     ))
 }
 
+/// A saved file's text (JSON) with the password taken out of every remote address in it, as an
+/// older version may have written one. `None` when there is none, which costs a look at each
+/// `://`.
+pub fn without_passwords(saved: &[u8]) -> Option<Vec<u8>> {
+    let mut clean = Vec::new();
+    let mut copied = 0;
+    for colon in memchr::memmem::find_iter(saved, b"://") {
+        let scheme = saved[..colon]
+            .iter()
+            .rposition(|b| !b.is_ascii_alphabetic())
+            .map_or(0, |before| before + 1);
+        if std::str::from_utf8(&saved[scheme..colon])
+            .ok()
+            .and_then(Scheme::parse)
+            .is_none()
+        {
+            continue;
+        }
+        let start = colon + b"://".len();
+        let rest = &saved[start..];
+        let mut end = 0;
+        while let Some(b) = rest.get(end) {
+            match b {
+                // A quotation mark in the password.
+                b'\\' if rest.get(end + 1) == Some(&b'"') => end += 2,
+                b'/' | b'\\' | b'"' | b'\n' => break,
+                _ => end += 1,
+            }
+        }
+        let authority = &rest[..end];
+        if let Some(at) = memchr::memrchr(b'@', authority)
+            && let Some(password) = memchr::memchr(b':', &authority[..at])
+        {
+            clean.extend_from_slice(&saved[copied..start + password]);
+            copied = start + at;
+        }
+    }
+    if copied == 0 {
+        return None;
+    }
+    clean.extend_from_slice(&saved[copied..]);
+    Some(clean)
+}
+
+/// `scheme://rest` -> (scheme, rest). Also accepts `scheme:\\rest`, which is what a URL becomes
+/// after a round trip through Windows path normalization.
 fn split_scheme(s: &str) -> Option<(Scheme, &str)> {
     let colon = s.find(':')?;
     let scheme = Scheme::parse(&s[..colon])?;
@@ -237,6 +287,9 @@ impl RemoteUrl {
             None => (None, authority),
         };
         let user = user
+            // A location is shown, saved and logged: a password is no part of one
+            // ([`split_password`]).
+            .map(|u| u.split_once(':').map_or(u, |(user, _)| user))
             .map(|u| {
                 if decode {
                     percent_decode(u)
@@ -520,6 +573,55 @@ mod tests {
             "https://example.com/x",
         ] {
             assert_eq!(split_password(none), None, "{none}");
+        }
+        assert_eq!(
+            split_password("ftp://bob:p/w@nas/pub"),
+            Some(("ftp://bob@nas/pub".to_owned(), "p/w".to_owned())),
+            "a `/` that wasn't escaped"
+        );
+    }
+
+    /// #2151: a location never holds a password, however the address came.
+    #[test]
+    fn a_location_has_no_password() {
+        for typed in [
+            "sftp://bob:s3cret@nas/home",
+            "sftp://bob:s3%40cret@nas/home",
+            "sftp://bob:s3:cret@nas:22/home",
+        ] {
+            let place = RemoteUrl::parse_input(typed).unwrap();
+            assert_eq!(place.to_string(), "sftp://bob@nas/home", "{typed}");
+            assert_eq!(url(typed), place, "{typed}");
+        }
+        assert_eq!(url("ftp://:s3cret@nas/").to_string(), "ftp://nas");
+        let resolved = crate::path::resolve_input(Path::new("/"), "ftp://bob:p/w@nas/pub");
+        assert_eq!(resolved, Some(PathBuf::from("ftp://bob@nas/pub")));
+    }
+
+    /// Files saved by an older version lose the passwords of the addresses in them, and nothing
+    /// else.
+    #[test]
+    fn saved_text_loses_the_passwords_in_its_addresses() {
+        let clean = |text: &str| {
+            without_passwords(text.as_bytes()).map(|clean| String::from_utf8(clean).unwrap())
+        };
+        assert_eq!(
+            clean(
+                r#"{"pinned": ["ftp://bob:p\"w:x@nas:21/a:b@c", "D:\\文件"],
+                 "recent": ["sftp://eve:報告@host", "SFTP://:pw@host/x"]}"#
+            )
+            .as_deref(),
+            Some(
+                r#"{"pinned": ["ftp://bob@nas:21/a:b@c", "D:\\文件"],
+                 "recent": ["sftp://eve@host", "SFTP://@host/x"]}"#
+            )
+        );
+        for kept in [
+            "",
+            r#"["ftp://bob@nas/a:b@c", "sftp://nas:22/x@y", "notes://a:b@c", "https://h"]"#,
+            r#"["D:\\a:b@c", "://a:b@c"]"#,
+        ] {
+            assert_eq!(clean(kept), None, "{kept}");
         }
     }
 

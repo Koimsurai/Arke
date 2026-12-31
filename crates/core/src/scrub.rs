@@ -531,7 +531,9 @@ fn servers(text: &str, mask_names: bool) -> String {
                 }
                 continue;
             }
-            out.push_str(&rest[..host_end]);
+            // Who signed in there, or with what, is as private on a host that isn't.
+            out.push_str(&rest[..host_start]);
+            out.push_str(authority.rsplit('@').next().unwrap_or_default());
             i += host_end;
             continue;
         }
@@ -861,6 +863,10 @@ mod tests {
         assert_eq!(
             scrub("GET https://api.github.com/repos/x/y/releases", &who, true),
             "GET https://api.github.com/repos/x/y/releases"
+        );
+        assert_eq!(
+            scrub("fetch https://bob:t0ken@github.com/x/y failed", &who, true),
+            "fetch https://github.com/x/y failed"
         );
         // Device paths and pipes are not servers.
         assert_eq!(

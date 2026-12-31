@@ -202,6 +202,9 @@ pub(crate) fn export_json(settings: &Settings) -> Result<Vec<u8>, BackupError> {
 /// Parses an exported file (pure). Also accepts Arke's own `settings.json` (marker present, or settings-only fields).
 pub(crate) fn parse_export(bytes: &[u8]) -> Result<Settings, BackupError> {
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+    // As a file of Arke's own is read (`json_store::contents`).
+    let clean = arke_core::remote::without_passwords(bytes);
+    let bytes = clean.as_deref().unwrap_or(bytes);
     let value: serde_json::Value = serde_json::from_slice(bytes).map_err(BackupError::NotJson)?;
     let arke = value.get(EXPORT_MARK).is_some()
         || (value.get("tab_layout").is_some() && value.get("density").is_some());

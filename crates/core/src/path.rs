@@ -130,6 +130,8 @@ pub fn resolve_input(current: &Path, input: &str) -> Option<PathBuf> {
     if trimmed.is_empty() {
         return None;
     }
+    let address = crate::remote::split_password(trimmed).map(|(address, _)| address);
+    let trimmed = address.as_deref().unwrap_or(trimmed);
     if let Some(url) = crate::remote::RemoteUrl::parse_input(trimmed) {
         return Some(url.to_path());
     }

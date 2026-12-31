@@ -944,12 +944,6 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
         0,
         "the menu order page's menu, its row of icons and its box of hidden entries: rows reordered",
     ),
-    (
-        "workspace/panes.rs",
-        1,
-        0,
-        "a tab on the half of the window that splits",
-    ),
     ("workspace/pindrop.rs", 1, 0, "a tab on the favorites"),
     (
         "workspace/rail.rs",
@@ -997,6 +991,12 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
     ),
     ("workspace/sidebar/tiles.rs", 2, 0, "favorites reordered"),
     ("workspace/sidebar/tree.rs", 0, 1, "a folder in the tree"),
+    (
+        "workspace/tab_zones.rs",
+        2,
+        0,
+        "a tab on the side it splits to, and on the rest, where it gets a window of its own",
+    ),
     (
         "workspace/tabdrag.rs",
         2,

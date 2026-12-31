@@ -13,7 +13,7 @@ use gpui::{
 };
 
 use super::sides::Spot;
-use super::{DraggedTab, Tab, Workspace};
+use super::{Tab, Workspace};
 use crate::explorer::{Explorer, PaneInfo};
 use crate::splitter::{DragEnd, Splitter};
 use crate::theme;
@@ -315,7 +315,7 @@ impl Workspace {
     /// view shows one preview for the tab, at its right end, following the side `in_use`. A side
     /// in the column view previews in its own last column instead, so none is drawn then: it
     /// would only say so, in a panel taking room from the columns (#806). Nor beside a page.
-    fn preview_beside(
+    pub(super) fn preview_beside(
         &self,
         views: [&Entity<Explorer>; 2],
         in_use: usize,
@@ -356,7 +356,7 @@ impl Workspace {
     }
 
     /// The room the shared preview takes at the right end of the panes, its gap included.
-    fn preview_reserve(&self) -> gpui::Pixels {
+    pub(super) fn preview_reserve(&self) -> gpui::Pixels {
         self.shared_preview
             .map_or(px(0.), crate::explorer::SharedPreview::reserve)
     }
@@ -551,85 +551,6 @@ impl Workspace {
         } else {
             pane
         }
-    }
-
-    /// While dragging a tab over the content area, the right half is a drop zone for split view
-    /// (Arc's split gesture). With the tabs on top and the window split, the side the tab isn't
-    /// on is. None where the split would show nothing of it: in a window too narrow for two
-    /// folders, or with a page that takes the whole width.
-    pub(super) fn render_split_drop_zone(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let from = self.tab_drag.tab?;
-        let into = self.active;
-        let on_top = Self::horizontal_tabs(cx);
-        if self.too_narrow()
-            || self.tabs.get(from).is_none_or(Tab::is_split)
-            || !self.can_be_beside(from)
-        {
-            return None;
-        }
-        if on_top {
-            // The last tab of the window has nothing to go beside.
-            if self.tabs.len() < 2 {
-                return None;
-            }
-        } else if from == into || self.tabs[into].is_split() {
-            return None;
-        }
-        // Exactly the paper the tab goes to (#3097): beside the preview, not over it. With one
-        // side, the one it would open, whose preview follows the tab dropped there.
-        let to_right = self.sides.is_none() || !self.is_right(from);
-        let reserve = if self.sides.is_none() {
-            let dropped = self.tabs[from].view();
-            self.preview_beside([self.active_view(), dropped], 1, self.drawn_ratio(), cx)
-                .map_or(px(0.), crate::explorer::SharedPreview::reserve)
-        } else {
-            self.preview_reserve()
-        };
-        let share = if to_right {
-            1. - self.drawn_ratio()
-        } else {
-            self.drawn_ratio()
-        };
-        let width = (self.panes_width_hint() - reserve) * share - theme::paper_gap();
-        let title = self.tabs[from].view().read(cx).tab_title();
-        Some(
-            div()
-                .id("split-drop-zone")
-                .debug_selector(|| "split-drop-zone".into())
-                .absolute()
-                .top(Self::top_rows_height(cx))
-                .bottom(theme::paper_gap())
-                .map(|zone| {
-                    if to_right {
-                        zone.right(theme::paper_gap() + reserve)
-                    } else {
-                        zone.left(theme::sidebar_width())
-                    }
-                })
-                .w(width)
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(theme::r_paper())
-                .border_2()
-                .border_color(theme::signal_line())
-                .bg(theme::signal_wash())
-                .text_color(theme::text())
-                .font_weight(theme::FW_STRONG)
-                .child(t!("split.drop_here", name = title).to_string())
-                .drag_over::<DraggedTab>(|s, _, _, _| s.border_color(theme::signal()))
-                .on_drop(cx.listener(move |this, dragged: &DraggedTab, window, cx| {
-                    // The tab may already have moved during the drag; use its current index.
-                    let from = this.tab_drag.tab.take().unwrap_or(dragged.ix);
-                    if on_top {
-                        this.move_to_side(from, to_right, None, cx);
-                        this.focus_active(window, cx);
-                    } else {
-                        this.merge_tabs(from, into, window, cx);
-                    }
-                }))
-                .into_any_element(),
-        )
     }
 
     /// Content area width (right of the sidebar), from the last painted viewport width.

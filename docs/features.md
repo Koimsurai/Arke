@@ -107,8 +107,10 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
     until you give them some in Settings › Keyboard shortcuts.
   - Archives extract to the other pane, and files compress to it, from the menu.
   - A new window opens split when the one used last was.
-- Drag a tab out to give it a window of its own, or drop files on a tab to copy or move them into
-  its folder.
+- Drag a tab out to give it a window of its own, a maximized one's too: over the files, let go on
+  the left half for a new window or on the right half to show the folder beside the current one. Esc,
+  or back over the tabs, leaves it where it was. Files dropped on a tab are copied or moved into its
+  folder.
 - Favorites at the top of the sidebar and on Home, as tiles and a list, or all as a list ("Show
   all as list" on the Favorites heading): add a folder or a tab from its menu, or drag it there. A
   file is added from its menu, a program or a shortcut by dragging it too: a row of the list that

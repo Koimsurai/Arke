@@ -158,6 +158,152 @@ fn dragging_a_tab_out_of_the_window_opens_it_in_a_new_window(cx: &mut TestAppCon
     assert_eq!(firsts, [vec![p(r"C:\a")], vec![p(r"C:\c")]]);
 }
 
+/// The zones a dragged tab can be let go on: the one for a window of its own, and the one that puts
+/// it beside the folder shown.
+fn zones(cx: &mut VisualTestContext) -> [Option<gpui::Bounds<gpui::Pixels>>; 2] {
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    ["window-drop-zone", "split-drop-zone"].map(|zone| cx.debug_bounds(zone))
+}
+
+/// `C:\a`, `C:\b` and one that went from `C:\c` to `C:\d`, the first shown, in a window wide enough
+/// for two folders.
+fn three_tabs(
+    cx: &mut TestAppContext,
+    layout: TabLayout,
+    shell: Arc<FakeShell>,
+) -> (Entity<Workspace>, &mut VisualTestContext) {
+    let fs = FakeFs::new();
+    for dir in [r"C:\a", r"C:\b", r"C:\c", r"C:\d"] {
+        fs.insert_many(dir, 1);
+    }
+    let (ws, cx) = setup_workspace_with(cx, fs, shell, r"C:\a");
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "a", loaded(r"C:\a"));
+    with_settings(cx, |s| s.tab_layout = layout);
+    cx.simulate_resize(size(px(1400.), px(900.)));
+    open_tabs(&ws, cx, &[r"C:\b", r"C:\c"]);
+    let last = ws.update(cx, |ws, _| ws.active_view().clone());
+    last.update(cx, |e, cx| e.navigate(p(r"C:\d"), NavKind::New, cx));
+    wait_until(cx, &last, "d", loaded(r"C:\d"));
+    ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
+    cx.run_until_parked();
+    (ws, cx)
+}
+
+/// #2113: a tab let go on the left half of the files gets a window of its own, as one dragged out
+/// of the window does, with its history; the window it was in keeps the others and the folder
+/// shown. The right half still puts it beside that folder, and the two don't overlap.
+fn let_a_tab_go_on_the_files(cx: &mut TestAppContext, layout: TabLayout) {
+    let (ws, cx) = three_tabs(cx, layout, Arc::default());
+    assert_eq!(zones(cx), [None, None], "nothing is dragged");
+    start_tab_drag(cx, "tab-2");
+    let [Some(window), Some(beside)] = zones(cx) else {
+        panic!("both places are offered");
+    };
+    assert!(window.right() <= beside.left(), "{window:?} / {beside:?}");
+    assert_eq!(
+        (window.top(), window.bottom()),
+        (beside.top(), beside.bottom())
+    );
+    release_at(cx, window.center(), Modifiers::none());
+
+    let windows = workspaces(cx);
+    assert_eq!(windows.len(), 2, "a window of its own");
+    assert_eq!(
+        tabs_in(windows[0], cx),
+        [Some(p(r"C:\a")), Some(p(r"C:\b"))]
+    );
+    assert_eq!(tabs_in(windows[1], cx), [Some(p(r"C:\d"))]);
+    let back = cx.update(|_, cx| {
+        let view = windows[1].read(cx).unwrap().active_view().read(cx);
+        (view.history.back_target())
+            .and_then(arke_core::Location::as_folder)
+            .map(Path::to_path_buf)
+    });
+    assert_eq!(back, Some(p(r"C:\c")), "the history came along");
+    let shown = ws.update(cx, |ws, cx| ws.active_view().read(cx).tab_title());
+    assert_eq!(shown, "a");
+    assert_eq!(zones(cx), [None, None], "gone once it is let go");
+
+    // The tab whose folder is shown goes too: another takes its place. In the sidebar it has
+    // nothing to go beside, so the whole of the files is the one place.
+    start_tab_drag(cx, "tab-0");
+    let [Some(window), beside] = zones(cx) else {
+        panic!("a window of its own is offered");
+    };
+    assert_eq!(beside.is_some(), layout == TabLayout::Horizontal);
+    release_at(cx, window.center(), Modifiers::none());
+    let windows = workspaces(cx);
+    assert_eq!(windows.len(), 3);
+    assert_eq!(tabs_in(windows[0], cx), [Some(p(r"C:\b"))]);
+
+    // The only one left has nothing to leave.
+    start_tab_drag(cx, "tab-0");
+    assert_eq!(zones(cx), [None, None]);
+}
+
+#[gpui::test]
+fn a_tab_let_go_on_the_files_gets_a_window(cx: &mut TestAppContext) {
+    let_a_tab_go_on_the_files(cx, TabLayout::Vertical);
+}
+
+#[gpui::test]
+fn a_tab_on_top_let_go_on_the_files_gets_a_window(cx: &mut TestAppContext) {
+    let_a_tab_go_on_the_files(cx, TabLayout::Horizontal);
+}
+
+/// Esc over either place, and letting go back on the tabs, leave every tab where it was.
+#[gpui::test]
+fn a_tab_dragged_over_the_files_and_back_stays(cx: &mut TestAppContext) {
+    let (_ws, cx) = three_tabs(cx, TabLayout::Vertical, Arc::default());
+    let before = tabs_in(workspaces(cx)[0], cx);
+    for zone in 0..2 {
+        start_tab_drag(cx, "tab-2");
+        let at = zones(cx)[zone].expect("offered").center();
+        move_to(cx, at);
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+        assert_eq!(zones(cx), [None, None]);
+        assert_eq!(workspaces(cx).len(), 1);
+        assert_eq!(tabs_in(workspaces(cx)[0], cx), before);
+    }
+    let home = cx.debug_bounds("tab-2").unwrap().center();
+    start_tab_drag(cx, "tab-2");
+    let at = zones(cx)[0].expect("offered").center();
+    move_to(cx, at);
+    release_at(cx, home, Modifiers::none());
+    assert_eq!(workspaces(cx).len(), 1);
+    assert_eq!(tabs_in(workspaces(cx)[0], cx), before);
+}
+
+/// In a window too narrow for two folders the tab can only get a window of its own, all over the
+/// files; and with another window over this one there it is let go on that one, once.
+#[gpui::test]
+fn a_tab_goes_once_where_another_window_covers_this_one(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (_ws, cx) = three_tabs(cx, TabLayout::Horizontal, Arc::clone(&shell));
+    cx.simulate_resize(size(px(520.), px(900.)));
+    cx.run_until_parked();
+    // The first, which the strip has in view.
+    start_tab_drag(cx, "tab-0");
+    let [Some(window), None] = zones(cx) else {
+        panic!("only a window of its own is offered");
+    };
+    shell
+        .covered
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    release_at(cx, window.center(), Modifiers::none());
+    let windows = workspaces(cx);
+    assert_eq!(windows.len(), 2, "one more, not two");
+    assert_eq!(
+        tabs_in(windows[0], cx),
+        [Some(p(r"C:\b")), Some(p(r"C:\d"))]
+    );
+}
+
 /// A tab drag whose release went to another program ends on the next move with no button down:
 /// the tab stays in its window, and no window is torn off.
 #[gpui::test]

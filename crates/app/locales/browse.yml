@@ -7502,6 +7502,24 @@ preview.sheets_n_other:
   uk: "Аркуші: %{count}"
   sk: "Hárky: %{count}"
   cs: "Listy: %{count}"
+tabs.drop_window_here:
+  en: Drop to open “%{name}” in a new window
+  zh-TW: "放開即可用新視窗開啟「%{name}」"
+  zh-CN: "松开即可在新窗口打开“%{name}”"
+  de: Loslassen, um „%{name}“ in neuem Fenster zu öffnen
+  es: Suelte para abrir “%{name}” en una ventana nueva
+  pt-BR: Solte para abrir “%{name}” em uma nova janela
+  ja: ドロップして「%{name}」を新しいウィンドウで開く
+  ru: "Отпустите, чтобы открыть «%{name}» в новом окне"
+  fr: "Déposer pour ouvrir « %{name} » dans une nouvelle fenêtre"
+  ko: "놓으면 “%{name}”을(를) 새 창에서 엽니다"
+  th: "วางเพื่อเปิด “%{name}” ในหน้าต่างใหม่"
+  vi: Thả để mở “%{name}” trong cửa sổ mới
+  it: Rilascia per aprire “%{name}” in una nuova finestra
+  pl: Upuść, aby otworzyć „%{name}” w nowym oknie
+  uk: Відпустіть, щоб відкрити «%{name}» у новому вікні
+  sk: Pustením otvoríte „%{name}“ v novom okne
+  cs: Uvolněním otevřete „%{name}“ v novém okně
 tabs.drop_new_window:
   en: Release to open in a new window
   zh-TW: 放開以在新視窗開啟

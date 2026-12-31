@@ -70,6 +70,7 @@ pub(crate) mod sidebar_keys;
 mod sides;
 mod status_read;
 mod tab_rename;
+mod tab_zones;
 mod tabdrag;
 mod tabghost;
 mod tabmove;

@@ -182,6 +182,12 @@ read-only token; only the publish jobs, which upload what was built, can write t
 Windows files are published first and never wait for Linux, whose files are added to the release
 once their install tests pass ([what to do when they don't](packaging/linux/README.md#releases)).
 
+After a stable release, the `winget` workflow opens the pull request with the new version at
+[winget-pkgs](https://github.com/microsoft/winget-pkgs), from the maintainer's fork. It needs a
+classic token with only `public_repo` as the secret `WINGET_TOKEN` of the environment `winget`. When
+it fails (the token has expired, for one), the run says why; run it again by hand for the tag, with
+"Only show what would be sent" off. For a version winget already has, that only checks the token.
+
 `cargo xtask build <nightly|rc|stable>` packages locally into `dist/` (`arke-<version>.exe` for
 x64 and `arke-<version>-arm64.exe`, each with a `.sha256` used by the updater, release notes and
 `THIRD_PARTY_LICENSES.md`). It first regenerates `THIRD_PARTY_LICENSES.md`, the full license texts

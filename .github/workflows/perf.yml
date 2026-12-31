@@ -47,6 +47,9 @@ on:
       - ".github/top-requests.mjs"
       - ".github/top-requests.test.mjs"
       - ".github/workflows/top-requests.yml"
+      - ".github/winget.mjs"
+      - ".github/winget.test.mjs"
+      - ".github/workflows/winget.yml"
   workflow_dispatch:
     inputs:
       base:

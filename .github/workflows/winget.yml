@@ -1,0 +1,77 @@
+# Sends a stable release to winget: a pull request to microsoft/winget-pkgs with the new version's
+# manifest (.github/winget.mjs). Runs once the release workflow is done, or by hand for an existing
+# tag. A failure here changes nothing about the release; GitHub's mail about the failed run is the
+# notice.
+#
+# The pull request comes from the maintainer's own account, whose token (classic, public_repo only)
+# can write to all their public repositories: it lives in the environment `winget`, which only the
+# job that sends asks for. That job runs nothing but this repository's script from main.
+name: winget
+
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] only our own release workflow triggers it, on a tag we pushed
+    workflows: [release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, e.g. v0.15.2
+        type: string
+        required: true
+      dry_run:
+        description: Only show what would be sent
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: winget
+  cancel-in-progress: false
+
+jobs:
+  # What would be sent, and whether anything is to be: no token but the run's own. After a release
+  # run whether or not it succeeded, as the release can be out with its Linux files missing; the
+  # script looks. Only a run a push started: a pull request can change release.yml to run on itself.
+  manifest:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      send: ${{ steps.manifest.outputs.send }}
+    steps:
+      # Not the tag: after a release run this is main, and so is what the next job runs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - name: show the manifest
+        id: manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+        run: node .github/winget.mjs
+
+  # By hand also when there is nothing to send: it checks the token first, so a run for a version
+  # winget has tells whether the token works.
+  submit:
+    needs: manifest
+    if: ${{ !inputs.dry_run && (needs.manifest.outputs.send == 'true' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: winget
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - name: open the pull request
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+          SUBMIT: "true"
+        run: node .github/winget.mjs

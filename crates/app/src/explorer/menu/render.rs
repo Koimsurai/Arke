@@ -838,7 +838,7 @@ impl Explorer {
         let popups = menu.group.clone();
         let mark = marks.then(|| match tag {
             Some(color) => mark_box().child(tag_mark(color, theme::scaled_px(9.))),
-            None => row_mark(icon, glyph, checked),
+            None => row_mark(icon, glyph, checked, danger),
         });
         let end = (tag.is_some() && checked).then(check);
         let has = super::tags::is_tags(entry).then(|| menu.tag_colors());
@@ -1137,14 +1137,18 @@ impl RowParts {
 
 /// Icon or check mark on the left of a row. If any row in a level has one, the whole level reserves
 /// the space.
-fn row_mark(icon: Option<MenuIcon>, glyph: Option<Icon>, checked: bool) -> gpui::Div {
+fn row_mark(icon: Option<MenuIcon>, glyph: Option<Icon>, checked: bool, danger: bool) -> gpui::Div {
     mark_box()
         .children(icon.map(|icon| img(icon.shown()).size(theme::icon())))
         .children(glyph.filter(|_| !checked).map(|glyph| {
             svg()
                 .path(glyph.path())
                 .size(theme::icon())
-                .text_color(theme::text_muted())
+                .text_color(if danger {
+                    theme::danger()
+                } else {
+                    theme::text_muted()
+                })
         }))
         .when(checked, |d| d.child(check()))
 }

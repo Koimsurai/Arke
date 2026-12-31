@@ -250,6 +250,45 @@ pub(crate) fn sid_text(sid: windows::Win32::Security::PSID) -> Option<String> {
     out
 }
 
+/// The SID (string form) of the account that owns the file, folder or pipe open as `handle` with
+/// the right to read its security (`READ_CONTROL`, which reading includes).
+pub fn owner_of(handle: HANDLE) -> Option<String> {
+    use windows::Win32::Foundation::HLOCAL;
+    use windows::Win32::Security::Authorization::{GetSecurityInfo, SE_FILE_OBJECT};
+    use windows::Win32::Security::{OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID};
+    let mut owner = PSID::default();
+    let mut descriptor = PSECURITY_DESCRIPTOR::default();
+    // SAFETY: a handle that isn't open only makes the call fail; both out pointers are valid.
+    let status = unsafe {
+        GetSecurityInfo(
+            handle,
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION,
+            Some(&raw mut owner),
+            None,
+            None,
+            None,
+            Some(&raw mut descriptor),
+        )
+    };
+    if status.is_err() {
+        return None;
+    }
+    // SAFETY: GetSecurityInfo allocated the descriptor for this function; LocalFree'd on drop,
+    // after the owner inside it is read below.
+    let _memory = unsafe { Owned::new(HLOCAL(descriptor.0)) };
+    // On success owner points to a SID inside the descriptor, or is null.
+    (!owner.is_invalid()).then(|| sid_text(owner)).flatten()
+}
+
+/// Whether what `owner` owns may be taken for something of user `sid`: it is the user, Windows
+/// itself, or the administrators, who own what one of them makes while elevated.
+pub fn trusted_owner(owner: &str, sid: &str) -> bool {
+    const SYSTEM: &str = "S-1-5-18";
+    const ADMINISTRATORS: &str = "S-1-5-32-544";
+    [sid, SYSTEM, ADMINISTRATORS].contains(&owner)
+}
+
 /// The SID (string form) of the account signed in to this session's desktop, when it isn't the
 /// one this process runs as (an administrator's typed into the UAC prompt, #1036); `None`
 /// otherwise or when it can't be told. Read once.

@@ -60,6 +60,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::windows::bin_evict::{Evicted, Evictor, delete_for_good};
 use crate::windows::bin_usage::{Stamp, Usage, tracker};
+use crate::windows::elevation::{trusted_owner, user_sid};
 
 /// How long a delete waits for its drive's bin to be counted the first time
 /// (`windows/bin_usage.rs`), and only while the count would be done by then; past that it goes
@@ -835,43 +836,7 @@ fn path_on_drive(file: &fs::File) -> Option<String> {
 /// The SID, as text, of the account that owns the open `file`.
 fn owner_of(file: &fs::File) -> Option<String> {
     use std::os::windows::io::AsRawHandle as _;
-    use windows::Win32::Foundation::{HANDLE, HLOCAL};
-    use windows::Win32::Security::Authorization::{GetSecurityInfo, SE_FILE_OBJECT};
-    use windows::Win32::Security::{OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID};
-    let mut owner = PSID::default();
-    let mut descriptor = PSECURITY_DESCRIPTOR::default();
-    // SAFETY: the handle is open with READ_CONTROL for as long as `file` is borrowed; both out
-    // pointers are valid.
-    let status = unsafe {
-        GetSecurityInfo(
-            HANDLE(file.as_raw_handle()),
-            SE_FILE_OBJECT,
-            OWNER_SECURITY_INFORMATION,
-            Some(&raw mut owner),
-            None,
-            None,
-            None,
-            Some(&raw mut descriptor),
-        )
-    };
-    if status.is_err() {
-        return None;
-    }
-    // SAFETY: GetSecurityInfo allocated the descriptor for this function; LocalFree'd on drop,
-    // after the owner inside it is read below.
-    let _memory = unsafe { windows::core::Owned::new(HLOCAL(descriptor.0)) };
-    // SAFETY: on success owner points to a SID inside the descriptor, or is null.
-    (!owner.is_invalid())
-        .then(|| unsafe { sid_text(owner) })
-        .flatten()
-}
-
-/// Whether `owner` may own the bin folder of user `sid`: the user, Windows itself, or the
-/// administrators, who own what one of them makes while elevated.
-fn trusted_owner(owner: &str, sid: &str) -> bool {
-    const SYSTEM: &str = "S-1-5-18";
-    const ADMINISTRATORS: &str = "S-1-5-32-544";
-    [sid, SYSTEM, ADMINISTRATORS].contains(&owner)
+    super::elevation::owner_of(windows::Win32::Foundation::HANDLE(file.as_raw_handle()))
 }
 
 /// An item [`place`] moved into the bin.
@@ -1060,60 +1025,6 @@ fn fixed_drive(root: &Path) -> bool {
     let root = windows::core::HSTRING::from(root.as_os_str());
     // SAFETY: root is NUL-terminated.
     unsafe { GetDriveTypeW(&root) == DRIVE_FIXED }
-}
-
-/// This user's SID as text, the name of their bin folder.
-pub(crate) fn user_sid() -> Option<String> {
-    use windows::Win32::Foundation::HANDLE;
-    use windows::Win32::Security::{GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser};
-    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
-    use windows::core::Owned;
-    let mut token = HANDLE::default();
-    // SAFETY: GetCurrentProcess returns a pseudo handle that needs no closing.
-    let process = unsafe { GetCurrentProcess() };
-    // SAFETY: token is a valid out pointer.
-    unsafe { OpenProcessToken(process, TOKEN_QUERY, &raw mut token) }.ok()?;
-    // SAFETY: OpenProcessToken returned a new handle that only this function holds.
-    let token = unsafe { Owned::new(token) };
-    let mut len = 0u32;
-    // Ignored: without a buffer this call fails by design; it only reports the size needed.
-    // SAFETY: the first call only asks for the required size.
-    let _ = unsafe { GetTokenInformation(*token, TokenUser, None, 0, &raw mut len) };
-    let mut buf = vec![0u64; (len as usize).div_ceil(8)];
-    // SAFETY: buf holds at least `len` bytes, aligned for the TOKEN_USER the call writes.
-    let got = unsafe {
-        GetTokenInformation(
-            *token,
-            TokenUser,
-            Some(buf.as_mut_ptr().cast()),
-            len,
-            &raw mut len,
-        )
-    };
-    drop(token);
-    got.ok()?;
-    // SAFETY: on success buf starts with a TOKEN_USER whose pointers point into buf.
-    let user = unsafe { &*buf.as_ptr().cast::<TOKEN_USER>() };
-    // SAFETY: user.User.Sid is a valid SID in buf.
-    unsafe { sid_text(user.User.Sid) }
-}
-
-/// `sid` as text (`S-1-5-…`).
-///
-/// # Safety
-/// `sid` must point to a valid SID.
-unsafe fn sid_text(sid: windows::Win32::Security::PSID) -> Option<String> {
-    use windows::Win32::Foundation::HLOCAL;
-    use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
-    use windows::core::Owned;
-    let mut text = windows::core::PWSTR::null();
-    // SAFETY: sid is valid (the function contract); text is a valid out pointer.
-    unsafe { ConvertSidToStringSidW(sid, &raw mut text) }.ok()?;
-    // SAFETY: ConvertSidToStringSidW allocated the string for this function; LocalFree'd on drop,
-    // after it is copied below.
-    let _text_memory = unsafe { Owned::new(HLOCAL(text.0.cast())) };
-    // SAFETY: text is a system-allocated NUL-terminated string.
-    unsafe { text.to_string() }.ok()
 }
 
 /// What the `$I` records already in a bin say about their layout.

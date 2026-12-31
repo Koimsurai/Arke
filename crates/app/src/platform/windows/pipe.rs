@@ -19,8 +19,8 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Security::{RevertToSelf, SECURITY_ATTRIBUTES, TOKEN_QUERY};
 use windows::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_MODE,
-    FlushFileBuffers, OPEN_EXISTING, PIPE_ACCESS_DUPLEX, ReadFile, WriteFile,
+    CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_SHARE_MODE, FlushFileBuffers, OPEN_EXISTING,
+    PIPE_ACCESS_DUPLEX, ReadFile, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT, WriteFile,
 };
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeServerProcessId,
@@ -33,6 +33,7 @@ use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThread, O
 use windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
 use windows::core::{Owned, PCWSTR};
 
+use super::elevation::{owner_of, trusted_owner};
 use crate::instance::{
     Asked, CLIENT_TIMEOUT, QUITS_LATER, Quit, Reply, Request, STAYS_FOR_UPDATE, SendOutcome,
     decode, encode, same_file,
@@ -358,7 +359,8 @@ fn connect(name: &[u16], busy: Duration) -> Result<Pipe, SendOutcome> {
                 FILE_SHARE_MODE(0),
                 None,
                 OPEN_EXISTING,
-                FILE_FLAGS_AND_ATTRIBUTES(0),
+                // Who serves it learns which user this is, and can't act as them.
+                SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
                 None,
             )
         };
@@ -383,6 +385,9 @@ fn connect(name: &[u16], busy: Duration) -> Result<Pipe, SendOutcome> {
             }
         }
     };
+    if !served_by(&pipe, current_user_sid().as_deref()) {
+        return Err(SendOutcome::Failed);
+    }
     let mode = PIPE_READMODE_MESSAGE;
     // Logged, not returned: the exchange is still tried, as before.
     // SAFETY: pipe.0 is a valid pipe HANDLE; mode is valid for the call.
@@ -392,6 +397,19 @@ fn connect(name: &[u16], busy: Duration) -> Result<Pipe, SendOutcome> {
     }
 
     Ok(pipe)
+}
+
+/// Whether the pipe is one the user `own` made: its name says who it is for, not who made it. One
+/// an Arke made as administrator belongs to the administrators, whose word is as good.
+fn served_by(pipe: &Pipe, own: Option<&str>) -> bool {
+    let owner = owner_of(*pipe.0);
+    let theirs = own
+        .zip(owner.as_deref())
+        .is_some_and(|(own, owner)| trusted_owner(owner, own));
+    if !theirs {
+        log::warn!("resident pipe: made by {owner:?}, not used");
+    }
+    theirs
 }
 
 /// The process at the other end of a connected client pipe.
@@ -879,6 +897,24 @@ mod tests {
             rx.recv_timeout(Duration::from_secs(1)).unwrap(),
             open_req(7)
         );
+    }
+
+    /// A pipe under the user's name is only talked to when the user made it.
+    #[test]
+    fn only_the_users_own_pipe_is_used() {
+        let name = test_pipe("owner");
+        let me = current_user_sid().unwrap();
+        serve(listen_at(name.clone()).unwrap(), |_| true);
+        let pipe = connect(&name, BUSY_WAIT).ok().unwrap();
+        // Read apart from the check, which also takes what administrators own: that is what
+        // making the pipe as administrator gives.
+        let owner = owner_of(*pipe.0).unwrap();
+        assert!(owner == me || owner == "S-1-5-32-544", "{owner}");
+        assert!(served_by(&pipe, Some(&me)));
+        assert!(!served_by(&pipe, None), "nobody to compare with");
+        if owner == me {
+            assert!(!served_by(&pipe, Some("S-1-5-21-1-2-3-1002")));
+        }
     }
 
     /// A client running as anyone else gets no answer and nothing is handled.

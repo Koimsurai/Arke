@@ -104,7 +104,7 @@ pub fn list() -> Result<Vec<RecycledItem>, crate::error::PlatformError> {
 pub fn list_each(
     found: &mut dyn FnMut(Vec<RecycledItem>) -> bool,
 ) -> Result<usize, crate::error::PlatformError> {
-    let Some(sid) = crate::windows::fast_recycle::user_sid() else {
+    let Some(sid) = crate::windows::elevation::user_sid() else {
         log::warn!("recycle bin: the user's SID is unknown, listing through the shell");
         return shell_list(found).map(|()| 0);
     };
@@ -128,7 +128,7 @@ pub fn list_each(
 /// drive's root, where the bin folder shows up with the first delete on that drive. The folders
 /// are hidden system folders: the watch hears them all the same. Call from a background thread.
 pub fn watch_dirs() -> Vec<PathBuf> {
-    let sid = crate::windows::fast_recycle::user_sid();
+    let sid = crate::windows::elevation::user_sid();
     bin_drives()
         .into_iter()
         .map(|root| {

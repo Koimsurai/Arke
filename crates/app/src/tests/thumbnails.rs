@@ -1279,15 +1279,15 @@ fn customized_folders_show_their_own_icon(cx: &mut TestAppContext) {
         "neither a plain folder's desktop.ini nor Windows' own folder icon: {asked:?}"
     );
 
-    // Extra large icons: the icon at the size a plain folder's icon is drawn at (128), not at the
-    // thumbnail's (192), so it takes the same box as the folders beside it (#1249).
+    // Extra large icons: the icon at the size a plain folder's icon is drawn at (176, #3038), not
+    // at the thumbnail's (192), so it takes the same box as the folders beside it (#1249).
     cx.simulate_keystrokes("ctrl-shift-1");
     let deadline = Instant::now() + Duration::from_secs(20);
     while !shell
         .resource_icons
         .lock()
         .iter()
-        .any(|(file, _, px)| *file == cover_ico && *px >= 128)
+        .any(|(file, _, px)| *file == cover_ico && *px >= 176)
     {
         assert!(
             Instant::now() < deadline,
@@ -1298,8 +1298,8 @@ fn customized_folders_show_their_own_icon(cx: &mut TestAppContext) {
         cx.run_until_parked();
         std::thread::sleep(Duration::from_millis(5));
     }
-    // At the window's scale: what a 128 px plain folder icon is extracted at.
-    let icon_px = cx.update(|window, _| crate::media::icon_source_px(128., window.scale_factor()));
+    // At the window's scale: what a 176 px plain folder icon is extracted at.
+    let icon_px = cx.update(|window, _| crate::media::icon_source_px(176., window.scale_factor()));
     assert!(
         shell
             .resource_icons

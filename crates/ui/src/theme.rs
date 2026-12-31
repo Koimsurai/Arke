@@ -680,19 +680,20 @@ pub const TILE_LARGE: Tile = Tile {
     image: px(88.),
     icon: px(80.),
 };
-/// Extra large icons.
+/// Extra large icons. Their icons fill as much of the picture's square as large ones do (#3038),
+/// so a folder isn't small beside a photo or a program.
 pub const TILE_XL: Tile = Tile {
     w: px(220.),
     h: px(244.),
     image: px(192.),
-    icon: px(128.),
+    icon: px(176.),
 };
 /// The largest icons, past extra large (slider or Ctrl+wheel only).
 pub const TILE_LARGEST: Tile = Tile {
     w: px(284.),
     h: px(308.),
     image: px(256.),
-    icon: px(160.),
+    icon: px(232.),
 };
 // Details view tree: indent per nesting level and the expand chevron's box.
 scaled!(tree_indent, 18.);

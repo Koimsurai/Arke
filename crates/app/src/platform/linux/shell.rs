@@ -265,10 +265,11 @@ pub(crate) fn open_in_other_file_manager(uri: &str) -> bool {
 /// thread.
 fn note_opened(entry: &DesktopEntry, files: &[PathBuf]) {
     let db = MimeDb::system();
-    for path in files
-        .iter()
-        .filter(|p| records_as_recent(p, &std::env::temp_dir()))
-    {
+    let own = [
+        crate::paths::own_temp_path(),
+        crate::paths::remote_cache_dir(),
+    ];
+    for path in files.iter().filter(|p| records_as_recent(p, &own)) {
         if let Err(err) = arke_platform::linux::recent::add(path, &db.type_of(path), &entry.exec) {
             log::debug!("recent files: {} not added: {err}", path.display());
         }
@@ -276,16 +277,13 @@ fn note_opened(entry: &DesktopEntry, files: &[PathBuf]) {
 }
 
 /// Whether opening `path` puts it on the recent files: not a folder, a launcher (`.desktop`, as
-/// Windows leaves out shortcuts), or one of Arke's own temporary files in `temp` (downloaded remote
-/// files, drops).
-fn records_as_recent(path: &Path, temp: &Path) -> bool {
+/// Windows leaves out shortcuts), or one of Arke's own temporary files, which are in the folders
+/// `own` (downloaded remote files, drops).
+fn records_as_recent(path: &Path, own: &[PathBuf]) -> bool {
     let launcher = path
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("desktop"));
-    let in_arke_temp = [crate::paths::APP_DIR, "Arke drops"]
-        .iter()
-        .any(|name| path.starts_with(temp.join(name)));
-    !launcher && !in_arke_temp && !path.is_dir()
+    !launcher && !own.iter().any(|dir| path.starts_with(dir)) && !path.is_dir()
 }
 
 /// Starts the program `line` names with the rest as its arguments, in `dir`, with `env` added,
@@ -1336,11 +1334,12 @@ mod tests {
         let temp = dir.path();
         let file = temp.join("notes.txt");
         std::fs::write(&file, "x").unwrap();
-        assert!(records_as_recent(&file, temp));
-        assert!(!records_as_recent(temp, temp), "a folder");
-        assert!(!records_as_recent(Path::new("/home/me/app.desktop"), temp));
-        let remote = temp.join(crate::paths::APP_DIR).join("remote/host/a.txt");
-        assert!(!records_as_recent(&remote, temp));
-        assert!(!records_as_recent(&temp.join("Arke drops/1/a.txt"), temp));
+        let own = [temp.join("arke-1000"), temp.join("cache/remote")];
+        assert!(records_as_recent(&file, &own));
+        assert!(!records_as_recent(temp, &own), "a folder");
+        assert!(!records_as_recent(Path::new("/home/me/app.desktop"), &own));
+        for made in ["cache/remote/host/a.txt", "arke-1000/Arke drops/1/a.txt"] {
+            assert!(!records_as_recent(&temp.join(made), &own), "{made}");
+        }
     }
 }

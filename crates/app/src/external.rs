@@ -777,20 +777,29 @@ fn list_bytes(sources: &[PathBuf]) -> Vec<u8> {
     bytes
 }
 
-/// Writes the list file in the temp folder, removing Arke's list files from earlier hand-offs.
+/// Writes the list file in Arke's temp folder, removing its list files from earlier hand-offs.
 fn write_list(sources: &[PathBuf]) -> io::Result<PathBuf> {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let dir = std::env::temp_dir();
+    let dir = crate::paths::own_temp_dir()?;
     remove_old_lists(&dir);
-    let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    let path = dir.join(format!(
-        "{}{}-{n}.txt",
-        LIST_PREFIXES[0],
-        std::process::id()
-    ));
-    let mut file = std::fs::File::create(&path)?;
-    file.write_all(&list_bytes(sources))?;
-    Ok(path)
+    write_list_in(&dir, sources)
+}
+
+/// Writes the list file in `dir`, always a new one: what is there by its name is left as it is.
+fn write_list_in(dir: &Path, sources: &[PathBuf]) -> io::Result<PathBuf> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let id = std::process::id();
+    loop {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path = dir.join(format!("{}{id}-{n}.txt", LIST_PREFIXES[0]));
+        match std::fs::File::create_new(&path) {
+            // Left by an earlier process of the same id.
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            file => {
+                file?.write_all(&list_bytes(sources))?;
+                return Ok(path);
+            }
+        }
+    }
 }
 
 /// Whether `name` is one of Arke's list files.
@@ -1155,6 +1164,31 @@ mod tests {
         assert!(is_list_name(OsStr::new("arke-teracopy-12-0.TXT")));
         assert!(!is_list_name(OsStr::new("arke-list-12-0.log")));
         assert!(!is_list_name(OsStr::new("notes.txt")));
+    }
+
+    /// Each hand-off has a list of its own, also where an earlier Arke left some.
+    #[test]
+    fn a_list_file_is_always_a_new_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = || write_list_in(dir.path(), &[PathBuf::from("a.jpg")]).unwrap();
+        let first = write();
+        let name = first.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(is_list_name(OsStr::new(&name)), "{name}");
+        let stem = name.strip_suffix(".txt").unwrap();
+        let (stem, n) = stem.rsplit_once('-').unwrap();
+        let n: u64 = n.parse().unwrap();
+        // Other tests may take numbers meanwhile.
+        let left: Vec<PathBuf> = (1..20)
+            .map(|more| dir.path().join(format!("{stem}-{}.txt", n + more)))
+            .collect();
+        for path in &left {
+            std::fs::write(path, "left").unwrap();
+        }
+        let second = write();
+        assert!(!left.contains(&second) && second != first, "{second:?}");
+        for path in &left {
+            assert_eq!(std::fs::read(path).unwrap(), b"left");
+        }
     }
 
     fn look(line: &str) -> Preview {

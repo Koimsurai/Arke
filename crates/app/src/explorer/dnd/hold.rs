@@ -66,8 +66,16 @@ impl Dropped {
 /// use instead, and whether any were taken (they then should be moved, not copied, from where
 /// they are now).
 pub(crate) fn hold_temp_drop(paths: Vec<PathBuf>) -> (Vec<PathBuf>, bool) {
-    let temp = std::env::temp_dir();
-    hold_in(paths, &temp, &drops_root(&temp))
+    if !in_temp_folder(&paths) {
+        return (paths, false);
+    }
+    match drops_root() {
+        Ok(root) => hold_in(paths, &std::env::temp_dir(), &root),
+        Err(e) => {
+            log::warn!("can't hold dropped temp files: {e}");
+            (paths, false)
+        }
+    }
 }
 
 /// Whether any of `paths` is in the temp folder, where such a program puts what it lets be
@@ -77,21 +85,24 @@ pub(crate) fn in_temp_folder<'a>(paths: impl IntoIterator<Item = &'a PathBuf>) -
     paths.into_iter().any(|p| is_within(p, &temp))
 }
 
-/// `%TEMP%\Arke drops`.
-fn drops_root(temp: &Path) -> PathBuf {
-    temp.join("Arke drops")
+/// The name of the folder the drops are held in.
+const DROPS: &str = "Arke drops";
+
+/// `%TEMP%\Arke drops`; elsewhere in Arke's own folder in the temp folder, which is made.
+fn drops_root() -> std::io::Result<PathBuf> {
+    Ok(crate::paths::own_temp_dir()?.join(DROPS))
 }
 
 /// Whether `path` is in a folder of [`new_drop_folder`]'s: what Arke wrote there itself, or holds
 /// for a program that has its own.
 pub(crate) fn in_drop_folder(path: &Path) -> bool {
-    is_within(path, &drops_root(&std::env::temp_dir()))
+    is_within(path, &crate::paths::own_temp_path().join(DROPS))
 }
 
 /// A new, empty folder of Arke's own in the temp folder to hold a drop in. Clears the ones
 /// finished transfers emptied.
 pub(crate) fn new_drop_folder() -> std::io::Result<PathBuf> {
-    let root = drops_root(&std::env::temp_dir());
+    let root = drops_root()?;
     prune(&root, GRACE);
     next_folder(&root)
 }
@@ -316,9 +327,9 @@ fn keep_spare(items: &[Dropped]) -> Option<Spare> {
     if !items.iter().any(Dropped::is_held) {
         return None;
     }
-    let root = drops_root(&std::env::temp_dir());
-    let dir = next_folder(&root)
-        .inspect_err(|e| log::info!("can't keep dropped files in {}: {e}", root.display()))
+    let dir = drops_root()
+        .and_then(|root| next_folder(&root))
+        .inspect_err(|e| log::info!("can't keep dropped files in Arke's temp folder: {e}"))
         .ok()?;
     for item in items.iter().filter(|item| item.is_held()) {
         if let Some(name) = item.at.file_name()

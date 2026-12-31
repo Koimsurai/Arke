@@ -64,6 +64,18 @@ fn socket_dir_for(runtime: Option<OsString>, tmp: &Path, uid: u32) -> PathBuf {
     }
 }
 
+/// The folder for Arke's own temporary files in `temp`, which every user may write to:
+/// `arke-<uid>`. Not looked at.
+pub(crate) fn own_temp_in(temp: &Path) -> PathBuf {
+    temp.join(format!("arke-{}", euid()))
+}
+
+/// Makes `dir` unless it exists, for this user alone. An error when it isn't a folder of this
+/// user's closed to everyone else.
+pub(crate) fn make_own_dir(dir: &Path) -> io::Result<()> {
+    make_private_dir(dir, euid())
+}
+
 /// Makes `dir` unless it exists, then checks it is private to `uid`.
 fn make_private_dir(dir: &Path, uid: u32) -> io::Result<()> {
     match fs::DirBuilder::new().mode(0o700).create(dir) {

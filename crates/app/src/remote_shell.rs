@@ -1176,8 +1176,8 @@ fn system_portable() -> Arc<dyn arke_remote::mtp::Portable> {
 }
 
 /// The app's remote hub: host keys in `%APPDATA%\Arke\known_hosts`, downloads
-/// under `%TEMP%\Arke\remote`, passwords in Credential Manager. Applies the saved locations' key
-/// files. Touches no network.
+/// in [`crate::paths::remote_cache_dir`], passwords in Credential Manager. Applies the saved
+/// locations' key files. Touches no network.
 pub(crate) fn start(
     store: &gpui::Entity<crate::settings::SettingsStore>,
     cx: &gpui::App,
@@ -1188,9 +1188,13 @@ pub(crate) fn start(
             Some(http) => http,
             None => Arc::new(NoHttp),
         };
+    let cache_dir = crate::paths::remote_cache_dir();
+    if let Err(e) = crate::paths::close_to_others(&cache_dir) {
+        log::warn!("the folder for remote files, {}: {e}", cache_dir.display());
+    }
     let remotes = Remotes::new(arke_remote::RemotesConfig {
         known_hosts,
-        cache_dir: crate::paths::remote_cache_dir(),
+        cache_dir,
         secrets: Arc::new(crate::platform::sys::SystemSecrets),
         transport,
         portable: system_portable(),

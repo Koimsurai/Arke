@@ -3727,7 +3727,8 @@ fn window_class(hwnd: windows::Win32::Foundation::HWND) -> String {
 }
 
 /// One try at making `target` the foreground window, sharing input state with the thread that holds
-/// the foreground (and `also`) while `SetForegroundWindow` runs. True when it is in front after.
+/// the foreground (and `also`) while `SetForegroundWindow` runs, or where that thread shares none
+/// ([`be_last_to_send_input`]). True when it is in front after.
 fn take_foreground(target: windows::Win32::Foundation::HWND, also: Option<u32>) -> bool {
     use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -3738,11 +3739,10 @@ fn take_foreground(target: windows::Win32::Foundation::HWND, also: Option<u32>) 
     // SAFETY: no arguments.
     let me = unsafe { GetCurrentThreadId() };
     let mut threads: Vec<u32> = Vec::new();
-    if !front.0.is_null() {
-        // SAFETY: front came from GetForegroundWindow; a window closed since gives 0, dropped
-        // below.
-        threads.push(unsafe { GetWindowThreadProcessId(front, None) });
-    }
+    // SAFETY: front came from GetForegroundWindow; none, or one closed since, gives 0, dropped
+    // below.
+    let holder = unsafe { GetWindowThreadProcessId(front, None) };
+    threads.push(holder);
     threads.extend(also);
     threads.retain(|&t| t != 0 && t != me);
     threads.sort_unstable();
@@ -3753,6 +3753,9 @@ fn take_foreground(target: windows::Win32::Foundation::HWND, also: Option<u32>) 
         // that is gone; every attach is detached again below.
         .filter(|&t| unsafe { AttachThreadInput(me, t, true) }.as_bool())
         .collect();
+    if holder != 0 && !attached.contains(&holder) {
+        be_last_to_send_input();
+    }
     // Ignored, both: whether the window came to the front is read back at the end, and the
     // caller logs it.
     // SAFETY: a plain Win32 call on Arke's own window.
@@ -3767,6 +3770,22 @@ fn take_foreground(target: windows::Win32::Foundation::HWND, also: Option<u32>) 
     // SAFETY: no arguments.
     let now = unsafe { GetForegroundWindow() };
     now == target
+}
+
+/// Sends a mouse event that moves and presses nothing, so that Arke is the program that sent input
+/// last, which Windows lets come to the front. For a console window in front (#799): Windows names
+/// the thread of the program in it, which shares no input state, not that of the window.
+fn be_last_to_send_input() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_MOUSE, SendInput};
+    let nothing = INPUT {
+        r#type: INPUT_MOUSE,
+        ..Default::default()
+    };
+    let size = i32::try_from(size_of::<INPUT>()).unwrap_or(0);
+    // Ignored: when it is refused (a program running as administrator is in front) the window stays
+    // behind, which the caller sees.
+    // SAFETY: one fully initialized input.
+    let _ = unsafe { SendInput(&[nothing], size) };
 }
 
 /// What `SHFormatDrive` answered: a cancelled dialog is not a failure, the other special

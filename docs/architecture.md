@@ -100,7 +100,10 @@ Use these instead of writing another copy:
 - `arke_core::wide(s)`: a NUL-terminated UTF-16 string for the Windows API.
 - `arke_platform::spawn_thread(name, f)`: a named background thread whose spawn failure is logged.
 - `arke_platform::paths`: Arke's folders under `%APPDATA%` and `%LOCALAPPDATA%` (the XDG config,
-  state and cache folders elsewhere).
+  state and cache folders elsewhere). `own_temp_dir` is the place for temporary files on Linux, where
+  everybody shares the system's.
+- `arke_core::at::Folder` (Windows): a folder that is open, and what is in it by name. Work that goes
+  on in a folder for a while uses it, so that it stays in that one when the folder is moved.
 - `crate::ask::on_thread(name, work)` (the app): asks something that may block on a thread of its
   own, and gives a future with the answer. Work that only computes goes to the background executor.
 - `arke_core::pace::Pace`: whether a list is short enough to work over at once on the UI thread,

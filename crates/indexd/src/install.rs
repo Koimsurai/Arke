@@ -13,7 +13,12 @@
 //! - Service ACL: only the users named at install can start it; everyone else can only query.
 //! - Uninstall removes the registration and the copied binary.
 
+use std::ffi::{OsString, c_void};
 use std::fmt::Write as _;
+use std::io::Seek as _;
+use std::os::windows::ffi::OsStringExt as _;
+use std::os::windows::fs::OpenOptionsExt as _;
+use std::os::windows::io::AsRawHandle as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -22,7 +27,13 @@ use crate::sec::{SecurityDescriptor, is_plain_sid};
 use arke_core::wide;
 use windows::Win32::Foundation::{ERROR_SERVICE_DOES_NOT_EXIST, ERROR_SERVICE_NOT_ACTIVE, HANDLE};
 use windows::Win32::Security::DACL_SECURITY_INFORMATION;
+use windows::Win32::Storage::FileSystem::{
+    FILE_NAME_NORMALIZED, FILE_SHARE_READ, GETFINALPATHNAMEBYHANDLE_FLAGS,
+    GetFinalPathNameByHandleW, VOLUME_NAME_NT,
+};
 use windows::Win32::System::Com::CoTaskMemFree;
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::ProcessStatus::GetMappedFileNameW;
 use windows::Win32::System::Services::{
     ChangeServiceConfig2W, ChangeServiceConfigW, ControlService, CreateServiceW, DeleteService,
     ENUM_SERVICE_TYPE, OpenSCManagerW, OpenServiceW, QUERY_SERVICE_CONFIGW, QueryServiceConfigW,
@@ -33,7 +44,9 @@ use windows::Win32::System::Services::{
     SERVICE_REQUIRED_PRIVILEGES_INFOW, SERVICE_STATUS, SERVICE_STATUS_PROCESS, SERVICE_STOPPED,
     SERVICE_WIN32_OWN_PROCESS, SetServiceObjectSecurity,
 };
-use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
+use windows::Win32::System::Threading::{
+    GetCurrentProcess, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
+};
 use windows::Win32::UI::Shell::{FOLDERID_ProgramFiles, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath};
 use windows::core::{Owned, PCWSTR, PWSTR};
 
@@ -304,6 +317,76 @@ fn retry_in_use(mut op: impl FnMut() -> std::io::Result<()>) -> std::io::Result<
     }
 }
 
+/// This program's file, held so that nothing writes to, renames or replaces it meanwhile.
+///
+/// The path it was started from may name another file by now (an update moves it aside), so it is
+/// opened where the file this process runs is.
+fn own_image() -> std::io::Result<std::fs::File> {
+    // SAFETY: no name asks for this process's own program, which stays loaded.
+    let base = unsafe { GetModuleHandleW(None) }?;
+    hold_mapped(base.0)
+}
+
+/// The file mapped at `base` in this process, held as in [`own_image`].
+fn hold_mapped(base: *const c_void) -> std::io::Result<std::fs::File> {
+    let mut from = PathBuf::from(r"\\?\GLOBALROOT").into_os_string();
+    from.push(mapped_name(base)?);
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ.0)
+        .open(from)?;
+    // Its name can't change any more. Had it before the open, what was opened is another file.
+    if name_on_device(&file)? != mapped_name(base)? {
+        return Err(std::io::Error::other("the program was moved"));
+    }
+    Ok(file)
+}
+
+/// Where the file mapped at `base` in this process is now (`\Device\HarddiskVolume3\...`).
+fn mapped_name(base: *const c_void) -> std::io::Result<OsString> {
+    // SAFETY: a pseudo handle for this process; nothing to close.
+    let this = unsafe { GetCurrentProcess() };
+    long_name(|buf| {
+        // SAFETY: `base` is only looked up, and `buf` is writable for the length the wrapper
+        // passes.
+        let len = unsafe { GetMappedFileNameW(this, base, buf) } as usize;
+        // A name that doesn't fit is cut off and fills the buffer.
+        if len + 1 >= buf.len() {
+            buf.len() * 2
+        } else {
+            len
+        }
+    })
+}
+
+/// The path of an open file in the form of [`mapped_name`].
+fn name_on_device(file: &std::fs::File) -> std::io::Result<OsString> {
+    long_name(|buf| {
+        let flags = GETFINALPATHNAMEBYHANDLE_FLAGS(FILE_NAME_NORMALIZED.0 | VOLUME_NAME_NT.0);
+        // SAFETY: the handle is open for the call; `buf` is writable for the length the wrapper
+        // passes.
+        unsafe { GetFinalPathNameByHandleW(HANDLE(file.as_raw_handle()), buf, flags) as usize }
+    })
+}
+
+/// The name `ask` writes: it returns its length, 0 when it failed, or the size it needs.
+fn long_name(mut ask: impl FnMut(&mut [u16]) -> usize) -> std::io::Result<OsString> {
+    let mut buf = vec![0u16; 512];
+    loop {
+        match ask(&mut buf) {
+            0 => return Err(std::io::Error::last_os_error()),
+            len if len < buf.len() => return Ok(OsString::from_wide(&buf[..len])),
+            needed => buf.resize(needed, 0),
+        }
+    }
+}
+
+/// Copies what `from` holds, from its start, to `target`.
+fn copy_from(from: &mut std::fs::File, target: &Path) -> std::io::Result<()> {
+    from.rewind()?;
+    std::io::copy(from, &mut std::fs::File::create(target)?).map(drop)
+}
+
 /// Users already allowed, read from the registered command line.
 fn allowed_users(service: &Handle) -> Vec<String> {
     let mut needed = 0u32;
@@ -376,6 +459,9 @@ pub(crate) fn install(user: &str) -> Result<(), InstallError> {
             user: user.to_string(),
         });
     }
+    // Held from here on, so that what is copied below is this program, however long stopping the
+    // service takes.
+    let mut me = own_image().map_err(|source| InstallError::CurrentExe { source })?;
     let target = install_path().ok_or(InstallError::NoProgramFiles)?;
     let manager = manager(SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE)?;
     let existing = open(&manager)?;
@@ -388,24 +474,19 @@ pub(crate) fn install(user: &str) -> Result<(), InstallError> {
     }
 
     // Copy to an admin-only location.
-    let me = std::env::current_exe().map_err(|source| InstallError::CurrentExe { source })?;
     if let Some(dir) = target.parent() {
         std::fs::create_dir_all(dir).map_err(|source| InstallError::CreateDir {
             path: dir.to_path_buf(),
             source,
         })?;
     }
-    let same = me
-        .canonicalize()
-        .ok()
-        .zip(target.canonicalize().ok())
-        .is_some_and(|(a, b)| a == b);
+    let same = std::fs::File::open(&target)
+        .and_then(|there| Ok(name_on_device(&there)? == name_on_device(&me)?))
+        .unwrap_or(false);
     if !same {
-        retry_in_use(|| std::fs::copy(&me, &target).map(|_| ())).map_err(|source| {
-            InstallError::Copy {
-                path: target.clone(),
-                source,
-            }
+        retry_in_use(|| copy_from(&mut me, &target)).map_err(|source| InstallError::Copy {
+            path: target.clone(),
+            source,
         })?;
     }
 
@@ -570,6 +651,40 @@ mod tests {
         let gone = retry_in_use(|| std::fs::remove_file(dir.join("missing.exe")));
         assert_eq!(gone.unwrap_err().kind(), std::io::ErrorKind::NotFound);
         assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    /// What gets installed is this program: held while it is copied, and found where it is when it
+    /// was moved since it started.
+    #[test]
+    fn the_program_itself_is_what_is_copied() {
+        let me = std::env::current_exe().unwrap();
+        let held = own_image().unwrap();
+        assert_eq!(
+            name_on_device(&held).unwrap(),
+            name_on_device(&std::fs::File::open(&me).unwrap()).unwrap()
+        );
+        drop(held);
+
+        // A file mapped as a program is, under a name that is another file's by now.
+        let dir = tempfile::tempdir().unwrap();
+        let (started, moved) = (dir.path().join("a.exe"), dir.path().join("b.exe"));
+        std::fs::write(&started, b"the program").unwrap();
+        let mapped = {
+            let file = std::fs::File::open(&started).unwrap();
+            // SAFETY: nothing writes to the file while it is mapped.
+            unsafe { memmap2::Mmap::map(&file) }.unwrap()
+        };
+        std::fs::rename(&started, &moved).unwrap();
+        std::fs::write(&started, b"another").unwrap();
+        let mut held = hold_mapped(mapped.as_ptr().cast()).unwrap();
+        assert!(std::fs::rename(&moved, dir.path().join("c.exe")).is_err());
+        assert!(std::fs::rename(dir.path(), dir.path().with_extension("away")).is_err());
+        assert!(std::fs::write(&moved, b"changed").is_err());
+        let target = dir.path().join("installed.exe");
+        for _ in 0..2 {
+            copy_from(&mut held, &target).unwrap();
+            assert_eq!(std::fs::read(&target).unwrap(), b"the program");
+        }
     }
 
     const ME: &str = "S-1-5-21-1-2-3-1001";

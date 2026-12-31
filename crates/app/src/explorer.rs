@@ -155,7 +155,7 @@ pub(crate) use menu::{
     MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight, MenuUp,
 };
 // The access keys of those menus, drawn and told as the file list's menu does.
-pub(crate) use menu::{Cues, access_key_text, access_text, assign_access};
+pub(crate) use menu::{Cues, access_key_text, access_text, assign_access, row_label};
 // The menus of folders and files outside the file list and of a page's items, and the submenus of
 // the window's own menus, which are the file list's menu's.
 pub(crate) use menu::{

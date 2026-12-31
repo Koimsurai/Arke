@@ -119,18 +119,15 @@ impl Folder {
     /// Keeps the folder where it is until this is dropped, for many threads to delete what is in
     /// it: Windows looks up one name at a time in an open folder, but by a path as many as are
     /// asked for. Neither this folder nor one above can be moved meanwhile, and a path is refused
-    /// once there is a link in it, so it leads here as surely. Where that can't be had (someone is
-    /// just moving the folder, an older Windows, a server), all is done as without, only slower.
+    /// once there is a link in it, so it leads here as surely. (A server gets whole paths either
+    /// way.) Where that can't be had (someone is just moving the folder, an older Windows), all is
+    /// done as without, only slower.
     pub fn hold(&mut self) {
         self.held = self.try_hold();
     }
 
     fn try_hold(&self) -> Option<Held> {
         let place = place_of(&self.file)?;
-        // A server may let others move it all the same.
-        if String::from_utf16_lossy(&place).starts_with(r"\Device\Mup\") {
-            return None;
-        }
         let open = open_at(
             None,
             &place,

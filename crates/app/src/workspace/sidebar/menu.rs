@@ -483,7 +483,9 @@ pub(super) const fn menu_checked(action: &SidebarAction) -> bool {
 const fn deletes(action: &SidebarAction) -> bool {
     matches!(
         action,
-        SidebarAction::DeleteWorkspace(_) | SidebarAction::DeleteUnsavedTabs
+        SidebarAction::DeleteWorkspace(_)
+            | SidebarAction::DeleteUnsavedTabs
+            | SidebarAction::EmptyRecycleBin
     )
 }
 

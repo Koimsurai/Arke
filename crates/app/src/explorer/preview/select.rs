@@ -50,6 +50,15 @@ pub(crate) struct Spot {
     pub(crate) offset: usize,
 }
 
+impl Spot {
+    /// The end of all of the text.
+    pub(super) const END: Self = Self {
+        page: 0,
+        piece: LAST_PIECE,
+        offset: usize::MAX,
+    };
+}
+
 /// The piece a selection of everything ends in: the last one, however many there turn out to be
 /// (a long file is read only as far as it was scrolled to).
 pub(crate) const LAST_PIECE: usize = usize::MAX;
@@ -71,8 +80,6 @@ struct State {
     sheets: Vec<Sheet>,
     /// The pointer was on their text ([`TextSelect::over`]).
     over: bool,
-    /// Documents: every piece's text, in order, for copying (a text file's lines are its own).
-    texts: Vec<SharedString>,
     /// Where the selection started; `None` without one.
     anchor: Option<Spot>,
     /// Where it ends: the spot the pointer is at while dragging.
@@ -94,7 +101,6 @@ impl TextSelect {
         let mut state = self.0.borrow_mut();
         state.drawn.clear();
         state.sheets.clear();
-        state.texts.clear();
     }
 
     /// Page `sheet` of a PDF was placed.
@@ -111,18 +117,6 @@ impl TextSelect {
         let state = self.0.borrow();
         let sheet = state.sheets.iter().find(|s| s.bounds.contains(&at))?;
         Some(read(sheet))
-    }
-
-    /// A document's next piece, `text`: its number, the text kept for copying.
-    pub(crate) fn piece(&self, text: &SharedString) -> usize {
-        let mut state = self.0.borrow_mut();
-        state.texts.push(text.clone());
-        state.texts.len() - 1
-    }
-
-    /// The pieces of the document drawn last.
-    pub(crate) fn pieces(&self) -> usize {
-        self.0.borrow().texts.len()
     }
 
     /// Whether the text of page `page`, placed now, is needed: the selection reaches it, or may
@@ -293,15 +287,11 @@ impl TextSelect {
         state.anchor.take().is_some()
     }
 
-    /// Selects everything up to the end of piece `last` of page `page`.
-    pub(crate) fn select_all(&self, page: u32, last: usize) {
+    /// Selects the text from the one spot to the other.
+    pub(super) fn take(&self, (from, to): (Spot, Spot)) {
         let mut state = self.0.borrow_mut();
-        state.anchor = Some(Spot::default());
-        state.head = Spot {
-            page,
-            piece: last,
-            offset: usize::MAX,
-        };
+        state.anchor = Some(from);
+        state.head = to;
         state.held = false;
     }
 
@@ -313,28 +303,6 @@ impl TextSelect {
     /// Whether the press at `at` was one on the text ([`Self::note_press`]).
     pub(crate) fn pressed_here(&self, at: Point<Pixels>) -> bool {
         self.0.borrow_mut().pressed_at.take() == Some(at)
-    }
-
-    /// A document's selected text, its pieces joined with line breaks.
-    pub(crate) fn recorded_text(&self, from: Spot, to: Spot) -> String {
-        let state = self.0.borrow();
-        let mut out = String::new();
-        let last = to.piece.min(state.texts.len().saturating_sub(1));
-        for (piece, text) in state
-            .texts
-            .iter()
-            .enumerate()
-            .take(last + 1)
-            .skip(from.piece)
-        {
-            if piece > from.piece {
-                out.push_str("\r\n");
-            }
-            let part = part_of((from, to), (0, piece), text).unwrap_or_default();
-            out.push_str(text.get(part).unwrap_or_default());
-        }
-        drop(state);
-        out
     }
 }
 
@@ -502,16 +470,11 @@ pub(crate) fn select_runs(runs: Vec<TextRun>, selected: Option<Range<usize>>) ->
     out
 }
 
-/// A document's piece of text, `text` with its `marks`, which can be selected on `select`'s
-/// surface.
-pub(crate) fn text_piece(
-    select: &TextSelect,
-    text: SharedString,
-    marks: Vec<(Range<usize>, HighlightStyle)>,
-) -> gpui::Div {
-    let piece = select.piece(&text);
+/// Piece `piece` of a document, the plain `text`, which can be selected on `select`'s surface.
+pub(super) fn text_piece(select: &TextSelect, piece: usize, text: SharedString) -> gpui::Div {
     let selected = select.range_in(piece, &text);
-    let styled = StyledText::new(text.clone()).with_highlights(select_highlights(marks, selected));
+    let marks = select_highlights(Vec::new(), selected);
+    let styled = StyledText::new(text.clone()).with_highlights(marks);
     let probe = select.probe(piece, text, styled.layout().clone());
     div().relative().child(styled).child(probe)
 }
@@ -581,16 +544,15 @@ impl PreviewPane {
                     let job = doc.copy_job(from, to);
                     Box::new(move || job.run())
                 }
-                Some(PreviewBody::Markdown(view)) => Box::new(view.copy_job(from, to)),
+                Some(PreviewBody::Markdown(view) | PreviewBody::Document(view)) => {
+                    Box::new(view.copy_job(from, to))
+                }
+                Some(PreviewBody::Slides(view)) => Box::new(view.text.copy_job(from, to)),
                 Some(PreviewBody::Pdf(view)) => match self.pages_copy_job(view, from, to) {
                     Some(job) => Box::new(job),
                     None => return false,
                 },
-                Some(_) => {
-                    let text = select.recorded_text(from, to);
-                    Box::new(move || Some(text))
-                }
-                None => return false,
+                _ => return false,
             };
         let shell = Arc::clone(&self.services.shell);
         spawn_thread("preview-copy", move || {
@@ -607,35 +569,41 @@ impl PreviewPane {
     /// The menu's Select all, and the Select all key in Quick Look: all of the text where the
     /// keys act. Whether there was any: a picture, a list or an empty file has none.
     pub(in crate::explorer) fn select_all_text(&mut self, cx: &mut Context<Self>) -> bool {
-        if let Some(PreviewBody::Pdf(view)) = self.preview.as_ref().map(|p| &p.body) {
-            // Of a page not read yet it isn't known whether it has any.
-            if view.text.has_none(view.render.pages) {
-                return false;
-            }
-            self.keyed_select().select_all(u32::MAX, LAST_PIECE);
-            cx.notify();
-            return true;
-        }
-        let last = match self.preview.as_ref() {
-            Some(preview) => match &preview.body {
-                PreviewBody::Text { doc, .. } if preview.entry.size > 0 => {
-                    (doc.count() > 0).then_some(LAST_PIECE)
-                }
-                PreviewBody::Markdown(view) => view.has_text().then_some(LAST_PIECE),
-                // Only these draw pieces; anything else may still have an earlier item's.
-                PreviewBody::Document(_) | PreviewBody::Slides(_) => {
-                    self.keyed_select().pieces().checked_sub(1)
-                }
-                _ => None,
-            },
-            None => None,
-        };
-        let Some(last) = last else {
+        let Some(preview) = &self.preview else {
             return false;
         };
-        self.keyed_select().select_all(0, last);
+        let all = (Spot::default(), Spot::END);
+        let text = match &preview.body {
+            PreviewBody::Text { doc, .. } => {
+                (preview.entry.size > 0 && doc.count() > 0).then_some(all)
+            }
+            PreviewBody::Markdown(view) | PreviewBody::Document(view) => view.all_text(),
+            // Quick Look shows one slide at a time.
+            PreviewBody::Slides(view) if self.props.look_open => view.text.row_text(view.page),
+            PreviewBody::Slides(view) => view.text.all_text(),
+            // Of a page not read yet it isn't known whether it has any.
+            PreviewBody::Pdf(view) => {
+                let last = Spot {
+                    page: u32::MAX,
+                    ..Spot::END
+                };
+                (!view.text.has_none(view.render.pages)).then_some((all.0, last))
+            }
+            _ => None,
+        };
+        let Some(text) = text else {
+            return false;
+        };
+        self.keyed_select().take(text);
         cx.notify();
         true
+    }
+
+    /// The last piece that is selected, in the pane or in Quick Look.
+    pub(super) fn last_selected(&self) -> Option<usize> {
+        let selects = [&self.previewer.pane_select, &self.previewer.look_select];
+        let selected = selects.iter().filter_map(|select| select.selected());
+        selected.map(|(_, to)| to.piece).max()
     }
 
     /// Drops the side pane's text selection: Ctrl+C is for the files again.
@@ -845,9 +813,5 @@ mod tests {
         assert_eq!(select.range_in(2, "abc"), Some(0..3));
         assert_eq!(select.range_in(3, "abcdef"), Some(0..2));
         assert_eq!(select.range_in(4, "abc"), None);
-        for text in ["zero", "one-xyz", "two", "three"] {
-            select.piece(&SharedString::from(text));
-        }
-        assert_eq!(select.recorded_text(from, to), "yz\r\ntwo\r\nth");
     }
 }

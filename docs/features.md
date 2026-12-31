@@ -220,6 +220,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - A resizable preview pane and Quick Look (Space) for images (SVG too), camera raw files, PDF, Word,
   Excel and PowerPoint, text and code with syntax highlighting, Markdown, archives, `.gz` files and
   folders. Quick Look also plays videos and audio files.
+- However long a document, sheet, presentation, archive or folder is, its start shows at once and
+  the rest comes in as it is scrolled to, to the end.
 - The details under the preview stand beside their labels, or under them where the pane is too
   narrow for both (long labels, as in German or Russian).
 - Camera raw files (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2 and more) show the preview they carry,

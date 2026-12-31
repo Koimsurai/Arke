@@ -21,13 +21,14 @@
 //!   and its text when it is small text. Only the header, the size field and the first 64 KB are
 //!   read.
 //! - Archives: list the contents without extracting (zip reads only the central directory, tar
-//!   stops at a limit).
+//!   stops at a limit, and goes on from there as the list is scrolled).
 //! - Folders: list the contents (in column view the third column is the next level; clicking enters
 //!   and selects).
 //! - Office Open XML (`explorer/preview/office.rs`): Word text with basic structure, Excel sheets as a grid
 //!   (Quick Look switches sheets), PowerPoint's embedded thumbnail and every slide's text in the
 //!   pane, slide text cards in Quick Look (page keys turn slides). Parsed by Arke itself; no
-//!   Office or preview handlers.
+//!   Office or preview handlers. Read from its start, and on as it is scrolled
+//!   (`explorer/preview/more.rs`).
 //! - Anything else: large icon and details. The icon is the list's for it, as in File Explorer
 //!   (#1138): a program's own, or Windows' for a type Arke has no icon for, asked of the shared
 //!   media cache at the preview's size.
@@ -67,14 +68,19 @@ use gpui::{
 };
 
 use super::{AppEvent, Explorer, kind_icon, spawn_thread};
-use office::{SlidesView, WorkbookView};
+use contents::ArchiveView;
+use document::{DocHead, DocView};
+use office::{Grid, SlidesView, WorkbookView};
 
+mod contents;
+mod document;
+mod document_view;
 mod folder_total;
 mod heights;
 mod load;
-mod markdown;
-mod markdown_view;
+mod more;
 mod office;
+mod office_page;
 mod page_text;
 mod pane;
 mod pdf_pane;
@@ -87,8 +93,7 @@ use crate::splitter::{DragEnd, Splitter};
 use crate::theme;
 // The Length and Bitrate columns read the way the preview's details do (`explorer/reads.rs`).
 pub(super) use load::media_details_of;
-pub(crate) use markdown::Page as MarkdownPage;
-use markdown::{MdHead, MdView};
+pub(crate) use more::Asker;
 pub(super) use pane::preview_frame;
 pub(crate) use pane::{PreviewEvent, PreviewIcon, PreviewPane, PreviewProps, program_rows};
 pub(crate) use pdf_pane::RenderedPage;
@@ -115,9 +120,7 @@ const SKELETON_PULSE: Duration = Duration::from_millis(1200);
 const IMAGE_SIDE: u32 = 1600;
 /// Bytes read for text previews (scrolled past, the rest of the file is read as needed)
 const TEXT_HEAD: u64 = 64 * 1024;
-/// Max folder preview entries (beyond that only the total is shown)
-const FOLDER_ITEMS: usize = 500;
-/// Max archive preview entries
+/// Items of an archive listed at first (scrolled past, more of it is listed)
 const ARCHIVE_ITEMS: usize = 300;
 
 /// One text preview line: the text and its highlight ranges (byte offsets within the line).
@@ -229,16 +232,13 @@ pub(crate) enum PreviewBody {
     Pdf(PdfView),
     /// Markdown, parsed, and the pictures in it from its folder (#554); the rest of a long file
     /// and the pictures are read as they come into view
-    Markdown(Rc<MdView>),
+    Markdown(Rc<DocView>),
     /// Archive contents
-    Archive(Arc<ArchiveListing>),
-    /// Folder contents (folders first, natural name order) and total count
-    Folder {
-        entries: Arc<Vec<Entry>>,
-        total: usize,
-    },
+    Archive(ArchiveView),
+    /// Folder contents (folders first, natural name order)
+    Folder { entries: Arc<Vec<Entry>> },
     /// Word document text
-    Document(Arc<arke_core::office::Document>),
+    Document(Rc<DocView>),
     /// Excel workbook: one sheet's grid
     Workbook(WorkbookView),
     /// PowerPoint slides (and the embedded thumbnail for the pane)
@@ -298,7 +298,7 @@ pub(crate) enum PreviewData {
         target: (u32, u32),
         render: PdfPage,
     },
-    Markdown(MdHead),
+    Markdown(DocHead),
     Archive(ArchiveListing),
     /// A `.gz` file, with its content's text when that is small text
     Gzip {
@@ -307,12 +307,14 @@ pub(crate) enum PreviewData {
     },
     Folder {
         entries: Vec<Entry>,
-        total: usize,
     },
-    Document(arke_core::office::Document),
-    Workbook(arke_core::office::Workbook),
+    Document(DocHead),
+    Workbook(Grid),
     Slides {
-        deck: arke_core::office::Presentation,
+        /// The slides read so far
+        head: DocHead,
+        /// How many the presentation has
+        count: usize,
         thumb: Option<Arc<RenderImage>>,
     },
     Unreadable(String),
@@ -719,9 +721,7 @@ impl Explorer {
                 src,
                 image,
             } => p.handle_preview_picture(generation, src, image, cx),
-            AppEvent::PreviewMarkdown { generation, page } => {
-                p.handle_preview_markdown(generation, page, cx);
-            }
+            AppEvent::PreviewMore { asker, data } => p.handle_preview_more(&asker, data, cx),
             AppEvent::ZoomImage { generation, image } => {
                 p.handle_zoom_image(generation, image, cx);
             }

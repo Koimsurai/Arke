@@ -6872,60 +6872,6 @@ preview.office_image:
   uk: Зображення
   sk: Obrázok
   cs: Obrázek
-preview.sheet_partial:
-  en: "Showing the first %{rows} rows and %{cols} columns"
-  zh-TW: "只顯示前 %{rows} 列、%{cols} 欄"
-  zh-CN: "只显示前 %{rows} 行、%{cols} 列"
-  de: Die ersten %{rows} Zeilen und %{cols} Spalten werden angezeigt
-  es: Se muestran las primeras %{rows} filas y %{cols} columnas
-  pt-BR: Mostrando as primeiras %{rows} linhas e %{cols} colunas
-  ja: 先頭の %{rows} 行と %{cols} 列を表示しています
-  ru: "Показаны первые строки (%{rows}) и столбцы (%{cols})"
-  fr: "Affichage des %{rows} premières lignes et des %{cols} premières colonnes"
-  ko: "처음 %{rows}개 행과 %{cols}개 열을 표시합니다"
-  th: "แสดง %{rows} แถวแรกและ %{cols} คอลัมน์แรก"
-  vi: Chỉ hiển thị %{rows} hàng đầu và %{cols} cột đầu
-  it: Mostrate le prime %{rows} righe e %{cols} colonne
-  pl: "Pokazano pierwsze wiersze: %{rows} i kolumny: %{cols}"
-  uk: Показано лише перші рядки (%{rows}) і стовпці (%{cols})
-  sk: "Zobrazené sú prvé riadky: %{rows} a stĺpce: %{cols}"
-  cs: "Zobrazeno prvních řádků: %{rows} a sloupců: %{cols}"
-preview.sheet_more_rows:
-  en: "Showing the first %{rows} rows"
-  zh-TW: "只顯示前 %{rows} 列"
-  zh-CN: "只显示前 %{rows} 行"
-  de: Die ersten %{rows} Zeilen werden angezeigt
-  es: Se muestran las primeras %{rows} filas
-  pt-BR: Mostrando as primeiras %{rows} linhas
-  ja: 先頭の %{rows} 行を表示しています
-  ru: "Показаны первые строки: %{rows}"
-  fr: "Affichage des %{rows} premières lignes"
-  ko: "처음 %{rows}개 행을 표시합니다"
-  th: "แสดง %{rows} แถวแรก"
-  vi: Chỉ hiển thị %{rows} hàng đầu
-  it: Mostrate le prime %{rows} righe
-  pl: "Pokazano pierwsze wiersze: %{rows}"
-  uk: "Показано лише перші рядки: %{rows}"
-  sk: "Zobrazené sú prvé riadky: %{rows}"
-  cs: "Zobrazeno prvních řádků: %{rows}"
-preview.sheet_more_cols:
-  en: "Showing the first %{cols} columns"
-  zh-TW: "只顯示前 %{cols} 欄"
-  zh-CN: "只显示前 %{cols} 列"
-  de: Die ersten %{cols} Spalten werden angezeigt
-  es: Se muestran las primeras %{cols} columnas
-  pt-BR: Mostrando as primeiras %{cols} colunas
-  ja: 先頭の %{cols} 列を表示しています
-  ru: "Показаны первые столбцы: %{cols}"
-  fr: "Affichage des %{cols} premières colonnes"
-  ko: "처음 %{cols}개 열을 표시합니다"
-  th: "แสดง %{cols} คอลัมน์แรก"
-  vi: Chỉ hiển thị %{cols} cột đầu
-  it: Mostrate le prime %{cols} colonne
-  pl: "Pokazano pierwsze kolumny: %{cols}"
-  uk: "Показано лише перші стовпці: %{cols}"
-  sk: "Zobrazené sú prvé stĺpce: %{cols}"
-  cs: "Zobrazeno prvních sloupců: %{cols}"
 preview.sheet_empty:
   en: This sheet is empty
   zh-TW: 這個工作表是空的

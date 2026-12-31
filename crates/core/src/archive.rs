@@ -1352,6 +1352,22 @@ pub struct ArchiveItem {
     pub is_dir: bool,
 }
 
+/// How far an archive is listed: so many items, or until it isn't wanted any more.
+#[derive(Clone, Copy, Debug)]
+pub struct Upto<'a> {
+    /// Items kept.
+    pub max: usize,
+    /// Set: reading stops, and what was read so far is of no use.
+    pub stop: &'a AtomicBool,
+}
+
+impl From<usize> for Upto<'static> {
+    fn from(max: usize) -> Self {
+        static NEVER: AtomicBool = AtomicBool::new(false);
+        Self { max, stop: &NEVER }
+    }
+}
+
 /// Archive contents listing.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ArchiveListing {
@@ -1401,6 +1417,10 @@ impl ArchiveListing {
             .collect();
         let mut implied = Vec::new();
         for item in &self.items {
+            // Folders inside folders without end: only the item itself is listed.
+            if item.path.split('/').count() > contents::MAX_DEPTH {
+                continue;
+            }
             let mut end = 0;
             while let Some(slash) = item.path[end..].find('/') {
                 end += slash;
@@ -1444,16 +1464,15 @@ impl ArchiveListing {
 /// Tree order of two archive items, given the keys of their path components: folders first at
 /// each level, then by name as the file list has them.
 fn tree_cmp(a: &[NameKey], x: &ArchiveItem, b: &[NameKey], y: &ArchiveItem) -> std::cmp::Ordering {
-    let x_raw: Vec<&str> = x.path.split('/').collect();
-    let y_raw: Vec<&str> = y.path.split('/').collect();
-    for (k, (pa, pb)) in a.iter().zip(b).enumerate() {
+    let raw = x.path.split('/').zip(y.path.split('/'));
+    for (k, ((pa, pb), (x_raw, y_raw))) in a.iter().zip(b).zip(raw).enumerate() {
         // A component is a folder when more follow it, or when it ends a folder's own path.
         let a_dir = k + 1 < a.len() || x.is_dir;
         let b_dir = k + 1 < b.len() || y.is_dir;
         let order = b_dir
             .cmp(&a_dir)
             .then_with(|| pa.cmp(pb))
-            .then_with(|| x_raw[k].cmp(y_raw[k]));
+            .then_with(|| x_raw.cmp(y_raw));
         if order.is_ne() {
             return order;
         }
@@ -1485,12 +1504,13 @@ pub fn one_line(name: &str) -> std::borrow::Cow<'_, str> {
 }
 
 /// Lists an archive file of any kind without extracting it; see [`list`].
-pub fn list_path(
+pub fn list_path<'a>(
     kind: ArchiveKind,
     path: &Path,
-    max: usize,
+    upto: impl Into<Upto<'a>>,
     decode_legacy: &dyn Fn(&[u8]) -> String,
 ) -> Result<ArchiveListing, ArchiveError> {
+    let upto = upto.into();
     crate::fs::debug_assert_not_ui_thread("list_path", path);
     let mut file = File::open(path).map_err(|source| ArchiveError::Open {
         path: path.to_path_buf(),
@@ -1501,7 +1521,7 @@ pub fn list_path(
     if kind.needs_path() {
         // Windows' libarchive opens the file itself (and its other volumes).
         drop(file);
-        return system::list(kind, path, max, decode_legacy);
+        return system::list(kind, path, upto, decode_legacy);
     }
     // Split sets are read as one file. The other kinds go through `Source` too, so the zip and 7z
     // readers aren't compiled a second time for a plain file.
@@ -1510,26 +1530,29 @@ pub fn list_path(
     } else {
         Source::Plain(file)
     };
-    list(kind, BufReader::new(source), max, decode_legacy)
+    list(kind, BufReader::new(source), upto, decode_legacy)
 }
 
 /// Lists archive contents without extracting. zip and 7z read only their directory; tar
-/// stops at item `max`. Kinds that [need a path](ArchiveKind::needs_path) fail with
+/// stops at the last item wanted. Kinds that [need a path](ArchiveKind::needs_path) fail with
 /// [`ArchiveError::NeedsFile`]; use [`list_path`] for those.
-pub fn list(
+pub fn list<'a>(
     kind: ArchiveKind,
     reader: impl Read + io::Seek + 'static,
-    max: usize,
+    upto: impl Into<Upto<'a>>,
     decode_legacy: &dyn Fn(&[u8]) -> String,
 ) -> Result<ArchiveListing, ArchiveError> {
+    let upto = upto.into();
     let name = |raw: &[u8]| display_name(raw, decode_legacy);
     let mut listing = ArchiveListing::default();
-    let push = |listing: &mut ArchiveListing, item: ArchiveItem| listing.push(item, max);
     match kind {
         ArchiveKind::Zip => {
             let mut zip =
                 zip::ZipArchive::new(reader).map_err(|source| ArchiveError::NotZip { source })?;
             for i in 0..zip.len() {
+                if upto.stop.load(Ordering::Relaxed) {
+                    return Ok(listing);
+                }
                 let entry = zip
                     .by_index_raw(i)
                     .map_err(|source| ArchiveError::CorruptZip { source })?;
@@ -1538,15 +1561,15 @@ pub fn list(
                     size: entry.size(),
                     is_dir: entry.is_dir(),
                 };
-                push(&mut listing, item);
+                listing.push(item, upto.max);
             }
             listing.complete = true;
         }
-        ArchiveKind::Tar => return list_tar(reader, max, decode_legacy),
+        ArchiveKind::Tar => return list_tar(reader, upto, decode_legacy),
         ArchiveKind::TarGz => {
-            return list_tar(flate2::read::GzDecoder::new(reader), max, decode_legacy);
+            return list_tar(flate2::read::GzDecoder::new(reader), upto, decode_legacy);
         }
-        ArchiveKind::SevenZip => return sevenz::list(reader, max, decode_legacy),
+        ArchiveKind::SevenZip => return sevenz::list(reader, upto, decode_legacy),
         ArchiveKind::TarXz | ArchiveKind::TarBz2 | ArchiveKind::TarZst | ArchiveKind::Rar => {
             return Err(ArchiveError::NeedsFile {
                 format: kind.label(),
@@ -1556,10 +1579,10 @@ pub fn list(
     Ok(listing)
 }
 
-/// The [`ArchiveListing`] of what `scan` goes through: its first `max` items. `count_all`: the rest
-/// is still counted, which costs nothing in a format with a directory.
+/// The [`ArchiveListing`] of what `scan` goes through, `upto` where it is wanted. `count_all`: the
+/// rest is still counted, which costs nothing in a format with a directory.
 fn shortlist(
-    max: usize,
+    upto: Upto<'_>,
     count_all: bool,
     decode_legacy: &dyn Fn(&[u8]) -> String,
     scan: impl FnOnce(Each<'_>) -> Result<(), ArchiveError>,
@@ -1569,7 +1592,7 @@ fn shortlist(
         ..ArchiveListing::default()
     };
     scan(&mut |found: Found<'_>| {
-        if !count_all && listing.is_full(max) {
+        if upto.stop.load(Ordering::Relaxed) || (!count_all && listing.is_full(upto.max)) {
             listing.complete = false;
             return ControlFlow::Break(());
         }
@@ -1578,20 +1601,24 @@ fn shortlist(
             size: found.size,
             is_dir: found.kind == FoundKind::Folder,
         };
-        listing.push(item, max);
+        listing.push(item, upto.max);
         ControlFlow::Continue(())
     })?;
     Ok(listing)
 }
 
-/// Lists a tar stream, stopping at item `max`.
+/// Lists a tar stream, stopping at the last item wanted.
 fn list_tar(
     reader: impl Read,
-    max: usize,
+    upto: Upto<'_>,
     decode_legacy: &dyn Fn(&[u8]) -> String,
 ) -> Result<ArchiveListing, ArchiveError> {
-    let mut archive = tar::Archive::new(reader);
-    shortlist(max, false, decode_legacy, |each| {
+    let watch = Watch {
+        cancel: upto.stop,
+        tick: &|_| {},
+    };
+    let mut archive = tar::Archive::new(CountingReader::new(reader, watch));
+    shortlist(upto, false, decode_legacy, |each| {
         scan_tar(archive.entries(), each)
     })
 }
@@ -2743,6 +2770,44 @@ mod tests {
             .collect()
     }
 
+    /// A path of folders without end doesn't add a folder for each of them.
+    #[test]
+    fn a_path_too_deep_is_listed_alone() {
+        let deep = format!("{}x.txt", "d/".repeat(contents::MAX_DEPTH));
+        assert_eq!(
+            tree_paths(&[(&deep, false), ("a/b.txt", false)]),
+            ["a/", "a/b.txt", deep.as_str()]
+        );
+    }
+
+    /// A listing that isn't wanted any more doesn't read on.
+    #[test]
+    fn a_listing_stops_when_told_to() {
+        let mut tar = tar::Builder::new(Vec::new());
+        let mut header = tar::Header::new_gnu();
+        header.set_size(0);
+        header.set_mode(0o644);
+        header.set_cksum();
+        for name in ["a", "b", "c"] {
+            tar.append_data(&mut header, name, io::empty()).unwrap();
+        }
+        let bytes = tar.into_inner().unwrap();
+        let stop = AtomicBool::new(false);
+        let upto = Upto {
+            max: usize::MAX,
+            stop: &stop,
+        };
+        let all = list(
+            ArchiveKind::Tar,
+            io::Cursor::new(bytes.clone()),
+            upto,
+            &fake_big5,
+        );
+        assert_eq!(all.unwrap().files, 3);
+        stop.store(true, Ordering::Relaxed);
+        list(ArchiveKind::Tar, io::Cursor::new(bytes), upto, &fake_big5).unwrap_err();
+    }
+
     #[test]
     fn archive_items_are_listed_in_tree_order() {
         // Archive order: contents before their folders, and '-' (0x2D) sorting before '/'.
@@ -3520,7 +3585,7 @@ mod tests {
         let path = sb.0.join("名前.tar.xz");
         sample_pax_tar(&path, 3);
         // Straight to the system reader: `list_path` reads the bytes and would take it as a tar.
-        let listing = system::list(ArchiveKind::TarXz, &path, 100, &fake_big5).unwrap();
+        let listing = system::list(ArchiveKind::TarXz, &path, 100.into(), &fake_big5).unwrap();
         let names: Vec<&str> = listing.items.iter().map(|i| i.path.as_str()).collect();
         assert_eq!(
             names,
@@ -3690,7 +3755,8 @@ mod tests {
                 Item::File("keep.txt", b"from archive"),
             ],
         );
-        let listing = bsdtar::list(&tar, ArchiveKind::TarXz, &path, 100, &fake_big5).unwrap();
+        let listing =
+            bsdtar::list(&tar, ArchiveKind::TarXz, &path, 100.into(), &fake_big5).unwrap();
         let names: Vec<&str> = listing.items.iter().map(|i| i.path.as_str()).collect();
         assert_eq!(
             names,
@@ -3773,7 +3839,7 @@ mod tests {
         // Garbage: tar.exe's complaint becomes a localized "can't read" error.
         let bad = sb.0.join("bad.rar");
         fs::write(&bad, b"not a rar").unwrap();
-        let err = bsdtar::list(&tar, ArchiveKind::Rar, &bad, 10, &fake_big5).unwrap_err();
+        let err = bsdtar::list(&tar, ArchiveKind::Rar, &bad, 10.into(), &fake_big5).unwrap_err();
         assert!(
             matches!(err, ArchiveError::SystemUnsupported { format: "RAR", .. }),
             "{err:?}"

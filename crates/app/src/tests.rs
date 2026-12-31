@@ -117,6 +117,7 @@ mod popup_menus;
 mod preview_info;
 mod preview_markdown;
 mod preview_media;
+mod preview_more;
 mod preview_pdf;
 mod preview_resave;
 mod preview_select;

@@ -16,7 +16,7 @@
 
 use super::contents::Each;
 use super::{
-    ArchiveError, ArchiveKind, ArchiveListing, ExtractOptions, ExtractSummary, Places, Watch,
+    ArchiveError, ArchiveKind, ArchiveListing, ExtractOptions, ExtractSummary, Places, Upto, Watch,
 };
 use std::path::Path;
 
@@ -24,20 +24,20 @@ use std::path::Path;
 pub(super) fn list(
     kind: ArchiveKind,
     path: &Path,
-    max: usize,
+    upto: Upto<'_>,
     decode_legacy: &dyn Fn(&[u8]) -> String,
 ) -> Result<ArchiveListing, ArchiveError> {
     #[cfg(windows)]
     {
         if let Some(api) = super::libarchive::api() {
-            return super::libarchive::list(api, kind, path, max, decode_legacy);
+            return super::libarchive::list(api, kind, path, upto, decode_legacy);
         }
         if let Some(tar) = super::bsdtar::tar_exe() {
-            return super::bsdtar::list(&tar, kind, path, max, decode_legacy);
+            return super::bsdtar::list(&tar, kind, path, upto, decode_legacy);
         }
     }
     #[cfg(not(windows))]
-    let _ = (path, max, decode_legacy);
+    let _ = (path, upto, decode_legacy);
     Err(ArchiveError::SystemReaderMissing {
         format: kind.label(),
     })

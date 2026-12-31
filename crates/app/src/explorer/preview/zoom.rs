@@ -810,10 +810,9 @@ impl PreviewPane {
         let (pages, scrolls) = match self.preview.as_ref().map(|p| &p.body) {
             // The fitted page isn't in a scroll view; only a zoomed one is.
             Some(PreviewBody::Pdf(view)) => (view.render.pages, self.doc_zoom() > 1.),
-            Some(PreviewBody::Slides(view)) => (
-                u32::try_from(view.deck.slides.len()).unwrap_or(u32::MAX),
-                true,
-            ),
+            Some(PreviewBody::Slides(view)) => {
+                (u32::try_from(view.text.rows()).unwrap_or(u32::MAX), true)
+            }
             _ => return false,
         };
         if pages < 2 || delta.y == px(0.) {

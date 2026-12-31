@@ -2,17 +2,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! A Markdown preview's document, shown whole however long it is (`markdown_view.rs` draws it).
+//! A document a preview shows, whole however long it is: a Markdown file, a Word document, or the
+//! text of a presentation's slides (`document_view.rs` draws it).
 //!
-//! - The blocks parsed by `arke_core::markdown` are laid flat into [`Row`]s in reading order: a
-//!   paragraph, one row of a table, a stretch of a code block. A row knows the quotes and list
-//!   items around it ([`Wrap`]), so any few rows can be drawn without the others, and only those
-//!   on screen are.
-//! - The load reads the head of the file (64 KB) as for other text. The rest is read, off the UI
-//!   thread, once the view comes near the end of the head, so selecting a large file reads no more
-//!   than before.
-//! - The pictures from the file's folder (#554) are read as they come into view, and the ones out
-//!   of view longest are let go.
+//! - The blocks parsed by `arke_core::markdown` (or `arke_core::office`, `office_page.rs`) are laid
+//!   flat into [`Row`]s in reading order: a paragraph, one row of a table, a stretch of a code
+//!   block. A row knows the quotes and list items around it ([`Wrap`]), so any few rows can be
+//!   drawn without the others, and only those on screen are.
+//! - The load reads the head of the file (64 KB of Markdown, as for other text). More is read, off
+//!   the UI thread, once the view comes near the end of it (`more.rs`), so selecting a large file
+//!   reads no more than its head.
+//! - The pictures from a Markdown file's folder (#554) are read as they come into view, and the
+//!   ones out of view longest are let go.
 //!
 //! The text is selected by pieces (`select.rs`): a paragraph, a table cell, a code block. They are
 //! numbered here, not as they are drawn, so a selection can start and end out of view.
@@ -27,17 +28,16 @@ use std::sync::Arc;
 use arke_core::Fs;
 use arke_core::highlight::Token;
 use arke_core::markdown::{Align, Block, Doc, Inline};
-use arke_core::site::off_disk;
 use gpui::{RenderImage, SharedString};
 
 use super::super::{AppEvent, spawn_thread};
+use super::document_view::Metrics;
 use super::heights::Heights;
-use super::load::{markdown_page, markdown_picture};
-use super::markdown_view::Metrics;
+use super::load::markdown_picture;
+use super::more::More;
 use super::select::{LAST_PIECE, Spot};
 use super::text::{Reader, marks_in};
-use super::{MdImage, TEXT_HEAD};
-use crate::shell::Shell;
+use super::{MdImage, PreviewData, TEXT_HEAD};
 
 /// Lines of a code block drawn as one row.
 const CODE_LINES: usize = 32;
@@ -50,11 +50,22 @@ const PICTURES_KEPT: usize = 24;
 /// paragraphs, each a row of its own.
 const PARSED_COST: u64 = 200;
 
-/// A Markdown document as rows.
+/// A document as rows.
 pub(crate) struct Page {
     pub(super) rows: Vec<Row>,
     /// Pieces of text in all rows.
     pieces: usize,
+    pub(super) look: Look,
+}
+
+/// What a page is of, which it is drawn like.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Look {
+    #[default]
+    Markdown,
+    Word,
+    /// Each row is a slide.
+    Slides,
 }
 
 /// A part of the document that is drawn on its own, as wide as the page.
@@ -72,7 +83,7 @@ pub(super) struct Row {
 }
 
 /// How much text there is.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Extent {
     pub(super) bytes: usize,
     /// Lines, without wrapping
@@ -104,6 +115,8 @@ pub(super) enum WrapKind {
     Item,
     Numbered(u64),
     Task(bool),
+    /// An item of a Word document, this deep in its list
+    Point(u8),
 }
 
 /// The room between two blocks, by what they are in.
@@ -112,6 +125,9 @@ pub(super) enum Gap {
     Page,
     Quote,
     List,
+    /// In a Word document
+    Word,
+    Slide,
 }
 
 pub(super) enum Content {
@@ -129,6 +145,11 @@ pub(super) enum Content {
     Cells(TableRow),
     /// An item or a quote with nothing in it
     Empty,
+    /// An empty line of a Word document
+    Blank,
+    /// A picture of a Word document, which isn't drawn
+    Picture,
+    Slide(SlideRow),
 }
 
 /// A piece of styled text, or a stretch of one too long to lay out at once.
@@ -156,21 +177,43 @@ pub(super) struct TableRow {
     pub(super) aligns: Arc<[Align]>,
     /// Its cells; `None` where a cell is over while another goes on from the row above.
     pub(super) cells: Vec<Option<Part>>,
+    /// Columns of the table: the row may have fewer cells
+    pub(super) cols: usize,
     pub(super) header: bool,
     /// Goes on from the row above
     pub(super) goes_on: bool,
-    /// The table's last
-    pub(super) last: bool,
+    /// Whether the table starts with it, and whether it ends with it
+    pub(super) ends: (bool, bool),
 }
 
-impl TableRow {
-    /// Whether the table starts with it.
-    pub(super) const fn first(&self) -> bool {
-        self.header && !self.goes_on
-    }
+/// Where a row of a table is in it.
+#[derive(Clone, Copy)]
+pub(super) struct RowAt {
+    pub(super) ix: usize,
+    /// The table's last row
+    pub(super) last: usize,
+    pub(super) cols: usize,
+    /// The table's first row is its header
+    pub(super) headed: bool,
+}
+
+/// The text of a slide.
+pub(super) struct SlideRow {
+    /// Slides before it
+    pub(super) ix: usize,
+    /// Its title, if it has one, and its lines
+    pub(super) texts: Vec<Option<Part>>,
+    pub(super) titled: bool,
+    /// How far in each line is
+    pub(super) depths: Vec<u8>,
 }
 
 impl Part {
+    /// `text`, however long it is.
+    pub(super) const fn whole_text(text: Inline) -> Self {
+        Self { text, of: None }
+    }
+
     /// `text`, cut after white space where it is too long to lay out at once.
     fn cut(text: Inline) -> Vec<Self> {
         if text.text.len() <= TEXT_MAX {
@@ -238,17 +281,35 @@ fn code_rows(text: &str) -> Vec<Range<usize>> {
 
 /// Lays a document's blocks flat.
 #[derive(Default)]
-struct Flat {
+pub(super) struct Flat {
     rows: Vec<Row>,
     pieces: usize,
     /// The room above the next row.
-    gap: Option<(usize, Gap)>,
+    pub(super) gap: Option<(usize, Gap)>,
 }
 
 impl Flat {
-    fn push(&mut self, within: Option<&Arc<Wrap>>, content: Content) {
+    pub(super) fn into_page(self, look: Look) -> Page {
+        Page {
+            rows: self.rows,
+            pieces: self.pieces,
+            look,
+        }
+    }
+
+    pub(super) fn push(&mut self, within: Option<&Arc<Wrap>>, content: Content) {
         let gap = self.gap.take();
         let extent = match &content {
+            Content::Slide(slide) => {
+                let texts = slide.texts.iter().flatten();
+                texts.fold(Extent::default(), |all, part| {
+                    let text = Extent::of(&part.text.text);
+                    Extent {
+                        bytes: all.bytes + text.bytes,
+                        lines: all.lines + text.lines,
+                    }
+                })
+            }
             Content::Heading { text, .. } | Content::Text(text) => Extent::of(&text.text.text),
             Content::Code(code) => Extent::of(&code.whole[code.range.clone()]),
             Content::Cells(row) => {
@@ -262,7 +323,7 @@ impl Flat {
                     lines: most.lines.max(cell.lines),
                 })
             }
-            Content::Rule | Content::Empty => Extent::default(),
+            Content::Rule | Content::Empty | Content::Blank | Content::Picture => Extent::default(),
         };
         self.rows.push(Row {
             within: within.cloned(),
@@ -285,12 +346,7 @@ impl Flat {
 
     /// The blocks of a quote or an item.
     fn wrapped(&mut self, kind: WrapKind, blocks: Vec<Block>, outer: Option<&Arc<Wrap>>, gap: Gap) {
-        let wrap = Arc::new(Wrap {
-            kind,
-            outer: outer.cloned(),
-            depth: outer.map_or(0, |wrap| wrap.depth) + 1,
-            first: self.rows.len(),
-        });
+        let wrap = self.wrap(kind, outer);
         if blocks.is_empty() {
             self.push(Some(&wrap), Content::Empty);
         } else {
@@ -298,28 +354,48 @@ impl Flat {
         }
     }
 
+    /// A wrap that starts with the next row.
+    pub(super) fn wrap(&self, kind: WrapKind, outer: Option<&Arc<Wrap>>) -> Arc<Wrap> {
+        Arc::new(Wrap {
+            kind,
+            outer: outer.cloned(),
+            depth: outer.map_or(0, |wrap| wrap.depth) + 1,
+            first: self.rows.len(),
+        })
+    }
+
+    pub(super) fn heading(&mut self, level: u8, text: Inline, within: Option<&Arc<Wrap>>) {
+        let parts = Part::cut(text);
+        let last = parts.len() - 1;
+        for (ix, text) in parts.into_iter().enumerate() {
+            let content = Content::Heading {
+                level,
+                text,
+                first: ix == 0,
+                last: ix == last,
+            };
+            self.push(within, content);
+        }
+        self.pieces += 1;
+    }
+
+    pub(super) fn paragraph(&mut self, text: Inline, within: Option<&Arc<Wrap>>) {
+        for part in Part::cut(text) {
+            self.push(within, Content::Text(part));
+        }
+        self.pieces += 1;
+    }
+
+    pub(super) fn slide(&mut self, slide: SlideRow) {
+        let pieces = slide.texts.len();
+        self.push(None, Content::Slide(slide));
+        self.pieces += pieces;
+    }
+
     fn block(&mut self, block: Block, within: Option<&Arc<Wrap>>) {
         match block {
-            Block::Heading { level, text } => {
-                let parts = Part::cut(text);
-                let last = parts.len() - 1;
-                for (ix, text) in parts.into_iter().enumerate() {
-                    let content = Content::Heading {
-                        level,
-                        text,
-                        first: ix == 0,
-                        last: ix == last,
-                    };
-                    self.push(within, content);
-                }
-                self.pieces += 1;
-            }
-            Block::Paragraph(text) => {
-                for part in Part::cut(text) {
-                    self.push(within, Content::Text(part));
-                }
-                self.pieces += 1;
-            }
+            Block::Heading { level, text } => self.heading(level, text, within),
+            Block::Paragraph(text) => self.paragraph(text, within),
             Block::Quote(blocks) => self.wrapped(WrapKind::Quote, blocks, within, Gap::Quote),
             Block::List { start, items } => {
                 let depth = within.map_or(0, |wrap| wrap.depth);
@@ -358,18 +434,24 @@ impl Flat {
                 let aligns: Arc<[Align]> = aligns.into();
                 let last = rows.len();
                 for (ix, cells) in std::iter::once(head).chain(rows).enumerate() {
-                    self.table_row(&aligns, cells, (ix, last), within);
+                    let at = RowAt {
+                        ix,
+                        last,
+                        cols: cells.len(),
+                        headed: true,
+                    };
+                    self.table_row(&aligns, cells, at, within);
                 }
             }
         }
     }
 
-    /// Row `ix` of a table (0: its head) whose last one is `last`.
-    fn table_row(
+    /// The row of a table that is `at` there.
+    pub(super) fn table_row(
         &mut self,
         aligns: &Arc<[Align]>,
         cells: Vec<Inline>,
-        (ix, last): (usize, usize),
+        at: RowAt,
         within: Option<&Arc<Wrap>>,
     ) {
         let pieces = cells.len();
@@ -382,9 +464,13 @@ impl Flat {
             let content = Content::Cells(TableRow {
                 aligns: Arc::clone(aligns),
                 cells: cells.iter_mut().map(Iterator::next).collect(),
-                header: ix == 0,
+                cols: at.cols,
+                header: at.headed && at.ix == 0,
                 goes_on: part > 0,
-                last: ix == last && part + 1 == tall,
+                ends: (
+                    at.ix == 0 && part == 0,
+                    at.ix == at.last && part + 1 == tall,
+                ),
             });
             self.push(within, content);
         }
@@ -394,11 +480,12 @@ impl Flat {
 
 impl Row {
     /// Pieces of text in it.
-    fn pieces(&self) -> usize {
+    pub(super) fn pieces(&self) -> usize {
         match &self.content {
             Content::Heading { .. } | Content::Text(_) | Content::Code(_) => 1,
             Content::Cells(row) => row.cells.len(),
-            Content::Rule | Content::Empty => 0,
+            Content::Slide(slide) => slide.texts.len(),
+            Content::Rule | Content::Empty | Content::Blank | Content::Picture => 0,
         }
     }
 
@@ -407,7 +494,12 @@ impl Row {
         let (one, cells): (Option<&Part>, &[Option<Part>]) = match &self.content {
             Content::Heading { text, .. } | Content::Text(text) => (Some(text), &[]),
             Content::Cells(row) => (None, &row.cells),
-            Content::Code(_) | Content::Rule | Content::Empty => (None, &[]),
+            Content::Slide(slide) => (None, &slide.texts),
+            Content::Code(_)
+            | Content::Rule
+            | Content::Empty
+            | Content::Blank
+            | Content::Picture => (None, &[]),
         };
         let cells = cells.iter().enumerate();
         let cells = cells.filter_map(|(ix, cell)| Some((self.piece + ix, cell.as_ref()?)));
@@ -429,10 +521,7 @@ impl Page {
     pub(super) fn new(doc: Doc) -> Self {
         let mut flat = Flat::default();
         flat.blocks(doc.blocks, None, Gap::Page);
-        Self {
-            rows: flat.rows,
-            pieces: flat.pieces,
-        }
+        flat.into_page(Look::Markdown)
     }
 
     /// The text from `from` to `to`, each piece on a line of its own. A picture that is `shown`
@@ -521,37 +610,22 @@ impl Page {
     }
 }
 
-/// The head of a Markdown file as loaded in the background.
-pub(crate) struct MdHead {
+/// A document from its start as far as it was read, loaded in the background.
+pub(crate) struct DocHead {
     pub(super) page: Page,
-    /// The file, when it goes on past its head.
-    pub(super) rest: Option<PathBuf>,
+    /// There is more past it.
+    pub(super) goes_on: bool,
 }
 
-/// Whether a file of `size` bytes can be parsed whole without running out of memory, which would
-/// end Arke. One that can't be is shown as the text it is, which is read as it is scrolled to.
+/// Whether a Markdown file of `size` bytes can be parsed whole without running out of memory. One
+/// that can't be is shown as the text it is, which is read as it is scrolled to.
 pub(super) fn can_parse(size: u64) -> bool {
-    usize::try_from(size.saturating_mul(PARSED_COST))
-        .is_ok_and(|bytes| Vec::<u8>::new().try_reserve_exact(bytes).is_ok())
-}
-
-/// The whole document at `file`; `None` when it can't be read. Background thread.
-fn read_whole(fs: &dyn Fs, shell: &dyn Shell, file: &Path) -> Option<Page> {
-    let bytes = match fs.read(file, u64::MAX) {
-        Ok(bytes) => bytes,
-        Err(err) => {
-            log::warn!("preview: couldn't read the rest of a Markdown file: {err}");
-            return None;
-        }
-    };
-    let decode = |bytes: &[u8]| shell.decode_ansi(bytes);
-    let (text, _) = arke_core::text::decode_text(&bytes, &decode)?;
-    Some(markdown_page(&text))
+    arke_core::can_hold(size.saturating_mul(PARSED_COST))
 }
 
 /// How a view of a document (the pane, Quick Look) lays it out.
 #[derive(Default)]
-pub(super) struct MdLayout {
+pub(super) struct DocLayout {
     /// What `heights` was made for.
     pub(super) metrics: Option<Metrics>,
     pub(super) heights: Heights,
@@ -637,90 +711,138 @@ impl Pictures {
     }
 }
 
-/// A Markdown preview: its document, as far as it was read, and the pictures in it.
-pub(crate) struct MdView {
-    /// The preview generation this was loaded for; what is read for it carries it.
+/// A document's preview: as far as it was read, and the pictures in it.
+pub(crate) struct DocView {
+    /// The preview generation this was loaded for; the pictures read for it carry it.
     pub(crate) generation: u64,
     page: RefCell<Arc<Page>>,
-    /// The file, until all of it is in `page`; and whether that is being read.
-    rest: RefCell<Option<PathBuf>>,
-    reading: Cell<bool>,
+    /// How often `page` was replaced by a longer one.
+    grown: Cell<usize>,
+    /// The file goes on past `page`.
+    goes_on: Cell<bool>,
+    more: Rc<More>,
     /// The folder the pictures are read from.
     dir: Option<PathBuf>,
     pictures: RefCell<Pictures>,
     /// The thread that reads them, once there is one to read; it ends with this view.
     requests: RefCell<Option<flume::Sender<String>>>,
+    /// The picture a presentation carries of its first slide, drawn in place of its text
+    cover: Option<Arc<RenderImage>>,
     reader: Reader,
-    pane: Rc<RefCell<MdLayout>>,
-    look: Rc<RefCell<MdLayout>>,
+    pane: Rc<RefCell<DocLayout>>,
+    look: Rc<RefCell<DocLayout>>,
 }
 
-impl MdView {
-    /// `head` of the file at `path`.
-    pub(super) fn new(generation: u64, path: &Path, head: MdHead, reader: Reader) -> Self {
-        // On a server and in an archive no picture is read.
-        let dir = path.parent().filter(|dir| !off_disk(dir));
+impl DocView {
+    /// `head` of a document, more of which `more` reads.
+    pub(super) fn new(generation: u64, head: DocHead, more: Rc<More>, reader: Reader) -> Self {
         Self {
             generation,
             page: RefCell::new(Arc::new(head.page)),
-            rest: RefCell::new(head.rest),
-            reading: Cell::new(false),
-            dir: dir.map(Path::to_path_buf),
+            grown: Cell::new(0),
+            goes_on: Cell::new(head.goes_on),
+            more,
+            dir: None,
             pictures: RefCell::default(),
             requests: RefCell::default(),
+            cover: None,
             reader,
             pane: Rc::default(),
             look: Rc::default(),
         }
     }
 
+    /// With the pictures it names in `dir`.
+    pub(super) fn pictures_in(self, dir: Option<&Path>) -> Self {
+        Self {
+            dir: dir.map(Path::to_path_buf),
+            ..self
+        }
+    }
+
+    /// With `cover` as the picture of its first slide.
+    pub(super) fn covered(self, cover: Option<Arc<RenderImage>>) -> Self {
+        Self { cover, ..self }
+    }
+
     pub(super) fn page(&self) -> Arc<Page> {
         Arc::clone(&self.page.borrow())
     }
 
-    pub(super) const fn layout(&self, large: bool) -> &Rc<RefCell<MdLayout>> {
+    pub(super) const fn cover(&self) -> Option<&Arc<RenderImage>> {
+        self.cover.as_ref()
+    }
+
+    pub(super) const fn more(&self) -> &Rc<More> {
+        &self.more
+    }
+
+    pub(super) const fn layout(&self, large: bool) -> &Rc<RefCell<DocLayout>> {
         if large { &self.look } else { &self.pane }
     }
 
-    /// Whether the document has text to select.
-    pub(super) fn has_text(&self) -> bool {
-        self.page.borrow().pieces > 0
+    /// Rows there are so far.
+    pub(crate) fn rows(&self) -> usize {
+        self.page.borrow().rows.len()
     }
 
-    /// Whether all of the file is in the document.
-    pub(super) fn is_whole(&self) -> bool {
-        self.rest.borrow().is_none()
-    }
-
-    /// The end of what was read is near: reads the rest, once.
-    pub(super) fn want_rest(&self) {
-        let Some(file) = self.rest.borrow().clone() else {
-            return;
-        };
-        if self.reading.replace(true) {
-            return;
-        }
-        let generation = self.generation;
-        let (fs, shell) = (Arc::clone(&self.reader.fs), Arc::clone(&self.reader.shell));
-        let tx = self.reader.tx.clone();
-        spawn_thread("preview-markdown", move || {
-            if let Some(page) = read_whole(&*fs, &*shell, &file) {
-                let _ = tx.send(AppEvent::PreviewMarkdown { generation, page });
-            }
-        });
-    }
-
-    /// The whole document is in. Whether a selection up to piece `selected` is still of the same
-    /// text: it is, but for what the end of the head changed the meaning of.
-    pub(super) fn set_whole(&self, page: Page, selected: Option<usize>) -> bool {
-        let old = self.page.replace(Arc::new(page));
-        self.rest.take();
+    /// All of the text, as the spots it starts and ends at; `None` when there is none to select.
+    pub(super) fn all_text(&self) -> Option<(Spot, Spot)> {
         let page = self.page.borrow();
-        selected.is_none_or(|piece| {
-            // The head's last piece may be cut off.
+        // The first slide's text isn't drawn while its picture is.
+        let covered = page.rows.first().filter(|_| self.cover.is_some());
+        let first = covered.map_or(0, Row::pieces);
+        (first < page.pieces).then_some((
+            Spot {
+                piece: first,
+                ..Spot::default()
+            },
+            Spot::END,
+        ))
+    }
+
+    /// The text of row `ix`, as [`Self::all_text`].
+    pub(super) fn row_text(&self, ix: usize) -> Option<(Spot, Spot)> {
+        let page = self.page.borrow();
+        let row = page.rows.get(ix).filter(|row| row.pieces() > 0)?;
+        let last = row.piece + row.pieces() - 1;
+        Some((
+            Spot {
+                piece: row.piece,
+                ..Spot::default()
+            },
+            Spot {
+                piece: last,
+                ..Spot::END
+            },
+        ))
+    }
+
+    /// How often the document grew since it was first shown.
+    pub(super) const fn grown(&self) -> usize {
+        self.grown.get()
+    }
+
+    /// Whether the file goes on, but no more of it can be had.
+    pub(super) fn is_cut(&self) -> bool {
+        self.goes_on.get() && self.more.is_over()
+    }
+
+    /// The document was read on, to `head`. Whether a selection up to piece `selected` is still
+    /// of the same text: it is, but for what the end of what was read changed the meaning of.
+    pub(super) fn extend(&self, head: DocHead, selected: Option<usize>) -> bool {
+        let old = self.page.replace(Arc::new(head.page));
+        self.grown.update(|times| times + 1);
+        self.goes_on.set(head.goes_on);
+        self.more.came(head.goes_on);
+        let page = self.page.borrow();
+        let same = selected.is_none_or(|piece| {
+            // The last piece may have been cut off.
             let end = piece.min(old.pieces.saturating_sub(1));
             old.texts(end).eq(page.texts(end))
-        })
+        });
+        self.more.let_go(old);
+        same
     }
 
     /// Copies the text from `from` to `to`: what does it, off the UI thread, since it may have to
@@ -732,12 +854,7 @@ impl MdView {
     ) -> impl FnOnce() -> Option<String> + Send + use<> {
         let page = self.page();
         // All of the text is that of the whole file.
-        let rest = self
-            .rest
-            .borrow()
-            .clone()
-            .filter(|_| to.piece == LAST_PIECE);
-        let (fs, shell) = (Arc::clone(&self.reader.fs), Arc::clone(&self.reader.shell));
+        let all = (to.piece == LAST_PIECE).then(|| self.more.all()).flatten();
         let shown: std::collections::HashSet<String> = self
             .pictures
             .borrow()
@@ -747,8 +864,13 @@ impl MdView {
             .map(|(src, _)| src.clone())
             .collect();
         move || {
-            let page = match rest {
-                Some(file) => Arc::new(read_whole(&*fs, &*shell, &file)?),
+            let page = match all.map(|read| read()) {
+                Some(Some(
+                    PreviewData::Markdown(head)
+                    | PreviewData::Document(head)
+                    | PreviewData::Slides { head, .. },
+                )) => Arc::new(head.page),
+                Some(_) => return None,
                 None => page,
             };
             Some(page.text(from, to, |src| shown.contains(src)))
@@ -797,23 +919,24 @@ impl MdView {
         self.pictures.borrow_mut().add(src, picture)
     }
 
-    /// The document goes: the pictures it had.
-    pub(super) fn take_pictures(&self) -> Vec<Arc<RenderImage>> {
-        self.pictures
-            .take()
-            .all
-            .into_values()
+    /// The document goes. Returns the pictures it had.
+    pub(super) fn let_go(&self) -> Vec<Arc<RenderImage>> {
+        let empty = Flat::default().into_page(self.page().look);
+        self.more.let_go(self.page.replace(Arc::new(empty)));
+        let shown = self.pictures.take().all.into_values();
+        shown
             .filter_map(|picture| match picture {
                 Picture::Shown { picture, .. } => Some(picture.image),
                 _ => None,
             })
+            .chain(self.cover.clone())
             .collect()
     }
 
     /// Tests: how many rows the document has so far, and whether that is all of the file.
     #[cfg(test)]
     pub(crate) fn rows_for_test(&self) -> (usize, bool) {
-        (self.page.borrow().rows.len(), self.is_whole())
+        (self.rows(), !self.goes_on.get())
     }
 
     /// Tests: the text shown so far, a line per piece.

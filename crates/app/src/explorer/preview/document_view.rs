@@ -2,16 +2,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! Markdown preview layout: draws the rows of a document (`markdown.rs`) the way GitHub shows a
+//! Draws the rows of a document (`document.rs`). A Markdown file is shown the way GitHub shows a
 //! README: styled inline text, headings with rules, nested and task lists, quotes, tables and
-//! highlighted code. Links open with Ctrl+click. The text of each block can be selected and copied
-//! (`select.rs`). Only the rows on screen, and about as much above and below it, are laid out;
-//! how tall the others are is estimated until they are (`heights.rs`).
+//! highlighted code; links open with Ctrl+click. A Word document is shown as its text with basic
+//! structure, a presentation as its slides' text on cards (`office.rs`).
+//!
+//! The text of each block can be selected and copied (`select.rs`). Only the rows on screen, and
+//! about as much above and below it, are laid out; how tall the others are is estimated until they
+//! are (`heights.rs`).
 
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use arke_core::filetype::FileKind;
 use arke_core::markdown::{Align, Inline, Style};
 use gpui::{
     AnyElement, App, FontStyle, FontWeight, InteractiveText, ObjectFit, Pixels, ScrollHandle,
@@ -19,12 +23,14 @@ use gpui::{
     px, svg,
 };
 
+use super::super::kind_icon;
 use super::MdImage;
-use super::heights::{Edge, Plan, height_probe, placed};
-use super::markdown::{
-    CodeRow, Content, Extent, Gap, MdLayout, MdView, Page, Part, Row, Shown, TableRow, Wrap,
-    WrapKind,
+use super::document::{
+    CodeRow, Content, DocLayout, DocView, Extent, Gap, Look, Page, Part, Row, Shown, TableRow,
+    Wrap, WrapKind,
 };
+use super::heights::{Edge, Plan, height_probe, placed};
+use super::office::{slide_height, slide_row};
 use super::select::{TextSelect, select_highlights, select_runs};
 use super::text::FIRST_ROWS;
 use crate::assets::Icon;
@@ -36,27 +42,49 @@ const UNIT: Pixels = px(1. / 64.);
 /// Room a byte of text takes on average, in ems, for estimating where lines wrap.
 const BYTE_EM: f32 = 0.5;
 
-/// A Markdown document that scrolls with `scroll`, its text selectable on `select`'s surface. In
-/// Quick Look, with its text scaled by `zoom` (Ctrl+wheel), it is a page in the middle of the
-/// stage with bigger text; in the pane (`None`) it fills the frame.
-pub(super) fn markdown(
-    view: &MdView,
+/// A document that scrolls with `scroll`, its text selectable on `select`'s surface. In Quick
+/// Look, with its text scaled by `zoom` (Ctrl+wheel), it is a page in the middle of the stage with
+/// bigger text; in the pane (`None`) it fills the frame.
+pub(super) fn document(
+    view: &DocView,
+    zoom: Option<f32>,
+    scroll: &ScrollHandle,
+    select: &TextSelect,
+) -> AnyElement {
+    div()
+        .relative()
+        .size_full()
+        .child(area(view, zoom, scroll, select))
+        .children(view.more().at_end(scroll, (true, false)))
+        .into_any_element()
+}
+
+/// The scrolled area of a document, for [`document`].
+fn area(
+    view: &DocView,
     zoom: Option<f32>,
     scroll: &ScrollHandle,
     select: &TextSelect,
 ) -> AnyElement {
     let area = div()
-        .id("preview-markdown")
+        .id("preview-document")
         .size_full()
         .overflow_y_scroll()
         .track_scroll(scroll);
+    let cut = view.is_cut().then(truncated_note);
     let Some(zoom) = zoom else {
-        let pad = theme::s_12();
-        let width = scroll.bounds().size.width - pad * 2. - px(2.);
+        // Slides are cards of their own.
+        let slides = view.page().look == Look::Slides;
+        let (pad, edge) = if slides {
+            (Pixels::ZERO, Pixels::ZERO)
+        } else {
+            (theme::s_12(), px(1.))
+        };
+        let width = scroll.bounds().size.width - (pad + edge) * 2.;
         return area
-            .p(pad)
-            .map(theme::preview_sheet)
+            .when(!slides, |d| d.p(pad).map(theme::preview_sheet))
             .child(rows(view, None, (pad, width), scroll, select))
+            .children(cut)
             .into_any_element();
     };
     let (stage, side, above) = (theme::s_24(), theme::s_32(), theme::s_24());
@@ -81,15 +109,26 @@ pub(super) fn markdown(
                     (stage + above, width),
                     scroll,
                     select,
-                )),
+                ))
+                .children(cut),
         )
+        .into_any_element()
+}
+
+/// Says that what is shown isn't all there is.
+pub(super) fn truncated_note() -> AnyElement {
+    div()
+        .pt(theme::s_8())
+        .text_size(theme::fs_12())
+        .text_color(theme::text_subtle())
+        .child(t!("preview.office_truncated").into_owned())
         .into_any_element()
 }
 
 /// The rows on screen, in room as tall as all of them. The first one starts `above` below the top
 /// of the scrolled area, and they are about `width` wide (nothing or less while it isn't known).
 fn rows(
-    view: &MdView,
+    view: &DocView,
     zoom: Option<f32>,
     (above, width): (Pixels, Pixels),
     scroll: &ScrollHandle,
@@ -106,9 +145,14 @@ fn rows(
     let metrics = Metrics {
         body,
         width: width.max(Pixels::ZERO).round(),
+        look: page.look,
         large,
         zoom,
-        whole: view.is_whole(),
+        cover: view.cover().map(|cover| {
+            let size = cover.size(0);
+            size.height.0 as f32 / size.width.0.max(1) as f32
+        }),
+        grown: view.grown(),
     };
     let (plan, ests) = plan_frame(view, &page, metrics, above, scroll);
     let layout = Layout {
@@ -131,9 +175,9 @@ fn rows(
 }
 
 /// Brings the model of the rows' heights up to date and picks the rows to lay out, with the
-/// estimate of each. Near the end of what was read of the file, the rest is asked for.
+/// estimate of each.
 fn plan_frame(
-    view: &MdView,
+    view: &DocView,
     page: &Page,
     metrics: Metrics,
     above: Pixels,
@@ -141,7 +185,7 @@ fn plan_frame(
 ) -> (Plan, Vec<u32>) {
     let est = |ix: usize| page.rows.get(ix).map_or(0, |row| metrics.estimate(row));
     let mut layout = view.layout(metrics.large).borrow_mut();
-    let MdLayout {
+    let DocLayout {
         metrics: known,
         heights,
     } = &mut *layout;
@@ -164,15 +208,12 @@ fn plan_frame(
     };
     // As much again on both sides: a turn of the wheel shows rows whose heights are known.
     let plan = heights.plan(at, screen, screen, &est);
-    if tall > Pixels::ZERO && at + screen * 2 > plan.total {
-        view.want_rest();
-    }
     let ests = (plan.start..plan.end).map(est).collect();
     (plan, ests)
 }
 
 /// The height of a line of text of this size, as GPUI works it out.
-fn line_height(size: Pixels) -> Pixels {
+pub(super) fn line_height(size: Pixels) -> Pixels {
     gpui::phi().to_pixels(size.into(), size).round().max(px(1.))
 }
 
@@ -183,11 +224,14 @@ pub(super) struct Metrics {
     body: Pixels,
     /// Width of the page; zero while it isn't known
     width: Pixels,
+    look: Look,
     large: bool,
     /// Text scale; `body` already includes it
     zoom: f32,
-    /// All of the file is in the page
-    whole: bool,
+    /// Height for each pixel of width of the picture drawn for the first slide
+    cover: Option<f32>,
+    /// How often more was read into the page
+    grown: usize,
 }
 
 impl Metrics {
@@ -198,12 +242,18 @@ impl Metrics {
             .wraps()
             .map(|wrap| match wrap.kind {
                 WrapKind::Quote => theme::s_12() + px(2.),
+                WrapKind::Point(depth) => point_indent(depth) + self.body * BYTE_EM + theme::s_6(),
                 _ => theme::s_16() + theme::s_8(),
             })
             .fold(Pixels::ZERO, |sum, indent| sum + indent);
         let width = self.width - inside;
         let gap = row.gap.map_or(Pixels::ZERO, |(_, gap)| self.gap(gap));
+        let word = self.look == Look::Word;
         let height = match &row.content {
+            Content::Heading { level, first, .. } if word => {
+                let above = if *first { theme::s_4() } else { Pixels::ZERO };
+                above + text_height(row.extent, self.heading_size(*level), width)
+            }
             Content::Heading {
                 level, first, last, ..
             } => {
@@ -234,12 +284,25 @@ impl Metrics {
                 }
                 height
             }
-            Content::Rule => theme::s_4() * 2. + px(1.),
+            Content::Rule => self.rule_room() * 2. + px(1.),
             Content::Cells(cells) => {
-                let width = width / cells.cells.len().max(1) as f32 - theme::s_8() * 2.;
-                text_height(row.extent, self.body, width) + theme::s_6() * 2. + px(1.)
+                let (size, (beside, above)) = (self.cell_size(), self.cell_room());
+                let width = width / cells.cols.max(1) as f32 - beside * 2.;
+                let (first, last) = cells.ends;
+                let around = if word {
+                    theme::s_4() * f32::from(u8::from(first) + u8::from(last))
+                } else {
+                    Pixels::ZERO
+                };
+                text_height(row.extent, size, width) + above * 2. + px(1.) + around
             }
             Content::Empty => line_height(self.body),
+            Content::Blank => theme::s_4(),
+            Content::Picture => line_height(self.cell_size()) + theme::s_4() * 2.,
+            Content::Slide(slide) => {
+                let cover = self.cover.filter(|_| slide.ix == 0);
+                slide_height(slide, row.extent, width, cover)
+            }
         };
         ((gap + height) / UNIT).round() as u32
     }
@@ -247,16 +310,42 @@ impl Metrics {
     fn gap(&self, gap: Gap) -> Pixels {
         match gap {
             Gap::Page if self.large => theme::s_16(),
-            Gap::Page => theme::s_12(),
+            Gap::Page | Gap::Slide => theme::s_12(),
             Gap::Quote => theme::s_8(),
             Gap::List if self.large => theme::s_6(),
             Gap::List => theme::s_4(),
+            Gap::Word => theme::s_6(),
+        }
+    }
+
+    /// The room above and below a rule.
+    fn rule_room(&self) -> Pixels {
+        match self.look {
+            Look::Word => theme::s_8(),
+            _ => theme::s_4(),
+        }
+    }
+
+    /// Size of a table's text.
+    fn cell_size(&self) -> Pixels {
+        match self.look {
+            Look::Word => theme::fs_12() * self.zoom,
+            _ => self.body,
+        }
+    }
+
+    /// The room beside, and above and below, the text of a table's cell.
+    fn cell_room(&self) -> (Pixels, Pixels) {
+        match self.look {
+            Look::Word => (theme::s_6(), theme::s_4()),
+            _ => (theme::s_8(), theme::s_6()),
         }
     }
 
     /// Headings step down in size, then in color ([`Layout::heading`]).
     fn heading_size(&self, level: u8) -> Pixels {
-        match (level, self.large) {
+        // A Word document's step down the same in Quick Look as in the pane.
+        match (level, self.large && self.look != Look::Word) {
             (1, _) | (2, true) => theme::fs_20() * self.zoom,
             (2, false) | (3, true) => theme::fs_15() * self.zoom,
             _ => self.body,
@@ -273,8 +362,13 @@ impl Metrics {
     }
 }
 
+/// How far in an item of a Word document is, `depth` deep in its list.
+fn point_indent(depth: u8) -> Pixels {
+    theme::s_4() + theme::s_16() * f32::from(depth)
+}
+
 /// How tall `text` of size `size` probably is in lines `width` wide.
-fn text_height(text: Extent, size: Pixels, width: Pixels) -> Pixels {
+pub(super) fn text_height(text: Extent, size: Pixels, width: Pixels) -> Pixels {
     let wrapped = if width > Pixels::ZERO {
         (size * BYTE_EM * text.bytes as f32 / width).ceil()
     } else {
@@ -301,7 +395,7 @@ impl Tone {
 
 /// Draws the rows of a frame.
 struct Layout<'a> {
-    view: &'a MdView,
+    view: &'a DocView,
     metrics: Metrics,
     /// Where the text's pieces are kept for selecting and copying.
     select: &'a TextSelect,
@@ -328,11 +422,20 @@ impl Layout<'_> {
             Content::Text(text) => self.text(row.piece, text, theme::fw_text(), tone),
             Content::Code(code) => self.code(row.piece, code),
             Content::Rule => div()
-                .py(theme::s_4())
-                .child(div().h(px(1.)).bg(theme::line()))
+                .py(self.metrics.rule_room())
+                .child(div().h(px(1.)).bg(match self.metrics.look {
+                    Look::Word => theme::line_strong(),
+                    _ => theme::line(),
+                }))
                 .into_any_element(),
             Content::Cells(cells) => self.cells(row.piece, cells),
             Content::Empty => div().into_any_element(),
+            Content::Blank => div().h(theme::s_4()).into_any_element(),
+            Content::Picture => self.picture_left_out(),
+            Content::Slide(slide) => {
+                let cover = self.view.cover().filter(|_| slide.ix == 0);
+                slide_row(slide, row.piece, cover, self.select)
+            }
         };
         // From the inside out: the room above goes inside the wraps shared with the row before.
         let mut depth = row.depth();
@@ -372,6 +475,13 @@ impl Layout<'_> {
         (piece, text): (usize, &Part),
         (first, last): (bool, bool),
     ) -> AnyElement {
+        if self.metrics.look == Look::Word {
+            return div()
+                .when(first, |d| d.pt(theme::s_4()))
+                .text_size(self.metrics.heading_size(level))
+                .child(self.text(piece, text, theme::FW_STRONG, Tone::Normal))
+                .into_any_element();
+        }
         let tone = if level >= 4 {
             Tone::Quoted
         } else {
@@ -439,36 +549,59 @@ impl Layout<'_> {
     }
 
     /// A row of a table: the header on a light wash, rules between rows and columns, cells aligned
-    /// as the separator line says.
+    /// as the separator line says. A Word document's has no header, and smaller text.
     fn cells(&self, piece: usize, row: &TableRow) -> AnyElement {
+        let word = self.metrics.look == Look::Word;
+        let (beside, above) = self.metrics.cell_room();
         let weight = if row.header {
             theme::FW_STRONG
         } else {
             theme::fw_text()
         };
-        let cells = row.cells.iter().enumerate().map(|(ix, cell)| {
+        let cells = (0..row.cols.max(row.cells.len())).map(|ix| {
+            let cell = row.cells.get(ix).and_then(Option::as_ref);
             let align = row.aligns.get(ix).copied().unwrap_or(Align::None);
             div()
                 .flex_1()
                 .min_w_0()
-                .px(theme::s_8())
-                .py(theme::s_6())
+                .px(beside)
+                .py(above)
                 // Text alignment, not flex justification: a long cell wraps inside
                 // its column instead of spilling into the next one (#547).
                 .when(align == Align::Center, gpui::Styled::text_center)
                 .when(align == Align::Right, gpui::Styled::text_right)
                 .when(ix > 0, |d| d.border_l_1().border_color(theme::line()))
-                .children(
-                    cell.as_ref()
-                        .map(|cell| self.text(piece + ix, cell, weight, Tone::Normal)),
-                )
+                .children(cell.map(|cell| self.text(piece + ix, cell, weight, Tone::Normal)))
         });
-        theme::framed_part(div(), row.first(), row.last)
+        let (first, last) = row.ends;
+        let cells = theme::framed_part(div(), first, last)
             .flex()
             .when(!row.goes_on, gpui::Styled::border_t_1)
             .when(row.header, |d| d.bg(theme::wash()))
-            .children(cells)
+            .text_size(self.metrics.cell_size())
+            .children(cells);
+        div()
+            .when(word && first, |d| d.pt(theme::s_4()))
+            .when(word && last, |d| d.pb(theme::s_4()))
+            .child(cells)
             .into_any_element()
+    }
+
+    /// Stands where a Word document has a picture.
+    fn picture_left_out(&self) -> AnyElement {
+        let label = div()
+            .flex()
+            .items_center()
+            .gap(theme::s_6())
+            .px(theme::s_8())
+            .py(theme::s_4())
+            .rounded(theme::r_4())
+            .bg(theme::wash_strong())
+            .text_size(self.metrics.cell_size())
+            .text_color(theme::text_subtle())
+            .child(kind_icon(FileKind::Image, theme::scaled_px(14.)))
+            .child(t!("preview.office_image").into_owned());
+        div().flex().child(label).into_any_element()
     }
 
     /// The bytes that are selected of a text `len` long that starts at `start` in piece `piece`,
@@ -566,8 +699,13 @@ impl Layout<'_> {
         let mut link_ranges = Vec::new();
         let mut link_targets = Vec::new();
         let mut at = 0;
+        let strong = match self.metrics.look {
+            Look::Word => FontWeight::BOLD,
+            _ => theme::FW_STRONG,
+        };
         for run in &inline.runs {
             let style = run.style;
+            let weight = if style.strong { strong } else { weight };
             runs.push(text_run(run.len, style, weight, tone));
             if let Some(link) = style.link
                 && let Some(url) = inline.links.get(link)
@@ -635,6 +773,21 @@ fn wrapped(wrap: &Wrap, first: bool, element: AnyElement) -> AnyElement {
                 .child(element)
                 .into_any_element();
         }
+        WrapKind::Point(depth) => {
+            return div()
+                .flex()
+                .gap(theme::s_6())
+                .pl(point_indent(depth))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_color(theme::text_subtle())
+                        .when(!first, |d| d.h(px(0.)).overflow_hidden())
+                        .child("•"),
+                )
+                .child(div().flex_1().min_w_0().child(element))
+                .into_any_element();
+        }
         WrapKind::Task(done) => task_box(done),
         WrapKind::Numbered(number) => written(format!("{number}.")),
         WrapKind::Item => written("•".into()),
@@ -657,11 +810,7 @@ fn wrapped(wrap: &Wrap, first: bool, element: AnyElement) -> AnyElement {
 }
 
 fn text_run(len: usize, style: Style, weight: FontWeight, tone: Tone) -> TextRun {
-    let mut font = theme::ui_font_at(if style.strong {
-        theme::FW_STRONG
-    } else {
-        weight
-    });
+    let mut font = theme::ui_font_at(weight);
     if style.code {
         font.family = theme::mono_font();
     }

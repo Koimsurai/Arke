@@ -10,25 +10,28 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use arke_core::archive::{ArchiveListing, archive_kind};
+use arke_core::archive::{ArchiveListing, Upto, archive_kind};
 use arke_core::archive_path::in_archive;
 use arke_core::filetype::{FileKind, file_kind, known_kind, preview_kind, sniffed_kind};
 use arke_core::format::format_size;
+use arke_core::office::{OfficeKind, Reach};
 use arke_core::site::off_disk;
 use arke_core::text::decode_text;
 use arke_core::{Entry, Fs};
 use gpui::{Context, Pixels, point, px};
 
 use super::super::{AppEvent, spawn_thread};
-use super::markdown::{MdHead, MdView, Page, can_parse};
+use super::contents::ArchiveView;
+use super::document::{DocHead, DocView, Page, can_parse};
+use super::more::{More, ReadOn};
 use super::office::{SlidesView, WorkbookView, load_office};
 use super::pane::PreviewPane;
 use super::text::{Reader, TextDoc, TextHead, TextSource, TextUpdate};
 use super::zoom::DOC_ZOOM_NORMAL;
 use super::{
-    ARCHIVE_ITEMS, FOLDER_ITEMS, GzipInner, IMAGE_SIDE, LOADING_GRACE, MdImage, PREVIEW_DELAY,
-    PageTurn, PdfPage, PdfView, Preview, PreviewBody, PreviewData, Saved, TEXT_HEAD,
-    markdown_lines, saved_since, split_lines, turned,
+    ARCHIVE_ITEMS, GzipInner, IMAGE_SIDE, LOADING_GRACE, MdImage, PREVIEW_DELAY, PageTurn, PdfPage,
+    PdfView, Preview, PreviewBody, PreviewData, Saved, TEXT_HEAD, markdown_lines, saved_since,
+    split_lines, turned,
 };
 use crate::shell::{PdfWanted, Shell, ShellError};
 
@@ -208,8 +211,8 @@ pub(super) fn is_markdown(path: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown"))
 }
 
-/// List a folder: folders first, natural name order, at most [`FOLDER_ITEMS`] entries, without
-/// what its own listing would hide ([`Entry::concealed`]).
+/// List a folder: folders first, natural name order, without what its own listing would hide
+/// ([`Entry::concealed`]).
 pub(super) fn load_folder(
     fs: &dyn Fs,
     path: &Path,
@@ -224,9 +227,7 @@ pub(super) fn load_folder(
         .filter(|e| !e.concealed(show_hidden))
         .collect();
     sort.sort(&mut entries);
-    let total = entries.len();
-    entries.truncate(FOLDER_ITEMS);
-    PreviewData::Folder { entries, total }
+    PreviewData::Folder { entries }
 }
 
 /// An archive listing, or why it can't be read (shown instead of a blank preview).
@@ -579,24 +580,19 @@ pub(in crate::explorer) fn media_details_of(
     read
 }
 
-/// The listing of the archive at `path`, for [`load`].
+/// The listing of the archive at `path`, as far as `upto`, for [`load`].
 fn load_archive(
     fs: &dyn Fs,
     shell: &dyn Shell,
     path: &Path,
     entry: &Entry,
     archive: arke_core::archive::ArchiveKind,
+    upto: Upto<'_>,
 ) -> PreviewData {
     let decode = |bytes: &[u8]| shell.decode_ansi(bytes);
     let remote = off_disk(path);
-    let by_path = |archive| {
-        archive_preview(arke_core::archive::list_path(
-            archive,
-            path,
-            ARCHIVE_ITEMS,
-            &decode,
-        ))
-    };
+    let by_path =
+        |archive| archive_preview(arke_core::archive::list_path(archive, path, upto, &decode));
     if archive.needs_path() || entry.name.ends_with(".001") {
         // RAR and compressed tars are read by Windows' libarchive, which opens the file (and any
         // further volumes) itself rather than through `Fs`, and a split set (`x.7z.001`) is
@@ -623,11 +619,11 @@ fn load_archive(
             by_path(archive)
         };
     }
-    let listing = arke_core::archive::list(archive, reader, ARCHIVE_ITEMS, &decode);
+    let listing = arke_core::archive::list(archive, reader, upto, &decode);
     // A zip that spans disks isn't readable from this one file: read it from the disk.
     archive_preview(match listing {
         Err(arke_core::archive::ArchiveError::NotZip { .. }) if !remote => {
-            arke_core::archive::list_path(archive, path, ARCHIVE_ITEMS, &decode)
+            arke_core::archive::list_path(archive, path, upto, &decode)
         }
         listing => listing,
     })
@@ -709,10 +705,10 @@ pub(super) fn load(
         return load_folder(fs, path, show_hidden, sort);
     }
     if let Some(office) = arke_core::office::office_kind(&entry.name) {
-        return load_office(fs, path, size, office, 0);
+        return load_office(fs, path, size, office, 0, Reach::FIRST);
     }
     if let Some(archive) = archive_kind(&entry.name) {
-        return load_archive(fs, shell, path, entry, archive);
+        return load_archive(fs, shell, path, entry, archive, ARCHIVE_ITEMS.into());
     }
     // A plain gzip file: `.tar.gz` was listed above as an archive.
     if entry.extension() == "gz" {
@@ -833,9 +829,9 @@ fn load_text(fs: &dyn Fs, shell: &dyn Shell, path: &Path, entry: &Entry) -> Prev
     // A file that goes on past its head is read whole once it is scrolled that far.
     let goes_on = entry.size.max(bytes.len() as u64) > TEXT_HEAD;
     if is_markdown(path) && (!goes_on || can_parse(entry.size)) {
-        return PreviewData::Markdown(MdHead {
+        return PreviewData::Markdown(DocHead {
             page: markdown_page(&text),
-            rest: goes_on.then(|| path.to_path_buf()),
+            goes_on,
         });
     }
     let lang = path
@@ -860,6 +856,23 @@ fn load_text(fs: &dyn Fs, shell: &dyn Shell, path: &Path, entry: &Entry) -> Prev
             lang,
         }),
     })
+}
+
+/// The whole of the Markdown file `path`.
+fn load_markdown(fs: &dyn Fs, shell: &dyn Shell, path: &Path) -> Option<PreviewData> {
+    let bytes = match fs.read(path, u64::MAX) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            log::warn!("preview: couldn't read the rest of a Markdown file: {err}");
+            return None;
+        }
+    };
+    let decode = |bytes: &[u8]| shell.decode_ansi(bytes);
+    let (text, _) = decode_text(&bytes, &decode)?;
+    Some(PreviewData::Markdown(DocHead {
+        page: markdown_page(&text),
+        goes_on: false,
+    }))
 }
 
 /// Files [`note_undecoded`] already logged in this run.
@@ -949,6 +962,35 @@ fn unpacked_text(
         doc: Rc::new(TextDoc::new(generation, head, None)),
         encoding,
         inner: Some(inner),
+    }
+}
+
+/// The body of a kind of which only the start is in ([`PreviewPane::reads_on`]).
+fn long_body(
+    generation: u64,
+    path: &Path,
+    data: PreviewData,
+    more: Rc<More>,
+    reader: Reader,
+) -> PreviewBody {
+    let view = |head| DocView::new(generation, head, Rc::clone(&more), reader);
+    match data {
+        PreviewData::Markdown(head) => {
+            // Pictures come from the disk alone, not out of an archive or from a server.
+            let dir = path.parent().filter(|dir| !off_disk(dir));
+            PreviewBody::Markdown(Rc::new(view(head).pictures_in(dir)))
+        }
+        PreviewData::Document(head) => PreviewBody::Document(Rc::new(view(head))),
+        PreviewData::Slides { head, count, thumb } => PreviewBody::Slides(SlidesView {
+            text: Rc::new(view(head).covered(thumb)),
+            count,
+            page: 0,
+        }),
+        PreviewData::Workbook(grid) => PreviewBody::Workbook(WorkbookView::new(grid, more)),
+        PreviewData::Archive(listing) => {
+            PreviewBody::Archive(ArchiveView::new(Arc::new(listing), more))
+        }
+        _ => PreviewBody::Nothing,
     }
 }
 
@@ -1261,17 +1303,24 @@ impl PreviewPane {
                 crate::media::drop_image_later(view.render.image, cx);
             }
             Some(Preview {
-                body: PreviewBody::Slides(view),
-                ..
-            }) => view.drop_thumb(cx),
-            Some(Preview {
-                body: PreviewBody::Markdown(view),
+                body:
+                    PreviewBody::Markdown(view)
+                    | PreviewBody::Document(view)
+                    | PreviewBody::Slides(SlidesView { text: view, .. }),
                 ..
             }) => {
-                for image in view.take_pictures() {
+                for image in view.let_go() {
                     crate::media::drop_image_later(image, cx);
                 }
             }
+            // A folder of very many items takes a while to free.
+            Some(Preview {
+                body: PreviewBody::Folder { entries },
+                ..
+            }) => cx
+                .background_executor()
+                .spawn(async move { drop(entries) })
+                .detach(),
             _ => {}
         }
         // Different item: scroll back to the top.
@@ -1309,12 +1358,16 @@ impl PreviewPane {
         // What was loading is in: the picture kept on the stage meanwhile goes.
         self.release_leaving(cx);
         let folder = matches!(data, PreviewData::Folder { .. });
+        let more = self.reads_on(&data);
         let reader = Reader {
             fs: Arc::clone(&self.services.fs),
             shell: Arc::clone(&self.services.shell),
             tx: self.events_tx.clone(),
         };
-        if let Some(preview) = self.preview.as_mut() {
+        if let (Some(preview), Some(more)) = (self.preview.as_mut(), more) {
+            preview.body = long_body(generation, &preview.path, data, more, reader);
+            cx.notify();
+        } else if let Some(preview) = self.preview.as_mut() {
             preview.body = match data {
                 PreviewData::Image {
                     image,
@@ -1360,25 +1413,12 @@ impl PreviewPane {
                         text: super::page_text::PageTexts::default(),
                     })
                 }
-                PreviewData::Markdown(head) => PreviewBody::Markdown(Rc::new(MdView::new(
-                    generation,
-                    &preview.path,
-                    head,
-                    reader,
-                ))),
-                PreviewData::Archive(listing) => PreviewBody::Archive(Arc::new(listing)),
-                PreviewData::Folder { entries, total } => PreviewBody::Folder {
+                PreviewData::Folder { entries } => PreviewBody::Folder {
                     entries: Arc::new(entries),
-                    total,
                 },
-                PreviewData::Document(doc) => PreviewBody::Document(Arc::new(doc)),
-                PreviewData::Workbook(book) => PreviewBody::Workbook(WorkbookView::new(book)),
-                PreviewData::Slides { deck, thumb } => {
-                    PreviewBody::Slides(SlidesView::new(deck, thumb))
-                }
                 PreviewData::Unreadable(reason) => PreviewBody::Unreadable(reason.into()),
                 PreviewData::Locked => PreviewBody::Locked,
-                PreviewData::Nothing => PreviewBody::Nothing,
+                _ => PreviewBody::Nothing,
             };
             cx.notify();
         }
@@ -1388,8 +1428,57 @@ impl PreviewPane {
         }
     }
 
+    /// What reads on in the item on screen, whose first look is `data`: for a kind of which only
+    /// the start is read at first.
+    pub(super) fn reads_on(&self, data: &PreviewData) -> Option<Rc<More>> {
+        let (goes_on, read) = match data {
+            PreviewData::Markdown(head) => {
+                let file = self.file_to_read()?;
+                let (fs, shell) = (
+                    Arc::clone(&self.services.fs),
+                    Arc::clone(&self.services.shell),
+                );
+                let read: Arc<ReadOn> = Arc::new(move |_, _| load_markdown(&*fs, &*shell, &file));
+                (head.goes_on, read)
+            }
+            PreviewData::Document(head) => {
+                (head.goes_on, self.read_office(OfficeKind::Document, 0)?)
+            }
+            PreviewData::Slides { head, .. } => {
+                let read = self.read_office(OfficeKind::Presentation, 0)?;
+                (head.goes_on, read)
+            }
+            PreviewData::Workbook(grid) => {
+                let read = self.read_office(OfficeKind::Workbook, grid.sheet())?;
+                (grid.goes_on(), read)
+            }
+            PreviewData::Archive(listing) => {
+                let entry = self.preview.as_ref()?.entry.clone();
+                let (file, kind) = (self.file_to_read()?, archive_kind(&entry.name)?);
+                let (fs, shell) = (
+                    Arc::clone(&self.services.fs),
+                    Arc::clone(&self.services.shell),
+                );
+                // Everything in it was gone through once: there is no end to wait for.
+                let counted = listing.complete;
+                let read: Arc<ReadOn> = Arc::new(move |reach, stop| {
+                    let max = if counted {
+                        usize::MAX
+                    } else {
+                        reach.count(ARCHIVE_ITEMS)
+                    };
+                    let upto = Upto { max, stop };
+                    Some(load_archive(&*fs, &*shell, &file, &entry, kind, upto))
+                });
+                (super::contents::goes_on(listing), read)
+            }
+            _ => return None,
+        };
+        Some(self.more(goes_on, read))
+    }
+
     /// The Markdown document on screen, if it is the one of `generation`.
-    fn markdown_shown(&self, generation: u64) -> Option<Rc<MdView>> {
+    fn markdown_shown(&self, generation: u64) -> Option<Rc<DocView>> {
         match &self.preview.as_ref()?.body {
             PreviewBody::Markdown(view) if view.generation == generation => Some(Rc::clone(view)),
             _ => None,
@@ -1414,27 +1503,6 @@ impl PreviewPane {
         for image in gone {
             crate::media::drop_image_later(image, cx);
         }
-    }
-
-    /// The Markdown file on screen, read whole.
-    pub(in crate::explorer) fn handle_preview_markdown(
-        &self,
-        generation: u64,
-        page: Page,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(view) = self.markdown_shown(generation) else {
-            return;
-        };
-        let selects = [&self.previewer.pane_select, &self.previewer.look_select];
-        let last = selects
-            .iter()
-            .filter_map(|s| s.selected())
-            .map(|(_, to)| to.piece);
-        if !view.set_whole(page, last.max()) {
-            self.reset_text_selection();
-        }
-        cx.notify();
     }
 
     /// More of the text on screen, read by its document's reader thread.

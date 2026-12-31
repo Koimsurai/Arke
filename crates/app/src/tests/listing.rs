@@ -1210,7 +1210,7 @@ fn column_view_moves_with_arrows_and_lists_the_parent(cx: &mut TestAppContext) {
     wait_until_app(cx, &view, "right column lists the folder", |v, cx| {
         matches!(
             v.preview.read(cx).shown().map(|p| &p.body),
-            Some(crate::explorer::PreviewBody::Folder { total: 1, .. })
+            Some(crate::explorer::PreviewBody::Folder { entries }) if entries.len() == 1
         )
     });
     // Right enters the folder; Left goes back up and selects it.

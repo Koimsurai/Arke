@@ -173,7 +173,7 @@ const UNKNOWN_SIZE: u64 = u64::MAX;
 const NO_METHOD: u16 = u16::MAX;
 /// Folders inside folders at most. Extracting anything near that fails anyway, and a small archive
 /// could otherwise ask for folders without end.
-const MAX_DEPTH: usize = 512;
+pub(super) const MAX_DEPTH: usize = 512;
 
 /// Flags of a [`Node`].
 const FOLDER: u8 = 1;

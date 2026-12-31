@@ -19,6 +19,7 @@ use gpui::{
 };
 
 use super::super::AppEvent;
+use super::contents::{archive_list, folder_list};
 use super::load::gzip_summary;
 use super::page_text::{Surface, text_layer};
 use super::pane::{PreviewEvent, PreviewPane, archive_summary, media_placeholder, preview_icon};
@@ -591,14 +592,14 @@ impl PreviewPane {
         let entry = &preview.entry;
         let mut parts = vec![type_label(entry)];
         match &preview.body {
-            PreviewBody::Folder { total, .. } => {
-                parts.push(tn!("info.items", *total).into_owned());
+            PreviewBody::Folder { entries } => {
+                parts.push(tn!("info.items", entries.len()).into_owned());
                 // Everything inside, once worked out.
                 if let Some(super::super::sizes::Total::Known(bytes)) = self.folder_total() {
                     parts.push(format_size(bytes));
                 }
             }
-            PreviewBody::Archive(listing) => parts.push(archive_summary(listing)),
+            PreviewBody::Archive(view) => parts.push(archive_summary(&view.listing)),
             _ if entry.is_dir_like() => {}
             body => {
                 parts.push(format_size(entry.size));
@@ -627,10 +628,10 @@ impl PreviewPane {
                         parts.push(tn!("preview.pages_n", view.render.pages as usize).into_owned());
                     }
                     PreviewBody::Slides(view) => {
-                        parts.push(tn!("preview.slides_n", view.deck.count).into_owned());
+                        parts.push(tn!("preview.slides_n", view.count).into_owned());
                     }
                     PreviewBody::Workbook(view) => {
-                        parts.push(tn!("preview.sheets_n", view.book.names.len()).into_owned());
+                        parts.push(tn!("preview.sheets_n", view.book().names.len()).into_owned());
                     }
                     PreviewBody::Text { encoding, .. } => parts.push(match encoding {
                         TextEncoding::Legacy => t!("preview.encoding_legacy").into_owned(),
@@ -657,7 +658,7 @@ impl PreviewPane {
         let (index, total) = self.props.position;
         let pages = match &preview.body {
             PreviewBody::Pdf(view) => view.render.pages > 1,
-            PreviewBody::Slides(view) => view.deck.slides.len() > 1,
+            PreviewBody::Slides(view) => view.count > 1,
             _ => false,
         };
         let video = self.video_keys_shown(preview);
@@ -999,9 +1000,9 @@ impl PreviewPane {
                     (!wrap).then_some(&self.previewer.look_hscrollbar),
                 );
             }
-            PreviewBody::Markdown(view) => {
+            PreviewBody::Markdown(view) | PreviewBody::Document(view) => {
                 let scroll = &self.previewer.look_scroll;
-                let page = super::markdown_view::markdown(view, Some(zoom), scroll, select);
+                let page = super::document_view::document(view, Some(zoom), scroll, select);
                 return Self::with_preview_scrollbar(
                     self.selectable(page, true, cx),
                     &self.previewer.look_scroll,
@@ -1061,19 +1062,6 @@ impl PreviewPane {
                     Self::password_button("ql-password", true, cx),
                 );
             }
-            PreviewBody::Document(doc) => {
-                let text = super::office::document_at(
-                    doc,
-                    Some(zoom),
-                    &self.previewer.look_scroll,
-                    select,
-                );
-                return Self::with_preview_scrollbar(
-                    self.selectable(text, true, cx),
-                    &self.previewer.look_scroll,
-                    &self.previewer.look_scrollbar,
-                );
-            }
             PreviewBody::Workbook(view) => {
                 return div()
                     .size_full()
@@ -1096,18 +1084,17 @@ impl PreviewPane {
             }
             PreviewBody::Loading(_) | PreviewBody::Folder { .. } | PreviewBody::Archive(_) => {
                 let body = match &preview.body {
-                    PreviewBody::Archive(listing) => {
-                        Self::archive_list_at(listing, Some(zoom), &self.previewer.look_scroll)
+                    PreviewBody::Archive(view) => {
+                        archive_list(view, Some(zoom), &self.previewer.look_scroll)
                     }
-                    PreviewBody::Folder { entries, total } => Self::folder_list_at(
+                    PreviewBody::Folder { entries } => folder_list(
                         &preview.path,
                         entries,
-                        *total,
                         Some(zoom),
                         &self.previewer.look_scroll,
                         // Clickable as in the pane: a click enters the folder (Quick Look
                         // closes with it).
-                        Some(cx),
+                        Some(cx.entity()),
                     ),
                     _ => Self::preview_body(
                         preview,

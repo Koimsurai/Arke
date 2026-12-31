@@ -33,3 +33,9 @@ pub mod photo_header;
 pub mod raw;
 pub mod text;
 pub mod text_lines;
+
+/// Whether there is room for `bytes` more of memory. Running out would end the program, so what
+/// reads a whole file, or on into a large one, asks first.
+pub fn can_hold(bytes: u64) -> bool {
+    usize::try_from(bytes).is_ok_and(|bytes| Vec::<u8>::new().try_reserve_exact(bytes).is_ok())
+}

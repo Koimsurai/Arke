@@ -21,7 +21,7 @@
 use super::contents::{Each, Found, FoundKind};
 use super::{
     ArchiveError, ArchiveKind, ArchiveListing, ExtractOptions, ExtractProgress, ExtractSummary,
-    Place, Places, SystemReaderError, Verified, Watch, cancelled, dates,
+    Place, Places, SystemReaderError, Upto, Verified, Watch, cancelled, dates,
     rar_sums::{self, Stated},
     rar_volumes, shortlist,
     split::SplitFile,
@@ -31,7 +31,7 @@ use std::fs;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use windows::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
@@ -528,14 +528,14 @@ pub(super) fn list(
     api: &'static Api,
     kind: ArchiveKind,
     path: &Path,
-    max: usize,
+    upto: Upto<'_>,
     decode_legacy: &dyn Fn(&[u8]) -> String,
 ) -> Result<ArchiveListing, ArchiveError> {
     let watch = Watch {
-        cancel: &AtomicBool::new(false),
+        cancel: upto.stop,
         tick: &|_| {},
     };
-    shortlist(max, false, decode_legacy, |each| {
+    shortlist(upto, false, decode_legacy, |each| {
         let items: Each<'_> = &mut |found: Found<'_>| {
             if found.kind == FoundKind::Link {
                 ControlFlow::Continue(())

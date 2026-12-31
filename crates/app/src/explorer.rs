@@ -613,10 +613,11 @@ pub(crate) enum AppEvent {
         src: String,
         image: preview::MdImage,
     },
-    /// A previewed Markdown file, all of it: what was shown so far is the head.
-    PreviewMarkdown {
-        generation: u64,
-        page: preview::MarkdownPage,
+    /// More of the previewed item, which was scrolled to the end of what was read of it
+    /// (`explorer/preview/more.rs`); `None`: no more can be had.
+    PreviewMore {
+        asker: preview::Asker,
+        data: Option<preview::PreviewData>,
     },
     /// The total size of the previewed folder, worked out or looked up in the background
     /// (`explorer/preview/folder_total.rs`).

@@ -3,7 +3,7 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! How tall each part of a long preview is, so that only the parts on screen are laid out: the
-//! lines of a text file (`text.rs`) and the blocks of a Markdown file (`markdown.rs`).
+//! lines of a text file (`text.rs`) and the blocks of a document (`document.rs`).
 //!
 //! A part's height is estimated until it has been laid out, and then remembered. The first part on
 //! screen and the scroll range follow from the heights. When a part above the first one on screen

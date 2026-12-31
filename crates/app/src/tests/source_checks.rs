@@ -400,7 +400,6 @@ const STAYS_LOCAL: &[&str] = &[
     "explorer/path_bar.rs chevron_button",
     // A slide of a presentation, not a control.
     "explorer/preview/office.rs slide_card",
-    "explorer/preview/office.rs slide_card_at",
     // The video player's controls are drawn on the video, in its own colors (the video
     // tokens), whatever the theme.
     "explorer/preview/video.rs player_button",
@@ -2391,10 +2390,10 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ("app/explorer/photos.rs photo_moves_for_test", MOTION),
     ("app/explorer/preview.rs divider_drag_for_test", INSIDE),
     ("app/explorer/preview.rs preview_landed_for_test", OUTSIDE),
+    ("app/explorer/preview/document.rs pictures_for_test", INSIDE),
+    ("app/explorer/preview/document.rs rows_for_test", INSIDE),
+    ("app/explorer/preview/document.rs text_for_test", INSIDE),
     ("app/explorer/preview/load.rs show_loading_for_test", INSIDE),
-    ("app/explorer/preview/markdown.rs pictures_for_test", INSIDE),
-    ("app/explorer/preview/markdown.rs rows_for_test", INSIDE),
-    ("app/explorer/preview/markdown.rs text_for_test", INSIDE),
     (
         "app/explorer/preview/pdf_pane.rs pane_pdf_pages_for_test",
         DRAWN,

@@ -29,7 +29,7 @@ use super::rar_sums::{self, Stated, Sums};
 use super::system::system_dir;
 use super::{
     ArchiveError, ArchiveKind, ArchiveListing, CountingReader, Dest, ExtractOptions,
-    ExtractProgress, ExtractSummary, Places, SystemReaderError, Wanted, Watch,
+    ExtractProgress, ExtractSummary, Places, SystemReaderError, Upto, Wanted, Watch,
 };
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -327,17 +327,17 @@ fn status_error(kind: ArchiveKind, code: i32, message: String) -> Option<Archive
     })
 }
 
-/// Lists through tar.exe, stopping (and killing it) at item `max`.
+/// Lists through tar.exe, stopping (and killing it) at the last item wanted.
 pub(super) fn list(
     tar: &Path,
     kind: ArchiveKind,
     path: &Path,
-    max: usize,
+    upto: Upto<'_>,
     decode_legacy: &dyn Fn(&[u8]) -> String,
 ) -> Result<ArchiveListing, ArchiveError> {
     let mut decoder = Decoder::spawn(tar, path)?;
     let mut stdout = Marked::new(&mut decoder.stdout);
-    let listed = super::list_tar(&mut stdout, max, decode_legacy);
+    let listed = super::list_tar(&mut stdout, upto, decode_legacy);
     let whole = stdout.whole();
     match listed {
         Ok(listing) if !listing.complete => Ok(listing),

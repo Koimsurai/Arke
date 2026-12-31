@@ -293,7 +293,7 @@ impl Explorer {
             | AppEvent::PreviewMedia { .. }
             | AppEvent::PreviewProgram { .. }
             | AppEvent::PreviewPicture { .. }
-            | AppEvent::PreviewMarkdown { .. }
+            | AppEvent::PreviewMore { .. }
             | AppEvent::PreviewFolderTotal { .. }
             | AppEvent::ZoomImage { .. }
             | AppEvent::ZoomSvg { .. }) => self.preview_result(event, cx),

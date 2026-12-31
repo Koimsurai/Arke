@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
 use arke_core::archive_path::in_archive;
-use arke_core::filetype::{FileKind, file_kind, maybe_transport_stream};
+use arke_core::filetype::{FileKind, maybe_video};
 use arke_core::format::format_size;
 use arke_core::path::{JoinName as _, NameError};
 use arke_core::{Entry, NavKind, SearchHit};
@@ -36,9 +36,9 @@ use super::super::{
 };
 use super::accept_drops_into;
 use super::cells::{
-    KnownHere, NamePress, RenamePlace, Stripe, copy_flash, date_cell, hit_location, kind_icon,
-    lists_shares, location_box, name_cell, names_in, rename_box_h, row_wash, size_cell,
-    video_badge,
+    KnownHere, NamePress, RenamePlace, Stripe, app_badge_side, copy_flash, date_cell, hit_location,
+    kind_icon, lists_shares, location_box, name_cell, names_in, rename_box_h, row_wash, size_cell,
+    thumbnail_mark_side, video_badge,
 };
 use super::decor::{Decoration, Reads};
 use super::name_text::NameText;
@@ -627,7 +627,8 @@ impl Explorer {
         let visible = names_in(&entries, range.clone());
         let flash = self.copy_flash_flags(&visible, cx);
         let images = self.media_for(&entries, range.clone(), false, cx);
-        let marks = self.marks(&entries, &visible, range.clone(), images, theme::icon(), cx);
+        let sizes = (theme::icon(), theme::icon());
+        let marks = self.marks(&entries, &visible, range.clone(), images, sizes, cx);
         let renaming = self
             .list_renaming()
             .map(|r| (Arc::clone(&r.name), (r.input.clone(), r.problem)));
@@ -839,8 +840,8 @@ impl Explorer {
 
     /// The default app's icon each of the items `items` of `entries` wears, once loaded: on Arke's
     /// own type icon (#280), drawn where `images`, the pictures of the same items, has none, and
-    /// on a thumbnail (#1864), where Windows' rule leaves out ordinary pictures. Icons are `icon`
-    /// wide.
+    /// on a thumbnail (#1864), where Windows' rule leaves out ordinary pictures and a video has its
+    /// play mark. Thumbnails are `picture` wide, icons `icon`.
     /// One badge per type and size is asked of the media cache, from Windows' associations alone,
     /// so network shares get them too.
     pub(crate) fn badges_for(
@@ -848,20 +849,23 @@ impl Explorer {
         entries: &[Entry],
         items: impl Iterator<Item = usize>,
         images: &[Option<ItemPicture>],
-        icon: Pixels,
+        (picture, icon): (Pixels, Pixels),
         cx: &mut Context<Self>,
     ) -> Vec<Option<Arc<RenderImage>>> {
-        let Some(side) = super::cells::app_badge_side(icon) else {
+        let scale = self.measured.ui_scale;
+        let source = |side: Pixels| crate::media::icon_source_px(f32::from(side), scale);
+        let on_icon = app_badge_side(icon).map(source);
+        let on_picture = thumbnail_mark_side(picture).map(source);
+        if on_icon.is_none() && on_picture.is_none() {
             return Vec::new();
-        };
-        let px = crate::media::icon_source_px(f32::from(side), self.measured.ui_scale);
+        }
         let keys: Vec<Option<MediaKey>> = items
             .enumerate()
             .map(|(k, ix)| {
                 let entry = entries.get(ix)?;
                 match images.get(k).and_then(Option::as_ref) {
-                    None => MediaKey::app_badge(entry, px),
-                    Some(image) if image.pictured => MediaKey::thumbnail_badge(entry, px),
+                    None => MediaKey::app_badge(entry, on_icon?),
+                    Some(image) if image.pictured => MediaKey::thumbnail_badge(entry, on_picture?),
                     Some(_) => None,
                 }
             })
@@ -1027,10 +1031,8 @@ impl Explorer {
         tile: theme::Tile,
     ) -> Option<AnyElement> {
         // A `.ts` file has a frame only if it is a recording (D703).
-        let video = file_kind(entry) == FileKind::Video || maybe_transport_stream(entry);
-        let frame = decor.picture().filter(|_| video)?;
-        let (icon, scale) = (tile.icon, self.measured.ui_scale);
-        video_badge(frame, tile.image, icon, scale, decor.arrow_side(icon))
+        let frame = decor.picture().filter(|_| maybe_video(entry))?;
+        video_badge(frame, tile.image, tile.icon, self.measured.ui_scale)
     }
 
     /// Rows of grid tiles: each row is a contiguous run of items (when grouped, a group's last row
@@ -1076,7 +1078,8 @@ impl Explorer {
         let flash = self.copy_flash_flags(&names, cx);
         let images = self.media_for(&entries, start..end, true, cx);
         let tile = self.tile();
-        let marks = self.marks(&entries, &names, start..end, images, tile.icon, cx);
+        let sizes = (tile.image, tile.icon);
+        let marks = self.marks(&entries, &names, start..end, images, sizes, cx);
         let cursor = self.current_cursor();
         let chosen = self.selected_count();
         let renaming = self

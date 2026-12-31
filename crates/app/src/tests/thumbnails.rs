@@ -2295,17 +2295,19 @@ fn type_icons_wear_their_apps_badge(cx: &mut TestAppContext) {
     assert_eq!(asked, ["txt", "zip"], "once per type; not for the drawing");
 }
 
-/// #1864: a video's thumbnail wears the icon of the program that opens it at the picture's own
-/// bottom-right corner, reaching a little out of it, and the play mark is in the left one; in
-/// Photos both are inside the tile. A photo wears none, though a program opens it, and keeps none
-/// while its thumbnail is read.
+/// #1864: a thumbnail has one mark, inside the picture's own bottom-right corner: a video its play
+/// mark, and another file the icon of the program that opens it, as big and in the same place. A
+/// photo wears none, though a program opens it, and keeps none while its thumbnail is read.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn thumbnails_wear_their_apps_icon_but_photos_dont(cx: &mut TestAppContext) {
     use super::kit::{bounds, drawn};
     use crate::explorer::ViewMode;
     let fs = FakeFs::new();
-    fs.insert_dir(r"C:\clips1864", vec![file("trip.mp4", 100)]);
+    fs.insert_dir(
+        r"C:\clips1864",
+        vec![file("song.mp3", 100), file("trip.mp4", 100)],
+    );
     let png = png_bytes(400, 300);
     fs.insert_dir(
         r"C:\photos1864",
@@ -2316,7 +2318,7 @@ fn thumbnails_wear_their_apps_icon_but_photos_dont(cx: &mut TestAppContext) {
     shell
         .app_icon_types
         .lock()
-        .extend(["mp4", "png"].map(str::to_owned));
+        .extend(["mp3", "mp4", "png"].map(str::to_owned));
     let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\clips1864");
     wait_until(cx, &view, "load", loaded(r"C:\clips1864"));
     let has = |cx: &mut VisualTestContext, path: &str, kind| {
@@ -2324,32 +2326,26 @@ fn thumbnails_wear_their_apps_icon_but_photos_dont(cx: &mut TestAppContext) {
     };
 
     view.update(cx, |v, cx| v.pick_view_mode(ViewMode::Icons, cx));
-    draw_until(cx, "the video's badge", |cx| {
-        has(cx, "*.mp4", MediaKind::ThumbnailBadge)
+    draw_until(cx, "the song's badge and the video's frame", |cx| {
+        has(cx, "*.mp3", MediaKind::ThumbnailBadge) && drawn(cx, "video-badge")
     });
     draw_frames(cx, 2);
-    // The frame is 16:9, in the middle of a square.
-    let square = bounds(cx, "tile-visual-0");
-    let band = square.size.height * (7. / 32.);
-    let (app, play) = (bounds(cx, "app-badge"), bounds(cx, "video-badge"));
-    let picture_bottom = square.bottom() - band;
-    assert!(app.right() > square.right() && app.left() < square.right() - app.size.width / 2.);
-    assert!(
-        app.bottom() > picture_bottom && app.top() < picture_bottom - app.size.height / 2.,
-        "on the picture's corner, not the square's: {app:?} {square:?}"
-    );
-    assert!(play.left() > square.left() && play.right() < square.center().x);
-    assert!(play.bottom() < picture_bottom, "{play:?} {square:?}");
+    // Both pictures are 16:9, in the middle of a square.
+    let band = bounds(cx, "tile-visual-0").size.height * (7. / 32.);
+    marks_match(cx, ["tile-visual-0", "tile-visual-1"], band);
 
     view.update(cx, |v, cx| v.pick_view_mode(ViewMode::Photos, cx));
-    draw_until(cx, "the frame on the wall", |cx| {
-        drawn(cx, "photo-0-picture") && drawn(cx, "app-badge") && drawn(cx, "video-badge")
+    draw_until(cx, "both on the wall", |cx| {
+        drawn(cx, "photo-0-picture")
+            && drawn(cx, "photo-1-picture")
+            && drawn(cx, "app-badge")
+            && drawn(cx, "video-badge")
     });
-    let tile = bounds(cx, "photo-0");
-    let (app, play) = (bounds(cx, "app-badge"), bounds(cx, "video-badge"));
-    assert!(app.right() < tile.right() && app.bottom() < tile.bottom());
-    assert!(play.left() > tile.left() && play.right() < app.left());
-    assert!(shell.thumbnail_badges.lock().len() <= 2, "once per size");
+    draw_frames(cx, 2);
+    marks_match(cx, ["photo-0", "photo-1"], gpui::px(0.));
+    let asked = shell.thumbnail_badges.lock().clone();
+    assert!(asked.iter().all(|t| t == "mp3"), "not the video's");
+    assert!(asked.len() <= 2, "once per size");
 
     view.update(cx, |v, cx| {
         v.navigate(PathBuf::from(r"C:\photos1864"), NavKind::New, cx);
@@ -2364,25 +2360,48 @@ fn thumbnails_wear_their_apps_icon_but_photos_dont(cx: &mut TestAppContext) {
     assert!(!drawn(cx, "app-badge") && !drawn(cx, "video-badge"));
 }
 
-/// A portrait frame stays inside its square with a badge on it, and the badge is on its corner.
+/// Asserts that the program's icon in the first of `tiles` and the play mark in the second are as
+/// big as each other and as far in from the bottom-right corner of the picture, which leaves `band`
+/// of its tile empty at the bottom.
+fn marks_match(cx: &mut VisualTestContext, tiles: [&'static str; 2], band: gpui::Pixels) {
+    let [app, play] = [("app-badge", tiles[0]), ("video-badge", tiles[1])].map(|(mark, tile)| {
+        let (mark, tile) = (super::kit::bounds(cx, mark), super::kit::bounds(cx, tile));
+        let inset = (
+            tile.right() - mark.right(),
+            tile.bottom() - band - mark.bottom(),
+        );
+        assert!(
+            inset.0 > gpui::px(0.) && inset.1 > gpui::px(0.),
+            "in the picture: {mark:?} {tile:?}"
+        );
+        [inset.0, inset.1, mark.size.width, mark.size.height]
+    });
+    for (app, play) in app.into_iter().zip(play) {
+        assert!((app - play).abs() < gpui::px(1.), "{app:?} {play:?}");
+    }
+}
+
+/// A portrait cover stays inside its square with a badge on it, and the badge is on the cover.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_portrait_thumbnail_stays_in_its_square_under_a_badge(cx: &mut TestAppContext) {
     use super::kit::bounds;
     let fs = FakeFs::new();
-    fs.insert_dir(r"C:\reels1864", vec![file("portrait.mp4", 100)]);
+    fs.insert_dir(r"C:\reels1864", vec![file("portrait.mp3", 100)]);
     let shell = Arc::new(FakeShell::default());
-    shell.app_icon_types.lock().push("mp4".to_owned());
+    shell.app_icon_types.lock().push("mp3".to_owned());
     let (view, cx) = setup(cx, fs, shell, r"C:\reels1864");
     wait_until(cx, &view, "load", loaded(r"C:\reels1864"));
     cx.simulate_keystrokes("ctrl-shift-2");
-    draw_until(cx, "the badge", |cx| super::kit::drawn(cx, "app-badge"));
+    draw_until(cx, "the badge on the cover", |cx| {
+        super::kit::drawn(cx, "own-picture") && super::kit::drawn(cx, "app-badge")
+    });
     let square = bounds(cx, "tile-visual-0");
     assert_eq!(bounds(cx, "own-picture"), square);
-    let (app, right) = (bounds(cx, "app-badge"), square.right());
-    let picture_right = right - square.size.width * (7. / 32.);
-    assert!(app.left() < picture_right && app.right() > picture_right);
-    assert!(app.bottom() > square.bottom() && app.top() < square.bottom());
+    let app = bounds(cx, "app-badge");
+    let picture_right = square.right() - square.size.width * (7. / 32.);
+    assert!(app.right() < picture_right && app.right() > picture_right - app.size.width);
+    assert!(app.bottom() < square.bottom());
 }
 
 /// On a disk that seeks, a photo's EXIF preview stands in for its bigger thumbnail and is drawn at

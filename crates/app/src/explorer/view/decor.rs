@@ -37,15 +37,14 @@ use gpui::{
 
 use super::super::Explorer;
 use super::super::cloud::States;
-use super::super::details::{link_arrow, link_arrow_side, with_link_badge};
+use super::super::details::{link_arrow, with_link_badge};
 use super::super::ops::CutMarks;
 use super::super::program_marks::ProgramMark;
 use super::super::tagging::ItemTags;
 use super::super::version_marks::Statuses;
 use super::cells::{
-    app_badge, app_badge_side, bands, entry_icon, file_icon, folder_with_pictures, kind_icon,
-    known_folder_icon, known_glyph, lists_shares, own_visual, own_visual_side, with_app_badge,
-    with_thumbnail_badge,
+    app_badge, bands, entry_icon, file_icon, folder_with_pictures, kind_icon, known_folder_icon,
+    known_glyph, lists_shares, own_visual, own_visual_side, with_app_badge, with_thumbnail_badge,
 };
 use super::name_text::NameText;
 use crate::assets::Icon;
@@ -204,17 +203,18 @@ pub(crate) struct Decoration {
 
 impl Explorer {
     /// What the items `items` of the list shown (indexes into `entries`, named `names`) are
-    /// decorated by; `images` are their pictures, and their icons are drawn `icon` wide.
+    /// decorated by; `images` are their pictures. Their thumbnails and their icons are drawn as
+    /// wide as `sizes` says, in that order.
     pub(super) fn marks(
         &mut self,
         entries: &[Entry],
         names: &[Arc<str>],
         items: impl Iterator<Item = usize> + Clone,
         images: Vec<Option<ItemPicture>>,
-        icon: Pixels,
+        sizes: (Pixels, Pixels),
         cx: &mut Context<Self>,
     ) -> Marks {
-        let apps = self.badges_for(entries, items.clone(), &images, icon, cx);
+        let apps = self.badges_for(entries, items.clone(), &images, sizes, cx);
         if self.search.mode {
             let root = self.list_root().map_or_default(Path::to_path_buf);
             let hits: Vec<Entry> = items.filter_map(|ix| entries.get(ix).cloned()).collect();
@@ -610,19 +610,12 @@ impl Decoration {
         })
     }
 
-    /// How much of the bottom-left corner of its picture a link's arrow takes, as big as on an
-    /// icon `icon` wide.
-    pub(super) fn arrow_side(&self, icon: Pixels) -> Option<Pixels> {
-        (self.link || self.shows_target()).then(|| link_arrow_side(icon))
-    }
-
-    /// The icon of the app that opens it over a picture that fills its tile (#1864), as big as on
-    /// an icon `icon` wide.
-    pub(super) fn app_on_picture(&self, icon: Pixels) -> Option<(Div, Pixels)> {
-        let (app, side) = (self.app.clone()?, app_badge_side(icon)?);
+    /// The icon of the app that opens it, `side` wide, over a picture that fills its tile (#1864).
+    pub(super) fn app_on_picture(&self, side: Pixels) -> Option<Div> {
+        let app = self.app.clone()?;
         #[cfg(test)]
         self.drew("app badge");
-        Some((app_badge(app, side), side))
+        Some(app_badge(app, side))
     }
 
     /// Whether it shows the icon in the file itself ([`ItemIcon::OwnIcon`]).
@@ -686,7 +679,7 @@ impl Decoration {
         let app = self.app.clone();
         match own {
             // A type's own icon from the system shows the app already: it is given none.
-            Some((own, side)) => with_thumbnail_badge(visual, app, own, side, icon),
+            Some((own, side)) => with_thumbnail_badge(visual, app, own, side),
             None => with_app_badge(visual, app, icon),
         }
     }
@@ -710,7 +703,7 @@ impl Decoration {
         if arrow {
             self.drew("link arrow");
         }
-        if self.app.is_some() && app_badge_side(icon).is_some() {
+        if self.app.is_some() && super::cells::app_badge_side(icon).is_some() {
             self.drew("app badge");
         }
     }

@@ -23,7 +23,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use arke_core::Entry;
-use arke_core::filetype::{FileKind, file_kind, maybe_transport_stream};
+use arke_core::filetype::{FileKind, file_kind, maybe_video};
 use gpui::{
     AnyElement, ClickEvent, Context, MouseButton, MouseDownEvent, ObjectFit, Pixels, RenderImage,
     SharedString, Window, anchored, deferred, div, img, linear_color_stop, linear_gradient,
@@ -38,7 +38,7 @@ use super::super::photos::Laid;
 use super::super::photos::dates::{Period, Timeline, short_month};
 use super::super::tagging::TagDrag;
 use super::super::{DropPlace, Explorer, Look};
-use super::cells::{RenamePlace, copy_flash, name_cell, play_mark};
+use super::cells::{RenamePlace, copy_flash, name_cell, play_mark, thumbnail_mark_side};
 use super::decor::Decoration;
 use super::list::flash_at;
 use super::name_text::NameText;
@@ -268,7 +268,8 @@ impl Explorer {
                 }
             }
         }
-        let marks = self.marks(&entries, &names, shown.iter().copied(), images, icon, cx);
+        let sizes = (px(laid.wall.col_w), icon);
+        let marks = self.marks(&entries, &names, shown.iter().copied(), images, sizes, cx);
         let renaming = self
             .list_renaming()
             .map(|r| (Arc::clone(&r.name), (r.input.clone(), r.problem)));
@@ -404,7 +405,6 @@ impl Explorer {
         let picture = decor
             .picture()
             .filter(|image| is_picture(image, icon, scale));
-        let video = file_kind(entry) == FileKind::Video || maybe_transport_stream(entry);
         let pictured =
             picture.is_some() || awaits_picture(file_kind(entry) == FileKind::Image, state.unread);
         let body: AnyElement = match picture {
@@ -433,14 +433,11 @@ impl Explorer {
         // A picture's name shows when hovered (or always while it is renamed); anything else's
         // under its icon.
         let renaming = rename.is_some();
-        // What lies in the bottom corners of a picture, but for the box its name is typed in: the
-        // name beside it keeps clear of both.
-        let marked = picture.is_some() && !renaming;
-        let (play, play_end) = marked
-            .then(|| video.then(|| play_corner(decor, icon)))
-            .flatten()
+        // Not over the box its name is typed in; the name shown there keeps clear of it.
+        let (mark, mark_end) = picture
+            .filter(|_| !renaming)
+            .and_then(|_| corner_mark(entry, decor, px(state.size.0)))
             .unzip();
-        let (app, app_end) = marked.then(|| app_corner(decor, icon)).flatten().unzip();
         let caption = match rename {
             Some(rename) => Some(
                 div()
@@ -459,11 +456,7 @@ impl Explorer {
                     ))
                     .into_any_element(),
             ),
-            None if pictured => Some(hover_name(
-                decor.name_on_picture(),
-                &group,
-                (play_end, app_end),
-            )),
+            None if pictured => Some(hover_name(decor.name_on_picture(), &group, mark_end)),
             None => {
                 let lines = if decor.shows_own_icon() { 1 } else { 2 };
                 Some(tile_name(decor.name_text(), lines))
@@ -492,8 +485,7 @@ impl Explorer {
             .child(selection_layer(state, radius, &group))
             .child(tag_ring(radius, &group))
             .children(caption)
-            .children(play)
-            .children(app)
+            .children(mark)
             // Last: GPUI paints in order, so they cover the picture (#746).
             .children(check)
             .children(corner)
@@ -856,42 +848,33 @@ fn tag_ring(radius: Pixels, group: &SharedString) -> gpui::Div {
         .group_drag_over::<TagDrag>(group.clone(), |s| s.border_color(theme::signal()))
 }
 
-/// The play mark in the bottom-left corner of a video's frame, beside a link's arrow, and how far
-/// in it reaches.
-fn play_corner(decor: &Decoration, icon: Pixels) -> (gpui::Div, Pixels) {
-    let arrow = decor.arrow_side(icon).map(|arrow| arrow + theme::s_4());
-    let left = theme::s_6() + arrow.unwrap_or_default();
-    let mark = play_mark(theme::s_24(), theme::s_12());
-    let mark = mark.left(left).bottom(theme::s_6());
-    (mark, left + theme::s_24())
-}
-
-/// The icon of the app that opens it in the bottom-right corner of a picture (#1864), and how far
-/// in it reaches.
-fn app_corner(decor: &Decoration, icon: Pixels) -> Option<(gpui::Div, Pixels)> {
-    let (app, side) = decor.app_on_picture(icon)?;
-    let app = app.right(theme::s_6()).bottom(theme::s_6());
-    Some((app, theme::s_6() + side))
+/// The mark in the bottom-right corner of a picture `width` wide, and how far in it reaches: a
+/// video's play mark (#481), or the icon of the app that opens the file (#1864).
+fn corner_mark(entry: &Entry, decor: &Decoration, width: Pixels) -> Option<(gpui::Div, Pixels)> {
+    let side = thumbnail_mark_side(width)?;
+    let mark = if maybe_video(entry) {
+        play_mark(side, side * 0.5)
+    } else {
+        decor.app_on_picture(side)?
+    };
+    let inset = theme::s_6();
+    Some((mark.right(inset).bottom(inset), inset + side))
 }
 
 /// A picture's name over its bottom while hovered, on a shade that fades in from clear above it,
 /// so it reads as part of the picture rather than a label laid on it (the video player's scrim).
-/// `marks` is how far the marks in the picture's bottom corners reach in, left and right: the name
-/// is between them.
-fn hover_name(
-    name: NameText,
-    group: &SharedString,
-    marks: (Option<Pixels>, Option<Pixels>),
-) -> AnyElement {
-    let beside = |mark: Option<Pixels>| mark.map_or_else(theme::s_8, |end| end + theme::s_6());
+/// `mark` is how far the mark in the picture's bottom-right corner reaches in: the name ends
+/// before it.
+fn hover_name(name: NameText, group: &SharedString, mark: Option<Pixels>) -> AnyElement {
+    let before_mark = mark.map_or_else(theme::s_8, |end| end + theme::s_6());
     div()
         .absolute()
         .left_0()
         .right_0()
         .bottom_0()
         .pt(theme::s_24())
-        .pl(beside(marks.0))
-        .pr(beside(marks.1))
+        .pl(theme::s_8())
+        .pr(before_mark)
         .pb(theme::s_6())
         // All four: the top is clear anyway.
         .rounded(theme::r_photo())

@@ -839,10 +839,12 @@ impl MediaKey {
 
     /// Key for the icon `entry`'s thumbnail wears in its corner (#1864), as [`Self::app_badge`]:
     /// for any file a program opens, whoever draws its type's icon, since the thumbnail shows
-    /// none. Not a shortcut's, whose thumbnail is its target's and has the arrow.
+    /// none. Not a video's, whose one mark is its play mark (#481), nor a shortcut's, whose
+    /// thumbnail is its target's and has the arrow.
     pub(crate) fn thumbnail_badge(entry: &Entry, px: u32) -> Option<Self> {
         let kind = arke_core::filetype::file_kind(entry);
         (!matches!(kind, FileKind::Folder | FileKind::Executable)
+            && !arke_core::filetype::maybe_video(entry)
             && !wants_system_icon(entry)
             && !entry.extension().is_empty())
         .then(|| Self::of_type(entry.extension(), MediaKind::ThumbnailBadge, px))
@@ -3139,10 +3141,13 @@ mod app_badge_tests {
         assert_eq!(plan.kind, MediaKind::ThumbnailBadge);
         assert_eq!(badge("b.DWG"), Some(plan), "one per type");
         assert_ne!(
-            badge("a.mp4"),
-            MediaKey::app_badge(&file("a.mp4"), 20),
+            badge("a.pdf"),
+            MediaKey::app_badge(&file("a.pdf"), 20),
             "asked with a rule of its own"
         );
+        let clip = file("a.mp4");
+        assert!(badge("a.mp4").is_none(), "it has its play mark");
+        assert!(MediaKey::app_badge(&clip, 20).is_some(), "on its icon");
         assert!(badge("Trip.lnk").is_none(), "its target's thumbnail");
         assert!(badge("README").is_none());
         let folder = Entry::new("photos.mp4", EntryKind::Dir, 0, None, 0x10);

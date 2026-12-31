@@ -230,8 +230,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   text shown (text and code, Markdown, Word, the slide shown) or of every page of a PDF. A scanned
   PDF has no text to select, and one that forbids copying gives none.
 - Videos show a frame, PDFs their first page and EPUB books their cover as their thumbnail. In the
-  icons and photos views such a thumbnail has the icon of the program that opens the file in its
-  corner, by Windows' own rule: ordinary pictures have none.
+  icons and photos views a video has a play mark in its corner, and other thumbnails there have the
+  icon of the program that opens the file, by Windows' own rule: ordinary pictures have none.
 - In the icons view a shortcut to a picture or video shows the target's thumbnail with the
   shortcut arrow, as File Explorer does. Only targets on fixed local disks are looked at: one on a
   server, a removable drive or online-only keeps the shortcut's icon.

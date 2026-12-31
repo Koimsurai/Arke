@@ -31,7 +31,7 @@ use std::time::Instant;
 
 use crate::motion::Slide;
 use arke_core::Entry;
-use arke_core::filetype::{FileKind, can_read_photo_header, file_kind, maybe_transport_stream};
+use arke_core::filetype::{FileKind, can_read_photo_header, file_kind, maybe_video};
 use gpui::{Bounds, Context, Pixels, ScrollStrategy, SharedString, Window, point, px};
 
 use super::{Explorer, IconSize, Step, ViewMode, ViewPhotos};
@@ -663,7 +663,7 @@ impl Explorer {
         }
         let shape = if can_read_photo_header(entry) {
             UNKNOWN_PICTURE
-        } else if file_kind(entry) == FileKind::Video || maybe_transport_stream(entry) {
+        } else if maybe_video(entry) {
             VIDEO
         } else {
             1.

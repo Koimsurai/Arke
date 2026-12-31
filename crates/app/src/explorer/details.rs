@@ -1070,7 +1070,7 @@ pub(crate) fn with_link_badge(
 }
 
 /// How wide [`link_arrow`] is on an icon `icon` wide.
-pub(super) fn link_arrow_side(icon: Pixels) -> Pixels {
+fn link_arrow_side(icon: Pixels) -> Pixels {
     let overlay = arke_core::thumbs::link_overlay_side(f32::from(icon));
     // Two fifths, as Windows' arrow has of its overlay, and the blank edge of these drawings.
     px(overlay * 0.41 * 16. / 14.).max(crate::theme::scaled_px(9.))

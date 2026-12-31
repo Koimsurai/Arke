@@ -361,6 +361,11 @@ pub fn maybe_transport_stream(entry: &Entry) -> bool {
         && entry.extension() == "ts"
 }
 
+/// Whether `entry` is a video, or a `.ts` file that may be one ([`maybe_transport_stream`]).
+pub fn maybe_video(entry: &Entry) -> bool {
+    file_kind(entry) == FileKind::Video || maybe_transport_stream(entry)
+}
+
 /// Whether a file's first [`TS_SNIFF`] bytes are an MPEG transport stream's: the sync byte at the
 /// start of the first three packets (TypeScript source would need a `G` at exactly those three
 /// places).

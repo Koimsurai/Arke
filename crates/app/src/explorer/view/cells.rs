@@ -511,9 +511,31 @@ pub(super) fn bands(image: &RenderImage, side: Pixels) -> (Pixels, Pixels) {
     )
 }
 
+/// How wide the mark in a thumbnail's bottom-right corner is, as a share of the thumbnail's: about
+/// what File Explorer's program icons take of theirs.
+const THUMBNAIL_MARK_SHARE: f32 = 0.23;
+
+/// How big the one mark on a thumbnail drawn in a square `side` wide is, a video's play mark
+/// (#481) or the icon of the program that opens the file (#1864); `None` on a picture too small to
+/// carry one ([`APP_BADGE_MIN_ICON`]).
+pub(super) fn thumbnail_mark_side(side: Pixels) -> Option<Pixels> {
+    (side >= theme::scaled_px(APP_BADGE_MIN_ICON)).then(|| {
+        (side * THUMBNAIL_MARK_SHARE)
+            .max(theme::s_16())
+            .min(theme::s_24())
+    })
+}
+
+/// `mark` in the bottom-right corner of `picture`, which is drawn contained in a `side` square: on
+/// the picture, not on the space beside it.
+fn on_thumbnail(mark: gpui::Div, picture: &RenderImage, side: Pixels) -> gpui::Div {
+    let (band_x, band_y) = bands(picture, side);
+    let inset = theme::s_4();
+    mark.right(band_x + inset).bottom(band_y + inset)
+}
+
 /// The play mark on a video's frame, so it isn't taken for a photo (#481): a small round badge
 /// `side` wide on the overlay surface, like the app's other badges, with its triangle `glyph` wide.
-/// It goes in the bottom-left corner: the right one is the opening program's (#1864).
 pub(super) fn play_mark(side: Pixels, glyph: Pixels) -> gpui::Div {
     div()
         .debug_selector(|| "video-badge".to_owned())
@@ -533,16 +555,14 @@ pub(super) fn play_mark(side: Pixels, glyph: Pixels) -> gpui::Div {
         )
 }
 
-/// [`play_mark`] in the icons view. `frame` is drawn contained in a `side` square, so the mark sits
-/// on the picture, not on the space beside it, and clear of a link's `arrow` that wide. `None` for
-/// an image drawn as an icon (a video's type icon, see [`own_visual`]: `icon` is the icon size on
-/// a display scaled by `scale`), and on tiles smaller than large icons.
+/// [`play_mark`] in the icons view, on `frame` contained in a `side` square. `None` for an image
+/// drawn as an icon (a video's type icon, see [`own_visual`]: `icon` is the icon size on a display
+/// scaled by `scale`), and on tiles smaller than large icons.
 pub(super) fn video_badge(
     frame: &RenderImage,
     side: Pixels,
     icon: Pixels,
     scale: f32,
-    arrow: Option<Pixels>,
 ) -> Option<AnyElement> {
     let frame_size = frame.size(0);
     // Small and medium icons have no room for it beside the picture's own content.
@@ -551,15 +571,8 @@ pub(super) fn video_badge(
     {
         return None;
     }
-    let (band_x, band_y) = bands(frame, side);
-    let mark = (side * 0.14).max(theme::s_16()).min(theme::s_24());
-    let inset = theme::s_4();
-    Some(
-        play_mark(mark, mark * 0.6)
-            .left(band_x + arrow.unwrap_or_default() + inset)
-            .bottom(band_y + inset)
-            .into_any_element(),
-    )
+    let mark = thumbnail_mark_side(side)?;
+    Some(on_thumbnail(play_mark(mark, mark * 0.6), frame, side).into_any_element())
 }
 
 /// The default app's badge on Arke's own type icons (#280): its side as a share of the icon's,
@@ -615,34 +628,23 @@ pub(super) fn app_badge(badge: Arc<RenderImage>, side: Pixels) -> gpui::Div {
         .child(img(badge).size(side).object_fit(ObjectFit::Contain))
 }
 
-/// How far the badge on a thumbnail reaches out of the picture, as a share of its side: a corner
-/// of the picture shows less of it than of an icon, which has room there.
-const APP_BADGE_OVERHANG: f32 = 0.18;
-
 /// [`with_app_badge`] for a thumbnail (#1864): `visual` is `picture` contained in a `side` square,
-/// and the badge, as big as on icons `icon` wide, lies on the picture's own corner.
+/// and the badge is where and as big as a video's play mark ([`video_badge`]).
 pub(super) fn with_thumbnail_badge(
     visual: AnyElement,
     badge: Option<Arc<RenderImage>>,
     picture: &RenderImage,
     side: Pixels,
-    icon: Pixels,
 ) -> AnyElement {
-    let (Some(badge), Some(badge_side)) = (badge, app_badge_side(icon)) else {
+    let (Some(badge), Some(mark)) = (badge, thumbnail_mark_side(side)) else {
         return visual;
     };
-    let (band_x, band_y) = bands(picture, side);
-    let out = badge_side * APP_BADGE_OVERHANG;
     div()
         .relative()
         .size(side)
         .flex_none()
         .child(visual)
-        .child(
-            app_badge(badge, badge_side)
-                .right(band_x - out)
-                .bottom(band_y - out),
-        )
+        .child(on_thumbnail(app_badge(badge, mark), picture, side))
         .into_any_element()
 }
 

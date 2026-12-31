@@ -16,7 +16,7 @@ curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh
 ```
 
 `install.sh` installs the newest stable release that has Linux files, or the newest RC while none
-has (see [Preview](#preview)). It puts `arke.app/` in `~/.local/arke.app`, links
+has (see [Releases](#releases)). It puts `arke.app/` in `~/.local/arke.app`, links
 `~/.local/bin/arke` to it and writes the menu entry and icons under `~/.local/share`. Running it
 again updates or repairs the install; `sh install.sh --uninstall` removes it.
 `ARKE_VERSION=<version>` picks a release, `ARKE_BUNDLE_PATH=<tarball>` installs a file you already
@@ -36,16 +36,21 @@ fingerprint as well). The channel is stable once that has Arke for Linux, else r
 `ARKE_CHANNEL=stable|rc` picks one, and a channel with no Arke yet stops it before anything on
 the system changes.
 
-## Preview
+## Releases
 
-Until Linux leaves preview, only RCs (`v1.2.3-rc.N`) have Linux files: a stable tag publishes
-the Windows files alone, so Windows can have a stable release while Linux is still being tried.
-The release workflow builds Linux for RC tags, and for stable tags once the repository variable
-`LINUX_STABLE` is `true` (Settings › Secrets and variables › Actions › Variables).
+Linux is a preview until 1.1, and every release has it, stable ones and RCs. The Windows files
+never wait for it: the release workflow publishes them first, and adds the Linux files, with their
+row in the release page's table, once both architectures are built and installed on every
+distribution of the smoke test. If one of them fails, no Linux file is uploaded, the release stays
+out for Windows alone, and the job "the release is out without Linux" fails to say so.
 
-Linux users therefore install an RC, and an RC follows the RC update channel: it updates to the
-next RC, and to a stable release once one has the tarball (the updater skips releases without
-it). To end the preview, set `LINUX_STABLE` to `true` before tagging the stable release.
+"Re-run failed jobs" on that run (GitHub allows it for 30 days) builds and tries Linux again and
+adds the files to the same release. That helps when the runner or a download was the problem; a
+mistake in Arke or in its packaging is fixed in the next version.
+
+A release without the Linux files does no harm: `install.sh`, Arke's updater and the package
+repositories take the newest release that has them. An RC follows the RC update channel, which
+takes newer stable releases as well as RCs.
 
 ## Files here
 

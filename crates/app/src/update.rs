@@ -401,8 +401,8 @@ fn pick_from_feed_for(
             .split_once("<content type=\"html\">")
             .and_then(|(_, rest)| rest.split_once("</content>"))
             .map_or("", |(content, _)| content);
-        // A release can ship for Windows alone (Linux is in RCs only until it leaves preview):
-        // a tarball is there only when the page's download table links it.
+        // A release can be out before its Linux files, or without them when their build failed: a
+        // tarball is there only when the page's download table links it.
         if suffix.ends_with(TARBALL_EXTENSION) && !content.contains(&exe_name) {
             continue;
         }
@@ -2168,6 +2168,31 @@ mod tests {
             "already up to date"
         );
         assert!(pick("not json", Channel::Stable, &current).is_none());
+    }
+
+    /// Who has an RC on Linux gets the newest release with a tarball, a stable one too, and none
+    /// of those that are out for Windows alone.
+    #[test]
+    fn a_release_candidate_on_linux_moves_on_to_a_stable_release() {
+        let release = |version: &str, suffixes: &[&str]| {
+            let assets: Vec<_> = suffixes
+                .iter()
+                .map(|s| {
+                    let name = format!("arke-{version}{s}");
+                    serde_json::json!({ "name": name, "browser_download_url": name, "size": 1 })
+                })
+                .collect();
+            serde_json::json!({ "tag_name": format!("v{version}"), "draft": false, "assets": assets })
+        };
+        let linux = "-linux-x86_64.tar.gz";
+        let next = |releases: &[serde_json::Value]| {
+            let json = serde_json::Value::from(releases).to_string();
+            pick_for(&json, Channel::Rc, &v("0.15.0-rc.1"), linux).map(|r| r.version)
+        };
+        let windows_alone = release("0.15.4", &[".exe"]);
+        assert_eq!(next(std::slice::from_ref(&windows_alone)), None);
+        let both = release("0.15.3", &[".exe", linux]);
+        assert_eq!(next(&[windows_alone, both]).as_deref(), Some("0.15.3"));
     }
 
     /// With the API's hourly limit used up, the releases feed gives the same choice; the files'

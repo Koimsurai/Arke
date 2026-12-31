@@ -9,6 +9,7 @@ use std::borrow::Cow;
 use std::rc::Rc;
 
 use arke_core::SortColumn;
+use arke_core::format::SizeUnits;
 use gpui::{
     AnyElement, App, ClickEvent, Context, SharedString, WeakEntity, Window, div, prelude::*,
 };
@@ -357,11 +358,12 @@ pub(super) fn dates(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement 
     )
 }
 
-/// 1024 or 1000 bytes to a kilobyte.
-pub(super) fn size_units_options() -> [(bool, Cow<'static, str>); 2] {
+/// 1024 or 1000 bytes to a kilobyte, or 1024 to a kibibyte.
+pub(super) fn size_units_options() -> [(SizeUnits, Cow<'static, str>); 3] {
     [
-        (false, t!("settings.size_units_binary")),
-        (true, t!("settings.size_units_decimal")),
+        (SizeUnits::Kb1024, t!("settings.size_units_binary")),
+        (SizeUnits::Kib, t!("settings.size_units_kib")),
+        (SizeUnits::Kb1000, t!("settings.size_units_decimal")),
     ]
 }
 
@@ -373,8 +375,8 @@ pub(super) fn size_units(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEle
         choice(
             "size-units",
             &size_units_options(),
-            p.s.decimal_sizes,
-            |st, v| st.decimal_sizes = v,
+            p.s.size_units(),
+            crate::settings::Settings::set_size_units,
             p.ui,
         ),
     )

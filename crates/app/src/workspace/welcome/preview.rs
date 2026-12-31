@@ -10,6 +10,7 @@
 use std::time::{Duration, SystemTime};
 
 use arke_core::filetype::FileKind;
+use arke_core::format::{SizeUnits, format_size_in};
 use arke_core::{Entry, EntryKind};
 use gpui::{Div, Pixels, Rgba, Size, div, prelude::*, px, svg};
 
@@ -39,7 +40,7 @@ pub(super) struct Shape {
     type_column: bool,
     attributes_column: bool,
     full_dates: bool,
-    decimal_sizes: bool,
+    size_units: SizeUnits,
 }
 
 impl Shape {
@@ -53,7 +54,7 @@ impl Shape {
             type_column: s.show_type,
             attributes_column: s.show_attributes,
             full_dates: s.full_dates,
-            decimal_sizes: s.decimal_sizes,
+            size_units: s.size_units(),
         }
     }
 
@@ -68,7 +69,7 @@ impl Shape {
             Item::TypeColumn(v) => self.type_column = v,
             Item::AttributesColumn(v) => self.attributes_column = v,
             Item::FullDates(v) => self.full_dates = v,
-            Item::DecimalSizes(v) => self.decimal_sizes = v,
+            Item::SizeUnits(v) => self.size_units = v,
             _ => {}
         }
         self
@@ -299,7 +300,7 @@ fn window(shape: Shape, items: &[Entry], k: f32) -> Div {
                 .flex_1()
                 .min_h_0()
                 .flex()
-                .child(sidebar(&z, !on_top, shape.decimal_sizes))
+                .child(sidebar(&z, !on_top, shape.size_units))
                 .child(content),
         )
 }
@@ -368,9 +369,8 @@ fn folder_icon(size: Pixels) -> impl IntoElement {
 }
 
 /// A drive: its name, what is free, and the bar of what is used under them, in the accent.
-fn drive_row(z: &Zoom, decimal: bool, (name, free, used): (&'static str, u64, f32)) -> Div {
-    let unit: u64 = if decimal { 1000 } else { 1024 };
-    let free = arke_core::format::format_size_base(free * unit.pow(3), decimal);
+fn drive_row(z: &Zoom, units: SizeUnits, (name, free, used): (&'static str, u64, f32)) -> Div {
+    let free = format_size_in(free * u64::from(units.step()).pow(3), units);
     div()
         .h(z.px(38.))
         .px(z.px(12.))
@@ -408,7 +408,7 @@ fn drive_row(z: &Zoom, decimal: bool, (name, free, used): (&'static str, u64, f3
         )
 }
 
-fn sidebar(z: &Zoom, tabs: bool, decimal: bool) -> Div {
+fn sidebar(z: &Zoom, tabs: bool, units: SizeUnits) -> Div {
     let ink = theme::text();
     let head = |icon: Icon, text: String| {
         div()
@@ -467,7 +467,7 @@ fn sidebar(z: &Zoom, tabs: bool, decimal: bool) -> Div {
                 .children(rows)
         })
         .child(head(Icon::Drive, t!("sidebar.this_pc").into_owned()).mt(z.px(10.)))
-        .children(DRIVES.map(|drive| drive_row(z, decimal, drive)))
+        .children(DRIVES.map(|drive| drive_row(z, units, drive)))
         .child(div().flex_1())
         .child(
             div()
@@ -641,7 +641,7 @@ fn columns(shape: Shape) -> Vec<Column> {
         if entry.kind == EntryKind::Dir {
             String::new()
         } else {
-            arke_core::format::format_size_base(entry.size, shape.decimal_sizes)
+            format_size_in(entry.size, shape.size_units)
         }
     }));
     columns

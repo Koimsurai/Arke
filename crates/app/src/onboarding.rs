@@ -17,6 +17,7 @@
 use std::borrow::Cow;
 
 use arke_core::SortColumn;
+use arke_core::format::SizeUnits;
 
 use crate::explorer::ViewMode;
 use crate::explorer::drop_policy::DragDefault;
@@ -89,7 +90,7 @@ const EXPLORER: &[Item] = &[
     Item::ShowHidden(false),
     Item::ShowExtensions(true),
     Item::FullDates(true),
-    Item::DecimalSizes(false),
+    Item::SizeUnits(SizeUnits::Kb1024),
     Item::Tabs(TabLayout::Horizontal),
     Item::NewTab(NewTabAction::Home),
     Item::Start(StartLocation::HomePage),
@@ -112,7 +113,7 @@ const COMMANDER: &[Item] = &[
     Item::TypeColumn(false),
     Item::AttributesColumn(true),
     Item::FullDates(true),
-    Item::DecimalSizes(false),
+    Item::SizeUnits(SizeUnits::Kb1024),
     Item::Tabs(TabLayout::Horizontal),
     Item::NewTab(NewTabAction::CurrentFolder),
     Item::ConfirmRecycle(true),
@@ -141,7 +142,7 @@ const FINDER: &[Item] = &[
     Item::HideDotfiles(true),
     Item::ShowExtensions(false),
     Item::FullDates(false),
-    Item::DecimalSizes(true),
+    Item::SizeUnits(SizeUnits::Kb1000),
     Item::FolderSizes(false),
     Item::Tabs(TabLayout::Horizontal),
     Item::NewTab(NewTabAction::Home),
@@ -164,7 +165,7 @@ pub(crate) enum Item {
     TypeColumn(bool),
     AttributesColumn(bool),
     FullDates(bool),
-    DecimalSizes(bool),
+    SizeUnits(SizeUnits),
     FolderSizes(bool),
     Tabs(TabLayout),
     NewTab(NewTabAction),
@@ -194,7 +195,7 @@ impl Item {
             Self::TypeColumn(v) => s.show_type = v,
             Self::AttributesColumn(v) => s.show_attributes = v,
             Self::FullDates(v) => s.full_dates = v,
-            Self::DecimalSizes(v) => s.decimal_sizes = v,
+            Self::SizeUnits(v) => s.set_size_units(v),
             Self::FolderSizes(v) => s.folder_sizes = v,
             Self::Tabs(v) => s.tab_layout = v,
             Self::NewTab(v) => s.new_tab = v,
@@ -221,7 +222,7 @@ impl Item {
             Self::TypeColumn(v) => s.show_type == v,
             Self::AttributesColumn(v) => s.show_attributes == v,
             Self::FullDates(v) => s.full_dates == v,
-            Self::DecimalSizes(v) => s.decimal_sizes == v,
+            Self::SizeUnits(v) => s.size_units() == v,
             Self::FolderSizes(v) => s.folder_sizes == v,
             Self::Tabs(v) => s.tab_layout == v,
             Self::NewTab(v) => s.new_tab == v,
@@ -361,7 +362,7 @@ mod tests {
             Item::TypeColumn(_) => &["show_type"],
             Item::AttributesColumn(_) => &["show_attributes"],
             Item::FullDates(_) => &["full_dates"],
-            Item::DecimalSizes(_) => &["decimal_sizes"],
+            Item::SizeUnits(_) => &["decimal_sizes", "kib_sizes"],
             Item::FolderSizes(_) => &["folder_sizes"],
             Item::Tabs(_) => &["tab_layout"],
             Item::NewTab(_) => &["new_tab"],
@@ -457,7 +458,8 @@ mod tests {
         let finder = applied(Source::Finder);
         assert_eq!(finder.default_view, ViewMode::Icons);
         assert_eq!(finder.folders, FolderOrder::Mixed);
-        assert!(finder.decimal_sizes && finder.hide_dotfiles && !finder.folder_sizes);
+        assert_eq!(finder.size_units(), SizeUnits::Kb1000);
+        assert!(finder.hide_dotfiles && !finder.folder_sizes);
     }
 
     #[test]

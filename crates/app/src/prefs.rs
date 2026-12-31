@@ -963,7 +963,7 @@ pub(crate) fn apply(settings: &Settings, cx: &mut App) {
         changed = true;
     }
     // Size units are set in core, where the formatting lives.
-    changed |= arke_core::format::set_decimal_sizes(settings.decimal_sizes);
+    changed |= arke_core::format::set_size_units(settings.size_units());
     changed |= arke_core::format::set_kb_column(settings.kb_sizes);
     if changed {
         // Dates and size units show in more views than the ones following these preferences

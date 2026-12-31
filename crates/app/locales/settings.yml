@@ -4524,6 +4524,24 @@ settings.size_units_binary:
   uk: 1 КБ = 1024 байт (як у Windows)
   sk: 1 KB = 1024 bajtov (ako vo Windows)
   cs: 1 KB = 1024 bajtů (jako ve Windows)
+settings.size_units_kib:
+  en: "1 KiB = 1024 bytes"
+  zh-TW: "1 KiB = 1024 位元組"
+  zh-CN: "1 KiB = 1024 字节"
+  de: 1 KiB = 1024 Bytes
+  es: 1 KiB = 1024 bytes
+  pt-BR: 1 KiB = 1024 bytes
+  ja: 1 KiB = 1024 バイト
+  ru: "1 KiB = 1024 байт"
+  fr: "1 KiB = 1024 octets"
+  ko: "1 KiB = 1024바이트"
+  th: "1 KiB = 1024 ไบต์"
+  vi: 1 KiB = 1024 byte
+  it: 1 KiB = 1024 byte
+  pl: 1 KiB = 1024 bajty
+  uk: 1 KiB = 1024 байт
+  sk: 1 KiB = 1024 bajtov
+  cs: 1 KiB = 1024 bajtů
 settings.size_units_decimal:
   en: "1 KB = 1000 bytes"
   zh-TW: "1 KB = 1000 位元組"

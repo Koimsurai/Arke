@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use arke_core::format::SizeUnits;
 use arke_core::sort::{SortColumn, SortSpec};
 use gpui::{App, AppContext, Context, Entity, Global, Subscription, Task};
 use serde::{Deserialize, Serialize};
@@ -1390,8 +1391,12 @@ pub(crate) struct Settings {
     /// Unknown keys are ignored and missing columns keep their default place, so files from
     /// other versions still load.
     pub(crate) column_order: Vec<String>,
-    /// Sizes in base 1000 instead of 1024 (the Windows default).
+    /// Sizes in base 1000 instead of 1024 (the Windows default). Read and set with `kib_sizes`,
+    /// as [`Self::size_units`].
     pub(crate) decimal_sizes: bool,
+    /// Base 1024 is written KiB, MiB (#2506). Beside `decimal_sizes`, so that a version without it
+    /// still knows the base.
+    pub(crate) kib_sizes: bool,
     /// The Size column shows every size in KB, like File Explorer (#1049).
     pub(crate) kb_sizes: bool,
     /// Notification area icon while running in the background.
@@ -1646,6 +1651,7 @@ impl Default for Settings {
             show_bitrate: Col::Bitrate.shown_by_default(),
             column_order: Vec::new(),
             decimal_sizes: false,
+            kib_sizes: false,
             kb_sizes: false,
             tray_icon: true,
             menu_hidden: Vec::new(),
@@ -1697,6 +1703,20 @@ impl Default for Settings {
 const NET_PLACES_REMOVED_MAX: usize = 100;
 
 impl Settings {
+    /// The units sizes are shown in.
+    pub(crate) const fn size_units(&self) -> SizeUnits {
+        match (self.decimal_sizes, self.kib_sizes) {
+            (true, _) => SizeUnits::Kb1000,
+            (false, true) => SizeUnits::Kib,
+            (false, false) => SizeUnits::Kb1024,
+        }
+    }
+
+    pub(crate) const fn set_size_units(&mut self, units: SizeUnits) {
+        self.decimal_sizes = matches!(units, SizeUnits::Kb1000);
+        self.kib_sizes = matches!(units, SizeUnits::Kib);
+    }
+
     /// Default sort from settings.
     pub(crate) fn default_sort(&self) -> SortSpec {
         SortSpec::by(

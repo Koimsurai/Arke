@@ -132,7 +132,7 @@ fn thumbnail_controls(s: &Settings, cx: &mut Context<SettingsPanel>) -> AnyEleme
     else {
         return toggle;
     };
-    let size = arke_core::format::format_size_base(bytes, s.decimal_sizes);
+    let size = arke_core::format::format_size_in(bytes, s.size_units());
     let clear = text_button(
         "clear-thumbnail-cache",
         t!("settings.clear_thumbnail_cache", size = size),

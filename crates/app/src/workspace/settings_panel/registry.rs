@@ -1083,11 +1083,13 @@ pub(super) static ROWS: &[Row] = &[
         "settings.size_units",
         sorting::size_units,
     )
-    .words(&["kb", "bytes"])
-    .holds(plain!(decimal_sizes, |s| label_of(
-        &sorting::size_units_options(),
-        &s.decimal_sizes
-    ))),
+    .words(&["kb", "kib", "bytes"])
+    .holds(Holds::Value(Value {
+        differs: |s, d| s.size_units() != d.size_units(),
+        copy: |to, from| to.set_size_units(from.size_units()),
+        words: |s| label_of(&sorting::size_units_options(), &s.size_units()),
+        report: |s| Some(said(s.size_units())),
+    })),
     Row::new(
         (P::Browsing, G::Details, 35),
         "kb-sizes",

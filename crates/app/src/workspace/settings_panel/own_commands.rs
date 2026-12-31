@@ -17,7 +17,9 @@ use gpui::{
     Focusable as _, SharedString, Subscription, Window, canvas, div, img, prelude::*, svg,
 };
 
-use super::rows::{card_min_h, group, row_desc, row_icon, row_text, set, text_button};
+use super::rows::{
+    card_min_h, group, plain_desc, read_row, row_icon, row_text, set, text_button, text_column,
+};
 use super::{Browse, Page, SettingsEvent, SettingsPanel, stop_handle};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -262,28 +264,30 @@ fn command_row(command: &CustomCommand, cx: &mut Context<SettingsPanel>) -> AnyE
 
 /// The last row: "Add a command", with a line on what one is while there are none.
 fn add_row(own: &OwnCommands, cx: &mut Context<SettingsPanel>) -> AnyElement {
-    div()
+    let title = SharedString::from(t!("owncmd.add").into_owned());
+    let desc = t!("owncmd.add_desc");
+    let spoken = SharedString::from(desc.to_string());
+    let row = div()
         .min_h(card_min_h())
         .px(theme::s_16())
         .py(theme::s_12())
         .flex()
         .items_center()
-        .gap(theme::s_16())
-        .child(row_icon(Icon::Plus, theme::text_muted()))
-        .child(row_text(
-            t!("owncmd.add").into_owned().into(),
-            Some(row_desc(t!("owncmd.add_desc"))),
-        ))
-        .child(
-            Button::new("owncmd-add", t!("owncmd.add_button").into_owned())
-                .in_row()
-                .key_stop()
-                .track_focus(&own.add_focus)
-                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                    this.edit_command(None, window, cx);
-                })),
-        )
-        .into_any_element()
+        .gap(theme::s_16());
+    read_row(row, &title, Some(spoken), |row| {
+        row.child(row_icon(Icon::Plus, theme::text_muted()))
+            .child(text_column(title.clone(), Some(plain_desc(desc))))
+            .child(
+                Button::new("owncmd-add", t!("owncmd.add_button").into_owned())
+                    .in_row()
+                    .key_stop()
+                    .track_focus(&own.add_focus)
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.edit_command(None, window, cx);
+                    })),
+            )
+    })
+    .into_any_element()
 }
 
 /// After a command was removed: which, and "Undo".
@@ -324,24 +328,17 @@ fn undo_row(gone: &Removed, own: &OwnCommands, cx: &mut Context<SettingsPanel>) 
 
 /// A part of the form: what it asks over the control.
 fn asked(label: &str, control: impl IntoElement) -> gpui::Div {
-    let label = t!(label).into_owned();
-    div()
-        .flex()
-        .flex_col()
-        .gap(theme::s_4())
-        .when(crate::a11y::active(), |d| {
-            d.child(crate::a11y::label_scope(label.clone().into()))
-        })
-        .child(
+    let label = SharedString::from(t!(label).into_owned());
+    let part = div().flex().flex_col().gap(theme::s_4());
+    read_row(part, &label, None, |part| {
+        part.child(
             div()
                 .text_size(theme::fs_12())
                 .text_color(theme::text_muted())
-                .child(label),
+                .child(label.clone()),
         )
         .child(control)
-        .when(crate::a11y::active(), |d| {
-            d.child(crate::a11y::end_label_scope())
-        })
+    })
 }
 
 /// One of the things a command can be for, as the form ticks it.

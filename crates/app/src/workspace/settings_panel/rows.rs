@@ -418,7 +418,7 @@ pub(in crate::workspace) fn row_desc(text: Cow<'static, str>) -> AnyElement {
 }
 
 /// [`row_desc`] in a row whose words are read from all over it ([`read_row`]).
-fn plain_desc(text: Cow<'static, str>) -> AnyElement {
+pub(super) fn plain_desc(text: Cow<'static, str>) -> AnyElement {
     desc_line(SharedString::from(text.into_owned()).into_any_element())
 }
 

@@ -139,14 +139,16 @@ impl Shape {
 }
 
 /// What a spot's menu is of.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum MenuOf {
     /// A favorite: the same menu as its tile in the sidebar.
-    Favorite,
+    Favorite(PathBuf),
     /// A drive or a network place, as in the sidebar.
-    Place,
+    Place(PathBuf),
     /// A recent file.
-    File,
+    File(PathBuf),
+    /// The Recycle Bin: what its row in the sidebar does with it (#2824).
+    RecycleBin,
 }
 
 /// A spot drawn this frame.
@@ -155,7 +157,7 @@ struct KeySpot {
     /// The part of the page it is in.
     section: HomePart,
     open: Open,
-    menu: Option<(MenuOf, PathBuf)>,
+    menu: Option<MenuOf>,
     /// Where it was drawn (set while prepainting).
     at: Rc<Cell<Option<Bounds<Pixels>>>>,
 }
@@ -176,7 +178,7 @@ impl KeySpot {
         }
     }
 
-    fn new(spot: Spot, section: HomePart, open: Open, menu: Option<(MenuOf, PathBuf)>) -> Self {
+    fn new(spot: Spot, section: HomePart, open: Open, menu: Option<MenuOf>) -> Self {
         Self {
             spot,
             section,
@@ -416,7 +418,6 @@ pub(crate) enum HomeEvent {
     /// its menu.
     Menu {
         of: MenuOf,
-        path: PathBuf,
         position: gpui::Point<gpui::Pixels>,
         by_key: bool,
     },
@@ -1205,8 +1206,7 @@ impl HomePage {
                     MouseButton::Right,
                     cx.listener(move |_, e: &MouseDownEvent, _, cx| {
                         cx.emit(HomeEvent::Menu {
-                            of: MenuOf::File,
-                            path: menu_path.clone(),
+                            of: MenuOf::File(menu_path.clone()),
                             position: e.position,
                             by_key: false,
                         });
@@ -1219,7 +1219,7 @@ impl HomePage {
                         Spot::Recent(file.path.clone()),
                         HomePart::Recent,
                         Open::File(file.path.clone()),
-                        Some((MenuOf::File, file.path.clone())),
+                        Some(MenuOf::File(file.path.clone())),
                     )
                 },
                 cx,
@@ -1389,8 +1389,7 @@ impl HomePage {
             MouseButton::Right,
             cx.listener(move |_, e: &MouseDownEvent, _, cx| {
                 cx.emit(HomeEvent::Menu {
-                    of: MenuOf::Favorite,
-                    path: menu_path.clone(),
+                    of: MenuOf::Favorite(menu_path.clone()),
                     position: e.position,
                     by_key: false,
                 });
@@ -1403,7 +1402,7 @@ impl HomePage {
                     Spot::Card(card_id),
                     HomePart::Favorites,
                     Open::Event(HomeEvent::OpenFolder(path.to_path_buf())),
-                    Some((MenuOf::Favorite, path.to_path_buf())),
+                    Some(MenuOf::Favorite(path.to_path_buf())),
                 )
             },
             cx,
@@ -1479,8 +1478,10 @@ impl HomePage {
             HomeEvent::OpenFolder(path) => Some(path.clone()),
             _ => None,
         };
-        let new_tab = match &event {
-            HomeEvent::OpenFolder(path) => Some(path.clone()),
+        let new_tab = menu_path.clone();
+        let menu = match &event {
+            HomeEvent::OpenFolder(path) => Some(MenuOf::Place(path.clone())),
+            HomeEvent::OpenRecycle => Some(MenuOf::RecycleBin),
             _ => None,
         };
         // A mapped drive that isn't connected says so in place of its space (#1972).
@@ -1553,22 +1554,18 @@ impl HomePage {
                             .child(d)
                     })),
             );
-        Self::card_actions(card, card_key(id), event, new_tab, cx).when_some(
-            menu_path,
-            |el, path| {
-                el.on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(move |_, e: &MouseDownEvent, _, cx| {
-                        cx.emit(HomeEvent::Menu {
-                            of: MenuOf::Place,
-                            path: path.clone(),
-                            position: e.position,
-                            by_key: false,
-                        });
-                    }),
-                )
-            },
-        )
+        Self::card_actions(card, card_key(id), event, new_tab, cx).when_some(menu, |el, of| {
+            el.on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |_, e: &MouseDownEvent, _, cx| {
+                    cx.emit(HomeEvent::Menu {
+                        of: of.clone(),
+                        position: e.position,
+                        by_key: false,
+                    });
+                }),
+            )
+        })
     }
 }
 
@@ -1732,7 +1729,7 @@ impl HomePage {
             return;
         };
         let Some((spot, path)) = self.spots.borrow().get(ix).and_then(|s| match &s.menu {
-            Some((MenuOf::Favorite, path)) => Some((s.spot.clone(), path.clone())),
+            Some(MenuOf::Favorite(path)) => Some((s.spot.clone(), path.clone())),
             _ => None,
         }) else {
             return;
@@ -1752,7 +1749,7 @@ impl HomePage {
                 let shapes: Vec<Shape> = self.spots.borrow().iter().map(KeySpot::shape).collect();
                 let onto = step_to(&shapes, ix, step).and_then(|to| {
                     match &self.spots.borrow().get(to)?.menu {
-                        Some((MenuOf::Favorite, onto)) => Some(onto.clone()),
+                        Some(MenuOf::Favorite(onto)) => Some(onto.clone()),
                         _ => None,
                     }
                 });
@@ -1924,7 +1921,7 @@ impl HomePage {
         }
     }
 
-    /// Shift+F10: the card's menu, where the card is (the Recycle Bin has none).
+    /// Shift+F10: the card's menu, where the card is.
     fn home_menu(&mut self, _: &HomeMenu, _: &mut Window, cx: &mut Context<Self>) {
         let Some(ix) = self.acting_ix() else {
             self.move_cursor(Move::First, cx);
@@ -1952,14 +1949,13 @@ impl HomePage {
             });
             return;
         }
-        let Some((of, path)) = menu else {
+        let Some(of) = menu else {
             return;
         };
         self.pick(&spot);
         cx.notify();
         cx.emit(HomeEvent::Menu {
             of,
-            path,
             position: at.center(),
             by_key: true,
         });
@@ -1972,7 +1968,7 @@ impl HomePage {
             return;
         };
         let menu = self.spots.borrow().get(ix).and_then(|s| s.menu.clone());
-        if let Some((MenuOf::Favorite, path)) = menu {
+        if let Some(MenuOf::Favorite(path)) = menu {
             cx.emit(HomeEvent::RenameFavorite(path));
         }
     }
@@ -2082,7 +2078,7 @@ impl Render for HomePage {
                             Spot::Card(card_key(id)),
                             HomePart::Drives,
                             Open::Event(HomeEvent::OpenFolder(path.clone())),
-                            Some((MenuOf::Place, path)),
+                            Some(MenuOf::Place(path)),
                         )
                     },
                     cx,
@@ -2109,7 +2105,7 @@ impl Render for HomePage {
                         Spot::Card(card_key(id)),
                         HomePart::Drives,
                         Open::Event(HomeEvent::OpenRecycle),
-                        None,
+                        Some(MenuOf::RecycleBin),
                     )
                 },
                 cx,
@@ -2171,7 +2167,7 @@ impl Render for HomePage {
                             Spot::Card(card_key(id)),
                             HomePart::Network,
                             Open::Event(HomeEvent::OpenFolder(path.clone())),
-                            Some((MenuOf::Place, path)),
+                            Some(MenuOf::Place(path)),
                         )
                     },
                     cx,

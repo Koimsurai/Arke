@@ -52,7 +52,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - The Sort panel has the columns to sort by, two in a row, an arrow up and one down for the
   direction, what to group by and where folders go, each one click away; "Other" under "Group by"
   lists the columns to group by instead of the sort's.
-- The Recycle Bin says how many of its items it couldn't read, when there are any.
+- The Recycle Bin says how many of its items it couldn't read, when there are any. "Restore all" and
+  "Empty Recycle Bin", which ask first, are in its bar, in the right-click menu of its empty space
+  and in the menus of its row in the sidebar and its card on Home.
 - The Recycle Bin shows Details or icons at any size, with thumbnails of what was deleted, and
   remembers which; its Sort button sorts either, as a folder's does. Its items are selected, shown
   and pointed at as a folder's: by keys, rectangles, check boxes or typing a name, at the row

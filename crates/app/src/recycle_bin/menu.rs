@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! The menu of the Recycle Bin's items: which rows it has and what they do. The rest (its window,
+//! The menu of the Recycle Bin's items, and the one of its empty space, for the whole bin (#3237):
+//! which rows they have and what they do. The rest (its window,
 //! keys, access keys and what a screen reader is told) is the file list's own menu, which the list
 //! of the page's tab opens ([`PageMenu`]).
 
@@ -10,7 +11,7 @@ use std::rc::Rc;
 
 use gpui::{App, Context, Entity, Pixels, Point, SharedString, WeakEntity, Window, point, px};
 
-use super::RecycleBin;
+use super::{Job, RecycleBin};
 use crate::assets::Icon;
 use crate::explorer::{Explorer, MenuCommand, PageMenu, SideRow, TypedList as _, assign_access};
 
@@ -23,11 +24,25 @@ enum MenuPick {
     /// Cut, to paste them into a folder (#739)
     Cut,
     Purge,
+    /// All of the bin, as the page's bar and the sidebar's menu have it
+    RestoreAll,
+    Empty,
+}
+
+/// What the menu is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum MenuSubject {
+    /// The items selected.
+    Selected,
+    /// The whole bin: the menu of the list's empty space (#3237).
+    Bin,
 }
 
 impl MenuPick {
     fn label(self) -> SharedString {
         match self {
+            Self::RestoreAll => t!("recycle.restore_all"),
+            Self::Empty => t!("recycle.empty_bin"),
             Self::Restore => t!("recycle.restore"),
             Self::Origin => t!("recycle.open_from"),
             Self::Cut => t!("menu.cut"),
@@ -45,15 +60,17 @@ impl MenuPick {
             Self::Origin => "open_from",
             Self::Cut => "recycle_cut",
             Self::Purge => "purge",
+            Self::RestoreAll => "restore_all",
+            Self::Empty => "empty_bin",
         }
     }
 
     const fn icon(self) -> Icon {
         match self {
-            Self::Restore => Icon::Restore,
+            Self::Restore | Self::RestoreAll => Icon::Restore,
             Self::Origin => Icon::Open,
             Self::Cut => Icon::Cut,
-            Self::Purge => Icon::Trash,
+            Self::Purge | Self::Empty => Icon::Trash,
         }
     }
 }
@@ -64,7 +81,7 @@ impl RecycleBin {
         self.runner.as_ref().and_then(WeakEntity::upgrade)
     }
 
-    /// Whether the items' menu is open.
+    /// Whether the page's menu is open.
     pub(super) fn menu_open(&self, cx: &App) -> bool {
         self.menu_list()
             .is_some_and(|list| list.read(cx).page_menu_open())
@@ -79,8 +96,19 @@ impl RecycleBin {
         }
     }
 
-    /// The menu's rows, for what is selected.
-    fn menu_picks(&self) -> Vec<MenuPick> {
+    /// The menu's rows for `subject`; none when nothing can be done with it now.
+    fn menu_picks(&self, subject: MenuSubject, cx: &App) -> Vec<MenuPick> {
+        if subject == MenuSubject::Bin {
+            let offered = self.whole_bin_offered(cx);
+            return if offered {
+                vec![MenuPick::RestoreAll, MenuPick::Empty]
+            } else {
+                Vec::new()
+            };
+        }
+        if self.selection.is_empty() || Self::busy(cx).is_some() {
+            return Vec::new();
+        }
         let one = self.selection.len() == 1;
         let mut picks = vec![MenuPick::Restore];
         picks.extend(one.then_some(MenuPick::Origin));
@@ -88,22 +116,23 @@ impl RecycleBin {
         picks
     }
 
-    /// Opens the menu of what is selected at `position`. `by_key`: with the keyboard.
+    /// Opens the menu of `subject` at `position`. `by_key`: with the keyboard.
     pub(super) fn open_menu(
         &mut self,
+        subject: MenuSubject,
         position: Point<Pixels>,
         by_key: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.selection.is_empty() || self.ask.is_some() || Self::busy(cx).is_some() {
+        let picks = self.menu_picks(subject, cx);
+        if picks.is_empty() || self.ask.is_some() {
             return;
         }
         let Some(list) = self.menu_list() else {
             return;
         };
         self.notice = None;
-        let picks = self.menu_picks();
         let labels: Vec<SharedString> = picks.iter().map(|pick| pick.label()).collect();
         let named: Vec<(Option<&'static str>, &str)> = picks
             .iter()
@@ -121,7 +150,7 @@ impl RecycleBin {
                 access,
                 icon: Some(pick.icon()),
                 checked: false,
-                danger: *pick == MenuPick::Purge,
+                danger: matches!(pick, MenuPick::Purge | MenuPick::Empty),
                 line_before: *pick == MenuPick::Purge,
                 shortcut: None,
                 children: Vec::new(),
@@ -147,28 +176,34 @@ impl RecycleBin {
     }
 
     /// Shift+F10 or the menu key: the menu of the item the cursor is on (it alone, unless it is
-    /// selected too), beside its row.
+    /// selected too), beside its row. On none, the menu of the whole bin, as in a folder.
     pub(super) fn menu_from_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.ask.is_some() {
             return;
         }
-        let Some(row) = self.menu_target() else {
-            return;
-        };
+        let target = self.menu_target();
         let at = self
             .typing()
             .cursor_bounds()
-            .filter(|_| self.cursor == Some(row))
+            .filter(|_| target.is_some() && self.cursor == target)
             .map_or_else(
                 || point(px(48.), px(96.)),
                 |row| point(row.left() + px(24.), row.bottom()),
             );
-        self.select_for_menu(row);
-        self.open_menu(at, true, window, cx);
+        let subject = if let Some(row) = target {
+            self.select_for_menu(row);
+            MenuSubject::Selected
+        } else {
+            MenuSubject::Bin
+        };
+        self.open_menu(subject, at, true, window, cx);
     }
 
     fn run_pick(&mut self, pick: MenuPick, cx: &mut Context<Self>) {
         match pick {
+            // Both ask first.
+            MenuPick::RestoreAll => self.ask_whole(Job::Restore, cx),
+            MenuPick::Empty => self.ask_whole(Job::Purge, cx),
             MenuPick::Restore => self.restore_chosen(cx),
             MenuPick::Cut => self.cut_chosen(cx),
             MenuPick::Origin => self.open_origin(cx),

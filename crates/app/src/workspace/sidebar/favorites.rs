@@ -643,9 +643,9 @@ impl Sidebar {
     }
 }
 
-/// The menu of the Recycle Bin's row, and of its button in the collapsed sidebar (#2018).
-pub(in crate::workspace) fn recycle_menu(cx: &App) -> Vec<(gpui::SharedString, SidebarAction)> {
-    let mut menu = vec![
+/// What the menus of the Recycle Bin outside its page do with it: Home's card has just these.
+pub(in crate::workspace) fn bin_commands() -> Vec<(gpui::SharedString, SidebarAction)> {
+    vec![
         (
             t!("sidebar.open_in_new_tab").to_string().into(),
             SidebarAction::OpenRecycleInNewTab,
@@ -659,7 +659,12 @@ pub(in crate::workspace) fn recycle_menu(cx: &App) -> Vec<(gpui::SharedString, S
             t!("recycle.empty_bin").to_string().into(),
             SidebarAction::EmptyRecycleBin,
         ),
-    ];
+    ]
+}
+
+/// The menu of the Recycle Bin's row, and of its button in the collapsed sidebar (#2018).
+pub(in crate::workspace) fn recycle_menu(cx: &App) -> Vec<(gpui::SharedString, SidebarAction)> {
+    let mut menu = bin_commands();
     menu.extend(super::sections::section_menu(
         SidebarSection::RecycleBin,
         cx,

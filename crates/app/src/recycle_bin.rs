@@ -334,8 +334,8 @@ pub(crate) struct RecycleBin {
     ask_keys: AskKeys,
     /// A cancelled confirmation fading out.
     ask_closing: Option<crate::motion::Leaving<Ask>>,
-    /// The right button is down on an item: the menu opens on its release (`menu.rs`).
-    right_pressed: bool,
+    /// What the right button is down on: its menu opens on the release (`menu.rs`).
+    right_pressed: Option<menu::MenuSubject>,
     /// The name being typed in the list, and where the cursor's row was last drawn.
     typing: ListTyping,
     notice: Option<SharedString>,
@@ -718,7 +718,7 @@ impl RecycleBin {
                 taken: false,
             },
             ask_closing: None,
-            right_pressed: false,
+            right_pressed: None,
             typing: ListTyping::default(),
             notice: None,
             failure: None,
@@ -1250,7 +1250,7 @@ impl RecycleBin {
     fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(ask) = self.ask.take() {
             self.run(ask.job, ask.items, None, cx);
-        } else {
+        } else if self.menu_target().is_some() {
             self.menu_from_keys(window, cx);
         }
     }
@@ -1513,6 +1513,27 @@ impl RecycleBin {
         }
     }
 
+    /// `space`, where the list is, opens the menu of what is right-clicked in it (`menu.rs`).
+    fn opens_menus<E: InteractiveElement>(space: E, cx: &Context<Self>) -> E {
+        space
+            // Forgets a right press whose release went elsewhere, before a row takes this one.
+            .capture_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, _| {
+                this.right_pressed = None;
+            }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, _: &MouseDownEvent, window, cx| {
+                    this.space_right_press(window, cx);
+                }),
+            )
+            .on_mouse_up(
+                MouseButton::Right,
+                cx.listener(|this, event: &MouseUpEvent, window, cx| {
+                    this.right_released(event.position, window, cx);
+                }),
+            )
+    }
+
     /// What shows under the header: the rows or tiles, or why there are none. `focused`: the
     /// list has the keyboard.
     fn render_body(
@@ -1522,25 +1543,28 @@ impl RecycleBin {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if let Some(error) = self.error.clone().filter(|_| self.items.is_empty()) {
-            return message(Icon::Trash, error, None);
+            return message(Icon::Trash, error, None).into_any_element();
         }
         if self.shows_loading() {
-            return message(Icon::Trash, t!("recycle.loading").into_owned().into(), None);
+            let title = t!("recycle.loading").into_owned().into();
+            return message(Icon::Trash, title, None).into_any_element();
         }
         if self.items.is_empty() {
             // Not empty, when what it holds couldn't be read.
             if self.unreadable > 0 {
                 let title = tn!("recycle.unreadable", self.unreadable);
-                return message(Icon::Trash, title.into_owned().into(), None);
+                return message(Icon::Trash, title.into_owned().into(), None).into_any_element();
             }
             return message(
                 Icon::Trash,
                 t!("recycle.empty").into_owned().into(),
                 Some(t!("recycle.empty_hint").into_owned().into()),
-            );
+            )
+            .into_any_element();
         }
         if self.row_count() == 0 {
-            return message(Icon::Search, t!("list.no_match").into_owned().into(), None);
+            let title = t!("list.no_match").into_owned().into();
+            return Self::opens_menus(message(Icon::Search, title, None), cx).into_any_element();
         }
         let tiles = self.view == ViewMode::Icons;
         let lines = self.row_count().div_ceil(self.per_line());
@@ -1560,22 +1584,13 @@ impl RecycleBin {
             }),
         )
         .pt(theme::s_4());
-        scrolled(list, &self.scroll, &self.scrollbar_drag)
+        let space = scrolled(list, &self.scroll, &self.scrollbar_drag);
+        Self::opens_menus(space, cx)
             .debug_selector(|| "recycle-list".to_owned())
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, _, cx| {
                     this.list_pressed(event, cx);
-                }),
-            )
-            // Forgets a right press whose release went elsewhere, before a row takes this one.
-            .capture_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, _| {
-                this.right_pressed = false;
-            }))
-            .on_mouse_up(
-                MouseButton::Right,
-                cx.listener(|this, event: &MouseUpEvent, window, cx| {
-                    this.right_released(event.position, window, cx);
                 }),
             )
             .children(self.render_marquee(cx))
@@ -2080,7 +2095,7 @@ fn size_text(item: &BinItem) -> String {
 }
 
 /// Centered message (loading, empty, unreadable).
-fn message(icon: Icon, title: SharedString, hint: Option<SharedString>) -> AnyElement {
+fn message(icon: Icon, title: SharedString, hint: Option<SharedString>) -> gpui::Div {
     div()
         .flex_1()
         .flex()
@@ -2112,7 +2127,6 @@ fn message(icon: Icon, title: SharedString, hint: Option<SharedString>) -> AnyEl
                 .text_color(theme::text_subtle())
                 .child(hint)
         }))
-        .into_any_element()
 }
 
 /// Command bar button: icon plus label, dimmed when disabled. The same look as the actions in a

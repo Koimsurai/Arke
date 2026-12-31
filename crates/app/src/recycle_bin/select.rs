@@ -23,6 +23,7 @@ use gpui::{
 };
 
 use super::RecycleBin;
+use super::menu::MenuSubject;
 use crate::explorer::{
     Ground, Landing, ListBounds, ListTyping, Marquee, MarqueeList, Tiles, TypedList, ViewMode,
     lines_between, press_selection, release_selection, select_hits,
@@ -437,21 +438,35 @@ impl RecycleBin {
         if let Some(row) = position(&keys, now, Some(row)) {
             window.focus(&self.focus, cx);
             self.select_for_menu(row);
-            self.right_pressed = true;
+            self.right_pressed = Some(MenuSubject::Selected);
             self.notice = None;
             cx.notify();
         }
     }
 
-    /// The right button was let go over the list at `at`: the menu, if an item was pressed.
+    /// A right press where the list is: an item took it ([`Self::row_right_press`]), or it is empty
+    /// space, which selects nothing and is for the whole bin, as in a folder.
+    pub(super) fn space_right_press(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.right_pressed.is_some() || self.ask.is_some() {
+            return;
+        }
+        self.hover_pick.clear();
+        window.focus(&self.focus, cx);
+        self.unselect();
+        self.right_pressed = Some(MenuSubject::Bin);
+        self.notice = None;
+        cx.notify();
+    }
+
+    /// The right button was let go over the list at `at`: the menu of what was pressed.
     pub(super) fn right_released(
         &mut self,
         at: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if std::mem::take(&mut self.right_pressed) {
-            self.open_menu(at, false, window, cx);
+        if let Some(subject) = self.right_pressed.take() {
+            self.open_menu(subject, at, false, window, cx);
         }
     }
 

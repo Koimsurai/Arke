@@ -814,6 +814,55 @@ fn a_drive_in_use_offers_only_retry_without_a_system_eject(cx: &mut TestAppConte
     assert_eq!(labels, [t!("toast.retry").into_owned()]);
 }
 
+/// #2824: the Recycle Bin's card on Home has a menu, which empties the bin after asking.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_recycle_bins_card_empties_it_after_asking(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\w", vec![dir("a")]);
+    let shell = Arc::new(FakeShell::default());
+    let now = r"C:\$Recycle.Bin\S-1\$Ra.txt";
+    shell.recycled.lock().push(crate::shell::RecycledItem {
+        now: now.to_owned(),
+        name: "a.txt".to_owned(),
+        from: PathBuf::from(r"C:\w"),
+        deleted: None,
+        size: 1,
+        is_dir: false,
+    });
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\w");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\w"));
+    change(cx, |st| st.recycle_pinned = false);
+    open_home(cx, false);
+    refresh(cx);
+
+    side_menus::right_click(cx, "home-card Recycle Bin");
+    assert_eq!(
+        side_menus::labels(cx).expect("the card has a menu"),
+        [
+            t!("sidebar.open_in_new_tab").into_owned(),
+            t!("recycle.restore_all").into_owned(),
+            t!("recycle.empty_bin").into_owned(),
+        ]
+    );
+    side_menus::pick(cx, &t!("recycle.empty_bin"));
+    let asks = |cx: &mut VisualTestContext| {
+        screen::Screen::read(cx)
+            .with_role("AlertDialog")
+            .next()
+            .is_some()
+    };
+    wait(cx, "asks before emptying", asks);
+    assert!(shell.purged.lock().is_empty());
+    cx.simulate_keystrokes("enter");
+    wait(cx, "emptied", |_| !shell.purged.lock().is_empty());
+    assert!(
+        cx.debug_bounds("home-card Recycle Bin").is_some(),
+        "Home stays"
+    );
+}
+
 /// #3210: the Recycle Bin opened from Home in a pinned tab gets a tab of its own, and the pinned
 /// tab keeps Home, as with a folder.
 #[gpui::test]

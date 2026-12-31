@@ -75,7 +75,9 @@ icons![
     Preview => "preview",
     Cloud => "cloud",
     CloudLocal => "cloud-local",
-    CloudPinned => "cloud-pinned",
+    // On a filled circle: always kept on this device, and how a comparison of checksums came out
+    CheckFill => "check-fill",
+    CrossFill => "cross-fill",
     CloudSyncing => "cloud-syncing",
     CloudError => "cloud-error",
     // Something didn't go as asked, and can be put right (an update that isn't installed yet)

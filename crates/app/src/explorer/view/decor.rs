@@ -725,7 +725,7 @@ impl Decoration {
             match status {
                 S::OnlineOnly => (Icon::Cloud, theme::text_subtle(), t!("cloud.online_only")),
                 S::Local => (Icon::CloudLocal, theme::synced(), t!("cloud.local")),
-                S::Pinned => (Icon::CloudPinned, theme::synced(), t!("cloud.pinned")),
+                S::Pinned => (Icon::CheckFill, theme::synced(), t!("cloud.pinned")),
                 S::Syncing => (Icon::CloudSyncing, theme::syncing(), t!("cloud.syncing")),
                 S::NotSynced => (Icon::CloudError, theme::danger(), t!("cloud.not_synced")),
             }

@@ -194,8 +194,8 @@ impl Properties {
             return row;
         };
         let (icon, color, text) = match verdict {
-            Verdict::Same => (Icon::Check, theme::synced(), t!("props.hash_same")),
-            Verdict::Different => (Icon::Close, theme::danger(), t!("props.hash_different")),
+            Verdict::Same => (Icon::CheckFill, theme::synced(), t!("props.hash_same")),
+            Verdict::Different => (Icon::CrossFill, theme::danger(), t!("props.hash_different")),
             Verdict::Unknown => (Icon::Info, theme::text_muted(), t!("props.hash_unknown")),
         };
         let role = match verdict {

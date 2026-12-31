@@ -215,7 +215,7 @@ pub(crate) fn refresh_ui_settings() {}
 #[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
 pub(crate) fn sync_ui_settings(cx: &mut gpui::App) {
     refresh_ui_settings();
-    cx.set_reduce_motion(!crate::motion::enabled());
+    crate::motion::apply(cx);
 }
 
 /// Gives a window a dark or light frame: the frame is the system's here, left as it is.

@@ -160,7 +160,7 @@ impl Heights {
             return top;
         }
         let top = (top + unit * shift as f32).max(Pixels::ZERO);
-        scroll.set_offset(point(scroll.offset().x, -top));
+        scroll.correct_offset(point(scroll.offset().x, -top));
         top
     }
 

@@ -282,7 +282,9 @@ impl Explorer {
             && let Some(ix) = self.photo_anchor(&old, top)
             && let (Some(before), Some(after)) = (old.wall.cells.get(ix), laid.wall.cells.get(ix))
         {
-            self.set_photo_scroll_top(after.y + (top - before.y));
+            let handle = self.list_scroll().0.borrow().base_handle.clone();
+            let top = px((after.y + (top - before.y)).max(0.));
+            handle.correct_offset(point(handle.offset().x, -top));
         }
         *self.photos.laid.borrow_mut() = Some(Rc::clone(&laid));
         if let Some((ix, strategy)) = self.photos.pending_scroll.take() {

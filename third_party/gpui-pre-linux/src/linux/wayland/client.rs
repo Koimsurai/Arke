@@ -2989,7 +2989,10 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                             delta: ScrollDelta::Lines(discrete),
                             modifiers: state.modifiers,
                             touch_phase: TouchPhase::Moved,
-                            source: ScrollSource::Pointer,
+                            source: ScrollSource::of_notches(
+                                discrete.x / SCROLL_LINES,
+                                discrete.y / SCROLL_LINES,
+                            ),
                         });
                         drop(state);
                         window.handle_input(input);

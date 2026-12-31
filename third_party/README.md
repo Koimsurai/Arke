@@ -1307,6 +1307,17 @@ With them, tests read what a screen reader is given through `Window::debug_a11y_
   `src/elements/list.rs`): a mouse wheel set in Windows to scroll one screen at a time sends
   `u32::MAX` lines a notch, which upstream takes as that many lines, so a notch jumped to the end.
   It is a page of what is scrolled, less a line (#2660). Worth offering upstream.
+- `src/elements/wheel_glide.rs` (new; used by `src/elements/div.rs`, and stopped by
+  `src/elements/uniform_list.rs`), `App::set_smooth_wheel`, `ScrollSource::Wheel` with
+  `ScrollSource::of_notches` (`src/interactive.rs`), `ScrollHandle::correct_offset` and
+  `ScrollHandle::is_gliding`: a notch of a mouse wheel glides to where it scrolls to, drawn each
+  frame, instead of jumping there (#826). Off unless set. Only whole notches do; the Windows and
+  Linux halves report those as `ScrollSource::Wheel` (`gpui-pre-windows/src/events.rs`,
+  `gpui-pre-linux/src/linux/{wayland,x11}/client.rs`), and trackpads, touch and wheels without
+  notches as before. `ScrollHandle::set_offset` and scrolling to an item stop it;
+  `correct_offset` is `set_offset` for content that changed its length above the screen, from
+  where it goes on. A `list` still jumps. Tests: `crates/ui/src/scrollbar/wheel_tests.rs`. Worth
+  offering upstream.
 - `src/window.rs` `Window::is_touch_scroll`: whether the scroll being dispatched is a finger's on a
   touch screen. Its events look like a precision touchpad's, whose sideways swipe goes back or
   forward in Arke (#2409).

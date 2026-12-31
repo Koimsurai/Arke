@@ -154,6 +154,7 @@ mod sidebar_tree;
 mod sides;
 mod similar_results;
 mod small_behaviors;
+mod smooth_wheel;
 mod sort_options;
 mod status_chip;
 mod stuck_drag;

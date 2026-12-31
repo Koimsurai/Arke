@@ -1,0 +1,31 @@
+Arke (#826): whole notches of a mouse wheel are reported as `ScrollSource::Wheel`, which may glide.
+
+diff --git a/src/linux/wayland/client.rs b/src/linux/wayland/client.rs
+index 539c6452de741be80727ac46ca53b643c7bfbf70..c23a3737ff49c892c7a40ca8a50360962c4250a6 100644
+--- a/src/linux/wayland/client.rs
++++ b/src/linux/wayland/client.rs
+@@ -2989,7 +2989,10 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
+                             delta: ScrollDelta::Lines(discrete),
+                             modifiers: state.modifiers,
+                             touch_phase: TouchPhase::Moved,
+-                            source: ScrollSource::Pointer,
++                            source: ScrollSource::of_notches(
++                                discrete.x / SCROLL_LINES,
++                                discrete.y / SCROLL_LINES,
++                            ),
+                         });
+                         drop(state);
+                         window.handle_input(input);
+diff --git a/src/linux/x11/client.rs b/src/linux/x11/client.rs
+index adc996ce39dbb3173c1b73776de82c0c3753e893..c2413300b23669530e4488dd87f5a216b384d85c 100644
+--- a/src/linux/x11/client.rs
++++ b/src/linux/x11/client.rs
+@@ -2709,7 +2709,7 @@ fn make_scroll_wheel_event(
+         delta: ScrollDelta::Lines(delta),
+         modifiers,
+         touch_phase: TouchPhase::default(),
+-        source: gpui::ScrollSource::Pointer,
++        source: gpui::ScrollSource::of_notches(delta.x / SCROLL_LINES, delta.y / SCROLL_LINES),
+     }
+ }
+ 

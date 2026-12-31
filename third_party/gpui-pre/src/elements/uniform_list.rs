@@ -377,6 +377,12 @@ impl Element for UniformList {
             });
             handle.deferred_scroll_to_item.take()
         });
+        // Arke: a wheel that glides doesn't take the item away again.
+        if shared_scroll_to_item.is_some()
+            && let Some(glide) = &self.interactivity.glide
+        {
+            glide.borrow_mut().stop();
+        }
 
         self.interactivity.prepaint(
             global_id,

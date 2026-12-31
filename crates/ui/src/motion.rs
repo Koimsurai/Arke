@@ -31,10 +31,12 @@
 //! beside it has its new size) from the first frame.
 //!
 //! Nothing that should be instant is animated: folder switches, tab switches, list navigation,
-//! selection, typing, scrolling, resizing by drag. Hover and press styles are instant too (GPUI has
-//! no style transitions, and Windows list hover is immediate). The one thing that moves with a
-//! switch is the sidebar's highlight of the current folder or tab ([`Glide`]): the switch is done
-//! at once, the highlight travels to it over [`BASE`].
+//! selection, typing, scrolling with the keyboard, the scrollbar, a touchpad or a finger, resizing
+//! by drag. Hover and press styles are instant too (GPUI has no style transitions, and Windows list
+//! hover is immediate). The one thing that moves with a switch is the sidebar's highlight of the
+//! current folder or tab ([`Glide`]): the switch is done at once, the highlight travels to it over
+//! [`BASE`]. A notch of a mouse wheel is a jump of several rows, which the eye loses: what it
+//! scrolls glides there, setting off with the very next frame (`App::set_smooth_wheel`).
 //!
 //! Exits: GPUI drops an element as soon as render stops returning it, so a surface that fades out is
 //! kept as a [`Leaving`] ghost. The real state closes at once (focus, key bindings and every "is it
@@ -43,8 +45,8 @@
 //! button) closes instantly; only dismissing (Escape, clicking outside, the toggle button) fades.
 //!
 //! Reduced motion: the app reads Windows "Animation effects" and hands it to
-//! [`set_system_setting`] (at startup and whenever a window is activated), and mirrors it into
-//! `App::set_reduce_motion`, so every `with_animation` draws its final state at once, and no ghosts
+//! [`set_system_setting`] (at startup and whenever a window is activated), and [`apply`]s it to
+//! GPUI, so every `with_animation` draws its final state at once, the wheel jumps, and no ghosts
 //! are made.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -103,6 +105,13 @@ pub fn enabled() -> bool {
     {
         ENABLED.load(Ordering::Relaxed)
     }
+}
+
+/// Hands [`enabled`] to GPUI: every `with_animation` (including ones that don't check it) skips to
+/// its end state when animations are off, and a notch of the mouse wheel jumps instead of gliding.
+pub fn apply(cx: &mut App) {
+    cx.set_reduce_motion(!enabled());
+    cx.set_smooth_wheel(enabled());
 }
 
 /// Decelerating curve for entering: quick start, soft landing (quintic).

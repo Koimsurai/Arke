@@ -49,7 +49,11 @@ impl Explorer {
         self.list_flow.set_laid(flow.clone());
         let offset = point(-scroll, Pixels::ZERO);
         if handle.offset() != offset {
-            handle.set_offset(offset);
+            if asked.is_some() {
+                handle.set_offset(offset);
+            } else {
+                handle.correct_offset(offset);
+            }
         }
         let shown = flow.shown(scroll, len);
         let first = shown.start * flow.rows;

@@ -1154,7 +1154,7 @@ impl gpui::Element for SideScroll {
             let at = self.handle.offset();
             if at.x < -range || at.x > px(0.) {
                 self.handle
-                    .set_offset(gpui::point(at.x.clamp(-range, px(0.)), at.y));
+                    .correct_offset(gpui::point(at.x.clamp(-range, px(0.)), at.y));
             }
             self.child.prepaint(window, cx);
             return;

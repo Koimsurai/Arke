@@ -162,6 +162,10 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - The › before the drive in the path bar jumps to Home, Documents, any drive or a network share you
   opened; the ⌄ at its end lists the folders you visited last.
 - Swipe with two fingers on a touchpad to go back and forward, pinch to size the icons.
+- The mouse wheel scrolls smoothly, drawn at the refresh rate of the screen: it sets off
+  with the next frame and is there in about a sixth of a second, and several notches add up. Keys,
+  the scrollbar and a touchpad scroll as directly as before, and the wheel does too while Windows'
+  "Animation effects" is off.
 - On a touch screen a finger scrolls the file list the way it can scroll; swiped across that way,
   it selects the items it passes, and swiping on selected items drags them, to other programs too.
 - "New folder", and Paste while files are on the clipboard, stay in the toolbar while items are

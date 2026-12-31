@@ -812,12 +812,11 @@ fn windows10_ui_font() -> Option<&'static str> {
     (!supports_mica()).then_some("Segoe UI")
 }
 
-/// [`refresh_ui_settings`], and the animation setting applied to GPUI, so every `with_animation`
-/// (including ones that don't check `motion::enabled`) skips to its end state when animations are
-/// off. Called at startup and whenever a window is activated.
+/// [`refresh_ui_settings`], and the animation setting applied to GPUI. Called at startup and
+/// whenever a window is activated.
 pub(crate) fn sync_ui_settings(cx: &mut gpui::App) {
     refresh_ui_settings();
-    cx.set_reduce_motion(!crate::motion::enabled());
+    crate::motion::apply(cx);
 }
 
 /// Whether scrollbars stay fully drawn: Windows 10, or "Always show scrollbars" on Windows 11

@@ -114,7 +114,7 @@ impl Sidebar {
             return;
         }
         let offset = scroll.offset();
-        scroll.set_offset(gpui::point(offset.x, (offset.y - px(grew)).min(px(0.))));
+        scroll.correct_offset(gpui::point(offset.x, (offset.y - px(grew)).min(px(0.))));
     }
 
     /// A tile's size in the grid.

@@ -759,7 +759,7 @@ impl Explorer {
         let state = self.scroll.0.borrow();
         let x = state.base_handle.offset().x;
         // The list clamps it to the end of the content when it paints.
-        state.base_handle.set_offset(point(x, -top));
+        state.base_handle.correct_offset(point(x, -top));
     }
 
     /// Drops expansions whose folder is gone from its parent's listing (deleted, renamed, now

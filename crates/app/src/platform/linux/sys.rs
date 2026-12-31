@@ -169,7 +169,7 @@ pub(crate) fn refresh_ui_settings() {
 /// first as the app starts, so it also starts the clipboard's bridge to the UI thread (once).
 pub(crate) fn sync_ui_settings(cx: &mut gpui::App) {
     refresh_ui_settings();
-    cx.set_reduce_motion(!crate::motion::enabled());
+    crate::motion::apply(cx);
     super::clipboard::serve(cx);
 }
 

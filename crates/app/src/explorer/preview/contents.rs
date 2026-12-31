@@ -56,7 +56,7 @@ impl ArchiveView {
             };
             if let Some(now) = self.listing.items.get(top).and_then(same) {
                 let further = row * (now as f32 - top as f32);
-                scroll.set_offset(point(at.x, at.y - further));
+                scroll.correct_offset(point(at.x, at.y - further));
             }
         }
         let on = goes_on(&listing);

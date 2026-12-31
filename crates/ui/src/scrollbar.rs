@@ -32,6 +32,9 @@ use gpui::{
 
 use crate::theme;
 
+#[cfg(test)]
+mod wheel_tests;
+
 /// Hover-sensitive width (the thumb is drawn at its right edge)
 fn track_w() -> gpui::Pixels {
     crate::theme::scaled_px(12.)
@@ -246,8 +249,10 @@ pub fn nested(inner: Stateful<Div>, handle: &ScrollHandle, drag: ScrollbarDrag) 
     // Runs after the area has applied the event: a div adds this listener before its own scroll
     // handler, and GPUI runs bubble listeners last-added first.
     let inner = inner.on_scroll(move |e: &ScrollEvent, _, cx| {
+        // A notch of the wheel sets off with the next frame.
+        let moves = h.is_gliding() || clamped(&h) != before.get();
         // Sideways swipes stay with the window (back and forward).
-        if e.delta.pixel_delta(px(1.)).y != px(0.) && clamped(&h) != before.get() {
+        if e.delta.pixel_delta(px(1.)).y != px(0.) && moves {
             cx.stop_propagation();
         }
     });

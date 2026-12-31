@@ -95,7 +95,7 @@ impl Grid {
             let first = starts.saturating_sub(1);
             if let (Some(was), Some(now)) = (self.cols.get(first), next.cols.get(first)) {
                 let wider = px((now - was) as f32 * scale);
-                scroll.set_offset(point(at.x - wider, at.y));
+                scroll.correct_offset(point(at.x - wider, at.y));
             }
         }
         if self.rows.is_none() {

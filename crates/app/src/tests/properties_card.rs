@@ -482,7 +482,9 @@ fn quick_actions_show_things_in_arke(cx: &mut TestAppContext) {
     let tabs = ws.update(cx, |ws, cx| tab_paths(ws, cx));
     assert!(tabs.contains(&Some(PathBuf::from(r"C:\b"))), "{tabs:?}");
 
-    window.update(cx, |p, _, cx| p.open_item(cx)).unwrap();
+    window
+        .update(cx, |p, window, cx| p.open_item(window, cx))
+        .unwrap();
     cx.run_until_parked();
     let tabs = ws.update(cx, |ws, cx| tab_paths(ws, cx));
     assert_eq!(

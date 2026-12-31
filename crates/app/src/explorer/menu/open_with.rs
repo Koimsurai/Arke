@@ -31,7 +31,7 @@ use crate::assets::Icon;
 use crate::explorer::{AppEvent, Explorer, spawn_thread};
 use crate::media::MenuIcon;
 use crate::settings::SettingsStore;
-use crate::shell::{TypeApp, WindowRef};
+use crate::shell::TypeApp;
 use crate::theme;
 
 /// The submenu's key (`MenuEntry::Submenu::key`): its entry in Settings › Context menu, as the
@@ -309,12 +309,13 @@ impl Explorer {
     /// Opens `path` with the app Windows names `id` (its "Open with" submenu's row), from this
     /// view in its order, as a double-click opens it (#2172). Should Windows no longer offer it
     /// for the type, its "Choose another app" dialog opens instead.
-    pub(super) fn open_with_type_app(&self, path: PathBuf, id: String, owner: Option<WindowRef>) {
+    pub(super) fn open_with_type_app(&self, path: PathBuf, id: String) {
+        let owner = self.owner;
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
         let sort = Some(self.sort);
         spawn_thread("open-with", move || {
-            let result = match shell.open_with_type_app(&path, &id, sort) {
+            let result = match shell.open_with_type_app(&path, &id, sort, owner) {
                 Ok(true) => Ok(()),
                 Ok(false) => {
                     log::info!(

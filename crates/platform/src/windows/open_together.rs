@@ -36,6 +36,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{PCSTR, PCWSTR};
 
 use crate::error::PlatformError;
+use crate::types::WindowRef;
 
 /// Not exported by the `windows` crate (see `menu.rs`).
 const CMIC_MASK_UNICODE: u32 = 0x0000_4000;
@@ -58,15 +59,16 @@ impl Drop for Pidls {
 /// nothing started, when their type has no default verb or the Shell refuses them: the caller
 /// opens them another way then. Returns once the verb has been handed to its program, with how
 /// many of the files, from the first on, that was done for: all, unless the Shell refused a later
-/// command. Background thread: it runs the file types' own Shell code.
-pub fn open_together(files: &[PathBuf]) -> Result<usize, PlatformError> {
+/// command. `owner`: the window they are opened from. Background thread: it runs the file types'
+/// own Shell code.
+pub fn open_together(files: &[PathBuf], owner: Option<WindowRef>) -> Result<usize, PlatformError> {
     debug_assert!(!arke_core::fs::is_ui_thread());
     if files.is_empty() {
         return Err(PlatformError::Unsupported);
     }
     // SAFETY: initializes STA on this dedicated background thread; the Shell needs COM.
     let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
-    let result = invoke_default(files);
+    let result = invoke_default(files, owner);
     if com.is_ok() {
         // SAFETY: pairs with the successful CoInitializeEx above.
         unsafe { CoUninitialize() };
@@ -150,14 +152,16 @@ impl Command {
         super::menu::item_verb(&self.menu, self.id)
     }
 
-    /// Runs it for `files`, those it was read for, where the context menu's commands run.
-    fn run(&self, files: &[PathBuf]) -> Result<(), PlatformError> {
+    /// Runs it for `files`, those it was read for, where the context menu's commands run, from the
+    /// window `owner`.
+    fn run(&self, files: &[PathBuf], owner: Option<WindowRef>) -> Result<(), PlatformError> {
         let directory = super::menu::menu_directory(files, false);
         // MAKEINTRESOURCE: the offset of the command (IDs start at 1 in QueryContextMenu).
         let verb = self.id.saturating_sub(1) as usize;
         let info = CMINVOKECOMMANDINFOEX {
             cbSize: size_of::<CMINVOKECOMMANDINFOEX>() as u32,
             fMask: CMIC_MASK_UNICODE,
+            hwnd: super::owner_window(owner),
             lpVerb: PCSTR(verb as *const u8),
             lpVerbW: PCWSTR(verb as *const u16),
             lpDirectoryW: directory
@@ -188,13 +192,13 @@ fn call_size(count: usize, mut takes: impl FnMut(usize) -> bool) -> Option<usize
 }
 
 /// [`open_together`], with COM initialized on this thread.
-fn invoke_default(files: &[PathBuf]) -> Result<usize, PlatformError> {
+fn invoke_default(files: &[PathBuf], owner: Option<WindowRef>) -> Result<usize, PlatformError> {
     let pidls = parse(files)?;
     let ids = pidls.0.as_slice();
     // For too many, the Shell has another default command, has none, or says that nothing opens the
     // type.
     let refused = match Command::opening(files, ids) {
-        Ok(command) => return command.run(files).map(|()| files.len()),
+        Ok(command) => return command.run(files, owner).map(|()| files.len()),
         Err(error) => error,
     };
     let takes = |count: usize| Command::opening(&files[..count], &ids[..count]).is_ok();
@@ -203,7 +207,7 @@ fn invoke_default(files: &[PathBuf]) -> Result<usize, PlatformError> {
     };
     let mut opened = 0;
     for (files, ids) in files.chunks(size).zip(ids.chunks(size)) {
-        match Command::opening(files, ids).and_then(|command| command.run(files)) {
+        match Command::opening(files, ids).and_then(|command| command.run(files, owner)) {
             Ok(()) => opened += files.len(),
             Err(error) if opened == 0 => return Err(error),
             Err(error) => {
@@ -255,7 +259,7 @@ mod tests {
     #[test]
     fn no_files_is_unsupported() {
         assert!(matches!(
-            open_together(&[]),
+            open_together(&[], None),
             Err(PlatformError::Unsupported)
         ));
         assert!(matches!(

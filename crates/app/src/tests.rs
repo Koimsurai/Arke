@@ -374,6 +374,8 @@ struct FakeShell {
     opened_sorts: Mutex<Vec<Option<SortSpec>>>,
     /// The files of each `open_many` call (they are in `opened` too).
     opened_batches: Mutex<Vec<Vec<PathBuf>>>,
+    /// The window each call that starts a program was made for.
+    started_from: Mutex<Vec<Option<WindowRef>>>,
     ops: Mutex<Vec<FileOp>>,
     /// What `format_time_short` says of any time; unset, the same as `format_time`.
     short_date: Mutex<Option<String>>,
@@ -903,21 +905,33 @@ impl Shell for FakeShell {
         places
     }
 
-    fn open(&self, path: &Path, sort: Option<SortSpec>) -> Result<(), ShellError> {
+    fn open(
+        &self,
+        path: &Path,
+        sort: Option<SortSpec>,
+        owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
         assert!(
             !arke_core::fs::is_ui_thread(),
             "open called on the UI thread"
         );
+        self.started_from.lock().push(owner);
         self.opened_sorts.lock().push(sort);
         self.opened.lock().push(path.to_path_buf());
         Ok(())
     }
 
-    fn open_many(&self, paths: &[PathBuf], sort: Option<SortSpec>) -> Vec<(PathBuf, ShellError)> {
+    fn open_many(
+        &self,
+        paths: &[PathBuf],
+        sort: Option<SortSpec>,
+        owner: Option<WindowRef>,
+    ) -> Vec<(PathBuf, ShellError)> {
         assert!(
             !arke_core::fs::is_ui_thread(),
             "open_many called on the UI thread"
         );
+        self.started_from.lock().push(owner);
         self.opened_sorts.lock().extend(paths.iter().map(|_| sort));
         self.opened.lock().extend(paths.iter().cloned());
         self.opened_batches.lock().push(paths.to_vec());
@@ -1972,11 +1986,17 @@ impl Shell for FakeShell {
         Ok(())
     }
 
-    fn run_in(&self, command_line: &str, dir: &Path) -> Result<(), ShellError> {
+    fn run_in(
+        &self,
+        command_line: &str,
+        dir: &Path,
+        owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
         assert!(
             !arke_core::fs::is_ui_thread(),
             "run_in called on the UI thread"
         );
+        self.started_from.lock().push(owner);
         self.ran
             .lock()
             .push((command_line.to_string(), dir.to_path_buf()));
@@ -2070,11 +2090,17 @@ impl Shell for FakeShell {
         ))
     }
 
-    fn run_with_files(&self, program: &Path, files: &[PathBuf]) -> Result<(), ShellError> {
+    fn run_with_files(
+        &self,
+        program: &Path,
+        files: &[PathBuf],
+        owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
         assert!(
             !arke_core::fs::is_ui_thread(),
             "a program started on the UI thread"
         );
+        self.started_from.lock().push(owner);
         self.programs_run
             .lock()
             .push((program.to_path_buf(), files.to_vec()));
@@ -2326,7 +2352,9 @@ impl Shell for FakeShell {
         program: &Path,
         args: &std::ffi::OsStr,
         dir: &Path,
+        owner: Option<WindowRef>,
     ) -> Result<(), ShellError> {
+        self.started_from.lock().push(owner);
         self.command_dirs.lock().push(dir.to_path_buf());
         self.run_program(program, args)
     }
@@ -2388,6 +2416,7 @@ impl Shell for FakeShell {
         path: &Path,
         id: &str,
         sort: Option<SortSpec>,
+        owner: Option<WindowRef>,
     ) -> Result<bool, ShellError> {
         assert!(
             !arke_core::fs::is_ui_thread(),
@@ -2395,6 +2424,7 @@ impl Shell for FakeShell {
         );
         let offered = self.type_apps.lock().iter().any(|(known, _)| known == id);
         if offered {
+            self.started_from.lock().push(owner);
             self.opened_with_sorts.lock().push(sort);
             self.opened_with
                 .lock()

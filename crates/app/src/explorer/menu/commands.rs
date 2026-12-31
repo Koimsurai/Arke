@@ -295,7 +295,7 @@ impl Explorer {
                 if let (Some((path, false)), Some(app)) =
                     (targets.first().cloned(), menu.type_apps.get(ix))
                 {
-                    self.open_with_type_app(path, app.id.clone(), Self::owner_from(window));
+                    self.open_with_type_app(path, app.id.clone());
                 }
             }
             C::Properties => {

@@ -244,6 +244,9 @@ enum HostRequest {
         /// (#2172).
         #[serde(default)]
         view: Option<Vec<arke_core::SortKey>>,
+        /// The window it is opened from (#3453).
+        #[serde(default)]
+        owner: Option<WindowRef>,
     },
 }
 
@@ -448,10 +451,15 @@ where
                     path,
                     app,
                     view,
+                    owner,
                 } => {
                     invoked = true;
-                    let opened =
-                        crate::platform::context_menu::open_with_app(&path, &app, view.as_deref());
+                    let opened = crate::platform::context_menu::open_with_app(
+                        &path,
+                        &app,
+                        view.as_deref(),
+                        owner,
+                    );
                     host_reply(id, opened.map(Reply::OpenedWith))
                 }
                 // Told what to warm up with after warming up already: too late to matter.
@@ -2485,10 +2493,11 @@ pub(crate) fn open_with_invoke(
     path: &Path,
     app: &str,
     sort: Option<arke_core::SortSpec>,
+    owner: Option<WindowRef>,
 ) -> Result<bool, ShellError> {
     let view: Option<Vec<arke_core::SortKey>> = sort.map(|sort| sort.keys().collect());
     if !isolated() {
-        return crate::platform::context_menu::open_with_app(path, app, view.as_deref())
+        return crate::platform::context_menu::open_with_app(path, app, view.as_deref(), owner)
             .map_err(ShellError::from);
     }
     let (generation, wait) = with_host(|h| {
@@ -2499,6 +2508,7 @@ pub(crate) fn open_with_invoke(
             path: path.to_path_buf(),
             app: app.to_owned(),
             view: view.clone(),
+            owner,
         })?;
         Ok((h.generation, wait))
     })?;
@@ -2806,6 +2816,7 @@ mod tests {
                         .keys()
                         .collect(),
                 ),
+                owner: None,
             },
             3,
         );

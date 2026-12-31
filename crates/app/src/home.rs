@@ -51,7 +51,7 @@ use crate::layout::places::arranged;
 use crate::page_filter::{FilterPage, FilterTarget, SearchBox, SearchBoxEvent};
 use crate::press_guard::is_double_click;
 use crate::settings::{HomePart, SettingsStore};
-use crate::shell::{Place, PlaceKind, Shell};
+use crate::shell::{Place, PlaceKind, Shell, WindowRef};
 use crate::text_input::TextInput;
 use crate::theme;
 
@@ -519,6 +519,8 @@ fn card_label(label: CardName) -> AnyElement {
 )]
 pub(crate) struct HomePage {
     shell: Arc<dyn Shell>,
+    /// The window the page is in: a file opened here opens on its screen (#3453).
+    owner: Option<WindowRef>,
     /// `None` while loading
     recent: Option<Vec<RecentFile>>,
     /// How many changes of Windows' recent files the watch had seen when they were last read
@@ -710,6 +712,7 @@ impl HomePage {
         let searched = cx.subscribe_in(&search, window, Self::on_search);
         let mut this = Self {
             shell,
+            owner: crate::shell::window_ref(window),
             recent: None,
             recent_seen: None,
             show_recent: true,
@@ -943,6 +946,7 @@ impl HomePage {
             })
             .detach();
         }
+        let owner = self.owner;
         spawn_thread("home-open", move || {
             if let Some(folder) = archive
                 && opens_here(&*shell, &path)
@@ -950,7 +954,7 @@ impl HomePage {
                 let _ = tx.send(folder);
                 return;
             }
-            if let Err(err) = shell.open(&path, None) {
+            if let Err(err) = shell.open(&path, None, owner) {
                 log::info!("home cannot open {}: {err}", path.display());
             }
         });

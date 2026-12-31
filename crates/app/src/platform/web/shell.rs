@@ -89,7 +89,12 @@ impl Shell for SystemShell {
             .collect()
     }
 
-    fn open(&self, _path: &Path, _sort: Option<arke_core::SortSpec>) -> Result<(), ShellError> {
+    fn open(
+        &self,
+        _path: &Path,
+        _sort: Option<arke_core::SortSpec>,
+        _owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
         Err(ShellError::Unsupported)
     }
 

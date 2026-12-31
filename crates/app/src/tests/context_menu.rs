@@ -691,6 +691,8 @@ fn open_with_lists_the_types_apps_when_it_opens(cx: &mut TestAppContext) {
     ]);
     let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\ow");
     wait_until(cx, &view, "load", loaded(r"C:\ow"));
+    let window = Some(WindowRef::from_raw(7));
+    view.update(cx, |v, _| v.owner = window);
     let reads = || {
         shell
             .type_apps_read
@@ -740,6 +742,8 @@ fn open_with_lists_the_types_apps_when_it_opens(cx: &mut TestAppContext) {
     // through the folder as the list shows it (#2172).
     let sort = view.update(cx, |v, _| v.sort);
     assert_eq!(*shell.opened_with_sorts.lock(), [Some(sort)]);
+    // And from its window: the app opens on the same screen (#3453).
+    assert_eq!(*shell.started_from.lock(), [window]);
     assert!(shell.chose_app.lock().is_empty());
     assert!(view.update(cx, |v, _| v.context_menu.open.is_none()));
 }

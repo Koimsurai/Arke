@@ -169,7 +169,7 @@ impl Properties {
     }
 
     /// "Open": a file with its program, a folder or drive in Arke.
-    pub(crate) fn open_item(&self, cx: &mut Context<Self>) {
+    pub(crate) fn open_item(&self, window: &Window, cx: &mut Context<Self>) {
         let Some(row) = self.single() else {
             return;
         };
@@ -180,8 +180,9 @@ impl Properties {
         }
         let shell = Arc::clone(&self.services.shell);
         let tx = self.tx.clone();
+        let owner = Explorer::owner_from(window);
         spawn_thread("properties-open", move || {
-            let result = shell.open(&path, None).map_err(|e| e.to_string());
+            let result = shell.open(&path, None, owner).map_err(|e| e.to_string());
             let _ = tx.send(Msg::Action(result));
         });
     }

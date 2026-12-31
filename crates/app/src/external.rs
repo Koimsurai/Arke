@@ -73,7 +73,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use arke_platform::terminal::argument;
 
-use crate::shell::{FileOp, Shell, ShellError};
+use crate::shell::{FileOp, Shell, ShellError, WindowRef};
 
 /// List files older than this are left over from earlier hand-offs and removed.
 const LIST_MAX_AGE: std::time::Duration = std::time::Duration::from_hours(24);
@@ -381,6 +381,7 @@ impl Command {
         shell: &dyn Shell,
         items: &[PathBuf],
         dir: &Path,
+        owner: Option<WindowRef>,
     ) -> Result<(), ShellError> {
         // The variables of what the user wrote, before any path is in it.
         let expand = |text: &str| {
@@ -407,7 +408,7 @@ impl Command {
             None
         };
         let args = filled.item_args(items, dir, list.as_deref())?;
-        shell.run_command(&filled.program, &args, dir)
+        shell.run_command(&filled.program, &args, dir, owner)
     }
 }
 

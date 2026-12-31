@@ -1202,8 +1202,9 @@ pub(crate) struct Explorer {
     /// Details view tree: expanded folders and their listings (`explorer/tree.rs`).
     tree: tree::Tree,
     pub(crate) media: Entity<MediaStore>,
-    /// Parent window (HWND) for file operation dialogs.
-    owner: Option<WindowRef>,
+    /// The window this pane is in, for what the system shows over it (a file operation's
+    /// questions) or starts from it (the program a file opens with, #3453).
+    pub(crate) owner: Option<WindowRef>,
     pub(crate) renaming: Option<ops::Renaming>,
     /// A rename sent and not finished yet, and whether the item was opened meanwhile
     /// (`ops/rename.rs`).

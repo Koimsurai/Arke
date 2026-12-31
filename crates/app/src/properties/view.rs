@@ -241,7 +241,7 @@ impl Properties {
                 "props-act-open",
                 Icon::Open,
                 t!("props.act_open"),
-                cx.listener(|this, _: &ClickEvent, _, cx| this.open_item(cx)),
+                cx.listener(|this, _: &ClickEvent, window, cx| this.open_item(window, cx)),
             ));
             if item.entry.is_dir_like() && !self.is_drive() {
                 row = row.child(action(

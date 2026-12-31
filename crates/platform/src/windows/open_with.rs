@@ -26,6 +26,7 @@ use windows::core::{Interface, PCWSTR, PWSTR};
 
 use crate::error::PlatformError;
 use crate::types::AssocApp;
+use crate::types::WindowRef;
 use crate::windows::assoc::associated;
 use crate::windows::fileops::Com;
 use crate::windows::viewsite::Class;
@@ -49,12 +50,13 @@ pub fn recommended_apps(path: &Path) -> Result<Vec<AssocApp>, PlatformError> {
 /// folder view it is opened from (`SortSpec::keys`), `None` outside one: a packaged app gets
 /// that view, as from File Explorer, so Photos steps through the folder in its order (#2172), and
 /// Windows Photo Viewer the folder's pictures in that order (`photo_viewer.rs`).
-/// `Ok(false)` when Windows no longer offers that app for the file's type. Menu host only, on a
-/// background thread.
+/// `owner` is the window it is opened from. `Ok(false)` when Windows no longer offers that app for
+/// the file's type. Menu host only, on a background thread.
 pub fn open_with_app(
     path: &Path,
     id: &str,
     view: Option<&[SortKey]>,
+    owner: Option<WindowRef>,
 ) -> Result<bool, PlatformError> {
     let _com = Com::init()?;
     let Some(ext) = dotted_extension(path) else {
@@ -100,7 +102,7 @@ pub fn open_with_app(
         let site = view
             .filter(|_| viewsite::handler_wants_site(file_type))
             .and_then(|keys| viewsite::site(path, keys.iter().copied()));
-        match viewsite::open_as_class(path, &class, verb.name(), site.as_ref()) {
+        match viewsite::open_as_class(path, &class, verb.name(), site.as_ref(), owner) {
             Ok(()) => return Ok(true),
             // Declined where Windows asked (as an administrator, say): not to be asked again.
             Err(err) if err.code() == ERROR_CANCELLED.to_hresult() => return Ok(true),

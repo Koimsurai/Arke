@@ -3122,8 +3122,9 @@ impl Explorer {
         log::info!("{} files dropped on {}", files.len(), program.display());
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
+        let owner = self.owner;
         spawn_thread("drop-on-program", move || {
-            if let Err(error) = shell.run_with_files(&program, &files) {
+            if let Err(error) = shell.run_with_files(&program, &files, owner) {
                 if error.is_cancelled() {
                     return;
                 }

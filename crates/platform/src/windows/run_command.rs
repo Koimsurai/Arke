@@ -22,6 +22,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 use crate::error::PlatformError;
+use crate::types::WindowRef;
 
 /// The endings tried for a name without one when `PATHEXT` isn't set.
 const ENDINGS: &str = ".COM;.EXE;.BAT;.CMD";
@@ -54,10 +55,15 @@ impl Start {
     }
 }
 
-/// Starts `program` with `args` as its command line, as is, in `dir`. Returns once it has
-/// started; [`std::io::ErrorKind::ArgumentListTooLong`] when that line is too long to. Background
-/// thread.
-pub fn run(program: &Path, args: &OsStr, dir: &Path) -> Result<(), PlatformError> {
+/// Starts `program` with `args` as its command line, as is, in `dir`, from the window `owner`.
+/// Returns once it has started; [`std::io::ErrorKind::ArgumentListTooLong`] when that line is too
+/// long to. Background thread.
+pub fn run(
+    program: &Path,
+    args: &OsStr,
+    dir: &Path,
+    owner: Option<WindowRef>,
+) -> Result<(), PlatformError> {
     debug_assert!(!arke_core::fs::is_ui_thread());
     let path = std::env::var_os("PATH").unwrap_or_default();
     let endings = std::env::var("PATHEXT").unwrap_or_else(|_| ENDINGS.to_owned());
@@ -69,7 +75,7 @@ pub fn run(program: &Path, args: &OsStr, dir: &Path) -> Result<(), PlatformError
         return Err(std::io::Error::from(std::io::ErrorKind::ArgumentListTooLong).into());
     }
     let dir = start.in_dir.then_some(dir);
-    super::program_drop::start(&start.file, &start.args, dir, true)
+    super::program_drop::start(&start.file, &start.args, dir, true, owner)
 }
 
 /// Whether `program` is a name alone, to be looked up.
@@ -214,7 +220,8 @@ mod tests {
         assert!(!fits(r"C:\x.cmd", &"a".repeat(8_191)));
         assert!(!fits(r"C:\x.cmd", &"%".repeat(1_100)));
         let args = "a".repeat(8_191);
-        let err = run(Path::new(r"C:\x.cmd"), OsStr::new(&args), Path::new(r"C:\"));
+        let (script, dir) = (Path::new(r"C:\x.cmd"), Path::new(r"C:\"));
+        let err = run(script, OsStr::new(&args), dir, None);
         assert!(matches!(
             err,
             Err(PlatformError::Io(err)) if err.kind() == std::io::ErrorKind::ArgumentListTooLong

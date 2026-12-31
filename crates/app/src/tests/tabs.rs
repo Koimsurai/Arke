@@ -940,8 +940,8 @@ fn copies_to_the_other_pane_select_what_arrived(cx: &mut TestAppContext) {
     assert_eq!(left.update(cx, |e, _| selected_names(e)), ["b.txt"]);
 }
 
-/// The item menu offers "Copy to/Move to other pane" (Alt+C / Alt+M) only in a split tab, and
-/// they copy like the shortcuts do.
+/// The item menu offers the other pane in "Copy to" and "Move to" only in a split tab, and its
+/// rows copy like the shortcuts do (what else they list: `put_in.rs`).
 #[gpui::test]
 fn item_menu_copies_to_the_other_pane_only_when_split(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -967,26 +967,19 @@ fn item_menu_copies_to_the_other_pane_only_when_split(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\l");
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "load", loaded(r"C:\l"));
-    let copy = t!("menu.copy_to_other_pane").into_owned();
-    let mv = t!("menu.move_to_other_pane").into_owned();
+    let other = t!("menu.other_pane").into_owned();
+    let listed = |view: &Entity<Explorer>, cx: &mut VisualTestContext| {
+        right_click(view, cx, Some(1));
+        super::menu_customize::highlight(cx, &t!("menu.copy_to"));
+        cx.simulate_keystrokes("right");
+        super::menu_customize::labels_at(view, cx, 1)
+    };
 
-    right_click(&first, cx, Some(1));
-    let labels = menu_labels(&first, cx).expect("a menu opens");
-    assert!(
-        !labels.contains(&copy) && !labels.contains(&mv),
-        "one pane: nothing to copy to, {labels:?}"
-    );
+    let labels = listed(&first, cx);
+    assert!(!labels.is_empty() && !labels.contains(&other), "{labels:?}");
 
     let (left, right) = split_to(&ws, cx, r"C:\r");
-    right_click(&left, cx, Some(1));
-    let labels = menu_labels(&left, cx).expect("a menu opens");
-    let at = labels.iter().position(|l| *l == copy).expect("copy item");
-    assert_eq!(labels.get(at + 1), Some(&mv), "move right under copy");
-    let shortcuts = left.update(cx, |e, _| {
-        let menu = e.context_menu.open.as_ref().expect("still open");
-        [menu.shortcut_of(&copy), menu.shortcut_of(&mv)]
-    });
-    assert_eq!(shortcuts, [Some("Alt+C"), Some("Alt+M")]);
+    assert_eq!(listed(&left, cx).first(), Some(&other));
 
     run_command(&left, cx, MenuCommand::CopyToPeer);
     wait_until(cx, &right, "the copy is selected on the right", |e| {

@@ -62,10 +62,12 @@ mod tiles;
 mod tree;
 mod tree_run;
 
+pub(crate) use favorites::favorite_folders;
 pub(super) use favorites::{bin_commands, favorite_label, home_favorites, recycle_menu};
 pub(super) use foot::{Place as DrawnAt, RESTART_ROW, Shape, noting};
 pub(super) use layout::{SectionRuns, TABS_GIVE_WAY, scrolling};
 pub(super) use menu::{MenuFor, SidebarMenu, file_menu};
+pub(crate) use recent::{folder_of, recent_label};
 pub(super) use sections::{section_hidden, section_label, section_menu};
 pub(super) use submenu::{OpenPlaceMenu, SubMenu};
 pub(super) use tabs::tab_layout_button;

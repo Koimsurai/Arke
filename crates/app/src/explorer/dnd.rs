@@ -1162,23 +1162,27 @@ fn kind_of(path: &Path, allows: impl Fn(&Path) -> Option<arke_remote::mtp::Acces
 
 /// Whether dropping `sources` into `dest` would do anything: not into the folder they are all in
 /// already, nor into one of them or a folder inside one.
-pub(crate) fn useful_drop(sources: &[PathBuf], dest: &Path) -> bool {
+pub(crate) fn useful_drop(sources: &[impl AsRef<Path>], dest: &Path) -> bool {
     !sources.is_empty() && !already_in(sources, dest) && !into_itself(sources, dest)
 }
 
 /// Whether `sources` are all in `dest` already: a move there does nothing, but a copy or
 /// shortcuts there do, as the drop menu offers them (#667).
-pub(crate) fn already_in(sources: &[PathBuf], dest: &Path) -> bool {
-    !sources.is_empty() && sources.iter().all(|p| p.parent() == Some(dest))
+pub(crate) fn already_in(sources: &[impl AsRef<Path>], dest: &Path) -> bool {
+    !sources.is_empty() && (sources.iter()).all(|p| p.as_ref().parent() == Some(dest))
 }
 
 /// Whether `dest` is one of `sources` or inside one (a folder in an archive is in the archive
 /// file, too): nothing can go there.
-fn into_itself(sources: &[PathBuf], dest: &Path) -> bool {
+fn into_itself(sources: &[impl AsRef<Path>], dest: &Path) -> bool {
     let inside = in_archive(dest);
-    sources
-        .iter()
-        .any(|p| dest.starts_with(p) || (inside && arke_core::path::is_within(dest, p)))
+    // By length first (one can end with a separator): "Copy to" asks this of each place it lists,
+    // however much is selected.
+    let len = dest.as_os_str().len() + 1;
+    sources.iter().map(AsRef::as_ref).any(|p: &Path| {
+        (p.as_os_str().len() <= len && dest.starts_with(p))
+            || (inside && arke_core::path::is_within(dest, p))
+    })
 }
 
 /// Whether an item named `name` (not a folder) opens files dropped on it, as File Explorer has
@@ -3393,12 +3397,13 @@ mod tests {
         assert!(useful_drop(&src, &target));
         let folder = [target.clone()];
         assert!(!useful_drop(&folder, &target.join("sub")));
-        assert!(!useful_drop(&[], Path::new("e")));
+        let none: [PathBuf; 0] = [];
+        assert!(!useful_drop(&none, Path::new("e")));
         // Where they are already, a copy or shortcuts still do something (#667).
         assert!(already_in(&src, d));
         assert!(!already_in(&src, &target));
         assert!(!already_in(&folder, &target.join("sub")));
-        assert!(!already_in(&[], Path::new("e")));
+        assert!(!already_in(&none, Path::new("e")));
     }
 
     #[test]

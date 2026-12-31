@@ -1214,8 +1214,10 @@ fn check_menu(
             key.filter(|k| !k.is_empty()).map(str::to_owned)
         };
         // A menu with access keys (a Windows menu's underlined letters) has one on every item,
-        // but for one whose every letter another row has (`NO_KEY` in `explorer/menu/access.rs`).
-        let keyless = |n: &Node<'_>| n.label() == t!("tag.list");
+        // but for one whose every letter another row has (`NO_KEY` in `explorer/menu/access.rs`),
+        // and the two that have none in any language as they are so in most.
+        let without = [t!("tag.list"), t!("menu.copy_to"), t!("menu.move_to")];
+        let keyless = |n: &Node<'_>| without.iter().any(|label| n.label() == label);
         if all.iter().any(|n| access(n).is_some()) {
             for item in all.iter().filter(|n| access(n).is_none() && !keyless(n)) {
                 problems.push(format!("{} tells no access key", desc(item)));

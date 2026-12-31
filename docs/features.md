@@ -108,7 +108,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   - Drop one folder on the split button to open it beside the current one, two to open both.
   - The commands to split, swap the two panes and open this folder in the other pane have no keys
     until you give them some in Settings › Keyboard shortcuts.
-  - Archives extract to the other pane, and files compress to it, from the menu.
+  - "Copy to" and "Move to" in the menu have the other pane first, archives extract to it, and files
+    compress to it.
   - A new window opens split when the one used last was.
 - Drag a tab out to give it a window of its own, a maximized one's too: over the files, let go on
   the left half for a new window or on the right half to show the folder beside the current one. Esc,
@@ -352,6 +353,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   number, what you did last is one click away, and one Undo brings all of it back.
 - "Move to new folder", and a move/copy/shortcut menu when you drag with the right mouse button or
   drop with Alt held.
+- "Copy to" and "Move to" in the menu put the items into one of the last folders something was put
+  into, a favorite, or a folder you choose, without going there. Those last folders are forgotten
+  with the recent folders, and not kept while remembering folders is off.
 - A copy or move that meets names already there asks in one dialog, and a click on Keep both, Skip
   or Replace answers and runs. With several items each can be chosen on its own first; the buttons
   then answer for the rest, and Start runs once every item has its choice.

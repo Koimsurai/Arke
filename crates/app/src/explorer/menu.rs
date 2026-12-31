@@ -32,7 +32,8 @@
 //! - `archive.rs`: compressing and extracting;
 //! - `side.rs`: the menus of folders and files outside the file list (the sidebar, Home, the path
 //!   bar), made as the list's are, and the submenus of the window's own menus;
-//! - `tags.rs`: "Tags", which puts tags on the items.
+//! - `tags.rs`: "Tags", which puts tags on the items;
+//! - `put_in.rs`: "Copy to" and "Move to", which put them into another folder.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -60,6 +61,7 @@ mod lazy;
 mod new_types;
 mod open_with;
 mod parts;
+mod put_in;
 mod recall;
 mod render;
 mod sample;
@@ -78,6 +80,7 @@ pub(super) use keys::SUBMENU_DELAY;
 pub(crate) use parts::ShellMenuEvent;
 #[cfg(test)]
 pub(crate) use parts::forget_absent;
+pub(crate) use put_in::PutIn;
 #[cfg(any(windows, test))]
 pub(crate) use warmed::learn_warmed_menu;
 
@@ -227,6 +230,10 @@ pub(crate) enum MenuCommand {
     MoveToNewFolder,
     /// The page the selected items are renamed on, two or more (Ctrl+M).
     BatchRename,
+    /// Copy the selection into another folder (`put_in.rs`).
+    CopyTo(PutIn),
+    /// Move the selection into another folder.
+    MoveTo(PutIn),
     /// Split view: copy the selection to the other pane's folder (Alt+C).
     CopyToPeer,
     /// Split view: move the selection to the other pane's folder (Alt+M).
@@ -500,6 +507,9 @@ pub(crate) struct MenuItem {
     /// Drawn in the danger color: an error message, rather than in the faint disabled gray, or a
     /// row that can't be undone.
     danger: bool,
+    /// No command: small words over the rows below it, which the keyboard and the pointer pass
+    /// ([`heading`]).
+    heading: bool,
     /// Windows menu items: key used to pin it to the main menu (see [`pin_key`]).
     pin: Option<String>,
     /// Windows menu items: the canonical verb, which says where it comes from (a registry
@@ -601,6 +611,7 @@ impl MenuEntry {
                     checked,
                     bold: default,
                     danger: false,
+                    heading: false,
                     pin,
                     verb,
                     tag: None,
@@ -718,10 +729,19 @@ const fn text_row(
         checked: false,
         bold: false,
         danger: false,
+        heading: false,
         pin: None,
         verb: None,
         tag: None,
     }
+}
+
+/// Small words over a group of rows, saying what they are.
+fn heading(label: impl Into<SharedString>) -> MenuEntry {
+    MenuEntry::Item(MenuItem {
+        heading: true,
+        ..text_row(label.into(), None, MenuCommand::MoreOptions, false)
+    })
 }
 
 /// One button in the icon row.
@@ -931,6 +951,8 @@ pub(crate) struct ContextMenu {
     type_apps: Vec<crate::shell::TypeApp>,
     /// Those apps were asked for.
     type_apps_asked: bool,
+    /// The folders "Copy to" and "Move to" list, by place ([`PutIn::Place`]).
+    put_in: Vec<PathBuf>,
     /// What "Tags" needs to know (#312).
     tags: tags::TagMenu,
     /// Differs per menu open; used as the animation id so only a new menu replays the entrance.
@@ -1109,6 +1131,7 @@ impl ContextMenu {
             moved: std::cell::Cell::new(None),
             type_apps: Vec::new(),
             type_apps_asked: false,
+            put_in: Vec::new(),
             tags: tags::TagMenu::default(),
             serial,
             timeline: Timeline {

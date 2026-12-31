@@ -16,6 +16,7 @@ use gpui::{App, Context, MouseDownEvent, Pixels, Point, Window, point};
 use super::access::{Cues, add_rows, own_access};
 use super::archive::{is_archive, zip_stem_for_targets};
 use super::new_types::{NewList, new_rows};
+use super::put_in;
 use super::tags::add_tags_row;
 use super::{
     ContextMenu, EarlyMenu, KEYED, Label, MenuCommand, MenuEntry, MenuItem, OpenContextMenu,
@@ -328,6 +329,7 @@ impl Explorer {
             add_cloud_items(&mut entries, kept);
         }
         let tags = add_tags_row(&mut entries, &targets, cx);
+        let put_in = self.fill_put_in(&mut entries, &targets, cx);
         add_custom_rows(&mut entries, self.custom_rows(&targets, cx), KEYED);
         let entries = as_set(entries, extended, None, cx);
         let place = targets
@@ -345,7 +347,6 @@ impl Explorer {
             self.without_empty_more_options(entries, &targets)
         };
         // Opened from the pane row's "⋯" with Sort folded into it (#474): its choices come along.
-        // The background menu has them anyway.
         // The background menu has "Sort by" anyway, and while searching there is no Sort.
         let from_more = std::mem::take(&mut self.row_fold.menu_from_more);
         let row = self.row_fold.row.filter(|_| from_more);
@@ -366,10 +367,8 @@ impl Explorer {
             }
         }
         if row.is_some_and(|row| row.sort_folded()) && !self.search.mode && !targets.is_empty() {
-            add_rows(
-                &mut entries,
-                vec![MenuEntry::Separator, self.sort_submenu()],
-            );
+            let rows = vec![MenuEntry::Separator, self.sort_submenu()];
+            add_rows(&mut entries, rows);
         }
         // With synchronized browsing and compare folded into it: they come along, checked while
         // on, as the buttons show them (#474).
@@ -385,6 +384,7 @@ impl Explorer {
         // A server's "New" and a zip's have Arke's own rows only, and keep them.
         menu.new_list = new_list.filter(|_| !off_disk);
         menu.tags = tags;
+        menu.put_in = put_in;
         self.add_windows_menu(&mut menu, cx);
         menu.mark("made");
         menu
@@ -973,8 +973,8 @@ impl Explorer {
             ));
         }
         // Search results may span folders, so compress is only offered in the normal list.
+        entries.push(MenuEntry::Separator);
         if !self.search.mode {
-            entries.push(MenuEntry::Separator);
             let zip = menu_name(&format!(
                 "{}.zip",
                 zip_stem_for_targets(self.current_path(), targets)
@@ -990,22 +990,15 @@ impl Explorer {
                 C::MoveToNewFolder,
             ));
         }
+        entries.extend(put_in::submenus());
         if !single {
-            if self.search.mode {
-                entries.push(MenuEntry::Separator);
-            }
             entries.push(item(
                 lab("batch_rename", t!("menu.batch_rename")),
                 KEYED,
                 C::BatchRename,
             ));
         }
-        // Split view: Alt+C / Alt+M are hard to find from the keyboard alone.
-        if self.pane.peer.is_some() {
-            entries.push(MenuEntry::Separator);
-            entries.push(item(t!("menu.copy_to_other_pane"), KEYED, C::CopyToPeer));
-            entries.push(item(t!("menu.move_to_other_pane"), KEYED, C::MoveToPeer));
-        }
+        entries.push(MenuEntry::Separator);
         // An archive's contents, or a new one, straight into the other pane's folder (#1501).
         if self.peer_on_disk().is_some() {
             if targets.iter().all(|(path, dir)| !dir && is_archive(path)) {
@@ -1589,7 +1582,7 @@ fn menu_without(entries: Vec<MenuEntry>, left_out: fn(&MenuCommand) -> bool) -> 
                 // The tags' is greyed there, and its rows are no commands to leave out.
                 MenuEntry::Submenu { children, key, .. } if *key != Some(super::tags::TAGS) => {
                     *children = menu_without(std::mem::take(children), left_out);
-                    if children.is_empty() {
+                    if children.iter().all(put_in::between_rows) {
                         return None;
                     }
                 }
@@ -1809,7 +1802,7 @@ pub(super) fn more_options() -> MenuEntry {
 /// `report.zip`).
 /// A file name inside a menu label: a long one keeps its start and end (the extension) around an
 /// ellipsis, so the menu keeps its usual width (#87).
-fn menu_name(name: &str) -> String {
+pub(super) fn menu_name(name: &str) -> String {
     use unicode_segmentation::UnicodeSegmentation as _;
     const MAX: usize = 28;
     const HEAD: usize = 14;

@@ -1721,6 +1721,7 @@ fn coming_row(key: &str, ix: usize) -> Option<MenuEntry> {
         checked: false,
         bold: false,
         danger: false,
+        heading: false,
         pin: Some(key.to_string()),
         verb: None,
         tag: None,

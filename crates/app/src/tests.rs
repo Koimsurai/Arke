@@ -128,6 +128,7 @@ mod properties_card;
 mod properties_hashes;
 mod properties_lost;
 mod properties_window;
+mod put_in;
 mod quick_look;
 mod quick_look_video;
 mod quiet_toasts;

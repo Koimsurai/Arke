@@ -65,6 +65,10 @@ pub(crate) const SHELF_HINTS_MAX: u8 = 3;
 pub(crate) struct SessionState {
     /// Folders visited, newest first (the path bar's list, Ctrl+T, the palette, the jump list).
     pub(crate) recent: Vec<PathBuf>,
+    /// Folders something was copied or moved into, newest first ("Copy to" and "Move to",
+    /// `explorer/menu/put_in.rs`). Forgotten with the recent folders, and not kept while those
+    /// aren't.
+    pub(crate) put_in: Vec<PathBuf>,
     /// Network shares opened (`\\server\share`), the one used last first, until the user takes
     /// one out: the sidebar's Network section, Home's network cards, and what global search's
     /// auto mode indexes, so one dropped for a newer one left the search too (#3135). The ones the user took out of the list are a setting
@@ -103,11 +107,30 @@ fn take<T: DeserializeOwned>(
     true
 }
 
+/// Puts `path` first in `folders`, which keeps the newest [`RECENT_MAX`]. Returns whether that
+/// changed them.
+fn put_first(folders: &mut Vec<PathBuf>, path: &Path) -> bool {
+    if folders.first().map(PathBuf::as_path) == Some(path) {
+        return false;
+    }
+    folders.retain(|p| p != path);
+    folders.insert(0, path.to_path_buf());
+    folders.truncate(RECENT_MAX);
+    true
+}
+
+/// Of `folders` that are the same one, only the newest stays.
+fn keep_once(folders: &mut Vec<PathBuf>) {
+    let mut seen = std::collections::HashSet::new();
+    folders.retain(|p| seen.insert(arke_core::path::key(p)));
+}
+
 impl SessionState {
     /// The state in a file's object.
     fn from_keys(mut keys: serde_json::Map<String, serde_json::Value>) -> Self {
         let mut state = Self::default();
         take(&mut keys, "recent", &mut state.recent);
+        take(&mut keys, "put_in", &mut state.put_in);
         take(&mut keys, "net_places", &mut state.net_places);
         take(&mut keys, "session_windows", &mut state.session_windows);
         take(&mut keys, "window", &mut state.window);
@@ -125,13 +148,7 @@ impl SessionState {
         for path in &mut self.recent {
             *path = arke_core::path::rooted(std::mem::take(path));
         }
-        self.keep_recent_once();
-    }
-
-    /// Of the recent folders that are the same one, only the newest stays.
-    fn keep_recent_once(&mut self) {
-        let mut seen = std::collections::HashSet::new();
-        self.recent.retain(|p| seen.insert(arke_core::path::key(p)));
+        keep_once(&mut self.recent);
     }
 
     /// Drops the places without a size that 0.14.2-rc.1 saved for a window closed from its title
@@ -206,29 +223,33 @@ impl SessionState {
     /// Puts `path` first in the recent folders, unless remembering them is off (`on`, the
     /// setting). Returns whether that changed them.
     pub(crate) fn remember(&mut self, path: &Path, on: bool) -> bool {
-        if !on || self.recent.first().map(PathBuf::as_path) == Some(path) {
-            return false;
-        }
-        self.recent.retain(|p| p != path);
-        self.recent.insert(0, path.to_path_buf());
-        self.recent.truncate(RECENT_MAX);
-        true
+        on && put_first(&mut self.recent, path)
+    }
+
+    /// Puts `path` first in the folders something was put into, unless remembering folders is off
+    /// (`on`, the setting). Returns whether that changed them.
+    pub(crate) fn remember_put_in(&mut self, path: &Path, on: bool) -> bool {
+        on && put_first(&mut self.put_in, path)
     }
 
     /// Arke renamed items: the recent folders that are one of them, or inside one, go on to the
     /// new path (#3045), once each. Returns whether that changed them.
     pub(crate) fn follow_renames(&mut self, renames: &crate::workspace::Renames) -> bool {
-        let mut followed = false;
-        for path in &mut self.recent {
-            if let Some(new) = renames.rebased(path) {
-                *path = new;
-                followed = true;
+        let mut any = false;
+        for folders in [&mut self.recent, &mut self.put_in] {
+            let mut followed = false;
+            for path in folders.iter_mut() {
+                if let Some(new) = renames.rebased(path) {
+                    *path = new;
+                    followed = true;
+                }
             }
+            if followed {
+                keep_once(folders);
+            }
+            any |= followed;
         }
-        if followed {
-            self.keep_recent_once();
-        }
-        followed
+        any
     }
 
     /// Something was put on the shelf: whoever did it needs no telling of it. Returns whether that
@@ -505,6 +526,9 @@ impl SessionKeeper {
         for path in current.recent.iter().rev() {
             changed |= state.remember(path, remember_on);
         }
+        for path in current.put_in.iter().rev() {
+            changed |= state.remember_put_in(path, remember_on);
+        }
         *current = state;
         drop(current);
         *self.0.written.lock() = written;
@@ -649,11 +673,14 @@ pub(crate) fn forget_recent_folder(path: &Path, cx: &mut App) {
     );
 }
 
-/// The user changed the recent folders: written at once, and the sidebars that list them draw
-/// again.
-fn change_recent(f: impl FnOnce(&mut Vec<PathBuf>), cx: &mut App) {
+/// The user changed the recent folders, the ones things were put into with them: written at once,
+/// and the sidebars that list them draw again.
+fn change_recent(f: impl Fn(&mut Vec<PathBuf>), cx: &mut App) {
     SettingsStore::global(cx).update(cx, |s, cx| {
-        s.state.change(|st| f(&mut st.recent));
+        s.state.change(|st| {
+            f(&mut st.recent);
+            f(&mut st.put_in);
+        });
         cx.notify();
     });
     save_soon(cx);
@@ -991,16 +1018,18 @@ mod tests {
         let (_dir, _, path) = dir();
         std::fs::write(
             &path,
-            br#"{"recent": ["C:\\a"], "window": "broken", "tab_groups": [1, 2]}"#,
+            br#"{"recent": ["C:\\a"], "put_in": ["C:\\in"], "window": "broken", "tab_groups": [1, 2]}"#,
         )
         .unwrap();
         let (keeper, _) = start(&path, None);
         assert_eq!(keeper.get().recent, [p(r"C:\a")]);
+        assert_eq!(keeper.get().put_in, [p(r"C:\in")]);
         assert_eq!(keeper.get().window, None);
         keeper.remember(Path::new(r"C:\b"), true);
         keeper.save_blocking();
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("tab_groups"), "{text}");
+        assert!(text.contains("put_in"), "{text}");
         assert!(SessionState::parse(b"not json").is_none());
     }
 

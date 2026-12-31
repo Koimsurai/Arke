@@ -323,25 +323,28 @@ menu_entries! {
         entry("move_new_folder", Icon::FolderPlus, &["menu.move_to_new_folder"]) => {
             C::MoveToNewFolder => row("move_new").puts_in().takes_away(),
         }
+        entry("copy_to", Icon::Copy, &["menu.copy_to"]).row_only() => {
+            C::CopyTo(_) => plain(),
+            C::CopyToPeer => plain()
+                .label("menu.other_pane")
+                .glyph(Icon::Split)
+                .keyed("copy_to_peer"),
+        }
+        entry("move_to", Icon::ArrowRight, &["menu.move_to"]).row_only() => {
+            C::MoveTo(_) => plain().takes_away(),
+            C::MoveToPeer => plain()
+                .label("menu.other_pane")
+                .glyph(Icon::Split)
+                .keyed("move_to_peer")
+                .takes_away(),
+        }
         entry("batch_rename", Icon::Rename, &["menu.batch_rename"]) => {
             C::BatchRename => row("batch_rename").keyed("batch_rename"),
         }
-        entry("panes", Icon::Copy, &["menu.copy_to_other_pane", "menu.move_to_other_pane"])
+        entry("panes", Icon::Zip, &["menu.extract_to_other_pane", "menu.compress_to_other_pane"])
             .row_only() => {
-            C::CopyToPeer => plain().keyed("copy_to_peer"),
-            C::MoveToPeer => plain()
-                .label("menu.move_to_other_pane")
-                .glyph(Icon::Cut)
-                .keyed("move_to_peer")
-                .takes_away(),
-            C::ExtractToPeer => plain()
-                .label("menu.extract_to_other_pane")
-                .glyph(Icon::Zip)
-                .local(),
-            C::CompressToPeer => plain()
-                .label("menu.compress_to_other_pane")
-                .glyph(Icon::Zip)
-                .local(),
+            C::ExtractToPeer => plain().local(),
+            C::CompressToPeer => plain().label("menu.compress_to_other_pane").local(),
         }
         entry("new_window", Icon::External, &["menu.open_new_window"]) => {
             C::OpenInNewWindow => row("new_window").verbs(&["opennewwindow"]).local(),
@@ -471,8 +474,8 @@ mod tests {
         for key in "open open_as_folder new_tab new_folder new paste paste_shortcut undo view \
                     search_folder pin move_place move_group rename_place hide_place disconnect \
                     eject format cleanup search_network forget secure terminal extract archive \
-                    set_background import_settings move_new_folder panes new_window open_split \
-                    paste_into target open_with tags shelf cloud copy_path relative_path reveal \
+                    set_background import_settings move_new_folder copy_to move_to panes \
+                    new_window open_split paste_into target open_with tags shelf cloud copy_path relative_path reveal \
                     hash properties more_options remove_recent cut copy rename delete"
             .split_whitespace()
         {

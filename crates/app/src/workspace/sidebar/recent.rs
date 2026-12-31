@@ -135,7 +135,11 @@ fn recent_folders(places: &[Place], current: Option<&Path>, cx: &mut App) -> Vec
 
 /// What a recent folder is called: a place as the sidebar calls it (`named`), a share with its
 /// server, any other by its own name.
-fn recent_label(path: &Path, places: &[Place], named: impl Fn(&Place) -> String) -> String {
+pub(crate) fn recent_label(
+    path: &Path,
+    places: &[Place],
+    named: impl Fn(&Place) -> String,
+) -> String {
     match places.iter().find(|p| arke_core::path::same(&p.path, path)) {
         Some(place) => named(place),
         None if arke_core::net::is_share_root(path) => share_label(path),
@@ -145,7 +149,7 @@ fn recent_label(path: &Path, places: &[Place], named: impl Fn(&Place) -> String)
 
 /// The name of the folder `path` is in (`D:` for one at the top of a drive); `None` for a drive or
 /// a share, which is in none.
-fn folder_of(path: &Path) -> Option<String> {
+pub(crate) fn folder_of(path: &Path) -> Option<String> {
     let name = child_name(path.parent()?);
     let bare = name.trim_end_matches('\\');
     Some(if bare.is_empty() {

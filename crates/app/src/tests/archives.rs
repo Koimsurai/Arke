@@ -843,6 +843,8 @@ fn commands_in(entries: &[MenuEntryForTest], found: &mut Vec<MenuCommand>) {
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_menus_offer_only_what_works(cx: &mut TestAppContext) {
     use MenuCommand as C;
+
+    use crate::explorer::PutIn;
     /// Changes what is in the archive: what a folder, a file and the background have of it.
     const CHANGES: [&[MenuCommand]; 3] = [
         &[
@@ -853,7 +855,13 @@ fn the_menus_offer_only_what_works(cx: &mut TestAppContext) {
             C::NewFileIn,
             C::PasteInto,
         ],
-        &[C::Cut, C::Rename, C::Delete, C::MoveToNewFolder],
+        &[
+            C::Cut,
+            C::Rename,
+            C::Delete,
+            C::MoveToNewFolder,
+            C::MoveTo(PutIn::Choose),
+        ],
         &[C::NewFolder, C::NewTextFile, C::Paste],
     ];
     /// Takes a path on the disk.
@@ -906,7 +914,13 @@ fn the_menus_offer_only_what_works(cx: &mut TestAppContext) {
         assert!(menu(cx, None).contains(&C::ExtractAll), "the background");
         assert!(menu(cx, Some(0)).contains(&C::OpenInNewTab), "a folder");
         let found = menu(cx, Some(1));
-        for command in [C::CopyPath, C::Copy, C::Compress, C::ChooseApp] {
+        for command in [
+            C::CopyPath,
+            C::Copy,
+            C::CopyTo(PutIn::Choose),
+            C::Compress,
+            C::ChooseApp,
+        ] {
             assert!(found.contains(&command), "a file: {command:?}");
         }
     }

@@ -2638,6 +2638,24 @@ ops.same_folder:
   uk: Обидві панелі показують одну й ту саму папку
   sk: Oba panely zobrazujú ten istý priečinok
   cs: Oba panely zobrazují stejnou složku
+ops.already_there:
+  en: The items are already in that folder
+  zh-TW: "這些項目已經在那個資料夾裡"
+  zh-CN: "这些项目已经在那个文件夹里"
+  de: Die Elemente befinden sich bereits in diesem Ordner
+  es: Los elementos ya están en esa carpeta
+  pt-BR: Os itens já estão nessa pasta
+  ja: 項目は既にそのフォルダーにあります
+  ru: "Элементы уже находятся в этой папке"
+  fr: "Les éléments sont déjà dans ce dossier"
+  ko: "항목이 이미 그 폴더에 있습니다"
+  th: "รายการอยู่ในโฟลเดอร์นั้นแล้ว"
+  vi: Các mục đã nằm trong thư mục đó
+  it: Gli elementi sono già in quella cartella
+  pl: Elementy są już w tym folderze
+  uk: Елементи вже в цій папці
+  sk: Položky už sú v tomto priečinku
+  cs: Položky už v této složce jsou
 ops.paste_into_one:
   en: Select just one folder to paste into it
   zh-TW: "只選一個資料夾，才能貼進去"

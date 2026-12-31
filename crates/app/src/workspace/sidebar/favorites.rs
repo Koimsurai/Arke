@@ -731,6 +731,18 @@ pub(in crate::workspace) fn home_favorites(
     named(settings, places, settings.home_favorites(places))
 }
 
+/// Every folder among the favorites with its name and icon, as the sidebar has them: the tiles,
+/// then the list. Its files aren't in it.
+pub(crate) fn favorite_folders(
+    settings: &crate::settings::Settings,
+    places: &[Place],
+) -> Vec<(PathBuf, String, Icon)> {
+    let mut paths = settings.tiles(places);
+    let listed = settings.pinned.iter();
+    paths.extend(listed.filter(|p| !settings.is_favorite_file(p)).cloned());
+    named(settings, places, paths)
+}
+
 /// The sidebar's tiles with their names and icons, in order.
 fn tiles_of(
     settings: &crate::settings::Settings,

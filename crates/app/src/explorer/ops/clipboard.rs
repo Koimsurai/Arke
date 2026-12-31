@@ -283,6 +283,9 @@ impl Explorer {
             self.paste_data_as_file(dest, cx);
             return;
         }
+        if self.services.shell.clipboard_has_files() {
+            Self::remember_put_in(dest, cx);
+        }
         let shell = Arc::clone(&self.services.shell);
         let env = self.job_env(true, cx);
         let tx = self.events_tx.clone();

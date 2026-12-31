@@ -1802,6 +1802,7 @@ impl Explorer {
         writable: Writable,
         cx: &mut Context<Self>,
     ) -> Option<u64> {
+        Self::remember_put_in(&dest, cx);
         let touched = Some(dest.clone());
         let names: Vec<Arc<str>> = sources
             .iter()

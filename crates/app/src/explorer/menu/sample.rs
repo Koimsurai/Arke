@@ -632,9 +632,10 @@ fn extract_rows() -> [MenuEntry; 2] {
     ]
 }
 
-/// "Compress" and "Move to new folder", and the rows of a split view.
+/// "Compress", "Move to new folder", "Copy to" and "Move to", and the rows of a split view.
 fn moving_rows() -> [MenuEntry; 7] {
     use MenuCommand as C;
+    let [copy_to, move_to] = super::put_in::submenus();
     [
         item(
             lab_with("compress", t!("menu.compress", name = ZIP), ZIP),
@@ -642,9 +643,9 @@ fn moving_rows() -> [MenuEntry; 7] {
             C::Compress,
         ),
         row(C::MoveToNewFolder),
+        copy_to,
+        move_to,
         MenuEntry::Separator,
-        row(C::CopyToPeer),
-        row(C::MoveToPeer),
         row(C::ExtractToPeer),
         row(C::CompressToPeer),
     ]
@@ -685,9 +686,10 @@ fn file(search: bool) -> Vec<MenuEntry> {
         MenuEntry::Separator,
     ]);
     if search {
+        rows.extend(super::put_in::submenus());
         rows.extend([
-            row(C::CopyToPeer),
-            row(C::MoveToPeer),
+            MenuEntry::Separator,
+            row(C::ExtractToPeer),
             MenuEntry::Separator,
             row(C::GoToLinkTarget),
             row(C::OpenHitLocation),
@@ -750,8 +752,8 @@ fn several() -> Vec<MenuEntry> {
         row(C::ExtractHere),
         MenuEntry::Separator,
     ];
-    let [compress, move_new, rest @ ..] = moving_rows();
-    rows.extend([compress, move_new, row(C::BatchRename)]);
+    let [compress, move_new, copy_to, move_to, rest @ ..] = moving_rows();
+    rows.extend([compress, move_new, copy_to, move_to, row(C::BatchRename)]);
     rows.extend(rest);
     rows.extend([MenuEntry::Separator, row(C::OpenInNewWindow)]);
     closing_rows(&mut rows, true, true);

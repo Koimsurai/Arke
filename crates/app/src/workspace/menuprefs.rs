@@ -319,6 +319,7 @@ mod tests {
         let menu = [
             include_str!("../explorer/menu/build.rs"),
             include_str!("../explorer/menu/open_with.rs"),
+            include_str!("../explorer/menu/put_in.rs"),
             include_str!("../explorer/menu/tags.rs"),
             include_str!("../explorer/menu.rs"),
             // The rows of a place's menu, and the samples Settings draws.

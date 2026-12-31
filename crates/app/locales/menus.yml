@@ -1989,42 +1989,96 @@ menu.compress_to_other_pane:
   uk: Стиснути до іншої панелі
   sk: Komprimovať do druhého panela
   cs: Komprimovat do druhého panelu
-menu.copy_to_other_pane:
-  en: Copy to other pane
-  zh-TW: 複製到另一個窗格
-  zh-CN: 复制到另一个窗格
-  de: In anderen Bereich kopieren
-  es: Copiar al otro panel
-  pt-BR: Copiar para o outro painel
-  ja: もう一方のペインにコピー
-  ru: "Копировать в другую панель"
-  fr: "Copier vers l'autre volet"
-  ko: "다른 창으로 복사"
-  th: "คัดลอกไปยังอีกบานหน้าต่าง"
-  vi: Sao chép sang ngăn kia
-  it: Copia nell’altro riquadro
-  pl: Kopiuj do drugiego okienka
-  uk: Копіювати до іншої панелі
-  sk: Kopírovať do druhého panela
-  cs: Kopírovat do druhého panelu
-menu.move_to_other_pane:
-  en: Move to other pane
-  zh-TW: 移到另一個窗格
-  zh-CN: 移到另一个窗格
-  de: In anderen Bereich verschieben
-  es: Mover al otro panel
-  pt-BR: Mover para o outro painel
-  ja: もう一方のペインに移動
-  ru: "Переместить в другую панель"
-  fr: "Déplacer vers l'autre volet"
-  ko: "다른 창으로 이동"
-  th: "ย้ายไปยังอีกบานหน้าต่าง"
-  vi: Di chuyển sang ngăn kia
-  it: Sposta nell’altro riquadro
-  pl: Przenieś do drugiego okienka
-  uk: Перемістити до іншої панелі
-  sk: Presunúť do druhého panela
-  cs: Přesunout do druhého panelu
+menu.copy_to:
+  en: Copy to
+  zh-TW: 複製到
+  zh-CN: 复制到
+  de: Kopieren nach
+  es: Copiar en
+  pt-BR: Copiar para
+  ja: コピー先
+  ru: "Копировать в"
+  fr: "Copier vers"
+  ko: "복사 위치"
+  th: "คัดลอกไปยัง"
+  vi: Sao chép vào
+  it: Copia in
+  pl: Kopiuj do
+  uk: Копіювати до
+  sk: Kopírovať do
+  cs: Kopírovat do
+menu.move_to:
+  en: Move to
+  zh-TW: 移動到
+  zh-CN: 移动到
+  de: Verschieben nach
+  es: Mover a
+  pt-BR: Mover para
+  ja: 移動先
+  ru: "Переместить в"
+  fr: "Déplacer vers"
+  ko: "이동 위치"
+  th: "ย้ายไปยัง"
+  vi: Di chuyển vào
+  it: Sposta in
+  pl: Przenieś do
+  uk: Перемістити до
+  sk: Presunúť do
+  cs: Přesunout do
+menu.other_pane:
+  en: Other pane
+  zh-TW: 另一個窗格
+  zh-CN: 另一个窗格
+  de: Anderer Bereich
+  es: El otro panel
+  pt-BR: O outro painel
+  ja: もう一方のペイン
+  ru: "Другая панель"
+  fr: "L'autre volet"
+  ko: "다른 창"
+  th: "อีกบานหน้าต่าง"
+  vi: Ngăn kia
+  it: L’altro riquadro
+  pl: Drugie okienko
+  uk: Інша панель
+  sk: Druhý panel
+  cs: Druhý panel
+menu.put_in_recent:
+  en: Recently used
+  zh-TW: 最近放過的
+  zh-CN: 最近放过的
+  de: Zuletzt verwendet
+  es: Usadas recientemente
+  pt-BR: Usadas recentemente
+  ja: 最近使ったフォルダー
+  ru: "Недавно использованные"
+  fr: "Utilisés récemment"
+  ko: "최근에 사용한 폴더"
+  th: "ที่ใช้ล่าสุด"
+  vi: Dùng gần đây
+  it: Usate di recente
+  pl: Ostatnio używane
+  uk: Нещодавно використані
+  sk: Nedávno použité
+  cs: Nedávno použité
+menu.choose_folder:
+  en: Choose folder…
+  zh-TW: 選擇資料夾…
+  zh-CN: 选择文件夹…
+  de: Ordner auswählen…
+  es: Elegir carpeta…
+  pt-BR: Escolher pasta…
+  ja: フォルダーを選択…
+  ru: "Выбрать папку…"
+  fr: "Choisir un dossier…"
+  ko: "폴더 선택…"
+  th: "เลือกโฟลเดอร์…"
+  vi: Chọn thư mục…
+  it: Scegli una cartella…
+  pl: Wybierz folder…
+  uk: Вибрати папку…
+  sk: Vybrať priečinok…
+  cs: Vybrat složku…
 menu.new_text_file:
   en: New text document
   zh-TW: 新增文字文件

@@ -271,6 +271,8 @@ impl Explorer {
             C::Compress => self.start_compress(&targets, cx),
             C::MoveToNewFolder => self.move_into_new_folder(cx),
             C::BatchRename => self.batch_rename(&BatchRenameFiles, window, cx),
+            C::CopyTo(to) => self.put_in(to, false, targets, &menu.put_in, window, cx),
+            C::MoveTo(to) => self.put_in(to, true, targets, &menu.put_in, window, cx),
             C::CopyToPeer | C::MoveToPeer => self.transfer_to_peer(command == C::MoveToPeer, cx),
             C::OpenInNewWindow => {
                 // Several folders: as many windows as "Open in new tab" opens tabs.

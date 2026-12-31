@@ -261,7 +261,8 @@ mod access_tests {
 
     /// The own items each menu can show at once, by their `access.*` key. An item that never shows
     /// with another (a folder's "Add to favorites" and "Remove from favorites") is in its own
-    /// copy of the menu. "Open with <app>", the pane items and the PC search ones have no key.
+    /// copy of the menu. "Open with <app>", the pane items and the PC search ones have no key, nor
+    /// have "Copy to" and "Move to": in most languages the other rows have every letter of them.
     const BUTTONS: &[&str] = &["cut", "copy", "rename", "delete"];
 
     const MENUS: &[(&str, &str)] = &[

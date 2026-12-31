@@ -795,14 +795,15 @@ impl Explorer {
         pinned: &[String],
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if let MenuEntry::Actions(items) = entry {
-            return Self::render_action_row(
-                menu,
-                level,
-                items,
-                highlighted.then_some(menu.action),
-                cx,
-            );
+        match entry {
+            MenuEntry::Actions(items) => {
+                let lit = highlighted.then_some(menu.action);
+                return Self::render_action_row(menu, level, items, lit, cx);
+            }
+            MenuEntry::Item(item) if item.heading => {
+                return heading_row(level * LEVEL_STRIDE + ix, item.label.clone());
+            }
+            _ => {}
         }
         let Some(RowParts {
             label,
@@ -1052,6 +1053,15 @@ fn menu_a11y_items(menu: &ContextMenu) -> Vec<AnyElement> {
                         .into_any_element(),
                 );
             }
+        } else if let MenuEntry::Item(item) = entry
+            && item.heading
+        {
+            items.push(
+                div()
+                    .id(("menu-a11y-heading", ix))
+                    .a11y(gpui::Role::Heading, item.label.clone())
+                    .into_any_element(),
+            );
         } else if let Some(parts) = RowParts::of(entry) {
             items.push(
                 div()
@@ -1133,6 +1143,21 @@ impl RowParts {
             }),
         }
     }
+}
+
+/// The words over a group of rows ([`super::heading`]).
+fn heading_row(key: usize, label: SharedString) -> AnyElement {
+    div()
+        .id(("menu-heading", key))
+        .a11y(gpui::Role::Heading, label.clone())
+        .mx(theme::s_4())
+        .px(theme::s_8())
+        .py(theme::s_4())
+        .truncate()
+        .text_size(theme::fs_12())
+        .text_color(theme::text_subtle())
+        .child(label)
+        .into_any_element()
 }
 
 /// Icon or check mark on the left of a row. If any row in a level has one, the whole level reserves

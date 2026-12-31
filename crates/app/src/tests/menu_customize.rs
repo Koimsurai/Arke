@@ -403,10 +403,10 @@ fn rows_that_move_as_one_are_lifted_together(cx: &mut TestAppContext) {
         rows
     };
     let first = drawn(cx, "menu-editor entry panes");
-    let last = first + point(px(0.), first.size.height * 3.);
+    let last = first + point(px(0.), first.size.height);
     for from in [first, last] {
         let rows = lifted(cx, from);
-        assert_eq!(rows.len(), 4, "copy, move, extract and compress");
+        assert_eq!(rows.len(), 2, "extract and compress");
         assert!(rows.iter().is_sorted_by(|a, b| a.bottom() <= b.top()));
     }
     let alone = drawn(cx, "menu-editor entry copy_path");

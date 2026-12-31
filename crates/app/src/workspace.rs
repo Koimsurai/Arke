@@ -96,8 +96,8 @@ pub(crate) use report_page::{ReportDraft, ReportNote};
 pub(crate) use settings_panel::SettingsPanel;
 pub(crate) use settings_panel::{OpenSettings, flyout_switch};
 pub(crate) use sidebar::{
-    DraggedPin, leave_drive_everywhere, place_icon, reload_places_everywhere,
-    reload_remote_everywhere, root_icon,
+    DraggedPin, favorite_folders, folder_of, leave_drive_everywhere, place_icon, recent_label,
+    reload_places_everywhere, reload_remote_everywhere, root_icon,
 };
 pub(crate) use tabmove::MovedTab;
 pub(crate) use tooltips::{

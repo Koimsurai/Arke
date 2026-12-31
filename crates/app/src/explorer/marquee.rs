@@ -321,16 +321,20 @@ impl Explorer {
     /// The same for what the list scrolls by: a row, and among icons a line of tiles, or a slot
     /// of the grouped grid.
     pub(super) fn laid_out_line_height(&self) -> Pixels {
+        self.laid_out_item_height(self.line_height())
+    }
+
+    /// [`Self::laid_out_line_height`] as asked for, before the list rounds it.
+    pub(super) fn line_height(&self) -> Pixels {
         if !self.grid_active() {
-            return self.laid_out_row_height();
+            return self.row_height();
         }
         let tile = self.tile().h;
-        let grouped = self.grid_groups().is_some();
-        self.laid_out_item_height(if grouped {
+        if self.grid_groups().is_some() {
             super::groups::slot_height(tile)
         } else {
             tile
-        })
+        }
     }
 
     fn laid_out_item_height(&self, computed: Pixels) -> Pixels {

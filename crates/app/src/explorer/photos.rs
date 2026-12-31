@@ -34,6 +34,7 @@ use arke_core::Entry;
 use arke_core::filetype::{FileKind, can_read_photo_header, file_kind, maybe_video};
 use gpui::{Bounds, Context, Pixels, ScrollStrategy, SharedString, Window, point, px};
 
+use super::place::Reach;
 use super::{Explorer, IconSize, Step, ViewMode, ViewPhotos};
 use crate::folder_views::ListLook;
 use crate::theme;
@@ -56,7 +57,7 @@ pub(crate) struct PhotoWall {
     laid: RefCell<Option<Rc<Laid>>>,
     /// A scroll to an item asked for before the wall was laid out (a new view, a folder that just
     /// opened with an item to select).
-    pending_scroll: Cell<Option<(usize, ScrollStrategy)>>,
+    pending_scroll: Cell<Option<(usize, Reach)>>,
     /// That scroll only keeps the item in sight ([`Explorer::photo_keep_in_sight`]).
     pending_lenient: Cell<bool>,
     /// The timeline's run the bar showed in the last render, so scrolling to another one draws
@@ -257,6 +258,7 @@ impl Explorer {
             .as_ref()
             .filter(|l| Arc::ptr_eq(&l.list, list) && l.key == key)
         {
+            self.photo_scroll_pending(laid);
             return Rc::clone(laid);
         }
         let old = self.photos.laid.borrow_mut().take();
@@ -287,14 +289,24 @@ impl Explorer {
             handle.correct_offset(point(handle.offset().x, -top));
         }
         *self.photos.laid.borrow_mut() = Some(Rc::clone(&laid));
-        if let Some((ix, strategy)) = self.photos.pending_scroll.take() {
-            if self.photos.pending_lenient.take() {
-                self.photo_in_sight(&laid, ix);
-            } else {
-                self.photo_scroll_in(&laid, ix, strategy);
+        self.photo_scroll_pending(&laid);
+        laid
+    }
+
+    /// The scroll asked for before the wall was laid out, now that it is `laid`.
+    fn photo_scroll_pending(&self, laid: &Laid) {
+        let Some((ix, reach)) = self.photos.pending_scroll.take() else {
+            return;
+        };
+        match reach {
+            _ if self.photos.pending_lenient.take() => self.photo_in_sight(laid, ix),
+            Reach::By(strategy) => self.photo_scroll_in(laid, ix, strategy),
+            Reach::Past(past) => {
+                if let Some(cell) = laid.wall.cells.get(ix) {
+                    self.photo_scroll_within(laid, cell.y + cell.h * past);
+                }
             }
         }
-        laid
     }
 
     /// The item to keep in place when the wall is laid out again: the keyboard's (the picture
@@ -756,7 +768,7 @@ impl Explorer {
 
     /// The height the wall is seen in: the list less the timeline bar, "Similar results" under the
     /// wall while filtering, and the list's bottom padding.
-    fn photo_view_height(&self, laid: &Laid) -> f32 {
+    pub(super) fn photo_view_height(&self, laid: &Laid) -> f32 {
         let list = self.list_bounds.get().size.height;
         let height = if list > px(0.) {
             list
@@ -773,9 +785,19 @@ impl Explorer {
         if let Some(laid) = self.photo_laid() {
             self.photo_scroll_in(&laid, ix, strategy);
         } else {
-            self.photos.pending_scroll.set(Some((ix, strategy)));
-            self.photos.pending_lenient.set(false);
+            self.photo_reach(ix, Reach::By(strategy));
         }
+    }
+
+    /// Scrolls to item `ix` when the wall is laid out next.
+    pub(super) fn photo_reach(&self, ix: usize, reach: Reach) {
+        self.photos.pending_scroll.set(Some((ix, reach)));
+        self.photos.pending_lenient.set(false);
+    }
+
+    /// Whether a scroll waits for the wall to be laid out.
+    pub(super) fn photo_scroll_waits(&self) -> bool {
+        self.photos.pending_scroll.get().is_some()
     }
 
     /// Keeps item `ix` in sight after the list changed under it (the one after a deleted
@@ -787,7 +809,7 @@ impl Explorer {
         } else {
             self.photos
                 .pending_scroll
-                .set(Some((ix, ScrollStrategy::Nearest)));
+                .set(Some((ix, Reach::By(ScrollStrategy::Nearest))));
             self.photos.pending_lenient.set(true);
         }
     }
@@ -830,8 +852,13 @@ impl Explorer {
                 }
             }
         };
-        let max = (laid.wall.height - view).max(0.);
-        self.set_photo_scroll_top(target.clamp(0., max));
+        self.photo_scroll_within(laid, target);
+    }
+
+    /// Scrolls the wall down to `top`, or as far as it goes.
+    fn photo_scroll_within(&self, laid: &Laid, top: f32) {
+        let max = (laid.wall.height - self.photo_view_height(laid)).max(0.);
+        self.set_photo_scroll_top(top.clamp(0., max));
     }
 
     /// Where `step` goes on the wall; `None` when it isn't laid out for this list.
@@ -937,7 +964,7 @@ impl Explorer {
         if let Some(ix) = self.current_cursor() {
             self.photos
                 .pending_scroll
-                .set(Some((ix, ScrollStrategy::Center)));
+                .set(Some((ix, Reach::By(ScrollStrategy::Center))));
         }
         cx.notify();
     }

@@ -179,7 +179,7 @@ mod winfs;
 
 pub use entry::{Entry, EntryKind};
 pub use fs::{Fs, RealFs};
-pub use history::{History, Location, NavKind, NavPage};
+pub use history::{History, LeftAt, Location, NavKind, NavPage, ScrollAnchor};
 pub use model::{Delta, DeltaOutcome, DirModel};
 pub use search::{RootListing, SearchHit, SearchResults, SearchService};
 pub use selection::Selection;

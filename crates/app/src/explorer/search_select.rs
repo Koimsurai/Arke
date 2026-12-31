@@ -27,7 +27,7 @@ use gpui::{Context, Pixels, point, px};
 
 use super::Explorer;
 use super::groups::GridGroups;
-use super::similar::{hit_at_row, row_of_hit};
+use super::similar::row_of_hit;
 
 /// Most tabs one "Open file location in new tab" opens (#487, #695).
 pub(crate) const MAX_LOCATION_TABS: usize = 8;
@@ -79,18 +79,6 @@ impl LaidOut {
             Self::Rows(similar) => row_of_hit(ix, *similar),
             Self::Tiles(across) => ix / across,
             Self::Slots(slots) => slots.slot_of(ix),
-        }
-    }
-
-    /// The first hit in `row`. "Similar results" is no hit: the one under it.
-    fn first_from(&self, row: usize) -> usize {
-        match self {
-            Self::Rows(similar) => hit_at_row(row, *similar).unwrap_or(row),
-            Self::Tiles(across) => row * across,
-            Self::Slots(slots) => slots
-                .rows_in_slots(row, usize::MAX)
-                .next()
-                .map_or(0, |hits| hits.start),
         }
     }
 }
@@ -366,7 +354,8 @@ impl Explorer {
             LaidOut::Tiles(self.measured.grid_cols.max(1))
         };
         Some(SearchTop {
-            hit: rows.first_from(row),
+            // "Similar results" is no hit: the one under it.
+            hit: self.first_item_from(row)?,
             rows,
             top,
             row_h,

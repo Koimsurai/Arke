@@ -28,11 +28,12 @@ use std::sync::Arc;
 use arke_core::path::JoinName as _;
 use arke_core::tree::{self as core_tree, Expansion, TreeRow};
 use arke_core::{
-    DeltaOutcome, DirModel, DirService, Entry, Gen, IoEvent, ListOptions, Selection, service,
+    DeltaOutcome, DirModel, DirService, Entry, Gen, IoEvent, ListOptions, ScrollAnchor, Selection,
+    service,
 };
 use gpui::{
-    AnyElement, Context, ElementId, MouseButton, MouseDownEvent, Pixels, ScrollStrategy,
-    SharedString, Window, div, point, prelude::*, px, svg,
+    AnyElement, Context, ElementId, MouseButton, MouseDownEvent, ScrollStrategy, SharedString,
+    Window, div, point, prelude::*, svg,
 };
 
 use super::{AppEvent, Explorer, ToggleTree, ViewMode};
@@ -42,14 +43,6 @@ use crate::theme;
 
 /// The flattened entries and their rows.
 type FlatList = (Arc<Vec<Entry>>, Arc<Vec<TreeRow>>);
-
-/// Where an item sits in the viewport, to keep it there while rows above it come and go.
-#[derive(Clone, Debug)]
-pub(super) struct ScrollAnchor {
-    name: Arc<str>,
-    /// Item top minus the list's scroll top (negative when the item is partly above the top).
-    offset: Pixels,
-}
 
 /// One expanded folder.
 struct Node {
@@ -718,27 +711,11 @@ impl Explorer {
         if !self.tree_active() || (name.is_none() && !self.tree_expanding()) {
             return None;
         }
-        let view = self.view()?;
-        let row_h = self.laid_out_row_height();
-        if row_h <= px(0.) {
-            return None;
-        }
-        let top = -self.scroll.0.borrow().base_handle.offset().y;
-        let ix = if let Some(name) = name {
-            view.iter().position(|e| e.name == *name)?
-        } else {
-            // A header row (grouping) has no item: take the next item below it.
-            let first = (top / row_h).floor().max(0.);
-            // Not negative, and a row count.
-            let first = first as usize;
-            (first..first + 4).find_map(|row| self.item_at_row(row))?
+        let ix = match name {
+            Some(name) => self.view()?.iter().position(|e| e.name == *name)?,
+            None => self.top_item()?,
         };
-        let entry = view.get(ix)?;
-        let item_top = row_h * self.display_row(ix) as f32;
-        Some(ScrollAnchor {
-            name: Arc::clone(&entry.name),
-            offset: item_top - top,
-        })
+        self.anchor_of(ix)
     }
 
     /// Scrolls so the anchored item is back where [`Self::scroll_anchor`] saw it. If it's gone,
@@ -754,8 +731,7 @@ impl Explorer {
         else {
             return;
         };
-        let item_top = self.laid_out_row_height() * self.display_row(ix) as f32;
-        let top = (item_top - anchor.offset).max(px(0.));
+        let top = self.scroll_past(ix, anchor.past, self.laid_out_line_height());
         let state = self.scroll.0.borrow();
         let x = state.base_handle.offset().x;
         // The list clamps it to the end of the content when it paints.

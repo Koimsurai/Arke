@@ -335,14 +335,7 @@ impl Explorer {
         let Some(name) = self.arrival_focus.clone() else {
             return;
         };
-        let Some(model) = self.model.as_ref() else {
-            return;
-        };
-        let settled = !self.sort.uses(SortColumn::Size)
-            || (self.folder_sizes.of(&model.path)
-                && !self.folder_sizes.computing()
-                && self.folder_sizes.revision().is_some());
-        if settled {
+        if self.order_settled() {
             self.arrival_focus = None;
         }
         if self.selection.cursor_name() != Some(&name) {
@@ -352,6 +345,29 @@ impl Explorer {
         if let Some(ix) = self.cursor {
             self.scroll_to_index(ix, ScrollStrategy::Center);
         }
+    }
+
+    /// Everything the list is sorted by is known, and it is in that order: only a change in the
+    /// folder moves its items now.
+    pub(super) fn order_settled(&self) -> bool {
+        let Some(model) = self.model.as_ref() else {
+            return false;
+        };
+        let sizes = !self.sort.uses(SortColumn::Size)
+            || (self.folder_sizes.of(&model.path)
+                && !self.folder_sizes.computing()
+                && self.folder_sizes.revision().is_some());
+        let reads = [
+            SortColumn::Dimensions,
+            SortColumn::Length,
+            SortColumn::Bitrate,
+        ];
+        let read = !reads.into_iter().any(|column| self.sort.uses(column))
+            || self
+                .reads
+                .sort_revision(model.generation, model.version)
+                .is_some();
+        sizes && read && self.resort.inflight.is_none()
     }
 
     // ───────────────────────── Filter and search ─────────────────────────

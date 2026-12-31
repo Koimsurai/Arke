@@ -190,6 +190,19 @@ impl Explorer {
         }
     }
 
+    /// Another folder's list takes the list's place: it is at its start before anything scrolls it.
+    /// Columns wider than the pane stay scrolled sideways as they were.
+    pub(super) fn start_of_list(&self) {
+        let handle = self.scroll.0.borrow().base_handle.clone();
+        let mut offset = handle.offset();
+        if self.flow_active() {
+            offset.x = Pixels::ZERO;
+        } else {
+            offset.y = Pixels::ZERO;
+        }
+        handle.set_offset(offset);
+    }
+
     /// Scrolls the list back to its start (in the List view, sideways).
     pub(super) fn scroll_to_top(&self) {
         if self.flow_active() {

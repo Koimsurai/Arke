@@ -33,6 +33,7 @@ use arke_core::Entry;
 use gpui::{Bounds, Context, Pixels, ScrollStrategy, SharedString, Size, Window, px};
 
 use super::groups::ListOf;
+use super::place::Reach;
 use super::{Explorer, Step, ViewList, ViewMode};
 
 /// The narrowest cell an item takes (icon, a short name and the row's padding).
@@ -324,7 +325,7 @@ impl Flow {
 
     /// The column `x` (list coordinates, unscrolled) is in, the gap after its cell included; the
     /// first before it.
-    fn column_at(&self, x: Pixels) -> usize {
+    pub(super) fn column_at(&self, x: Pixels) -> usize {
         self.widths.column_at(x - self.left)
     }
 
@@ -373,6 +374,18 @@ impl Flow {
             whole += 1;
         }
         whole.max(1)
+    }
+
+    /// Where the list scrolls to (from `scroll`) to have item `ix` of `len` where `reach` says.
+    pub(super) fn reach(&self, ix: usize, reach: Reach, scroll: Pixels, len: usize) -> Pixels {
+        match reach {
+            Reach::By(strategy) => self.scroll_to(ix, strategy, scroll, len),
+            Reach::Past(past) => {
+                let col = self.column_of(ix);
+                (self.column_left(col) + self.pitch(col) * past)
+                    .clamp(Pixels::ZERO, self.max_scroll(len))
+            }
+        }
     }
 
     /// Where the list scrolls to (from `scroll`) to show item `ix` of `len` as `strategy` says.
@@ -656,7 +669,7 @@ pub(crate) struct FlowState {
     laid: RefCell<Option<Flow>>,
     /// An item to scroll to on the next layout, and how (the scroll needs the geometry, which a
     /// view just switched to has yet to work out).
-    pub(super) reveal: Rc<Cell<Option<(usize, ScrollStrategy)>>>,
+    pub(super) reveal: Rc<Cell<Option<(usize, Reach)>>>,
     /// The size the area that scrolls had when last drawn; `None` before it was.
     pub(super) seen: Rc<Cell<Option<Size<Pixels>>>>,
     /// The columns' widths of the list shown.
@@ -695,7 +708,7 @@ impl FlowState {
         list: &Arc<Vec<Entry>>,
         key: WidthKey,
         frame: Frame,
-        (scroll, reveal): (Pixels, Option<(usize, ScrollStrategy)>),
+        (scroll, reveal): (Pixels, Option<(usize, Reach)>),
         names: Names<M, K, E>,
     ) -> (Flow, Pixels)
     where
@@ -742,7 +755,7 @@ impl FlowState {
             let (shown, first) = loop {
                 let flow = flow_of(&kept.widths);
                 if let Some((ix, how)) = reveal {
-                    scroll = flow.scroll_to(ix, how, scroll, len);
+                    scroll = flow.reach(ix, how, scroll, len);
                 }
                 scroll = scroll.clamp(Pixels::ZERO, flow.max_scroll(len));
                 let shown = flow.shown(scroll, len);
@@ -822,7 +835,7 @@ impl Explorer {
 
     /// Scrolls to item `ix` once the List view is laid out (on the next frame).
     pub(super) fn flow_reveal(&self, ix: usize, strategy: ScrollStrategy) {
-        self.list_flow.reveal.set(Some((ix, strategy)));
+        self.list_flow.reveal.set(Some((ix, Reach::By(strategy))));
     }
 
     /// Where Left, Right, Page Up and Page Down go in the List view; `None` for the other keys,
@@ -1280,7 +1293,7 @@ mod tests {
             px((e.name.len() as f32).powf(1.5) * 2.)
         };
         let unknown = |_: &Entry| None;
-        let end = Some((len - 1, ScrollStrategy::Bottom));
+        let end = Some((len - 1, Reach::By(ScrollStrategy::Bottom)));
         let (mut flow, mut scroll) = state.lay_out(
             &list,
             key(),

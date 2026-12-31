@@ -92,7 +92,12 @@ type Rename = (
 
 impl Explorer {
     /// The photo wall: the timeline bar (when the list runs through time) over the wall itself.
-    pub(super) fn photos_list(&mut self, focused: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn photos_list(
+        &mut self,
+        focused: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let Some(list) = self.list_rows() else {
             return div().flex_1().into_any_element();
         };
@@ -103,7 +108,9 @@ impl Explorer {
         } else {
             self.measured.pane_width - layout::paper_margin()
         };
+        self.arrive(window);
         let laid = self.photo_wall(&list, width - self.tag_corner_reserve(cx));
+        self.arrived();
         let first = laid.wall.first_at(self.photo_scroll_top()).unwrap_or(0);
         if let Some(dir) = self.list_root().map(Path::to_path_buf) {
             // The headers of the whole list are read: a few reads for each picture, which over

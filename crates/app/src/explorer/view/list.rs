@@ -1143,7 +1143,13 @@ impl Explorer {
             .collect()
     }
 
-    fn grid_list(&mut self, len: usize, focused: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn grid_list(
+        &mut self,
+        len: usize,
+        focused: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         // The list's width as it was laid out last (the preview pane and the paper's margin left
         // out; the pane's width less the margin before the first layout).
         let laid_out = self.list_bounds.get().size.width;
@@ -1162,6 +1168,8 @@ impl Explorer {
         {
             self.scroll_to_index(ix, gpui::ScrollStrategy::Center);
         }
+        self.arrive(window);
+        self.arrived();
         // Grouped grid counts in cells (a header is one cell, a tile row several), see
         // explorer/groups.rs.
         let (count, item_h) = self.grid_groups().map_or_else(
@@ -1787,16 +1795,20 @@ impl Explorer {
         let len = self.list_len();
         match self.shown_view() {
             ViewMode::Photos => {
-                let wall = self.photos_list(focused, cx);
+                let wall = self.photos_list(focused, window, cx);
                 self.with_similar_below(wall, focused, cx)
             }
-            ViewMode::Icons => self.grid_list(len, focused, cx),
+            ViewMode::Icons => self.grid_list(len, focused, window, cx),
             ViewMode::List => {
                 let list = self.flow_list(len, focused, window, cx);
                 self.with_similar_below(list, focused, cx)
             }
             ViewMode::Details if self.search.mode => self.search_details_list(focused, cx),
-            ViewMode::Details | ViewMode::Columns => self.details_list(len, focused, cx),
+            ViewMode::Details | ViewMode::Columns => {
+                self.arrive(window);
+                self.arrived();
+                self.details_list(len, focused, cx)
+            }
         }
     }
 

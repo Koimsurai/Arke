@@ -27,6 +27,8 @@ struct State {
     dirs: HashMap<PathBuf, Vec<Entry>>,
     delays: HashMap<PathBuf, Duration>,
     hung: HashSet<PathBuf>,
+    /// Folders listed in parts ([`FakeFs::list_in_parts`]).
+    parts: HashMap<PathBuf, Arc<Parts>>,
     /// Watching these blocks until [`FakeFs::release`] ([`FakeFs::hang_watch`]).
     watch_hung: HashSet<PathBuf>,
     crashing: HashSet<PathBuf>,
@@ -62,6 +64,50 @@ pub struct FakeFs {
     /// File reads under way now, and the most there were at once ([`FakeFs::most_reads_at_once`]).
     reading: AtomicUsize,
     most_reading: AtomicUsize,
+}
+
+/// How many items of a folder may be listed so far.
+struct Parts {
+    open: Mutex<usize>,
+    more: Condvar,
+}
+
+impl Parts {
+    /// Waits until item `ix` may be listed. The last one that may comes so late that the listing
+    /// shows what it has with it.
+    fn wait_for(&self, ix: usize) {
+        let mut open = self.open.lock();
+        while *open <= ix {
+            self.more.wait(&mut open);
+        }
+        let last = *open == ix + 1;
+        drop(open);
+        if last {
+            std::thread::sleep(crate::service::SNAPSHOT_INTERVAL);
+        }
+    }
+
+    fn open_to(&self, items: usize) {
+        *self.open.lock() = items;
+        self.more.notify_all();
+    }
+}
+
+/// A folder that is listed as far as the test says ([`FakeFs::list_in_parts`]). All of it once this
+/// is dropped.
+pub struct ListedInParts(Arc<Parts>);
+
+impl ListedInParts {
+    /// Lists the first `items`, in the order they were inserted.
+    pub fn open_to(&self, items: usize) {
+        self.0.open_to(items);
+    }
+}
+
+impl Drop for ListedInParts {
+    fn drop(&mut self) {
+        self.0.open_to(usize::MAX);
+    }
 }
 
 /// A file read under way, counted until it is dropped.
@@ -226,6 +272,20 @@ impl FakeFs {
     /// Makes every read of `path` sleep for `delay` first.
     pub fn set_delay(&self, path: impl Into<PathBuf>, delay: Duration) {
         self.state.lock().delays.insert(path.into(), delay);
+    }
+
+    /// Makes listings of `path` from now on stop after the first `items`, like a slow drive in the
+    /// middle of a long folder, until the test lets them go on.
+    pub fn list_in_parts(&self, path: impl Into<PathBuf>, items: usize) -> ListedInParts {
+        let parts = Arc::new(Parts {
+            open: Mutex::new(items),
+            more: Condvar::new(),
+        });
+        self.state
+            .lock()
+            .parts
+            .insert(path.into(), Arc::clone(&parts));
+        ListedInParts(parts)
     }
 
     /// Makes `read_dir` on `path` block until [`Self::release`].
@@ -447,9 +507,22 @@ impl Fs for FakeFs {
             .or_default() += 1;
         self.block_on(path);
         self.check_failing(path)?;
-        let listed = self.state.lock().dirs.get(path).cloned();
+        let (listed, parts) = {
+            let state = self.state.lock();
+            (
+                state.dirs.get(path).cloned(),
+                state.parts.get(path).cloned(),
+            )
+        };
         if let Some(entries) = listed {
-            return Ok(Box::new(entries.into_iter().map(Ok)));
+            return Ok(Box::new(entries.into_iter().enumerate().map(
+                move |(ix, entry)| {
+                    if let Some(parts) = &parts {
+                        parts.wait_for(ix);
+                    }
+                    Ok(entry)
+                },
+            )));
         }
         // Listing a file fails like on Windows (ERROR_DIRECTORY).
         let is_file = self.stat(path).is_ok_and(|e| !e.is_dir_like());

@@ -20,6 +20,7 @@ use gpui::{
 };
 
 use super::super::flow::{self, Flow, Frame, Margins, Names, WidthKey};
+use super::super::place::Reach;
 use super::super::{Explorer, details, layout, tagging};
 use super::list::states_width;
 use super::list::{list_tail, scrollbar_gutter};
@@ -44,6 +45,7 @@ impl Explorer {
         // The list's own scroll handle, which the marquee, the drag's edge scrolling and the
         // sideways scrollbar read too; only its sideways offset is used here.
         let handle = self.list_scroll().0.borrow().base_handle.clone();
+        self.arrive(window);
         let asked = self.list_flow.reveal.take();
         let (flow, scroll) = self.lay_out_flow(&entries, -handle.offset().x, asked, window, cx);
         self.list_flow.set_laid(flow.clone());
@@ -55,6 +57,7 @@ impl Explorer {
                 handle.correct_offset(offset);
             }
         }
+        self.arrived();
         let shown = flow.shown(scroll, len);
         let first = shown.start * flow.rows;
         let end = (shown.end * flow.rows).min(len);
@@ -119,7 +122,7 @@ impl Explorer {
         &self,
         entries: &Arc<Vec<Entry>>,
         scroll: Pixels,
-        reveal: Option<(usize, gpui::ScrollStrategy)>,
+        reveal: Option<(usize, Reach)>,
         window: &Window,
         cx: &App,
     ) -> (Flow, Pixels) {
@@ -220,7 +223,7 @@ impl Explorer {
     fn flow_watch(
         &self,
         laid: Size<Pixels>,
-        asked: Option<(usize, gpui::ScrollStrategy)>,
+        asked: Option<(usize, Reach)>,
     ) -> impl IntoElement + use<> {
         let seen = Rc::clone(&self.list_flow.seen);
         let reveal = Rc::clone(&self.list_flow.reveal);

@@ -299,6 +299,12 @@ impl Explorer {
         // A network location was opened, so the NAS is awake and global search can refresh its
         // index.
         crate::global_search::GlobalSearch::wake(&path, cx);
+        // Before the folder on screen takes on the target's view. One already being left for
+        // somewhere else was noted then.
+        let left = match self.pending.as_ref().filter(|p| p.kind != NavKind::Refresh) {
+            Some(pending) => pending.left.clone(),
+            None => self.left_at(),
+        };
         // Before the request: the listing is sorted the way the target folder is shown.
         let folder_view = self.folder_view_on_navigate(&path, kind, cx);
         let generation = self.dir_service.navigate(
@@ -356,6 +362,7 @@ impl Explorer {
             kind,
             select,
             folder_view,
+            left,
             fresh: false,
         });
         self.typing.reset();
@@ -813,8 +820,9 @@ impl Explorer {
                 }
             }
             Location::Page(page) => {
-                let from = self.here();
-                self.history.commit(kind, from, &Location::Page(page));
+                let (from, left) = (self.here(), self.left_at());
+                self.history
+                    .commit_leaving(kind, from, left, &Location::Page(page));
                 self.page = Some(page);
                 self.rename_page = None;
                 cx.emit(ExplorerEvent::PageShown { page, kind });
@@ -845,6 +853,10 @@ impl Explorer {
             self.page
                 .map_or_else(|| Location::Folder(path.to_path_buf()), Location::Page)
         });
+        let left = self.left_at().filter(|_| {
+            let here = from.as_ref().and_then(Location::as_folder);
+            here.is_some() && here == self.current_path()
+        });
         self.page = Some(page);
         // Coming back is to the folder.
         self.rename_page = None;
@@ -854,7 +866,7 @@ impl Explorer {
         }
         let stepped = from.is_some();
         self.history
-            .commit(NavKind::New, from, &Location::Page(page));
+            .commit_leaving(NavKind::New, from, left, &Location::Page(page));
         stepped
     }
 

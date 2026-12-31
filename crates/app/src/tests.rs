@@ -139,6 +139,7 @@ mod row_marquee;
 mod row_stripes;
 mod scale;
 mod screen;
+mod scroll_place;
 mod search_columns;
 mod search_rename;
 mod search_select;

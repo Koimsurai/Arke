@@ -163,6 +163,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   backup.
 - The › before the drive in the path bar jumps to Home, Documents, any drive or a network share you
   opened; the ⌄ at its end lists the folders you visited last.
+- Back, Forward and going up to a folder show it scrolled where you left it, in every view, with the
+  folder you come from selected. A folder this tab hasn't been in shows that folder in the middle.
 - Swipe with two fingers on a touchpad to go back and forward, pinch to size the icons.
 - The mouse wheel scrolls smoothly, drawn at the refresh rate of the screen: it sets off
   with the next frame and is there in about a sixth of a second, and several notches add up. Keys,

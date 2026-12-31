@@ -16,6 +16,7 @@ use arke_core::{
 };
 use gpui::{Context, ScrollStrategy};
 
+use super::place::Arriving;
 use super::{
     AppEvent, DeltaMerge, ErrorAction, Explorer, ExplorerEvent, FailedNav, PendingNav, StartClock,
     cloud, short_path, spawn_thread,
@@ -326,6 +327,14 @@ impl Explorer {
                 timing,
                 cached,
             } if generation == current => {
+                if !complete
+                    && !cached
+                    && let Some(pending) = &self.pending
+                    && pending.generation == generation
+                    && self.holds_back(pending, &path, &entries)
+                {
+                    return;
+                }
                 if let Some(pending) = self.pending.take_if(|p| p.generation == generation) {
                     let folder_view = pending.folder_view;
                     let kind = pending.kind;
@@ -363,7 +372,7 @@ impl Explorer {
                     if let Some(view) = self.view() {
                         // A selection that came with the navigation may name entries in another
                         // case (#7): take their spelling before dropping what isn't there.
-                        if self.scroll_to_cursor.is_some() {
+                        if self.placing_selection() {
                             self.selection.adopt_case(&view);
                         }
                         self.selection.retain_existing(&view);
@@ -870,10 +879,10 @@ impl Explorer {
         action: ErrorAction,
         cx: &mut Context<Self>,
     ) {
-        let from = self.here();
+        let (from, left) = (self.here(), self.left_at());
         let to = Location::Folder(path.to_path_buf());
         let stepped = from.as_ref().is_some_and(|from| *from != to);
-        self.history.commit(NavKind::New, from, &to);
+        self.history.commit_leaving(NavKind::New, from, left, &to);
         self.page = None;
         self.model = None;
         self.selection = Selection::default();
@@ -986,9 +995,9 @@ impl Explorer {
     /// Returns whether the history recorded a step (a new folder, not back, forward or refresh).
     fn commit_navigation(&mut self, pending: PendingNav, path: &Path, sorted_by: SortSpec) -> bool {
         self.failed = None;
-        let previous = self.model.as_ref().map(|m| m.path.clone());
-        // A page over the pane (Home) is what is left, not the folder under it.
-        let from_page = self.page.is_some();
+        // Both asked while the folder left, or the page over it, is still what is shown.
+        let came_from = self.came_up_from(path);
+        let place = self.place_to_return(&pending, path).cloned();
         // Where the pane was: the page over it, else the folder.
         let from = self.here();
         let to = Location::Folder(path.to_path_buf());
@@ -998,32 +1007,31 @@ impl Explorer {
         if pending.fresh {
             self.history = History::default();
         } else {
-            self.history.commit(pending.kind, from, &to);
+            self.history
+                .commit_leaving(pending.kind, from, pending.left, &to);
             // A folder opened takes the place of the page over the pane. (The first folder
             // listed under a page that opened first, and a refresh, leave it.)
-            if pending.kind != NavKind::Refresh && previous.is_some() {
+            if pending.kind != NavKind::Refresh && self.model.is_some() {
                 self.page = None;
             }
         }
         if pending.kind != NavKind::Refresh {
-            // Going up selects the folder we came from (not from a page, Home: the folder under
-            // it was not entered from); "Open file location" selects the given item. Going up by a
-            // click in a column of the column view leaves the folder clicked the one picked.
+            // Going up selects the folder we came from; "Open file location" selects the given
+            // item.
             let mut keep = pending.select;
-            if keep.is_empty()
-                && !self.has_level_pick()
-                && let Some(came_from) = previous
-                    .as_deref()
-                    .filter(|_| !from_page)
-                    .and_then(|prev| child_toward(path, prev))
-            {
-                keep.push(came_from);
+            if keep.is_empty() {
+                keep.extend(came_from);
             }
+            // The list of the folder left was at another place, which isn't one in this.
+            self.start_of_list();
             self.scroll_to_top();
-            // The folder we came from goes to the middle, as in Explorer.
+            // It goes to the middle, unless the list goes back to where it was left (`place.rs`).
+            // Explorer does neither: there the folder we came from ends up at the bottom edge.
             self.scroll_to_cursor = (!keep.is_empty()).then_some(ScrollStrategy::Center);
             self.selection = Selection::default();
-            self.arrival_focus = keep.first().cloned();
+            self.arrival_focus = keep.first().filter(|_| place.is_none()).cloned();
+            let going_up = pending.kind == NavKind::New;
+            self.arriving = place.map(|place| Arriving::new(place, going_up));
             if !keep.is_empty() {
                 let first = Arc::clone(&keep[0]);
                 self.selection.select_names(keep);
@@ -1038,6 +1046,7 @@ impl Explorer {
             let keep = pending.select;
             let first = Arc::clone(&keep[0]);
             self.scroll_to_cursor = Some(ScrollStrategy::Center);
+            self.arriving = None;
             self.selection = Selection::default();
             self.selection.select_names(keep);
             self.selection.set_cursor_name(Some(first));
@@ -1054,6 +1063,11 @@ impl Explorer {
         stepped
     }
 
+    /// The items a navigation selects are still to be found in the list.
+    const fn placing_selection(&self) -> bool {
+        self.scroll_to_cursor.is_some() || self.arriving.is_some()
+    }
+
     /// Restores the cursor by name after the contents or filter change.
     pub(super) fn resolve_cursor(&mut self) {
         let Some(view) = self.view() else {
@@ -1063,10 +1077,7 @@ impl Explorer {
         self.cursor = self.selection.cursor_index(&view, self.cursor);
         // Still placing a selection that came with a navigation: its names may come from a path in
         // another case than the folder's entries (#7).
-        if self.cursor.is_none()
-            && self.scroll_to_cursor.is_some()
-            && self.selection.adopt_case(&view)
-        {
+        if self.cursor.is_none() && self.placing_selection() && self.selection.adopt_case(&view) {
             self.cursor = self.selection.cursor_index(&view, None);
         }
         if let Some(strategy) = self.scroll_to_cursor
@@ -1081,7 +1092,7 @@ impl Explorer {
 /// The item in `dir` on the way to `inner`: going up or back to any ancestor selects the folder
 /// you came from, as in File Explorer (#7). Paths compare ignoring case, like Windows does. Out of
 /// an archive it is the archive file.
-fn child_toward(dir: &Path, inner: &Path) -> Option<Arc<str>> {
+pub(super) fn child_toward(dir: &Path, inner: &Path) -> Option<Arc<str>> {
     if inner.parent() == Some(dir) {
         return inner
             .file_name()

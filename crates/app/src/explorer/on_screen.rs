@@ -88,6 +88,7 @@ impl Explorer {
     /// the next search.
     pub(super) fn pick_look(&mut self, look: ListLook, cx: &mut Context<Self>) {
         if !self.search.mode {
+            self.arriving = None;
             self.set_icon_size(look.icons);
             self.set_view_mode(look.view, cx);
             self.remember_folder_view(cx);
@@ -114,6 +115,12 @@ impl Explorer {
         self.photos_view_changed();
         self.rename_view_changed(cx);
         self.icons.recenter |= now == ViewMode::Icons;
+        // The folder's own view came in once it was on screen: its place is found again in that.
+        if !self.search.mode
+            && let Some(arriving) = &mut self.arriving
+        {
+            arriving.anew();
+        }
         if let Some(ix) = self.current_cursor() {
             self.scroll_to_index(ix, ScrollStrategy::Center);
         } else if now != was {
@@ -242,6 +249,7 @@ impl Explorer {
         if !self.search.mode {
             // Where the folder was about to be scrolled to no longer matters.
             self.scroll_to_cursor = None;
+            self.arriving = None;
         }
         Some(change(self.chosen_mut(), &rows))
     }

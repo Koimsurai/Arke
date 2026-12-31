@@ -128,6 +128,8 @@ own items:
 - `explorer/on_screen.rs`: the items a tab's list shows, a folder's or a search's, with their
   selection, cursor and scrolling. Each of the two keeps its own; what is done to them asks here
   and never which of the two it is.
+- `explorer/place.rs`: where a list is scrolled to, told by the item at its top
+  (`arke_core::ScrollAnchor`), in every view; Back, Forward and the tree's rows return to it.
 - `explorer/step.rs`: `bind_steps` and `on_steps`, the arrows and the like alone, with Shift and
   with Ctrl, and `Lines`, the item each goes to.
 - `explorer/marquee.rs`: `MarqueeList`, the rectangle: a list says where it lies, and what the

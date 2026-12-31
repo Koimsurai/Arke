@@ -88,6 +88,7 @@ mod paste_data;
 mod path_bar;
 mod path_edit;
 pub(crate) mod photos;
+mod place;
 mod point;
 pub(crate) use point::{HoverPick, PointList, stays_picked};
 mod preview;
@@ -992,6 +993,8 @@ struct PendingNav {
     select: Vec<Arc<str>>,
     /// Per-folder view state to save or put back when this finishes.
     folder_view: folder_view::PendingView,
+    /// Where the list of the folder left was, for going back to it.
+    left: Option<arke_core::LeftAt>,
     /// Arriving starts the history over (the drive the folder was on is gone).
     fresh: bool,
 }
@@ -1177,6 +1180,8 @@ pub(crate) struct Explorer {
     /// The item a navigation selected (the folder we came from) while folder sizes may still
     /// re-sort the list under it: each re-sort scrolls it back into view (#161).
     arrival_focus: Option<Arc<str>>,
+    /// The list of the folder just opened goes back to where it was left (`place.rs`).
+    arriving: Option<place::Arriving>,
     scroll: UniformListScrollHandle,
     list_focus: FocusHandle,
     /// The path bar: its text box, folder menus and autocomplete (`path_bar.rs` keeps it).
@@ -1677,6 +1682,7 @@ impl Explorer {
             cursor: None,
             scroll_to_cursor: None,
             arrival_focus: None,
+            arriving: None,
             scroll: UniformListScrollHandle::new(),
             list_focus,
             path_bar: path_bar::PathBar::new(path_input),

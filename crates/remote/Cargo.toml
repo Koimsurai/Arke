@@ -30,7 +30,7 @@ flume.workspace = true
 # the rsa crate, whose timing leak (RUSTSEC-2023-0071) is fixed since 0.10.0, the oldest version
 # russh takes. RSA key files are still signed with through ring (`rsa_key.rs`), which comes with
 # russh.
-russh = { version = "0.65", default-features = false, features = ["ring", "flate2", "rsa"] }
+russh = { version = "0.67", default-features = false, features = ["ring", "flate2", "rsa"] }
 ring = "0.17"
 num-bigint = "0.5"
 russh-sftp = "3"

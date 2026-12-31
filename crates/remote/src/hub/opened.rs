@@ -123,6 +123,8 @@ pub enum Wake {
     Server(String),
     /// All of them.
     All,
+    /// None in particular: the notice that one was saved may not have come.
+    Missed,
 }
 
 /// The files opened from servers whose copies are on this PC.
@@ -169,6 +171,15 @@ impl Opened {
     pub fn wake(&self, which: Wake) {
         if let Some(sender) = self.sender.get() {
             sender(which);
+        }
+    }
+
+    /// [`Wake::Missed`], when there are copies as far as is known. Touches no disk and waits for
+    /// nothing.
+    pub fn look_again(&self) {
+        let any = |copies: &Vec<OpenedCopy>| !copies.is_empty();
+        if (self.copies.try_lock()).is_some_and(|copies| copies.as_ref().is_some_and(any)) {
+            self.wake(Wake::Missed);
         }
     }
 

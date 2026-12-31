@@ -61,9 +61,13 @@ enum Work {
 
 /// Looks after the files opened from servers from now on, once per app. Touches no disk here, and
 /// no server until there is something to send.
+///
+/// Called whenever a window of Arke is activated: from the second time on the copies are looked at
+/// once, in case a notice of the system about one didn't come.
 pub(crate) fn start(services: &Services, cx: &App) {
     let remotes = &services.remotes;
     if remotes.opened().is_watched() {
+        remotes.opened().look_again();
         return;
     }
     let (tell, news) = flume::unbounded();
@@ -187,7 +191,7 @@ impl Keeper {
     fn take(&mut self, news: News) {
         let opened = self.remotes.opened();
         match news {
-            News::Changed => {}
+            News::Changed | News::Wake(Wake::Missed) => {}
             News::Ended(local) => {
                 self.sending.remove(&local);
             }

@@ -282,6 +282,37 @@ fn saving_in_the_program_is_enough(cx: &mut TestAppContext) {
     view.update(cx, |v, _| assert_eq!(v.error, None));
 }
 
+/// A save the system said nothing about is found when the user comes back to a window of Arke's.
+#[gpui::test]
+fn a_save_nobody_told_of_is_sent_on_the_way_back(cx: &mut TestAppContext) {
+    let world = World::new();
+    let server = Server::sftp(world.folder("server"), &world.remotes);
+    server.write("a.txt", "old");
+    let (_, _, cx) = world.window(cx, &server.url.to_path());
+    // Its notices are the test's own: none comes for a file on the disk.
+    let services = Services {
+        fs: FakeFs::new(),
+        shell: Arc::new(world.system()),
+        remotes: Arc::clone(&world.remotes),
+    };
+    cx.update(|_, cx| {
+        crate::finish_first::init(services.clone(), cx);
+        crate::save_back::start(&services, cx);
+    });
+    let url = server.url.join("a.txt");
+    let remotes = Arc::clone(&world.remotes);
+    let opening = std::thread::spawn(move || remotes.open_copy(&url, u64::MAX).unwrap());
+    let local = opening.join().unwrap();
+    // The thread has looked at it as it was opened, and waits.
+    std::thread::sleep(Duration::from_millis(500));
+    std::fs::write(&local, "saved").unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    cx.run_until_parked();
+    assert_eq!(server.holds(), files(&[("a.txt", "old")]));
+    cx.update(|_, cx| crate::save_back::start(&services, cx));
+    wait_for_files(cx, &server, &[("a.txt", "saved")]);
+}
+
 /// Changed on the server meanwhile: the window asks, and does as told.
 #[gpui::test]
 fn a_file_changed_on_the_server_is_asked_about(cx: &mut TestAppContext) {

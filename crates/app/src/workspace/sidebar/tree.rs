@@ -710,6 +710,7 @@ impl Sidebar {
             // F6 lands here when the current folder's own row isn't shown.
             self.keys.note_ancestor(path.components().count(), &key);
         }
+        let called = self.keys.name_of_row(&label);
         // Under a group's title it is one deeper, though not indented for it.
         let level = depth + self.keys.nest.get();
         let row = div()
@@ -836,7 +837,7 @@ impl Sidebar {
             here,
             move || {
                 let expands = (!leaf).then_some(expanded);
-                tree_nav(at, (depth, level), favorite, expands)
+                tree_nav(at, called, (depth, level), favorite, expands)
             },
             self.workspace.clone(),
         );
@@ -1026,6 +1027,7 @@ impl Sidebar {
         let expands = (!self.tree.is_leaf(&path)).then_some(false);
         Some(tree_nav(
             path,
+            Some(run.name(ix)),
             (run.depth, run.level),
             run.favorite,
             expands,
@@ -1111,6 +1113,7 @@ impl Sidebar {
             at,
         } = row;
         let level = self.keys.nest.get();
+        let called = self.keys.name_of_row(&label);
         let shared: Rc<Path> = Rc::from(path);
         let (open, middle, menu_path) =
             (Rc::clone(&shared), Rc::clone(&shared), Rc::clone(&shared));
@@ -1177,9 +1180,9 @@ impl Sidebar {
             key,
             false,
             move || {
-                let open = Rc::clone(&shared);
-                let menu = shared;
+                let (open, menu) = (Rc::clone(&shared), shared);
                 NavRow {
+                    name: called,
                     depth: level + 1,
                     expanded: None,
                     open: Rc::new(move |this, window, cx| {
@@ -1408,17 +1411,19 @@ impl Sidebar {
     }
 }
 
-/// What the row of the folder `path` does, for the keyboard and screen readers. `depth`: how far in
-/// it is drawn, and how deep it is counting the group it is in. `expands`: whether it is open,
-/// `None` for one without subfolders.
+/// What the row of the folder `path`, called `name`, does, for the keyboard and screen readers.
+/// `depth`: how far in it is drawn, and how deep it is counting the group it is in. `expands`:
+/// whether it is open, `None` for one without subfolders.
 fn tree_nav(
     path: Rc<Path>,
+    name: Option<SharedString>,
     (depth, level): (usize, usize),
     favorite: bool,
     expands: Option<bool>,
 ) -> NavRow {
     let (open, menu) = (Rc::clone(&path), Rc::clone(&path));
     NavRow {
+        name,
         depth: level + 1,
         expanded: expands,
         open: Rc::new(move |this, window, cx| {

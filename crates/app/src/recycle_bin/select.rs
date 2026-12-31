@@ -199,7 +199,7 @@ impl TypedList for RecycleBin {
         }
     }
 
-    fn beep(&self) {
+    fn beep(&self, _: &gpui::App) {
         self.shell.beep();
     }
 }

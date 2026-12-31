@@ -524,6 +524,10 @@ pub(crate) struct Sidebar {
     pub(super) peek: super::rail::Peek,
     /// The sidebar has the keyboard (F6, `sidebar_keys`).
     pub(super) focus: gpui::FocusHandle,
+    /// The name being typed there, which the keyboard goes to.
+    pub(super) typing: crate::explorer::ListTyping,
+    /// The rows of the names that were looked through for it.
+    pub(super) typed_rows: Vec<SharedString>,
     /// Where dragged folders would be added to the sidebar, as of this frame (`pindrop.rs` keeps
     /// it).
     pub(super) pin_target: pindrop::PinTarget,
@@ -669,6 +673,8 @@ impl Sidebar {
             tree: Tree::default(),
             peek: super::rail::Peek::default(),
             focus,
+            typing: crate::explorer::ListTyping::default(),
+            typed_rows: Vec::new(),
             pin_target: pindrop::PinTarget::default(),
             places_divider: None,
             favorite_drag: super::tabdrag::FavoriteDrag::default(),

@@ -67,6 +67,16 @@ impl Run {
         tree_key(self.favorite, self.depth, &self.list[ix])
     }
 
+    /// What the row `ix` is called.
+    pub(in crate::workspace) fn name(&self, ix: usize) -> SharedString {
+        child_name(&self.list[ix]).into()
+    }
+
+    /// Every row, drawn or not.
+    pub(in crate::workspace) fn rows(&self) -> Vec<usize> {
+        self.range.clone().collect()
+    }
+
     /// The row `key` stands for, if it is one of these.
     pub(in crate::workspace) fn find(&self, key: &str) -> Option<usize> {
         let (favorite, depth, path) = parse_tree_key(key)?;

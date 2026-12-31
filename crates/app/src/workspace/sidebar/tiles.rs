@@ -245,6 +245,7 @@ impl Sidebar {
                 .into_any_element(),
         };
         let workspace = self.workspace.clone();
+        let called = self.keys.name_of_row(&label);
         let dragged = DraggedPin {
             path: path.to_path_buf(),
             label: label.clone().into(),
@@ -349,6 +350,7 @@ impl Sidebar {
             SharedString::from(format!("tile-{}", path.display())),
             here,
             move || NavRow {
+                name: called,
                 depth: 1,
                 expanded: None,
                 open: Rc::new(move |this, window, cx| {

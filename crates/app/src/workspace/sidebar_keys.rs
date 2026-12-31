@@ -10,7 +10,8 @@
 //! Bin, section headings, the folder tree): Right expands or steps into a folder, Left collapses
 //! it or goes up to its parent, Enter or Space opens it (the keyboard then goes to the list, as
 //! after a click) and Escape goes back to the list. The row under the cursor is reported to
-//! screen readers as the focused item. On the Shelf's items Space selects instead, Shift with the
+//! screen readers as the focused item. Typing a name goes to its row, as in a list of files
+//! (`explorer/typing.rs`). On the Shelf's items Space selects instead, Shift with the
 //! arrows and Ctrl+A select more, and Delete takes them off the Shelf (`shelf_view/card.rs`).
 //!
 //! The sidebar takes the keyboard only through F6 and a click on one of the Shelf's items: it
@@ -26,7 +27,9 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
+use arke_core::{Entry, EntryKind};
 use gpui::{
     Bounds, Context, Div, Pixels, SharedString, Stateful, Window, actions, canvas, div, prelude::*,
 };
@@ -34,6 +37,7 @@ use gpui::{
 use super::Workspace;
 use super::sidebar::{RESTART_ROW, Run};
 use crate::a11y::A11yExt as _;
+use crate::explorer::{ListTyping, TypedList, typed_text};
 use crate::key_reorder::KeyMove;
 use crate::keynav::step_around;
 use crate::settings::{PinSlot, SettingsStore};
@@ -120,6 +124,8 @@ type DrawnAt = Rc<Cell<Option<Bounds<Pixels>>>>;
 /// What a sidebar row does, for the keyboard and screen readers.
 #[derive(Clone)]
 pub(super) struct NavRow {
+    /// What it is called, for typing to it; `None` where typing doesn't go.
+    pub(super) name: Option<SharedString>,
     /// Nesting: 0 for section headings, more for what is under them (Left goes up to the row
     /// before it with less).
     pub(super) depth: usize,
@@ -240,9 +246,19 @@ impl SidebarKeys {
         self.reveal.set(true);
     }
 
+    /// Whether the rows being drawn are noted: only while something asks for them.
+    fn notes_rows(&self) -> bool {
+        self.focused.get() || crate::a11y::active()
+    }
+
+    /// `label` as a [`NavRow`]'s name, while the rows are noted.
+    pub(super) fn name_of_row(&self, label: &str) -> Option<SharedString> {
+        self.notes_rows().then(|| label.to_owned().into())
+    }
+
     /// Notes a run of folders drawn this frame, while the rows are noted (`Sidebar::nav_row`).
     pub(super) fn add_run(&self, run: &Rc<Run>) {
-        if self.focused.get() || crate::a11y::active() {
+        if self.notes_rows() {
             self.runs.borrow_mut().push(Rc::clone(run));
         }
     }
@@ -252,24 +268,53 @@ impl SidebarKeys {
         (self.runs.borrow().iter()).find_map(|run| Some((Rc::clone(run), run.find(key)?)))
     }
 
-    /// Rows with their depth in the order they were drawn: top to bottom, then left to right. Rows
-    /// not drawn yet come last, in no particular order. Of the rows out of view in a run, only the
-    /// ones a key can go to are here.
+    /// Rows with their depth in the order they were drawn. Of the rows out of view in a run, only
+    /// the ones a key can go to are here.
     fn ordered(&self) -> Vec<(SharedString, usize)> {
+        let cursor = (self.cursor.borrow().as_ref()).and_then(|key| self.in_run(key));
+        self.in_order(
+            |row| row.depth,
+            |run| {
+                let at = (cursor.as_ref()).and_then(|(on, ix)| Rc::ptr_eq(on, run).then_some(*ix));
+                run.reachable(at)
+            },
+            |run, _| run.nav_depth(),
+        )
+    }
+
+    /// Every row typing goes to with its name, in the same order, the rows out of view too.
+    fn named(&self) -> Vec<(SharedString, SharedString)> {
+        self.in_order(
+            |row| row.name.clone(),
+            |run| run.rows(),
+            |run, ix| Some(run.name(ix)),
+        )
+        .into_iter()
+        .filter_map(|(key, name)| Some((key, name?)))
+        .collect()
+    }
+
+    /// The rows in the order they were drawn: top to bottom, then left to right. Rows not drawn yet
+    /// come last, in no particular order. `of_row` says what is wanted of a row; `of_run` which rows
+    /// of a run are wanted, and `in_run` the same of one of those that isn't drawn.
+    fn in_order<T>(
+        &self,
+        of_row: impl Fn(&NavRow) -> T,
+        of_run: impl Fn(&Rc<Run>) -> Vec<usize>,
+        in_run: impl Fn(&Run, usize) -> T,
+    ) -> Vec<(SharedString, T)> {
         let rows = self.rows.borrow();
         let mut out: Vec<_> = rows
             .iter()
             // The Shelf's list makes its first row to measure it, also when it is scrolled away.
             .filter(|(key, (_, at, _))| at.get().is_some() || !super::shelf_view::is_item(key))
-            .map(|(key, (row, at, part))| (key.clone(), row.depth, at.get(), *part))
+            .map(|(key, (row, at, part))| (key.clone(), of_row(row), at.get(), *part))
             .collect();
-        let cursor = (self.cursor.borrow().as_ref()).and_then(|key| self.in_run(key));
         for run in self.runs.borrow().iter() {
-            let at = (cursor.as_ref()).and_then(|(on, ix)| Rc::ptr_eq(on, run).then_some(*ix));
-            for ix in run.reachable(at) {
+            for ix in of_run(run) {
                 let key = run.key(ix);
                 if !rows.contains_key(&key) {
-                    out.push((key, run.nav_depth(), run.bounds(ix), run.part()));
+                    out.push((key, in_run(run, ix), run.bounds(ix), run.part()));
                 }
             }
         }
@@ -287,7 +332,7 @@ impl SidebarKeys {
             })
         });
         (out.into_iter())
-            .map(|(key, depth, ..)| (key, depth))
+            .map(|(key, wanted, ..)| (key, wanted))
             .collect()
     }
 
@@ -824,7 +869,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.toggle_shelf_item(cx) {
+        // Part of the name being typed, as in a list of files.
+        if self.sidebar.read(cx).typing.under_way() {
+            let held = window.key_event_is_held();
+            self.sidebar.update(cx, |s, cx| s.type_ahead(" ", held, cx));
+        } else if !self.toggle_shelf_item(cx) {
             self.sidebar_open(&SidebarOpen, window, cx);
         }
     }
@@ -1195,10 +1244,10 @@ impl super::sidebar::Sidebar {
                 clicked.set(true);
             }
         });
-        let focused = keys.focused.get();
-        if !focused && !crate::a11y::active() {
+        if !keys.notes_rows() {
             return el;
         }
+        let focused = keys.focused.get();
         let row = row();
         let open = Rc::clone(&row.open);
         let expand_ws = ws.clone();
@@ -1223,6 +1272,70 @@ impl super::sidebar::Sidebar {
                 .absolute()
                 .size_full(),
         )
-        .when(cursor, |d| mark(d.aria_active_descendant()))
+        .when(cursor, |d| {
+            mark(d.aria_active_descendant()).child(self.typing.cursor_probe())
+        })
+    }
+
+    /// A key no shortcut of the sidebar's took: a letter of a name. Not one in a box in it (a
+    /// rename).
+    pub(super) fn on_key_down(
+        &mut self,
+        event: &gpui::KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.focus.is_focused(window)
+            && let Some(text) = typed_text(event)
+        {
+            self.key_typed(text, event.is_held, cx);
+        }
+    }
+}
+
+/// Typing goes to the row with the name, in the order the arrow keys go: File Explorer's
+/// navigation pane does the same.
+impl TypedList for super::sidebar::Sidebar {
+    fn typing(&self) -> &ListTyping {
+        &self.typing
+    }
+
+    fn typing_mut(&mut self) -> &mut ListTyping {
+        &mut self.typing
+    }
+
+    fn keyboard(&self) -> &gpui::FocusHandle {
+        &self.focus
+    }
+
+    fn takes_typing(&self) -> bool {
+        self.keys.focused.get()
+    }
+
+    fn typed_among(&mut self) -> Option<(Arc<Vec<Entry>>, Option<usize>)> {
+        let (keys, names): (Vec<_>, Vec<_>) = self.keys.named().into_iter().unzip();
+        let cursor = (self.keys.cursor.borrow().as_ref())
+            .and_then(|on| keys.iter().position(|key| key == on));
+        self.typed_rows = keys;
+        let names = (names.iter())
+            .map(|name| Entry::new(name.as_ref(), EntryKind::Dir, 0, None, 0))
+            .collect();
+        Some((Arc::new(names), cursor))
+    }
+
+    fn go_to_typed(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if let Some(key) = self.typed_rows.get(ix) {
+            self.keys.go_to(key.clone());
+            cx.notify();
+        }
+    }
+
+    /// Nothing: Space is the sidebar's own key ([`SidebarToggle`]).
+    fn select_with_space(&mut self, _: &mut Context<Self>) {}
+
+    fn beep(&self, cx: &gpui::App) {
+        if let Some(view) = &self.props.view {
+            view.read(cx).services.shell.beep();
+        }
     }
 }

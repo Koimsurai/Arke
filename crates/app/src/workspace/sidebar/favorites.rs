@@ -596,6 +596,7 @@ impl Sidebar {
             gpui::SharedString::from("recycle"),
             open,
             move || super::super::sidebar_keys::NavRow {
+                name: Some(t!("recycle.title").into_owned().into()),
                 depth: 0,
                 expanded: None,
                 open: std::rc::Rc::new(|this, window, cx| this.open_recycle(false, window, cx)),

@@ -259,7 +259,9 @@ const fn section_icon(section: SidebarSection) -> Icon {
 /// What a heading does for the keyboard and screen readers: Enter collapses or expands it,
 /// Shift+F10 opens its menu and Shift+Alt with Up or Down moves its section (R-2).
 fn heading_row(section: SidebarSection, collapsed: bool) -> NavRow {
+    let item = Item::of_section(section);
     NavRow {
+        name: Some(item.name().into_owned().into()),
         depth: 0,
         expanded: Some(!collapsed),
         open: Rc::new(move |this, _, cx| this.toggle_section(section, cx)),
@@ -270,7 +272,7 @@ fn heading_row(section: SidebarSection, collapsed: bool) -> NavRow {
         })),
         menu: Some(Rc::new(move |_, cx| section_menu(section, cx))),
         pin: None,
-        section: Some(Item::of_section(section)),
+        section: Some(item),
     }
 }
 

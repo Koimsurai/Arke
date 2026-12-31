@@ -590,6 +590,8 @@ impl Sidebar {
             item_key(&name),
             false,
             move || NavRow {
+                // The Shelf has a selection of its own, and only its items in view are here.
+                name: None,
                 depth: 1,
                 expanded: None,
                 open: Rc::new(move |this, window, cx| this.open_from_shelf(&open, window, cx)),

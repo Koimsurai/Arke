@@ -98,6 +98,7 @@ fn group_menu(name: &str) -> Vec<SidebarRow> {
 fn title_row(name: &SharedString, folded: bool) -> NavRow {
     let (open, expand, menu) = (name.clone(), name.clone(), name.clone());
     NavRow {
+        name: Some(name.clone()),
         depth: 1,
         expanded: Some(!folded),
         open: Rc::new(move |this, _, cx| this.toggle_group(&open, cx)),

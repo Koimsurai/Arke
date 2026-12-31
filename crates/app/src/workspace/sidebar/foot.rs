@@ -208,6 +208,8 @@ impl Sidebar {
             move || {
                 let (expanded, expand) = fold.unzip();
                 NavRow {
+                    // An icon: no name shows.
+                    name: None,
                     depth: 0,
                     expanded,
                     open,
@@ -416,6 +418,8 @@ impl Sidebar {
             .font_weight(weight)
             .into_div();
         let row = || NavRow {
+            // Something to do, not a place to go to.
+            name: None,
             depth: 0,
             expanded: None,
             open: Rc::new(|_, _, cx| crate::update_quiet::restart_now(cx)),

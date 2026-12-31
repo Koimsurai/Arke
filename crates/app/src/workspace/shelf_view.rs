@@ -455,6 +455,7 @@ impl Sidebar {
             SHELF_ROW.into(),
             false,
             || NavRow {
+                name: Some(t!("shelf.title").into_owned().into()),
                 depth: 0,
                 expanded: Some(open),
                 open: Rc::new(|this, _, cx| this.toggle_shelf(cx)),

@@ -20,6 +20,7 @@ use super::sections::{section_id, section_label, section_rule};
 use super::tabs::tab_layout_button;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::explorer::TypedList as _;
 use crate::explorer::drop_policy::Target as DropTarget;
 use crate::layout::Item;
 use crate::settings::{SettingsStore, SidebarSection};
@@ -571,6 +572,8 @@ impl Sidebar {
             SharedString::from("section-tabs-header"),
             false,
             || NavRow {
+                // It says the tabs' name or a workspace's, and neither is a place to go to.
+                name: None,
                 depth: 0,
                 expanded: None,
                 // The saved workspaces; without any, nothing: the tabs are the rows under it,
@@ -590,16 +593,23 @@ impl Sidebar {
         .into_any_element()
     }
 
+    /// The places and the tabs, and over them what an input method composes while the keyboard is
+    /// here.
+    pub(in crate::workspace) fn render_places_and_tabs(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let typing = self.render_typing(self.keys.focused.get(), cx);
+        self.places_and_tabs(cx).children(typing)
+    }
+
     /// The places, then the tabs with their heading (with tabs in the sidebar), in the order the
     /// sections were arranged ([`SectionRuns`]).
     #[expect(
         clippy::too_many_lines,
         reason = "the places, then the tabs with their heading, read top to bottom"
     )]
-    pub(in crate::workspace) fn render_places_and_tabs(
-        &self,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    fn places_and_tabs(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let Some(view) = self.props.view.clone() else {
             return div().id("sidebar");
         };
@@ -717,6 +727,8 @@ impl Sidebar {
             .on_action(self.on_window(Workspace::sidebar_move_later))
             .on_action(self.on_window(Workspace::sidebar_move_first))
             .on_action(self.on_window(Workspace::sidebar_move_last))
+            // Typing goes to a place by its name (#1061), with an input method too.
+            .on_key_down(cx.listener(Self::on_key_down))
             .a11y_announce(|| self.keys.said())
             .relative()
             .children(self.pin_out_watch(cx))

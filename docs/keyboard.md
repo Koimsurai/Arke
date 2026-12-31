@@ -49,7 +49,7 @@ Moving and selecting:
 | Ctrl+A | Select all. In Quick Look on text, a document or a PDF: all of its text, which Ctrl+C then copies |
 | Ctrl+numpad plus | Size every column of the Details view to fit its content, in the Recycle Bin too |
 | Ctrl+Space or Ctrl+Alt+Space | Add or remove the item under the cursor from the selection. Use Ctrl+Alt+Space where Ctrl+Space turns a Chinese input method on and off |
-| Type letters | Jump to the next item whose name starts with what you typed (type-to-jump). When no name does, Windows' default sound plays. Space is part of the name while you are typing. With a Chinese, Japanese or Korean input method, the jump comes when you commit what you composed; the composition shows in a small box under the selected item |
+| Type letters | Jump to the next item whose name starts with what you typed, or, when none does, has it further in (type-to-jump). When no name has it, Windows' default sound plays. Space is part of the name while you are typing. With a Chinese, Japanese or Korean input method, the jump comes when you commit what you composed; the composition shows in a small box under the selected item |
 | Esc | Close Quick look if it is open, otherwise clear the filter, otherwise clear the selection |
 
 Opening and navigating:
@@ -162,6 +162,7 @@ screen reader announces the row under it.
 | Home, End | First or last row |
 | Right | Expand a folder or a group of favorites, or step into it when it is already expanded |
 | Left | Collapse a folder or a group, or go up to its parent |
+| Type letters | Jump to the next row whose name starts with what you typed, or else has it further in, as in the file list. Space is part of the name while you are typing |
 | Enter or Space | Open the row; the keyboard then goes to the file list. On a group's title: fold or open the group |
 | F2 | Rename the favorite, the group of favorites, the drive or the network place |
 | Shift+F10 or the Menu key | The row's menu, the one its right click opens |
@@ -225,7 +226,7 @@ below the menu, and what comes of each action.
 | Keys | Action |
 | --- | --- |
 | Up, Down, Tab, Shift+Tab | Previous or next row: "Check for updates", the branches, "New branch…", Pull, Push and Sync |
-| Type letters | Jump to the next branch whose name starts with them |
+| Type letters | Jump to the next branch whose name starts with them, or else has them further in |
 | Enter or Space | Switch to the branch, or do what the row says |
 | Delete | Delete the branch |
 | Esc | Close the name field of a new branch, otherwise go back to the file list |
@@ -402,7 +403,7 @@ Sections that expand and dropdowns open with Enter, or with the screen reader's 
 | Down, Enter | From the page's search box, into the list (Recycle Bin) |
 | Up, Down, Page Up, Page Down, Home, End | Move through the items (Recycle Bin); Left and Right too in its Icons view |
 | Shift+Up and the like · Ctrl+Up and the like · Ctrl+Space | Select as far as there · move without selecting · select the item the keyboard is on or take it out (Recycle Bin, as in a folder) |
-| Type letters · Space | Jump to the next item whose name starts so, with an input method too · select the item the keyboard is on (Recycle Bin, as in a folder) |
+| Type letters · Space | Jump to the next item whose name starts so or else has it further in, with an input method too · select the item the keyboard is on (Recycle Bin, as in a folder) |
 | Ctrl+Shift+6 · Ctrl+Shift+1 to 4 · Ctrl+wheel | Details · the icon sizes · a size smaller or larger (Recycle Bin, as in a folder) |
 | Shift+Alt+Left, Right · Shift+Alt+Up, Down · Shift+Alt+Home, End | Move the favorite card the keyboard is on one place · a row up or down, where Up or Down goes · to the first or last place (Home) |
 | Ctrl+A | Select all the items shown (Recycle Bin) |

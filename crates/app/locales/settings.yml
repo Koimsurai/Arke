@@ -7375,6 +7375,24 @@ shortcuts.press:
   uk: Натисніть клавішу (Esc — скасувати)
   sk: Stlačte kláves (Esc zruší)
   cs: Stiskněte klávesu (Esc zruší)
+shortcuts.press_or_twice:
+  en: "Press a key, or %{key} twice (Esc to cancel)"
+  zh-TW: "請按下按鍵，或連按兩下 %{key}（Esc 取消）"
+  zh-CN: "请按下按键，或连按两下 %{key}（Esc 取消）"
+  de: "Taste drücken oder zweimal %{key} (Esc zum Abbrechen)"
+  es: "Presione una tecla o %{key} dos veces (Esc para cancelar)"
+  pt-BR: "Pressione uma tecla ou %{key} duas vezes (Esc para cancelar)"
+  ja: "キーを押すか、%{key} を 2 回押してください (Esc でキャンセル)"
+  ru: "Нажмите клавишу или дважды %{key} (Esc — отмена)"
+  fr: "Appuyez sur une touche ou deux fois sur %{key} (Échap pour annuler)"
+  ko: "키를 누르거나 %{key}을(를) 두 번 누르세요(취소는 Esc)"
+  th: "กดปุ่ม หรือกด %{key} สองครั้ง (Esc เพื่อยกเลิก)"
+  vi: "Nhấn một phím hoặc %{key} hai lần (Esc để hủy)"
+  it: "Premi un tasto o %{key} due volte (Esc per annullare)"
+  pl: "Naciśnij klawisz lub dwa razy %{key} (Esc anuluje)"
+  uk: "Натисніть клавішу або двічі %{key} (Esc — скасувати)"
+  sk: "Stlačte kláves alebo dvakrát %{key} (Esc zruší)"
+  cs: "Stiskněte klávesu nebo dvakrát %{key} (Esc zruší)"
 shortcuts.remove:
   en: "Remove %{key} from %{name}"
   zh-TW: 移除「%{name}」的 %{key}

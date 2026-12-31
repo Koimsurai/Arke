@@ -2895,6 +2895,24 @@ key.with:
   uk: "%{label} (%{shortcut})"
   sk: "%{label} (%{shortcut})"
   cs: "%{label} (%{shortcut})"
+key.twice:
+  en: "%{key} twice"
+  zh-TW: "雙擊 %{key}"
+  zh-CN: "双击 %{key}"
+  de: "Zweimal %{key}"
+  es: "%{key} dos veces"
+  pt-BR: "%{key} duas vezes"
+  ja: "%{key} を 2 回"
+  ru: "%{key} дважды"
+  fr: "%{key} deux fois"
+  ko: "%{key} 두 번"
+  th: "%{key} สองครั้ง"
+  vi: "%{key} hai lần"
+  it: "%{key} due volte"
+  pl: "%{key} dwa razy"
+  uk: "%{key} двічі"
+  sk: "%{key} dvakrát"
+  cs: "%{key} dvakrát"
 # The keys whose name on this language's keyboards (and in Windows) isn't the English one, as
 # english=name, separated by commas. A language that uses the English names has ctrl=Ctrl alone.
 key.names:

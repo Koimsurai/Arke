@@ -16,6 +16,7 @@ pub mod devnotify;
 pub mod diagnostics;
 pub mod disk_seeks;
 pub mod dll;
+pub mod double_ctrl;
 pub mod dragimage;
 pub mod drive_look;
 pub mod e_hook;

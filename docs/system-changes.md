@@ -90,6 +90,14 @@ it again. The same Windows change sends the taskbar's File Explorer icon straigh
 which Arke does not work around: Settings › Integration says so under the setting, and the way to
 have the icon open Arke is to unpin File Explorer from the taskbar and pin Arke instead.
 
+The keys you can set in Settings › Keyboard shortcuts to work in every program are registered with
+Windows. Windows has no way to register Ctrl pressed twice, so if you choose that one, Arke looks for
+it with the same keyboard hook, from when you choose it until you change the key or quit Arke. The
+hook then notices two quick presses of a Ctrl key with no other key between them; it keeps no other
+key from any program, records nothing, and isn't there at all unless you chose this key or your PC
+needs it for Win+E as above. While a program running as administrator is in front, Windows doesn't
+pass keys to the hook, so the double press does nothing there.
+
 ## Folders you have no permission to open
 
 A folder whose permissions refuse your account says so, with **Get access permanently…**, as File

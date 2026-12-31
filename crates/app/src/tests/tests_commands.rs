@@ -83,10 +83,13 @@ fn click_named(cx: &mut VisualTestContext, selector: String) {
 fn recording(cx: &mut VisualTestContext) -> Option<(&'static str, bool)> {
     screen::connect(cx);
     let screen = screen::Screen::read(cx);
-    let waiting = format!(", {}", t!("shortcuts.press"));
+    let waiting = [
+        format!(", {}", t!("shortcuts.press")),
+        format!(", {}", t!("shortcuts.press_or_twice", key = "Ctrl")),
+    ];
     let name = screen
         .with_role("ListItem")
-        .find_map(|n| n.label().strip_suffix(waiting.as_str()))?;
+        .find_map(|n| waiting.iter().find_map(|w| n.label().strip_suffix(w)))?;
     let (id, says_more) = COMMANDS
         .iter()
         .find_map(|c| {
@@ -716,6 +719,58 @@ fn backspace_is_recorded_as_a_key(cx: &mut TestAppContext) {
             .collect();
         assert_eq!(keys, BTreeSet::from(["alt-up".to_owned()]));
     });
+}
+
+/// Ctrl pressed and let go, with nothing else.
+#[cfg(windows)]
+fn tap_ctrl(cx: &mut VisualTestContext) {
+    cx.simulate_modifiers_change(gpui::Modifiers::control());
+    cx.simulate_modifiers_change(gpui::Modifiers::none());
+    cx.run_until_parked();
+}
+
+/// #799: Ctrl pressed twice is recorded for a command that works in every program, and only there.
+/// Slowly, or with another key in between, it is not.
+#[cfg(windows)]
+#[gpui::test]
+fn ctrl_twice_is_recorded_for_a_key_of_every_program(cx: &mut TestAppContext) {
+    use crate::global_hotkey::SEARCH;
+    use crate::platform::hotkey::DOUBLE_CTRL;
+
+    let (_ws, cx) = start(cx);
+    let search = COMMANDS.iter().find(|c| c.id == SEARCH).unwrap();
+    open_shortcuts(cx, &search.plain_label());
+    click_named(cx, format!("shortcut-key-{SEARCH}"));
+    assert_eq!(recording(cx), Some((SEARCH, false)));
+    tap_ctrl(cx);
+    past_double_click_time(cx);
+    tap_ctrl(cx);
+    cx.simulate_keystrokes("a");
+    tap_ctrl(cx);
+    assert_eq!(recording(cx), Some((SEARCH, false)), "not yet twice");
+    tap_ctrl(cx);
+    assert_eq!(recording(cx), None);
+    let twice = Overrides::from([(SEARCH.to_owned(), vec![DOUBLE_CTRL.to_owned()])]);
+    assert_eq!(shortcuts(cx), twice);
+    let shown = t!("key.twice", key = "Ctrl");
+    let items = shortcut_items(cx).expect("the list");
+    assert!(
+        items.iter().any(|(_, label)| label.ends_with(&*shown)),
+        "the row says so: {items:?}"
+    );
+
+    // A command of Arke's own windows has no such key.
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    open_shortcuts(cx, "");
+    click(cx, "shortcuts-search");
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("Back");
+    cx.run_until_parked();
+    click(cx, "shortcut-key-go_back");
+    tap_ctrl(cx);
+    tap_ctrl(cx);
+    assert_eq!(recording(cx), Some(("go_back", false)));
+    assert_eq!(shortcuts(cx), twice);
 }
 
 /// The rows of the shortcuts list as a screen reader meets them: the node and name of each item

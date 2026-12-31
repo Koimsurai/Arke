@@ -13,7 +13,8 @@
 //! key could not be registered for the settings row to say so.
 //!
 //! The system part (`platform/hotkey.rs`) sleeps until the key is pressed, so an unset or idle
-//! hotkey costs nothing.
+//! hotkey costs nothing. Only Ctrl pressed twice (#799), which the system registers for nobody,
+//! needs Arke's keyboard hook, from when it is chosen until it isn't.
 
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -21,7 +22,7 @@ use std::rc::Rc;
 
 use gpui::{App, Entity, Global};
 
-use crate::platform::hotkey::{Chord, HotkeyError};
+use crate::platform::hotkey::{GlobalKey, HotkeyError};
 use crate::settings::SettingsStore;
 
 /// The command that brings Arke forward to search (`commands.rs`).
@@ -34,7 +35,7 @@ pub(crate) const FILE_DIALOG: &str = "file_dialog_folder";
 pub(crate) trait Backend {
     fn register(
         &self,
-        chord: &Chord,
+        key: &GlobalKey,
         presses: flume::Sender<()>,
     ) -> Result<Box<dyn Any>, HotkeyError>;
 }
@@ -46,14 +47,14 @@ impl Backend for SystemBackend {
     #[cfg(windows)]
     fn register(
         &self,
-        chord: &Chord,
+        key: &GlobalKey,
         presses: flume::Sender<()>,
     ) -> Result<Box<dyn Any>, HotkeyError> {
-        crate::platform::hotkey::register(chord, presses).map(|r| Box::new(r) as Box<dyn Any>)
+        crate::platform::hotkey::register(key, presses)
     }
 
     #[cfg(not(windows))]
-    fn register(&self, _: &Chord, _: flume::Sender<()>) -> Result<Box<dyn Any>, HotkeyError> {
+    fn register(&self, _: &GlobalKey, _: flume::Sender<()>) -> Result<Box<dyn Any>, HotkeyError> {
         Err(HotkeyError::Unsupported)
     }
 }
@@ -148,10 +149,9 @@ fn sync(store: &Entity<SettingsStore>, backend: &dyn Backend, presses: &Presses,
         let Some(key) = wanted.get(id).filter(|_| !keys.contains_key(id)) else {
             continue;
         };
-        let registration = Chord::parse(key)
-            .filter(Chord::has_command_modifier)
+        let registration = GlobalKey::parse(key)
             .ok_or(HotkeyError::Unsupported)
-            .and_then(|chord| backend.register(&chord, tx.clone()));
+            .and_then(|key| backend.register(&key, tx.clone()));
         match &registration {
             Ok(_) => log::info!("global hotkey: {key} registered for {id}"),
             Err(err) => log::warn!("global hotkey: {key} not registered for {id}: {err}"),
@@ -202,10 +202,13 @@ mod tests {
     impl Backend for Rc<Fake> {
         fn register(
             &self,
-            chord: &Chord,
+            key: &GlobalKey,
             presses: flume::Sender<()>,
         ) -> Result<Box<dyn Any>, HotkeyError> {
-            let key = format!("{}{}", u8::from(chord.ctrl), chord.key);
+            let key = match key {
+                GlobalKey::Chord(chord) => format!("{}{}", u8::from(chord.ctrl), chord.key),
+                GlobalKey::DoubleCtrl => "ctrl twice".to_owned(),
+            };
             if self.taken.borrow().contains(&key) || self.live.borrow().contains_key(&key) {
                 return Err(HotkeyError::Taken);
             }
@@ -272,6 +275,19 @@ mod tests {
         assert_eq!(fake.keys(), ["1g"]);
         set_key(None, cx);
         assert!(fake.keys().is_empty());
+    }
+
+    /// #799: Ctrl pressed twice is a key like the others.
+    #[gpui::test]
+    fn ctrl_twice_is_registered_and_given_back(cx: &mut TestAppContext) {
+        let (fake, pressed) = start(cx);
+        set_key(Some(crate::platform::hotkey::DOUBLE_CTRL), cx);
+        assert_eq!(fake.keys(), ["ctrl twice"]);
+        fake.press("ctrl twice");
+        cx.run_until_parked();
+        assert_eq!(*pressed.borrow(), [SEARCH]);
+        set_key(Some("ctrl-alt-g"), cx);
+        assert_eq!(fake.keys(), ["1g"]);
     }
 
     #[gpui::test]

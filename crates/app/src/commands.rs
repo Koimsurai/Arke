@@ -23,6 +23,7 @@ use gpui::{
 };
 
 use crate::custom_commands::CustomCommand;
+use crate::platform::hotkey::DOUBLE_CTRL;
 use crate::settings::SettingsStore;
 
 /// Where each kind of command is bound.
@@ -811,6 +812,9 @@ pub(crate) fn with_key_in(
 /// is what recording Ctrl+Shift+- stores and what older settings hold) is shown as the keys
 /// pressed, `Ctrl+Shift+-`, using the current keyboard layout (#883).
 pub(crate) fn display(chord: &str, cx: &App) -> String {
+    if chord == DOUBLE_CTRL {
+        return t!("key.twice", key = localized("Ctrl")).into_owned();
+    }
     let mapper = cx.keyboard_mapper();
     localized(&display_with(chord, |key| {
         KeybindingKeystroke::new_with_mapper(key, false, mapper.as_ref())
@@ -864,8 +868,11 @@ fn display_with(chord: &str, map: impl FnOnce(Keystroke) -> KeybindingKeystroke)
 }
 
 /// A key written the one way every key is stored in (modifier order, spelling), or `None` when it
-/// is not a single keystroke.
+/// is neither a single keystroke nor [`DOUBLE_CTRL`].
 pub(crate) fn canonical(chord: &str) -> Option<String> {
+    if chord == DOUBLE_CTRL {
+        return Some(chord.to_owned());
+    }
     let mut parts = chord.split_whitespace();
     let (Some(one), None) = (parts.next(), parts.next()) else {
         return None;
@@ -903,8 +910,14 @@ pub(crate) fn assignable_to(command: &Command, key: &Keystroke) -> bool {
     assignable(key)
         && (!command.global
             || chord_of(key)
-                .and_then(|c| crate::platform::hotkey::Chord::parse(&c))
-                .is_some_and(|c| c.has_command_modifier()))
+                .and_then(|c| crate::platform::hotkey::GlobalKey::parse(&c))
+                .is_some())
+}
+
+/// Whether Ctrl pressed twice ([`DOUBLE_CTRL`]) can be the key of `command` (#799): only of one
+/// that works in every program, and where the system lets Arke look for it.
+pub(crate) fn takes_double_ctrl(command: &Command) -> bool {
+    command.global && crate::platform::hotkey::HAS_DOUBLE_CTRL
 }
 
 /// The command whose keys include `chord`, other than `except`.

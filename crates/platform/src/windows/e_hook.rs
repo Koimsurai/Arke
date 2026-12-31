@@ -16,7 +16,9 @@
 //! launcher that opens on the Windows key alone knows it wasn't alone (`answer`, #1143); the
 //! Start menu gets an unassigned key instead (`mask_start_menu`). The hook acts on nothing but
 //! the E key while a Windows key is held; every other key goes straight on, and what is typed is
-//! never recorded. A Windows key counts as held when Windows says so, or when the hook itself saw
+//! never recorded. The same hook looks for Ctrl pressed twice while the user has that as a key for
+//! every program (`double_ctrl.rs`); it is one hook on one thread for both (`Runner`), there while
+//! either needs it. A Windows key counts as held when Windows says so, or when the hook itself saw
 //! it go down a moment ago with no other key since: on one PC the hook got the Windows key and File Explorer opened, yet no Win+E
 //! was recognized (`win_seen`). It remembers only when a key last reached it, when a Windows key
 //! was pressed, and when an E right after one went on to Windows, with Shift, Ctrl or Alt or
@@ -55,7 +57,7 @@
 //! (`direct_launch_details`), so a report shows why Win+E went past the registration (#1384).
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use arke_core::wide;
@@ -294,7 +296,7 @@ pub(crate) struct Press {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Step {
     pub(crate) verdict: Verdict,
-    /// How late the event reached the hook, when late enough to install it again ([`late_by`]).
+    /// How late the event reached the hook, when late enough to install it again ([`late_key`]).
     pub(crate) late: Option<u32>,
     /// A Win+E taken though Windows says no Windows key is held.
     pub(crate) by_seen: bool,
@@ -308,16 +310,20 @@ pub(crate) fn step(
     now: u32,
     held: impl Fn(u16) -> bool,
 ) -> Step {
-    // Keys another program sends carry the time stamp it gave them, which says nothing of how
-    // late they reached the hook.
-    let late = late_by(event.time, now).filter(|_| !event.injected);
     let seen = win_seen(event.vk, event.down, &mut press.win_at, now);
     let verdict = decide(event.vk, event.down, &held, seen, &mut press.e_taken);
     Step {
         verdict,
-        late,
+        late: late_key(event, now),
         by_seen: verdict == Verdict::Open && !held(VK_LWIN) && !held(VK_RWIN),
     }
+}
+
+/// How late the event reached the hook at `now`, when late enough to install it again
+/// ([`late_by`]). Keys another program sends carry the time stamp it gave them, which says nothing
+/// of how late they reached the hook.
+fn late_key(event: KeyEvent, now: u32) -> Option<u32> {
+    late_by(event.time, now).filter(|_| !event.injected)
 }
 
 /// How late a key event reached the hook, when late enough to matter: `event` is the event's
@@ -744,8 +750,10 @@ pub struct UsedBefore {
 /// direct launch check reads now (#1384): if that was a Win+E, Windows went past the registration
 /// without the sign the check looks for.
 pub fn refresh(before: impl FnOnce() -> UsedBefore) {
-    // A share of the event, so it stays open even if the hook stops meanwhile.
-    let event = wake().lock().clone();
+    // A share of the event, so it stays open even if the hook stops meanwhile. A hook that runs for
+    // the double Ctrl alone doesn't look for Win+E.
+    let takes_win_e = target().lock().is_some();
+    let event = wake().lock().clone().filter(|_| takes_win_e);
     if event.is_none() && WANTED.load(Ordering::Relaxed) {
         log::info!(
             "Win+E: File Explorer opened at Home or This PC and no Win+E hook runs; direct launch \
@@ -832,47 +840,94 @@ impl Drop for DirectLaunchWatch {
     }
 }
 
-/// The running hook; dropping it removes the hook and ends its thread.
-pub struct Hook {
+/// The one keyboard hook with its thread, shared by what needs it: Win+E ([`Hook`]) and the double
+/// Ctrl (`double_ctrl.rs`). When the last of them lets go of it the hook is removed and the thread
+/// ends.
+pub(super) struct Runner {
     stopped: Arc<AtomicBool>,
     /// Set on drop. The hook thread sleeps on it and on its message queue together, so stopping
     /// doesn't depend on a message posted to a queue that may be full. Shared with the thread,
     /// so it stays open until both are done with it.
     stop: Arc<Event>,
+    /// Whether Windows took the hook, once the thread has asked.
+    installed: Arc<OnceLock<Result<(), String>>>,
+}
+
+/// The hook that runs now, if one does.
+static RUNNER: Mutex<Weak<Runner>> = Mutex::new(Weak::new());
+
+/// The running hook, or a new one on a thread of its own. From the UI thread, where the last share
+/// of it is let go of too.
+#[expect(
+    clippy::significant_drop_tightening,
+    reason = "held until the new hook is noted, so there is never a second one"
+)]
+pub(super) fn runner() -> Option<Arc<Runner>> {
+    let mut running = RUNNER.lock();
+    if let Some(runner) = running.upgrade() {
+        return Some(runner);
+    }
+    let stop = Event::new(true)?;
+    let refresh = Event::new(false)?;
+    let runner = Arc::new(Runner {
+        stopped: Arc::default(),
+        stop: Arc::clone(&stop),
+        installed: Arc::default(),
+    });
+    let (stopped, installed) = (Arc::clone(&runner.stopped), Arc::clone(&runner.installed));
+    let woken = Arc::clone(&refresh);
+    std::thread::Builder::new()
+        .name("keyboard-hook".into())
+        .spawn(move || run(&stop, &woken, &stopped, &installed))
+        .ok()?;
+    *wake().lock() = Some(refresh);
+    *running = Arc::downgrade(&runner);
+    Some(runner)
+}
+
+impl Runner {
+    /// Whether Windows took the hook: waits for the thread to have asked, two cheap system calls.
+    pub(super) fn installed(&self) -> Result<(), String> {
+        self.installed.wait().clone()
+    }
+}
+
+impl Drop for Runner {
+    fn drop(&mut self) {
+        // Stored first: the thread looks at it each time it wakes, whatever woke it.
+        self.stopped.store(true, Ordering::SeqCst);
+        *wake().lock() = None;
+        // SAFETY: the event lives as long as `self.stop`, which this holds.
+        if let Err(err) = unsafe { SetEvent(*self.stop.0) } {
+            // The thread still stops at the next key press or message it wakes for.
+            log::debug!("keyboard hook: could not wake its thread to stop: {err}");
+        }
+    }
+}
+
+/// Win+E goes to Arke while this lives.
+pub struct Hook {
+    _runner: Arc<Runner>,
 }
 
 impl Hook {
-    /// Installs the hook on a new thread; each Win+E arrives on `tx`.
+    /// Has the keyboard hook take Win+E; each press arrives on `tx`.
     pub fn start(tx: flume::Sender<()>) -> Option<Self> {
-        let stop = Event::new(true)?;
-        let refresh = Event::new(false)?;
+        let runner = runner()?;
+        SEEN.clear();
+        TOOK.at.store(0, Ordering::Relaxed);
+        WIN_AT.store(0, Ordering::SeqCst);
+        E_TAKEN.store(false, Ordering::SeqCst);
         *target().lock() = Some(tx);
-        *wake().lock() = Some(Arc::clone(&refresh));
-        let stopped = Arc::new(AtomicBool::new(false));
-        let (event, flag) = (Arc::clone(&stop), Arc::clone(&stopped));
-        let spawned = std::thread::Builder::new()
-            .name("win-e-hook".into())
-            .spawn(move || run(&event, &refresh, &flag));
-        if spawned.is_err() {
-            *target().lock() = None;
-            *wake().lock() = None;
-            return None;
-        }
-        Some(Self { stopped, stop })
+        log::info!("Win+E hook: on (Windows sends Win+E straight to File Explorer here)");
+        Some(Self { _runner: runner })
     }
 }
 
 impl Drop for Hook {
     fn drop(&mut self) {
-        // Stored first: the thread looks at it each time it wakes, whatever woke it.
-        self.stopped.store(true, Ordering::SeqCst);
         *target().lock() = None;
-        *wake().lock() = None;
-        // SAFETY: the event lives as long as `self.stop`, which this holds.
-        if let Err(err) = unsafe { SetEvent(*self.stop.0) } {
-            // The thread still stops at the next key press or message it wakes for.
-            log::debug!("Win+E hook: could not wake its thread to stop: {err}");
-        }
+        log::info!("Win+E hook: off");
     }
 }
 
@@ -883,12 +938,12 @@ fn keep_responsive() {
     use windows::Win32::System::Threading::{
         GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL,
     };
-    super::opt_out_of_ecoqos("Win+E hook");
+    super::opt_out_of_ecoqos("keyboard hook");
     // SAFETY: GetCurrentThread returns a pseudo handle that needs no closing.
     let thread = unsafe { GetCurrentThread() };
     // SAFETY: thread is this thread's pseudo handle; only this thread changes.
     if let Err(err) = unsafe { SetThreadPriority(thread, THREAD_PRIORITY_TIME_CRITICAL) } {
-        log::debug!("Win+E hook: could not raise its priority: {err}");
+        log::debug!("keyboard hook: could not raise its priority: {err}");
     }
 }
 
@@ -904,28 +959,27 @@ fn install() -> windows::core::Result<Owned<HHOOK>> {
     Ok(unsafe { Owned::new(hook) })
 }
 
-fn run(stop: &Event, refresh: &Event, stopped: &AtomicBool) {
+fn run(stop: &Event, refresh: &Event, stopped: &AtomicBool, first: &OnceLock<Result<(), String>>) {
     keep_responsive();
     LATE_BY.store(0, Ordering::SeqCst);
     SLOW_BY.store(0, Ordering::SeqCst);
     REFRESH_ASKED.store(false, Ordering::SeqCst);
-    SEEN.clear();
-    TOOK.at.store(0, Ordering::Relaxed);
-    WIN_AT.store(0, Ordering::SeqCst);
-    let mut hook = match install() {
+    let installing = install();
+    let _ = first.set(installing.as_ref().map(drop).map_err(ToString::to_string));
+    let mut hook = match installing {
         Ok(hook) => hook,
         Err(err) => {
-            log::warn!("Win+E hook: cannot install: {err}");
+            log::warn!("keyboard hook: cannot install: {err}");
             return;
         }
     };
     let mut installed = Instant::now();
-    log::info!("Win+E hook: on (Windows sends Win+E straight to File Explorer here)");
+    log::info!("keyboard hook: installed");
     let handles = [*stop.0, *refresh.0];
     let mut msg = MSG::default();
     // Whether a failed wait was logged already.
     let mut wait_failed = false;
-    // `Hook::drop` sets `stopped` before the event, so a drop at any point is seen here: before
+    // `Runner::drop` sets `stopped` before the event, so a drop at any point is seen here: before
     // the first wait, or when the set event ends one.
     while !stopped.load(Ordering::SeqCst) {
         // Windows calls `on_key` from inside PeekMessageW. Nothing on this thread has a window,
@@ -966,7 +1020,7 @@ fn run(stop: &Event, refresh: &Event, stopped: &AtomicBool) {
             if !wait_failed {
                 wait_failed = true;
                 log::warn!(
-                    "Win+E hook: waiting failed, polling instead: {}",
+                    "keyboard hook: waiting failed, polling instead: {}",
                     windows::core::Error::from_thread()
                 );
             }
@@ -975,8 +1029,7 @@ fn run(stop: &Event, refresh: &Event, stopped: &AtomicBool) {
     }
     // Removes the hook.
     drop(hook);
-    E_TAKEN.store(false, Ordering::SeqCst);
-    log::info!("Win+E hook: off");
+    log::info!("keyboard hook: removed");
 }
 
 /// Installs a new hook, then removes the old one: while both are in place the new one is asked
@@ -985,25 +1038,49 @@ fn reinstall(hook: &mut Owned<HHOOK>, why: Reinstall, late_ms: u32, slow_ms: u32
     match install() {
         Ok(new) => drop(std::mem::replace(hook, new)),
         Err(err) => {
-            log::warn!("Win+E hook: could not reinstall: {err}");
+            log::warn!("keyboard hook: could not reinstall: {err}");
             return;
         }
     }
     match why {
         Reinstall::Late => {
-            log::info!("Win+E hook: reinstalled, {}", late_reason(late_ms, slow_ms));
+            log::info!(
+                "keyboard hook: reinstalled, {}",
+                late_reason(late_ms, slow_ms)
+            );
         }
         Reinstall::Asked => {
-            log::info!("Win+E hook: reinstalled, File Explorer opened at Home or This PC");
+            log::info!("keyboard hook: reinstalled, File Explorer opened at Home or This PC");
         }
         // Every few minutes: not worth a line in the log each time.
-        Reinstall::Periodic => log::debug!("Win+E hook: reinstalled (periodic)"),
+        Reinstall::Periodic => log::debug!("keyboard hook: reinstalled (periodic)"),
     }
 }
 
 fn key_held(vk: u16) -> bool {
     // SAFETY: plain Win32 call.
     unsafe { GetAsyncKeyState(i32::from(vk)) < 0 }
+}
+
+/// What the hook makes of a key event it got at `now`. Every key goes on while it runs for the
+/// double Ctrl alone.
+fn win_e(event: KeyEvent, now: u32) -> Step {
+    if target().lock().is_none() {
+        return Step {
+            verdict: Verdict::Pass,
+            late: late_key(event, now),
+            by_seen: false,
+        };
+    }
+    let mut press = Press {
+        win_at: WIN_AT.load(Ordering::SeqCst),
+        e_taken: E_TAKEN.load(Ordering::SeqCst),
+    };
+    let step = step(&mut press, event, now, key_held);
+    WIN_AT.store(press.win_at, Ordering::SeqCst);
+    E_TAKEN.store(press.e_taken, Ordering::SeqCst);
+    SEEN.note(event.vk, event.down, step.verdict, key_held, now);
+    step
 }
 
 /// The low-level keyboard procedure: keep it short, Windows drops hooks that answer slowly.
@@ -1019,22 +1096,16 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
             time: info.time,
             injected: info.flags.0 & LLKHF_INJECTED.0 != 0,
         };
-        let mut press = Press {
-            win_at: WIN_AT.load(Ordering::SeqCst),
-            e_taken: E_TAKEN.load(Ordering::SeqCst),
-        };
+        super::double_ctrl::note(event, now);
         let Step {
             verdict,
             late,
             by_seen,
-        } = step(&mut press, event, now, key_held);
-        WIN_AT.store(press.win_at, Ordering::SeqCst);
-        E_TAKEN.store(press.e_taken, Ordering::SeqCst);
+        } = win_e(event, now);
         // Only how late, never which key: the thread reinstalls the hook after this returns.
         if let Some(delay) = late {
             LATE_BY.fetch_max(delay, Ordering::SeqCst);
         }
-        SEEN.note(event.vk, event.down, verdict, key_held, now);
         if verdict == Verdict::Open {
             if by_seen {
                 BY_SEEN.store(true, Ordering::Relaxed);

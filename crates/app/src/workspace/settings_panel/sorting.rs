@@ -14,8 +14,8 @@ use gpui::{
 };
 
 use super::rows::{
-    Flag, card, choice, choice_flagged, needs, readable, set, sub_row, switch, text_button,
-    two_controls,
+    Flag, card, choice, choice_flagged, needs, readable, row_over, set, sub_row, switch,
+    text_button, two_controls,
 };
 use super::{Page, SettingsPanel};
 use crate::a11y::A11yExt as _;
@@ -314,10 +314,11 @@ pub(super) fn media_icons(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEl
 pub(super) fn columns(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     div()
         .debug_selector(|| "columns-card".to_owned())
-        .child(card(
+        .child(row_over(
             Icon::ViewColumns,
             t!("settings.columns"),
             Some(t!("settings.columns_desc")),
+            None,
             column_toggles(p, cx),
         ))
         .into_any_element()
@@ -625,7 +626,6 @@ fn column_toggles(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
         .a11y_announce_each(moves.turn, move || said)
         .flex()
         .flex_wrap()
-        .justify_end()
         .gap(theme::s_6())
         .children(labels)
         // Off the labels it lands nowhere; back over one, that says where.

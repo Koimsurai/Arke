@@ -1547,9 +1547,8 @@ fn grouped_details_have_clickable_headers(cx: &mut TestAppContext) {
     assert_eq!(view.update(cx, |v, _| selected_names(v)), ["banana.txt"]);
 }
 
-/// #313: in a narrow window the column chips of Settings › Browsing › Details view wrap onto
-/// more lines; the card's title keeps a third of the row instead of being squeezed to a letter a
-/// line.
+/// #313: the column chips of Settings › Browsing › Details view are under the card's title, lined
+/// up with it, so they never squeeze it; in a narrow window they wrap onto more lines.
 #[gpui::test]
 fn column_chips_wrap_in_a_narrow_window(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -1570,9 +1569,10 @@ fn column_chips_wrap_in_a_narrow_window(cx: &mut TestAppContext) {
     let chips = cx
         .debug_bounds("column-chips")
         .expect("the chips are drawn");
+    let title = super::kit::bounds(cx, &format!("row-text {}", t!("settings.columns")));
     assert!(
-        chips.left() - card.left() >= card.size.width / 3.,
-        "the title keeps its room: card {card:?}, chips {chips:?}"
+        chips.top() >= title.bottom() && (chips.left() - title.left()).abs() < gpui::px(1.),
+        "under the title: {title:?}, chips {chips:?}"
     );
     assert!(chips.right() <= card.right(), "the chips stay in the card");
     assert!(

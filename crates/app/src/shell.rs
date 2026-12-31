@@ -1549,6 +1549,12 @@ pub(crate) trait Shell: Send + Sync + 'static {
     fn set_clipboard_files(&self, files: &ClipboardFiles) -> Result<u32, ShellError>;
     /// Reads files from the clipboard with the sequence number at read time; `None` if there are no files. Background thread.
     fn clipboard_files(&self) -> Result<Option<(ClipboardFiles, u32)>, ShellError>;
+    /// Whether the files the clipboard lists may only be brought over once they are pasted, as a
+    /// virtual machine's are: then a file listed that is there may be the one of an earlier copy
+    /// (#3399). Checks formats only.
+    fn clipboard_files_may_come_later(&self) -> bool {
+        false
+    }
     /// Reads virtual files from the clipboard (Remote Desktop, Outlook attachments, files in a zip
     /// folder), which have no `CF_HDROP` list on disk (#221); `None` if there are none. The
     /// thread must be set up for it (`platform::sys::clipboard_thread`) for as long as the result

@@ -266,6 +266,13 @@ impl Explorer {
                 {
                     Ok(OpOutcome::Done)
                 }
+                // Some there, maybe from an earlier copy (#3399): see `paste_the_newest`.
+                Ok(Some((files, _)))
+                    if may_be_old(&files, || shell.clipboard_files_may_come_later(), &*env.fs) =>
+                {
+                    verb = "op.copy";
+                    paste_the_newest(&files.paths, &dest, &env, &progress, &mut follow)
+                }
                 // Copied files not there, a virtual machine's (#678): see `paste_not_there`.
                 Ok(Some((files, _)))
                     if !files.cut && files.paths.iter().any(|p| absent(&*env.fs, p)) =>
@@ -698,26 +705,130 @@ fn paste_not_there(
                 sources.len(),
                 started.elapsed()
             );
-            // The bytes brought over were shown as they came; the copy counts its own, and its
-            // speed and time left are its own too.
-            progress
-                .bytes
-                .store(0, std::sync::atomic::Ordering::Relaxed);
-            progress
-                .restart
-                .store(true, std::sync::atomic::Ordering::Relaxed);
-            let op = FileOp::Copy {
-                sources,
-                dest: dest.to_path_buf(),
-            };
-            run_pasted(op, env, progress, follow)
+            copy_brought(sources, dest, env, progress, follow)
         }
     }
+}
+
+/// Copies `sources`, which have just been brought over, into `dest`. The bytes brought over were
+/// shown as they came; the copy counts its own, and its speed and time left are its own too.
+fn copy_brought(
+    sources: Vec<PathBuf>,
+    dest: &Path,
+    env: &JobEnv,
+    progress: &Arc<OpProgress>,
+    follow: &mut OpFollowUp,
+) -> Result<OpOutcome, ShellError> {
+    progress
+        .bytes
+        .store(0, std::sync::atomic::Ordering::Relaxed);
+    progress
+        .restart
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let op = FileOp::Copy {
+        sources,
+        dest: dest.to_path_buf(),
+    };
+    run_pasted(op, env, progress, follow)
+}
+
+/// Whether `files`, on the clipboard, may be those of an earlier copy (#3399): in the temp folder,
+/// one of them there, listed by a program that brings its files over only once they are pasted
+/// (`come_later`, [`crate::shell::Shell::clipboard_files_may_come_later`]). Background thread.
+fn may_be_old(
+    files: &ClipboardFiles,
+    come_later: impl FnOnce() -> bool,
+    fs: &dyn arke_core::Fs,
+) -> bool {
+    !files.cut
+        && crate::explorer::dnd::in_temp_folder(&files.paths)
+        && come_later()
+        && files.paths.iter().any(|p| !absent(fs, p))
+}
+
+/// Pastes files that [`may_be_old`] into `dest` (#3399). A virtual machine's tools list a new copy
+/// where they brought the last one to until the shell copies it, so a file of the same name found
+/// there is the old one. They are asked to bring over what is new first
+/// ([`crate::platform::sys::bring_over_files`]), and what they list then is copied: the same files
+/// for a program that has nothing newer. The shell drops them on a folder of Arke's own, never on
+/// `dest`, which may be a server's. When it can't be asked, the listed files are copied as they
+/// are. Background thread.
+fn paste_the_newest(
+    listed: &[PathBuf],
+    dest: &Path,
+    env: &JobEnv,
+    progress: &Arc<OpProgress>,
+    follow: &mut OpFollowUp,
+) -> Result<OpOutcome, ShellError> {
+    follow.pasting(listed);
+    let started = std::time::Instant::now();
+    let stage = crate::explorer::new_drop_folder();
+    let brought = match &stage {
+        Ok(stage) => crate::platform::sys::bring_over_files(listed, stage, progress),
+        Err(error) => Err(std::io::Error::from(error.kind()).into()),
+    };
+    let (sources, how) = match brought {
+        Ok(crate::shell::BroughtOver::Here(now)) if now == listed => {
+            (Some(now), "still the same".to_owned())
+        }
+        Ok(crate::shell::BroughtOver::Here(now)) => (Some(now), "newer ones came".to_owned()),
+        Ok(crate::shell::BroughtOver::Copied) => {
+            let items = stage
+                .iter()
+                .filter_map(|stage| std::fs::read_dir(stage).ok());
+            let items = items.flatten().flatten().map(|item| item.path()).collect();
+            (Some(items), "copied by the shell".to_owned())
+        }
+        Ok(crate::shell::BroughtOver::Cancelled) => (None, "cancelled".to_owned()),
+        Err(error) => (
+            Some(listed.to_vec()),
+            format!("copied as listed, since that failed: {error}"),
+        ),
+    };
+    log::info!(
+        "paste: files in the temp folder asked for anew in {:?}: {how}",
+        started.elapsed()
+    );
+    let result = sources.map_or(Ok(OpOutcome::Cancelled), |sources| {
+        // Kept until they are copied.
+        let _late = crate::explorer::late_files::fetch(&sources, &progress.cancel);
+        copy_brought(sources, dest, env, progress, follow)
+    });
+    if let Ok(stage) = stage {
+        let _ = std::fs::remove_dir_all(stage);
+    }
+    result
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #3399: only copied files in the temp folder, one of them there, listed by a program that
+    /// brings its files over when they are pasted, are asked for anew. Everything else is pasted as
+    /// before, and the clipboard isn't even looked at again for files elsewhere.
+    #[test]
+    fn only_files_a_program_may_bring_over_anew_may_be_old() {
+        let fs = arke_core::fs::RealFs;
+        let dir = tempfile::tempdir().unwrap();
+        let (here, gone) = (dir.path().join("a.txt"), dir.path().join("b.txt"));
+        std::fs::write(&here, "of the last copy").unwrap();
+        let files = |paths: &[&Path], cut| ClipboardFiles {
+            paths: paths.iter().map(|p| p.to_path_buf()).collect(),
+            cut,
+        };
+        assert!(may_be_old(&files(&[&here], false), || true, &fs));
+        assert!(may_be_old(&files(&[&gone, &here], false), || true, &fs));
+        assert!(!may_be_old(&files(&[&gone], false), || true, &fs), "none");
+        assert!(!may_be_old(&files(&[&here], false), || false, &fs));
+        assert!(!may_be_old(&files(&[&here], true), || true, &fs), "cut");
+        let elsewhere = Path::new(env!("CARGO_MANIFEST_DIR"));
+        assert!(!may_be_old(
+            &files(&[elsewhere], false),
+            || unreachable!("not in the temp folder"),
+            &fs
+        ));
+    }
 
     /// #678: a bare name, or a path to nothing, is a file not there; a file that is there isn't.
     #[test]

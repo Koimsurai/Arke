@@ -639,7 +639,8 @@ pub(crate) fn paste_clipboard_object(
 }
 
 /// Has a virtual machine's tools bring over the files the clipboard lists (`listed`, not there
-/// yet) for a paste into `dest` (#678): only the shell's own copy makes VMware's do it, so the
+/// yet, or there from an earlier copy) for a paste into `dest` (#678, #3399): only the shell's own
+/// copy makes VMware's do it, so the
 /// clipboard goes to `dest`'s drop target in the menu host
 /// ([`crate::shell_host::bring_over_clipboard`]), which gives that copy up once they are there.
 /// Meanwhile what has come so far is shown as bytes (no total is known before), and a cancel
@@ -657,7 +658,6 @@ pub(crate) fn bring_over_files(
         &std::env::temp_dir(),
         &std::env::var("USERNAME").unwrap_or_default(),
     );
-    let before = staging.as_deref().map_or(0, bytes_under);
     let (tx, rx) = flume::bounded(1);
     let folder = dest.to_path_buf();
     std::thread::Builder::new()
@@ -665,6 +665,8 @@ pub(crate) fn bring_over_files(
         .spawn(move || {
             let _ = tx.send(crate::shell_host::bring_over_clipboard(&folder));
         })?;
+    // Counted while the shell looks the clipboard over, before it copies: nothing waits for it.
+    let before = staging.as_deref().map_or(0, bytes_under);
     loop {
         match rx.recv_timeout(std::time::Duration::from_millis(250)) {
             Ok(brought) => {
@@ -687,11 +689,14 @@ pub(crate) fn bring_over_files(
 /// The folder VMware's tools bring files over into, to count what has come (#678). They list
 /// `<that folder>\<a batch of their own>\<name>` inside a virtual machine; on the host they list
 /// only the names, and the folder is `%TEMP%\vmware-<user>\VMwareDnD` (`temp`, `user`), as inside.
-/// What comes goes into a new batch either way. `None` when there is nothing to go by.
+/// What comes goes into a new batch either way. `None` when there is nothing to go by: another
+/// program's file right in the temp folder or a folder of it says nothing, and all that is in
+/// `temp` isn't counted for it.
 fn vmware_staging(listed: &[PathBuf], temp: &Path, user: &str) -> Option<PathBuf> {
     let first = listed.first()?;
     if first.is_absolute() {
-        return first.parent()?.parent().map(Path::to_path_buf);
+        let folder = first.parent()?.parent()?;
+        return (!arke_core::path::is_within(temp, folder)).then(|| folder.to_path_buf());
     }
     (!user.is_empty()).then(|| temp.join(format!("vmware-{user}")).join("VMwareDnD"))
 }
@@ -1890,6 +1895,10 @@ impl Shell for WinShell {
     fn clipboard_files(&self) -> Result<Option<(ClipboardFiles, u32)>, ShellError> {
         debug_assert!(!arke_core::fs::is_ui_thread());
         fileops::clipboard_files().map_err(ShellError::from)
+    }
+
+    fn clipboard_files_may_come_later(&self) -> bool {
+        fileops::clipboard_files_may_come_later()
     }
 
     fn clipboard_virtual_files(
@@ -5149,6 +5158,11 @@ mod vmware_staging_tests {
         );
         assert_eq!(vmware_staging(&host, temp, ""), None, "no user to go by");
         assert_eq!(vmware_staging(&[], temp, "felix"), None);
+        // Another program's files (#3399): the temp folder itself is never counted.
+        for other in ["shot.png", r"tool\shot.png"] {
+            let listed = [temp.join(other)];
+            assert_eq!(vmware_staging(&listed, temp, "felix"), None, "{other}");
+        }
     }
 
     /// What has come is counted in every batch folder below, and a folder not there yet counts

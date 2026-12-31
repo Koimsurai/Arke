@@ -11,6 +11,8 @@
 )]
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use parking_lot::Mutex;
 use windows::Win32::Foundation::{DV_E_FORMATETC, GlobalFree, S_OK};
@@ -24,7 +26,7 @@ use windows::Win32::System::Ole::{CF_HDROP, ReleaseStgMedium};
 use windows::Win32::UI::Shell::{FOF_NOCONFIRMMKDIR, FOF_RENAMEONCOLLISION, FOF_SILENT, HDROP};
 use windows::core::{BOOL, HRESULT, Ref, implement, w};
 
-use crate::windows::fileops::clipboard::parse_hdrop;
+use crate::windows::fileops::clipboard::{parse_hdrop, retry_while_held};
 
 /// The `FileOpFlags` the shell's copy of a [`PasteData`] runs with, should it copy after all: no
 /// progress window, a taken name gets a new one. Errors are still shown.
@@ -36,17 +38,76 @@ const PASTE_FLAGS: u32 = FOF_SILENT.0 | FOF_NOCONFIRMMKDIR.0 | FOF_RENAMEONCOLLI
 /// call after it are refused, so the shell gives up its copy without a word (checked in a VM: no
 /// window, nothing written) and Arke copies them itself.
 ///
+/// Files listed that are there from the start may be old ones (#3399): the tools list a new copy
+/// where the last one was brought to, and one of the same name still is there. So those are only
+/// taken once the shell's copy has begun, when the tools have brought over what is new
+/// ([`Self::newest`]).
+///
 /// Only `IDataObject`: without `IDataObjectAsyncCapability` the shell copies within its `Drop`.
 /// Not agile: `inner`, the clipboard's, belongs to the thread that got it.
 #[implement(IDataObject, Agile = false)]
 pub(super) struct PasteData {
-    pub(super) inner: IDataObject,
-    pub(super) brought: Mutex<Option<Vec<PathBuf>>>,
+    inner: IDataObject,
+    brought: Mutex<Option<Vec<PathBuf>>>,
+    /// What the first answer listed that was there; empty when it wasn't.
+    at_first: OnceLock<Vec<PathBuf>>,
+    /// The shell's copy has begun: it asks for `AsyncFlag` right before (Windows 10 and 11).
+    copying: AtomicBool,
+}
+
+impl PasteData {
+    pub(super) fn new(inner: IDataObject) -> Self {
+        Self {
+            inner,
+            brought: Mutex::new(None),
+            at_first: OnceLock::new(),
+            copying: AtomicBool::new(false),
+        }
+    }
+
+    /// Where the files were brought to, once they were.
+    pub(super) fn take_brought(&self) -> Option<Vec<PathBuf>> {
+        self.brought.lock().take()
+    }
+
+    /// `medium`, `inner`'s answer to `CF_HDROP`, or its next one while the shell copies: the
+    /// answer within which the files are brought over still lists where the last ones went, and
+    /// only the next one lists where these are.
+    fn newest(&self, format: *const FORMATETC, mut medium: STGMEDIUM) -> STGMEDIUM {
+        if !self.copying.load(Ordering::Relaxed) {
+            return medium;
+        }
+        // SAFETY: the shell's FORMATETC, valid for its call.
+        let next = match retry_while_held(|| unsafe { self.inner.GetData(format) }) {
+            Ok(next) => next,
+            Err(error) => {
+                log::warn!("paste: where the files are now can't be asked: {error}");
+                return medium;
+            }
+        };
+        // SAFETY: the medium came from GetData and isn't used after this.
+        unsafe { ReleaseStgMedium(&raw mut medium) };
+        next
+    }
+
+    /// The files `medium` lists, when they are what to paste.
+    fn to_paste(&self, medium: &STGMEDIUM) -> Option<Vec<PathBuf>> {
+        let there = listed_there(medium);
+        let at_first = self
+            .at_first
+            .get_or_init(|| there.clone().unwrap_or_default());
+        there.filter(|paths| self.copying.load(Ordering::Relaxed) || paths != at_first)
+    }
 }
 
 fn file_op_flags_format() -> u16 {
     // SAFETY: a constant, NUL-terminated name.
     u16::try_from(unsafe { RegisterClipboardFormatW(w!("FileOpFlags")) }).unwrap_or(0)
+}
+
+fn async_flag_format() -> u16 {
+    // SAFETY: a constant, NUL-terminated name.
+    u16::try_from(unsafe { RegisterClipboardFormatW(w!("AsyncFlag")) }).unwrap_or(0)
 }
 
 /// `PASTE_FLAGS` in a new block, for an answer to `FileOpFlags`.
@@ -98,15 +159,26 @@ impl IDataObject_Impl for PasteData_Impl {
         if asked.cfFormat == file_op_flags_format() && asked.tymed & TYMED_HGLOBAL.0 as u32 != 0 {
             return flags_medium();
         }
+        if asked.cfFormat == async_flag_format() {
+            self.copying.store(true, Ordering::Relaxed);
+        }
         // SAFETY: the caller's FORMATETC, passed on.
-        let mut medium = unsafe { self.inner.GetData(format) }?;
-        if asked.cfFormat == CF_HDROP.0
-            && let Some(paths) = listed_there(&medium)
-        {
+        let ask = || unsafe { self.inner.GetData(format) };
+        if asked.cfFormat != CF_HDROP.0 {
+            return ask();
+        }
+        // The files are on the clipboard: a failure is another program holding it.
+        let mut medium = self.newest(format, retry_while_held(ask)?);
+        if let Some(paths) = self.to_paste(&medium) {
             log::info!(
-                "paste: {} brought over to {}; the shell's copy is given up",
+                "paste: {} brought over to {}{}; the shell's copy is given up",
                 paths.len(),
-                paths[0].parent().unwrap_or(&paths[0]).display()
+                paths[0].parent().unwrap_or(&paths[0]).display(),
+                if self.at_first.get() == Some(&paths) {
+                    " before"
+                } else {
+                    ""
+                }
             );
             *self.brought.lock() = Some(paths);
             // Not even this answer goes to the shell: VMware brings the files over within the

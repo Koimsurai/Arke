@@ -116,7 +116,7 @@ fn row_menu(cx: &mut VisualTestContext, row: &str) -> Vec<String> {
 }
 
 /// The menu of the sidebar row named `row`, as drawn ([`side_menus::drawn`]).
-fn row_menu_drawn(cx: &mut VisualTestContext, row: &str) -> Vec<String> {
+pub(super) fn row_menu_drawn(cx: &mut VisualTestContext, row: &str) -> Vec<String> {
     open_menu(cx, &format!("sidebar {row}"));
     side_menus::drawn(cx).expect("the row's menu opens")
 }

@@ -10,6 +10,8 @@ use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::Path;
 use std::sync::OnceLock;
 
+use crate::library::library_api;
+
 /// `sqlite3` and `sqlite3_stmt` (opaque).
 type Raw = *mut c_void;
 
@@ -25,104 +27,16 @@ const COPIED: isize = -1;
 /// How long another program's change is waited for before giving up.
 const BUSY_MS: c_int = 2000;
 
-/// Where the functions are.
-#[cfg(windows)]
-mod library {
-    use windows::Win32::Foundation::HMODULE;
-    use windows::Win32::System::LibraryLoader::{
-        GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
-    };
-    use windows::core::{PCSTR, w};
+/// The library's file.
+const FILE: &str = if cfg!(windows) {
+    "winsqlite3.dll"
+} else {
+    "libsqlite3.so.0"
+};
 
-    pub(super) struct Library(HMODULE);
-
-    impl Library {
-        pub(super) fn load() -> Option<Self> {
-            // SAFETY: a plain load restricted to System32 (no current-directory or PATH search,
-            // so no planted copy). Never freed: the functions live for the rest of the process.
-            unsafe { LoadLibraryExW(w!("winsqlite3.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) }
-                .ok()
-                .map(Self)
-        }
-
-        /// The address of the function `name`.
-        pub(super) fn find(&self, name: &std::ffi::CStr) -> Option<*const ()> {
-            // SAFETY: the name ends with a NUL and the module is loaded.
-            let found = unsafe { GetProcAddress(self.0, PCSTR(name.as_ptr().cast())) }?;
-            Some(found as *const ())
-        }
-    }
-}
-
-/// Where the functions are.
-#[cfg(unix)]
-mod library {
-    use std::ffi::c_void;
-
-    pub(super) struct Library(*mut c_void);
-
-    impl Library {
-        pub(super) fn load() -> Option<Self> {
-            // SAFETY: a plain load of a system library by its versioned name. Never closed: the
-            // functions live for the rest of the process.
-            let library = unsafe { libc::dlopen(c"libsqlite3.so.0".as_ptr(), libc::RTLD_NOW) };
-            (!library.is_null()).then_some(Self(library))
-        }
-
-        /// The address of the function `name`.
-        pub(super) fn find(&self, name: &std::ffi::CStr) -> Option<*const ()> {
-            // SAFETY: the name ends with a NUL and the library is loaded.
-            let found = unsafe { libc::dlsym(self.0, name.as_ptr()) };
-            (!found.is_null()).then_some(found.cast_const().cast())
-        }
-    }
-}
-
-/// A browser has no SQLite.
-#[cfg(not(any(windows, unix)))]
-mod library {
-    pub(super) struct Library;
-
-    impl Library {
-        pub(super) fn load() -> Option<Self> {
-            None
-        }
-
-        pub(super) fn find(&self, _name: &std::ffi::CStr) -> Option<*const ()> {
-            None
-        }
-    }
-}
-
-macro_rules! api {
-    ($($field:ident: fn($($arg:ty),*) -> $ret:ty = $symbol:literal;)*) => {
-        /// The SQLite functions used. SQLite is a C library with one calling convention on x64
-        /// and ARM64, where `extern "C"` is the DLL's too.
-        struct Api {
-            $($field: unsafe extern "C" fn($($arg),*) -> $ret,)*
-        }
-
-        impl Api {
-            fn load() -> Option<Self> {
-                let library = library::Library::load()?;
-                Some(Self {
-                    $($field: {
-                        let found = library.find($symbol)?;
-                        // SAFETY: the signature is the one in SQLite's documented, stable C API.
-                        unsafe {
-                            std::mem::transmute::<
-                                *const (),
-                                unsafe extern "C" fn($($arg),*) -> $ret,
-                            >(found)
-                        }
-                    },)*
-                })
-            }
-        }
-    };
-}
-
-api! {
+library_api! {
+    /// The SQLite functions used, from SQLite's documented, stable C API.
+    struct Api from FILE;
     open: fn(*const c_char, *mut Raw, c_int, *const c_char) -> c_int = c"sqlite3_open_v2";
     close: fn(Raw) -> c_int = c"sqlite3_close_v2";
     busy_timeout: fn(Raw, c_int) -> c_int = c"sqlite3_busy_timeout";

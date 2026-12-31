@@ -2368,6 +2368,9 @@ impl Shell for RemoteShell {
         self.inner
             .shell_menu_handler(paths, background, extended, handler, group)
     }
+    fn adds_to_drop_menu(&self) -> bool {
+        self.inner.adds_to_drop_menu()
+    }
     fn shell_drop_handlers(
         &self,
         folder: &Path,
@@ -2496,6 +2499,15 @@ impl Shell for RemoteShell {
             return crate::shell::DiscMedia::NotOptical;
         }
         self.inner.disc_media(root)
+    }
+    fn has_drive_tools(&self) -> bool {
+        self.inner.has_drive_tools()
+    }
+    fn is_unmountable(&self, root: &Path) -> bool {
+        !off_disk(root) && self.inner.is_unmountable(root)
+    }
+    fn ask_passwords_with(&self, ask: crate::archive_password::AskPassword) {
+        self.inner.ask_passwords_with(ask);
     }
     fn eject_drive(&self, root: &Path) -> Result<(), ShellError> {
         self.inner.eject_drive(root)

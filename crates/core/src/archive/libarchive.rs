@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! Windows' own libarchive, `System32\archiveint.dll`, loaded at run time.
+//! The system's own libarchive, loaded at run time: `System32\archiveint.dll` on Windows,
+//! `libarchive.so.13` on Linux, where the package manager and most file managers use it.
 //!
 //! Windows 11 23H2 added it for Explorer's RAR / 7z / tar.xz support, and it exports the normal
 //! libarchive C API by name. Using it in-process instead of `tar.exe` matters for names:
@@ -33,10 +34,15 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
-use windows::Win32::System::LibraryLoader::{
-    GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
+
+use crate::library::library_api;
+
+/// The library's file.
+const FILE: &str = if cfg!(windows) {
+    "archiveint.dll"
+} else {
+    "libarchive.so.13"
 };
-use windows::core::{PCSTR, w};
 
 /// `struct archive` (opaque).
 #[repr(C)]
@@ -56,81 +62,56 @@ const ARCHIVE_WARN: c_int = -20;
 /// After this, libarchive aborts the process if anything but `archive_error_string` or
 /// `archive_read_free` is called on the handle (its state check calls abort()).
 const ARCHIVE_FATAL: c_int = -30;
-/// File type bits of `archive_entry_filetype` (an `unsigned short` mode on Windows).
-const AE_IFMT: u16 = 0o170_000;
-const AE_IFREG: u16 = 0o100_000;
-const AE_IFDIR: u16 = 0o040_000;
+/// What `archive_entry_filetype` returns: the system's `mode_t`.
+#[cfg(target_os = "linux")]
+type Mode = u32;
+#[cfg(not(target_os = "linux"))]
+type Mode = u16;
+/// Its file type bits.
+const AE_IFMT: Mode = 0o170_000;
+const AE_IFREG: Mode = 0o100_000;
+const AE_IFDIR: Mode = 0o040_000;
 /// libarchive's read buffer per volume.
 const BLOCK_SIZE: usize = 64 * 1024;
 
-/// Declares the functions used, loaded by name from the DLL.
-macro_rules! api {
-    ($($field:ident: fn($($arg:ty),*) -> $ret:ty = $symbol:literal;)*) => {
-        /// The libarchive functions Arke uses, resolved from archiveint.dll.
-        pub(super) struct Api {
-            $($field: unsafe extern "C" fn($($arg),*) -> $ret,)*
-        }
-
-        impl Api {
-            fn load() -> Option<Self> {
-                // SAFETY: plain DLL load restricted to System32 (no current-directory or PATH
-                // search, so no planted copy). The module is never freed: the function pointers
-                // below live for the rest of the process.
-                let module = unsafe {
-                    LoadLibraryExW(w!("archiveint.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32)
-                }
-                .ok()?;
-                Some(Self {
-                    $($field: {
-                        // SAFETY: the name is a NUL-terminated literal and the module is loaded.
-                        let proc = unsafe {
-                            GetProcAddress(module, PCSTR(concat!($symbol, "\0").as_ptr()))
-                        }?;
-                        // SAFETY: the signature is the one in libarchive's public archive.h /
-                        // archive_entry.h (3.x, a stable C ABI; x64 and ARM64 each have one C
-                        // calling convention, so `extern "C"` matches the DLL on both).
-                        unsafe {
-                            std::mem::transmute::<
-                                unsafe extern "system" fn() -> isize,
-                                unsafe extern "C" fn($($arg),*) -> $ret,
-                            >(proc)
-                        }
-                    },)*
-                })
-            }
-        }
-    };
-}
-
-api! {
-    read_new: fn() -> *mut RawArchive = "archive_read_new";
-    read_free: fn(*mut RawArchive) -> c_int = "archive_read_free";
-    support_format_rar: fn(*mut RawArchive) -> c_int = "archive_read_support_format_rar";
-    support_format_rar5: fn(*mut RawArchive) -> c_int = "archive_read_support_format_rar5";
-    support_format_tar: fn(*mut RawArchive) -> c_int = "archive_read_support_format_tar";
-    support_filter_xz: fn(*mut RawArchive) -> c_int = "archive_read_support_filter_xz";
-    support_filter_bzip2: fn(*mut RawArchive) -> c_int = "archive_read_support_filter_bzip2";
-    support_filter_zstd: fn(*mut RawArchive) -> c_int = "archive_read_support_filter_zstd";
+library_api! {
+    /// The libarchive functions Arke uses, from libarchive's public archive.h and
+    /// `archive_entry.h` (3.x).
+    pub(super) struct Api from FILE;
+    read_new: fn() -> *mut RawArchive = c"archive_read_new";
+    read_free: fn(*mut RawArchive) -> c_int = c"archive_read_free";
+    support_format_rar: fn(*mut RawArchive) -> c_int = c"archive_read_support_format_rar";
+    support_format_rar5: fn(*mut RawArchive) -> c_int = c"archive_read_support_format_rar5";
+    support_format_tar: fn(*mut RawArchive) -> c_int = c"archive_read_support_format_tar";
+    support_filter_xz: fn(*mut RawArchive) -> c_int = c"archive_read_support_filter_xz";
+    support_filter_bzip2: fn(*mut RawArchive) -> c_int = c"archive_read_support_filter_bzip2";
+    support_filter_zstd: fn(*mut RawArchive) -> c_int = c"archive_read_support_filter_zstd";
     set_seek_callback: fn(*mut RawArchive, SeekCallback) -> c_int
-        = "archive_read_set_seek_callback";
+        = c"archive_read_set_seek_callback";
     open: fn(*mut RawArchive, *mut c_void, *const c_void, ReadCallback, *const c_void) -> c_int
-        = "archive_read_open";
-    next_header: fn(*mut RawArchive, *mut *mut RawEntry) -> c_int = "archive_read_next_header";
-    read_data: fn(*mut RawArchive, *mut c_void, usize) -> isize = "archive_read_data";
-    error_string: fn(*mut RawArchive) -> *const c_char = "archive_error_string";
-    filter_bytes: fn(*mut RawArchive, c_int) -> i64 = "archive_filter_bytes";
+        = c"archive_read_open";
+    next_header: fn(*mut RawArchive, *mut *mut RawEntry) -> c_int = c"archive_read_next_header";
+    read_data: fn(*mut RawArchive, *mut c_void, usize) -> isize = c"archive_read_data";
+    error_string: fn(*mut RawArchive) -> *const c_char = c"archive_error_string";
+    filter_bytes: fn(*mut RawArchive, c_int) -> i64 = c"archive_filter_bytes";
     has_encrypted_entries: fn(*mut RawArchive) -> c_int
-        = "archive_read_has_encrypted_entries";
-    entry_pathname_w: fn(*mut RawEntry) -> *const u16 = "archive_entry_pathname_w";
-    entry_pathname: fn(*mut RawEntry) -> *const c_char = "archive_entry_pathname";
-    entry_size: fn(*mut RawEntry) -> i64 = "archive_entry_size";
-    entry_filetype: fn(*mut RawEntry) -> u16 = "archive_entry_filetype";
-    entry_hardlink: fn(*mut RawEntry) -> *const c_char = "archive_entry_hardlink";
-    entry_hardlink_w: fn(*mut RawEntry) -> *const u16 = "archive_entry_hardlink_w";
-    entry_is_encrypted: fn(*mut RawEntry) -> c_int = "archive_entry_is_encrypted";
-    entry_mtime_is_set: fn(*mut RawEntry) -> c_int = "archive_entry_mtime_is_set";
-    entry_mtime: fn(*mut RawEntry) -> i64 = "archive_entry_mtime";
-    entry_mtime_nsec: fn(*mut RawEntry) -> c_long = "archive_entry_mtime_nsec";
+        = c"archive_read_has_encrypted_entries";
+    #[cfg(windows)]
+    entry_pathname_w: fn(*mut RawEntry) -> *const u16 = c"archive_entry_pathname_w";
+    #[cfg(not(windows))]
+    entry_pathname_utf8: fn(*mut RawEntry) -> *const c_char = c"archive_entry_pathname_utf8";
+    entry_pathname: fn(*mut RawEntry) -> *const c_char = c"archive_entry_pathname";
+    entry_size: fn(*mut RawEntry) -> i64 = c"archive_entry_size";
+    entry_filetype: fn(*mut RawEntry) -> Mode = c"archive_entry_filetype";
+    entry_hardlink: fn(*mut RawEntry) -> *const c_char = c"archive_entry_hardlink";
+    #[cfg(windows)]
+    entry_hardlink_w: fn(*mut RawEntry) -> *const u16 = c"archive_entry_hardlink_w";
+    #[cfg(not(windows))]
+    entry_hardlink_utf8: fn(*mut RawEntry) -> *const c_char = c"archive_entry_hardlink_utf8";
+    entry_is_encrypted: fn(*mut RawEntry) -> c_int = c"archive_entry_is_encrypted";
+    entry_mtime_is_set: fn(*mut RawEntry) -> c_int = c"archive_entry_mtime_is_set";
+    entry_mtime: fn(*mut RawEntry) -> i64 = c"archive_entry_mtime";
+    entry_mtime_nsec: fn(*mut RawEntry) -> c_long = c"archive_entry_mtime_nsec";
 }
 
 /// `archive_read_callback`: points the last argument at the next bytes; how many there are, 0 at
@@ -207,10 +188,67 @@ impl Input {
     }
 }
 
-/// The DLL's API, loaded once; `None` before Windows 11 23H2 (or if an export is missing).
+/// The library's API, loaded once; `None` before Windows 11 23H2 and where Linux has no libarchive
+/// (or if an export is missing).
 pub(super) fn api() -> Option<&'static Api> {
     static API: OnceLock<Option<Api>> = OnceLock::new();
     API.get_or_init(Api::load).as_ref()
+}
+
+/// The locale libarchive reads names in. On Linux it makes some of a RAR's into the locale's
+/// character set first, and loses what that hasn't: all but ASCII under the `C` locale an app
+/// started by the system may have. So it is told UTF-8, on the calling thread and for that long.
+struct NameLocale {
+    #[cfg(target_os = "linux")]
+    utf8: libc::locale_t,
+}
+
+#[cfg(target_os = "linux")]
+impl NameLocale {
+    fn new() -> Self {
+        // SAFETY: the name ends with a NUL. Null, where the system has no such locale, is asked
+        // about in `drop`, and leaves the thread's locale as it is in `within`.
+        let utf8 = unsafe {
+            libc::newlocale(
+                libc::LC_CTYPE_MASK,
+                c"C.UTF-8".as_ptr(),
+                std::ptr::null_mut(),
+            )
+        };
+        Self { utf8 }
+    }
+
+    /// Calls `f`, which doesn't unwind, in the locale.
+    fn within<R>(&self, f: impl FnOnce() -> R) -> R {
+        // SAFETY: the locale lives as long as `self`, and the thread is back in its own after.
+        let own = unsafe { libc::uselocale(self.utf8) };
+        let result = f();
+        // SAFETY: the thread's locale from before.
+        unsafe { libc::uselocale(own) };
+        result
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl Drop for NameLocale {
+    fn drop(&mut self) {
+        if !self.utf8.is_null() {
+            // SAFETY: made in `new`, freed once, and no thread uses it outside `within`.
+            unsafe { libc::freelocale(self.utf8) };
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+impl NameLocale {
+    const fn new() -> Self {
+        Self {}
+    }
+
+    #[expect(clippy::unused_self, reason = "called as on Linux")]
+    fn within<R>(&self, f: impl FnOnce() -> R) -> R {
+        f()
+    }
 }
 
 /// What an entry is, as far as extraction cares.
@@ -245,6 +283,7 @@ struct Reader<'a> {
     /// A call returned ARCHIVE_FATAL: only error_string and free are allowed from now on.
     fatal: bool,
     decode_legacy: &'a dyn Fn(&[u8]) -> String,
+    locale: NameLocale,
 }
 
 impl Drop for Reader<'_> {
@@ -283,6 +322,7 @@ impl<'a> Reader<'a> {
             started: false,
             fatal: false,
             decode_legacy,
+            locale: NameLocale::new(),
         };
         let enable: &[unsafe extern "C" fn(*mut RawArchive) -> c_int] = match kind {
             ArchiveKind::Rar => &[api.support_format_rar, api.support_format_rar5],
@@ -297,9 +337,8 @@ impl<'a> Reader<'a> {
             // ARCHIVE_WARN means "built without the library, will run an external program
             // instead"; refuse rather than run whatever `xz` is on PATH.
             if status != ARCHIVE_OK {
-                return Err(ArchiveError::SystemUnsupported {
-                    format: kind.label(),
-                    source: reader.error(status),
+                return Err(ArchiveError::UnsupportedMethod {
+                    method: kind.label().to_owned(),
                 });
             }
         }
@@ -384,7 +423,8 @@ impl<'a> Reader<'a> {
         }
         let mut entry = std::ptr::null_mut();
         // SAFETY: `raw` is open and not fatal; `entry` receives a pointer owned by the handle.
-        let status = unsafe { (self.api.next_header)(self.raw, &raw mut entry) };
+        let next = || unsafe { (self.api.next_header)(self.raw, &raw mut entry) };
+        let status = self.locale.within(next);
         self.fatal |= status == ARCHIVE_FATAL;
         self.update_position();
         match status {
@@ -397,7 +437,37 @@ impl<'a> Reader<'a> {
         }
         // SAFETY: `entry` is valid until the next next_header call, and every string it returns
         // is NUL-terminated and copied out before then.
-        Ok(Some(unsafe { self.header(entry) }))
+        Ok(Some(self.locale.within(|| unsafe { self.header(entry) })))
+    }
+
+    /// An entry's name in UTF-8; `None` when libarchive knows no Unicode form of it.
+    ///
+    /// # Safety
+    /// As for [`Self::header`].
+    #[cfg(windows)]
+    unsafe fn unicode_name(&self, entry: *mut RawEntry) -> Option<Vec<u8>> {
+        // SAFETY: `entry` is the current entry (the function contract); the string is
+        // NUL-terminated and owned by the entry.
+        let wide = unsafe { (self.api.entry_pathname_w)(entry) };
+        if wide.is_null() {
+            return None;
+        }
+        let wide = windows::core::PCWSTR(wide);
+        // SAFETY: as above; non-null.
+        Some(String::from_utf16_lossy(unsafe { wide.as_wide() }).into_bytes())
+    }
+
+    /// An entry's name in UTF-8; `None` when libarchive knows no Unicode form of it.
+    ///
+    /// # Safety
+    /// As for [`Self::header`].
+    #[cfg(not(windows))]
+    unsafe fn unicode_name(&self, entry: *mut RawEntry) -> Option<Vec<u8>> {
+        // SAFETY: `entry` is the current entry (the function contract); the string is
+        // NUL-terminated and owned by the entry.
+        let name = unsafe { (self.api.entry_pathname_utf8)(entry) };
+        // SAFETY: as above; non-null.
+        (!name.is_null()).then(|| unsafe { CStr::from_ptr(name) }.to_bytes().to_vec())
     }
 
     /// Copies an entry's fields.
@@ -406,13 +476,11 @@ impl<'a> Reader<'a> {
     /// `entry` must be the entry returned by the last successful `next_header` on this handle.
     unsafe fn header(&self, entry: *mut RawEntry) -> Header {
         let api = self.api;
-        // SAFETY: `entry` is the current entry (the function contract); the wide and narrow
-        // strings libarchive returns for it are NUL-terminated and owned by the entry.
-        let wide = unsafe { (api.entry_pathname_w)(entry) };
-        let name = if wide.is_null() {
+        // SAFETY: `entry` is the current entry (the function contract).
+        let name = unsafe { self.unicode_name(entry) }.unwrap_or_else(|| {
             // No Unicode form: libarchive's bytes are in the ANSI code page, which
             // safe_relative_path decodes with the legacy decoder.
-            // SAFETY: as above.
+            // SAFETY: as above; the string is NUL-terminated and owned by the entry.
             let narrow = unsafe { (api.entry_pathname)(entry) };
             if narrow.is_null() {
                 Vec::new()
@@ -420,19 +488,15 @@ impl<'a> Reader<'a> {
                 // SAFETY: as above; non-null.
                 unsafe { CStr::from_ptr(narrow) }.to_bytes().to_vec()
             }
-        } else {
-            let mut len = 0;
-            // SAFETY: as above; every unit up to the terminating NUL is inside the name.
-            while unsafe { wide.wrapping_add(len).read() } != 0 {
-                len += 1;
-            }
-            // SAFETY: the `len` units before the NUL were just read.
-            String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(wide, len) }).into_bytes()
-        };
+        });
+        #[cfg(windows)]
         // SAFETY: as above.
-        let hardlink_w = unsafe { (api.entry_hardlink_w)(entry) };
-        // Asked only when there is no wide link name, as before.
-        let hardlink = !hardlink_w.is_null() || {
+        let unicode_link = !unsafe { (api.entry_hardlink_w)(entry) }.is_null();
+        #[cfg(not(windows))]
+        // SAFETY: as above.
+        let unicode_link = !unsafe { (api.entry_hardlink_utf8)(entry) }.is_null();
+        // Asked only when there is no Unicode link name, as before.
+        let hardlink = unicode_link || {
             // SAFETY: as above.
             let narrow = unsafe { (api.entry_hardlink)(entry) };
             !narrow.is_null()

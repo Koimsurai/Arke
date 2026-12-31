@@ -350,6 +350,14 @@ pub(crate) enum ShellError {
     /// The file's type opens with Arke itself, so opening it would only come back here (#913).
     #[error("{}", t!("error.opens_with_arke"))]
     OpensWithArke,
+    /// The file is a program that doesn't run before the user said so: it is on a disk that marks
+    /// every file as one.
+    #[error("{}", t!("error.asks_to_run"))]
+    #[cfg_attr(
+        not(any(target_os = "linux", test)),
+        expect(dead_code, reason = "Windows asks about programs itself")
+    )]
+    AsksToRun,
     /// A remote server sent the file on to another server (`https://host:port`) the user hasn't
     /// allowed for the location: they are asked (#381, #1404).
     #[error("{}", arke_remote::RemoteError::Elsewhere(.0.clone()))]
@@ -838,6 +846,17 @@ pub(crate) enum PlaceKind {
     Cloud,
     /// A phone or other portable device (`mtp://`, #292).
     Phone,
+    /// A disk that isn't mounted, of `size` bytes: its path is its device file, and opening that
+    /// mounts it (#1702).
+    #[cfg_attr(
+        not(any(target_os = "linux", test)),
+        expect(dead_code, reason = "Windows has no drives that wait to be mounted")
+    )]
+    Unmounted {
+        size: u64,
+        /// It is encrypted: a password is asked for first.
+        locked: bool,
+    },
 }
 
 /// How cloud files are kept on this machine (`Shell::set_cloud_pin`).
@@ -1926,6 +1945,11 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = (path, fill);
         Err(ShellError::Unsupported)
     }
+    /// Whether other programs add items to the menu of a drop with the right button
+    /// ([`Shell::shell_drop_handlers`]), an archiver's "Extract here" among them.
+    fn adds_to_drop_menu(&self) -> bool {
+        false
+    }
     /// The drag-and-drop handlers of the folder `folder` (`shellex\DragDropHandlers`), whose items
     /// File Explorer adds to the menu of a drop there with the right button. Background thread.
     fn shell_drop_handlers(
@@ -2053,6 +2077,10 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = root;
         DiscMedia::NotOptical
     }
+    /// Whether the system has a Format dialog and a Disk Cleanup to open for a drive.
+    fn has_drive_tools(&self) -> bool {
+        cfg!(windows)
+    }
     /// Windows' Format dialog for the drive at `root`, owned by `owner`. Background thread (the
     /// dialog is modal).
     fn format_drive(&self, root: &Path, owner: Option<WindowRef>) -> Result<(), ShellError> {
@@ -2131,6 +2159,16 @@ pub(crate) trait Shell: Send + Sync + 'static {
     fn grant_folder_access(&self, path: &Path) -> Result<AccessGrant, ShellError> {
         let _ = path;
         Err(ShellError::Unsupported)
+    }
+    /// Whether the drive at `root` stays in the computer and [`Self::eject_drive`] only unmounts
+    /// it. Fast enough to call while opening a menu.
+    fn is_unmountable(&self, root: &Path) -> bool {
+        let _ = root;
+        false
+    }
+    /// How to ask for the password of an encrypted disk that is opened.
+    fn ask_passwords_with(&self, ask: crate::archive_password::AskPassword) {
+        let _ = ask;
     }
     /// Ejects a drive (Safely Remove Hardware). Returns the reason if it is in use. Background thread.
     fn eject_drive(&self, root: &Path) -> Result<(), ShellError> {

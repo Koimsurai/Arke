@@ -342,7 +342,7 @@ impl MimeDb {
     }
 
     /// Adds one folder's files.
-    fn add(&mut self, globs2: &str, aliases: &str, subclasses: &str) {
+    pub(super) fn add(&mut self, globs2: &str, aliases: &str, subclasses: &str) {
         let mut added = Vec::new();
         for line in globs2.lines().filter(|l| !l.starts_with('#')) {
             let mut fields = line.split(':');

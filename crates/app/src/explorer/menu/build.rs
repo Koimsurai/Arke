@@ -15,6 +15,7 @@ use gpui::{App, Context, MouseDownEvent, Pixels, Point, Window, point};
 
 use super::access::{Cues, add_rows, own_access};
 use super::archive::{is_archive, zip_stem_for_targets};
+use super::drop_parts::drop_on_disk;
 use super::new_types::{NewList, new_rows};
 use super::tags::add_tags_row;
 use super::{
@@ -888,30 +889,10 @@ impl Explorer {
             .map_or_default(|n| n.to_string_lossy().into_owned());
         if single && !*is_dir && archive_kind(&name).is_some() {
             entries.push(MenuEntry::Separator);
-            let folder = menu_name(&folder_name_for(&name));
-            entries.push(item(
-                lab_with("extract_to", t!("menu.extract_to", name = folder), &folder),
-                None,
-                C::ExtractToFolder,
-            ));
-            entries.push(item(
-                lab("extract_here", t!("menu.extract_here")),
-                None,
-                C::ExtractHere,
-            ));
+            entries.extend(extract_rows(Some(&name)));
         } else if !single && targets.iter().all(|(path, dir)| !dir && is_archive(path)) {
-            // Several archives: each into a folder of its own, one after another (#407).
             entries.push(MenuEntry::Separator);
-            entries.push(item(
-                lab("extract_each", t!("menu.extract_each")),
-                None,
-                C::ExtractToFolder,
-            ));
-            entries.push(item(
-                lab("extract_here", t!("menu.extract_here")),
-                None,
-                C::ExtractHere,
-            ));
+            entries.extend(extract_rows(None));
         }
         if single && !*is_dir && is_backdrop_image(&name) {
             entries.push(MenuEntry::Separator);
@@ -1317,6 +1298,20 @@ impl Explorer {
                 .map(entry),
         );
         entries.push(MenuEntry::Separator);
+        // Where the system's archivers add rows of their own, they follow below (`drop_parts`).
+        if matches!(offers, Offers::Transfers(_))
+            && !self.services.shell.adds_to_drop_menu()
+            && drop_on_disk(&drop).is_some()
+            && !drop.held
+            && drop.sources.iter().all(|path| is_archive(path))
+        {
+            let one = match drop.sources.as_slice() {
+                [one] => one.file_name().map(|name| name.to_string_lossy()),
+                _ => None,
+            };
+            entries.extend(extract_rows(one.as_deref()));
+            entries.push(MenuEntry::Separator);
+        }
         entries.push(item(
             lab("drop_cancel", t!("dnd.menu_cancel")),
             Some("Esc"),
@@ -1332,6 +1327,25 @@ impl Explorer {
         self.show_menu(menu, window, cx);
         self.pending_drop = Some(drop);
     }
+}
+
+/// The rows that extract: the one archive called `one`, or several, each into a folder of its own
+/// one after another (#407).
+fn extract_rows(one: Option<&str>) -> [MenuEntry; 2] {
+    use MenuCommand as C;
+    let folder = one.map(|name| menu_name(&folder_name_for(name)));
+    let label = match &folder {
+        Some(folder) => lab_with("extract_to", t!("menu.extract_to", name = folder), folder),
+        None => lab("extract_each", t!("menu.extract_each")),
+    };
+    [
+        item(label, None, C::ExtractToFolder),
+        item(
+            lab("extract_here", t!("menu.extract_here")),
+            None,
+            C::ExtractHere,
+        ),
+    ]
 }
 
 /// Which entry of Settings › Context menu turns this row off (`menu_entries.rs`). Basic entries have

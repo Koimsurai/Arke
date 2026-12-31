@@ -211,3 +211,35 @@ fn one_file_still_opens_on_its_own(cx: &mut TestAppContext) {
     assert_eq!(shell.opened.lock().len(), 1);
     assert!(shell.opened_batches.lock().is_empty());
 }
+
+/// Programs on a disk that marks every file as one are asked about, one after another: only the
+/// one agreed to runs, and what isn't a program opens meanwhile.
+#[gpui::test]
+#[cfg_attr(windows, ignore = "written with Linux paths")]
+fn programs_a_disk_cannot_vouch_for_are_asked_about(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let names = ["game", "notes.txt", "tool"];
+    fs.insert_dir("/s", names.iter().map(|n| file(n, 1)).collect());
+    let shell = Arc::new(FakeShell::default());
+    let at = |name: &str| Path::new("/s").join(name);
+    shell.asks_to_run.lock().extend([at("game"), at("tool")]);
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), "/s");
+    wait_until(cx, &view, "load", loaded("/s"));
+    view.update(cx, |v, cx| v.open_files(names.map(at).to_vec(), cx));
+    for (name, key) in [("game", "escape"), ("tool", "enter")] {
+        let body = t!("confirm.run_body", name = name).into_owned();
+        wait_until(cx, &view, name, |v| {
+            v.confirm_body().as_ref() == Some(&body)
+        });
+        assert!(shell.programs_run.lock().is_empty(), "before the answer");
+        cx.simulate_keystrokes(key);
+    }
+    wait_until(cx, &view, "the program", |_| {
+        !shell.programs_run.lock().is_empty()
+    });
+    assert_eq!(*shell.programs_run.lock(), [(at("tool"), Vec::new())]);
+    assert_eq!(*shell.opened.lock(), [at("notes.txt")]);
+    view.update(cx, |v, _| {
+        assert!(v.confirm_title().is_none() && v.error.is_none());
+    });
+}

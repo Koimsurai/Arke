@@ -6,7 +6,7 @@
 //! in one pass, under the rules of extracting everything.
 
 use super::formats::{body, fixture};
-use super::tree::{noise, tree_of, try_tree, write_tar, write_tar_gz};
+use super::tree::{noise, paths, tree_of, try_tree, write_tar, write_tar_gz};
 use super::*;
 
 const ENTRIES: [(&str, &[u8]); 6] = [
@@ -385,12 +385,11 @@ fn cancelling_leaves_no_part_of_a_file() {
     }
 }
 
-/// A protected RAR takes no password, given or not (#2639): Windows' readers can't decrypt, and
+/// A protected RAR takes no password, given or not (#2639): the system's readers can't decrypt, and
 /// asking again would never end. Its names still list.
-#[cfg(windows)]
 #[test]
 fn a_protected_rar_is_said_to_stay_locked() {
-    if libarchive::api().is_none() && system_tar().is_none() {
+    if !reads_rar() {
         return;
     }
     let sb = Sandbox::new("take-locked-rar");
@@ -414,10 +413,9 @@ fn a_protected_rar_is_said_to_stay_locked() {
 
 /// A RAR whose content doesn't come out as its checksum says may still be fine: it is said to be
 /// unreadable here, not damaged (#2347).
-#[cfg(windows)]
 #[test]
 fn a_rar_read_wrongly_is_not_said_to_be_damaged() {
-    if libarchive::api().is_none() && system_tar().is_none() {
+    if !reads_rar() {
         return;
     }
     let sb = Sandbox::new("take-unread-rar");
@@ -434,10 +432,40 @@ fn a_rar_read_wrongly_is_not_said_to_be_damaged() {
     assert!(!sb.0.join("out").join("a.txt").exists());
 }
 
-/// Single files out of what Windows reads, through each of its readers.
-#[cfg(windows)]
+/// Whether the system reads a RAR here.
+fn reads_rar() -> bool {
+    #[cfg(windows)]
+    if system_tar().is_some() {
+        return true;
+    }
+    libarchive::api().is_some()
+}
+
+/// A name in a script the C locale lacks, which tests run in, comes out of a RAR of either kind
+/// (#2235): the older one holds UTF-16, which libarchive puts through the locale's own characters.
 #[test]
-fn items_come_out_of_the_formats_windows_reads() {
+fn names_of_a_rar_come_out_whole() {
+    if libarchive::api().is_none() {
+        return;
+    }
+    let sb = Sandbox::new("take-rar-names");
+    let rar5 = sb.0.join("5.rar");
+    let blocks = [rar_sums::build::file("資料/名前.txt", b"hello", None)];
+    fs::write(&rar5, rar_sums::build::archive(false, &blocks)).unwrap();
+    for rar in [rar5, fixture("names-rar4.rar")] {
+        let tree = tree_of(&rar);
+        let item = tree.find("資料/名前.txt");
+        assert!(item.is_some(), "{}: {:?}", rar.display(), paths(&tree));
+        let cancel = AtomicBool::new(false);
+        let options = opts(&cancel, &|_| {});
+        let read = read_item(&rar, &tree, item.unwrap(), 100, &options).unwrap();
+        assert_eq!(read.unwrap().bytes, b"hello", "{}", rar.display());
+    }
+}
+
+/// Single files out of what the system reads, through each of its readers.
+#[test]
+fn items_come_out_of_the_formats_the_system_reads() {
     let sb = Sandbox::new("take-system");
     let rar = sb.0.join("x.rar");
     let file = |name, data: &[u8]| rar_sums::build::file(name, data, Some(crc32fast::hash(data)));
@@ -447,7 +475,7 @@ fn items_come_out_of_the_formats_windows_reads() {
         file("c.txt", b"third"),
     ];
     fs::write(&rar, rar_sums::build::archive(false, &files)).unwrap();
-    if libarchive::api().is_none() && system_tar().is_none() {
+    if !reads_rar() {
         return;
     }
     let tree = tree_of(&rar);
@@ -473,6 +501,7 @@ fn items_come_out_of_the_formats_windows_reads() {
             libarchive::extract(api, kind, &rar, places, &options)
         });
     }
+    #[cfg(windows)]
     if let Some(tar) = system_tar() {
         check("tar", &|places| {
             bsdtar::extract(&tar, kind, &rar, places, &options)

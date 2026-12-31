@@ -241,7 +241,7 @@ impl Boundary {
 
 #[cfg(not(unix))]
 impl Boundary {
-    fn of(_roots: &[PathBuf]) -> Self {
+    pub(crate) fn of(_roots: &[PathBuf]) -> Self {
         Self {}
     }
 
@@ -249,7 +249,7 @@ impl Boundary {
         clippy::unused_self,
         reason = "called as on Unix, where the roots decide"
     )]
-    fn stops(&self, _dir: &Path) -> bool {
+    pub(crate) fn stops(&self, _dir: &Path) -> bool {
         false
     }
 }

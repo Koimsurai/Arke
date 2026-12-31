@@ -1251,6 +1251,9 @@ pub(crate) struct Explorer {
     /// (the file, and that server), waiting to ask whether to get it from there (#381, #1404;
     /// asked like `too_big_ask`).
     pub(crate) redirect_ask: Option<(PathBuf, String)>,
+    /// Programs opened on disks that mark every file as one, waiting to ask whether to run them,
+    /// one at a time (asked like `too_big_ask`).
+    pub(crate) run_asks: Vec<PathBuf>,
     /// A rename or new item refused for lack of permission, waiting to ask in its dialog whether
     /// to run it as administrator (#586).
     pub(crate) admin_ask: Option<crate::shell::FileOp>,
@@ -1680,6 +1683,7 @@ impl Explorer {
             confirm_dialog: confirm::ConfirmDialog::new(),
             too_big_ask: None,
             redirect_ask: None,
+            run_asks: Vec::new(),
             admin_ask: None,
             taken_name: None,
             properties_ask: Vec::new(),

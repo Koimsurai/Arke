@@ -162,6 +162,14 @@ impl Explorer {
                 }
             }
             C::ExtractAll => self.extract_all(cx),
+            C::ExtractToFolder | C::ExtractHere if pending_drop.is_some() => {
+                if let Some(drop) = pending_drop
+                    && let Some(dest) = &drop.dest
+                {
+                    let here = command == C::ExtractHere;
+                    self.extract_each_into(drop.sources.iter(), here, dest, cx);
+                }
+            }
             C::ExtractToFolder | C::ExtractHere => {
                 // Several selected: each in turn, in the order of the selection (#407).
                 for (path, dir) in &targets {

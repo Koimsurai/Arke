@@ -4636,7 +4636,7 @@ access.drop_move:
   vi: D
   it: S
   pl: P
-  uk: Д
+  uk: П
   sk: P
   cs: P
 access.drop_copy:
@@ -4647,7 +4647,7 @@ access.drop_copy:
   es: "A"
   pt-BR: "P"
   ja: "C"
-  ru: "К"
+  ru: "Р"
   fr: "C"
   ko: "C"
   th: "C"
@@ -4670,10 +4670,10 @@ access.drop_shortcut:
   ko: "S"
   th: "S"
   vi: T
-  it: Q
+  it: R
   pl: U
-  uk: Т
-  sk: V
+  uk: Я
+  sk: O
   cs: Z
 access.drop_recycle:
   en: "R"
@@ -4715,7 +4715,7 @@ access.drop_cancel:
   en: "A"
   zh-TW: "A"
   zh-CN: "A"
-  de: "A"
+  de: B
   es: "N"
   pt-BR: "C"
   ja: "A"
@@ -4891,6 +4891,24 @@ access.eject:
   uk: И
   sk: "Y"
   cs: U
+access.unmount:
+  en: "O"
+  zh-TW: "E"
+  zh-CN: "E"
+  de: "U"
+  es: "E"
+  pt-BR: "E"
+  ja: "E"
+  ru: "И"
+  fr: "N"
+  ko: "E"
+  th: "E"
+  vi: "G"
+  it: "S"
+  pl: "D"
+  uk: "В"
+  sk: "J"
+  cs: "J"
 access.format:
   en: "O"
   zh-TW: "O"

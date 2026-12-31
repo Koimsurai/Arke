@@ -197,6 +197,8 @@ pub(super) enum SidebarAction {
     DisconnectDrive(PathBuf),
     /// Eject a removable drive.
     EjectDrive(PathBuf),
+    /// Unmount a drive that stays in the computer.
+    UnmountDrive(PathBuf),
     /// Rename a mapped drive or network place in place (the name is Arke's own).
     RenamePlace(PathBuf),
     /// Give a favorite a name of its own, shown on its tile or row (#259).
@@ -987,7 +989,7 @@ pub(crate) const fn place_icon(kind: PlaceKind) -> Icon {
     match kind {
         PlaceKind::Folder(kf) => known_icon(kf),
         PlaceKind::Drive { remote: true, .. } => Icon::NetDrive,
-        PlaceKind::Drive { .. } => Icon::Drive,
+        PlaceKind::Drive { .. } | PlaceKind::Unmounted { .. } => Icon::Drive,
         PlaceKind::Wsl => Icon::Terminal,
         PlaceKind::Phone => Icon::Phone,
         PlaceKind::Cloud => Icon::Cloud,
@@ -1003,7 +1005,10 @@ pub(crate) fn root_icon(path: &Path, places: &[Place]) -> Option<Icon> {
     let listed = places.iter().find(|place| {
         matches!(
             place.kind,
-            PlaceKind::Drive { .. } | PlaceKind::Wsl | PlaceKind::Phone
+            PlaceKind::Drive { .. }
+                | PlaceKind::Wsl
+                | PlaceKind::Phone
+                | PlaceKind::Unmounted { .. }
         ) && bare_text(&place.path).eq_ignore_ascii_case(bare_text(path))
     });
     if let Some(place) = listed {

@@ -378,7 +378,8 @@ fn drive_card_space(place: &Place, network_hidden: bool) -> Option<Space> {
         PlaceKind::Drive { remote, space } if !remote || network_hidden => Some(space),
         // Phones are listed among the drives as This PC lists them (#1713); a device reports no
         // free space to the list.
-        PlaceKind::Phone => Some(None),
+        // A disk that isn't mounted can't tell either.
+        PlaceKind::Phone | PlaceKind::Unmounted { .. } => Some(None),
         _ => None,
     }
 }

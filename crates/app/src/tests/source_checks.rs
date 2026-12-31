@@ -1076,6 +1076,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ),
     ("crashlog.rs LOG_PATH", "where the crash log goes; set once"),
     (
+        "platform/linux/shell.rs ASK_PASSWORD",
+        "how to ask for a disk's password; set once, never drawn",
+    ),
+    (
         "crashlog.rs QUEUE",
         "the crash log writer's queue; never drawn",
     ),

@@ -56,8 +56,8 @@ pub fn probe_trusted(server: &str) -> bool {
         .any(|s| s.eq_ignore_ascii_case(server))
 }
 
-/// Probes network locations. Implemented in the app, since mapped drives need Windows to
-/// tell which share they point to.
+/// Probes network locations, and gets a drive that isn't there yet. Implemented in the app, since
+/// mapped drives need Windows to tell which share they point to.
 pub trait NetProbe: Send + Sync + 'static {
     /// UNC path (`\\server\share\...`) of a network location; `None` for local paths.
     /// No network access, safe on a background thread.
@@ -68,6 +68,12 @@ pub trait NetProbe: Send + Sync + 'static {
     /// (after a restart a mapped drive stays unavailable until it's first opened; File Explorer
     /// reconnects it then). `None` when there's nothing to reconnect. Touches the network.
     fn reconnect(&self, _path: &Path) -> Option<io::Result<()>> {
+        None
+    }
+    /// Mounts the disk whose device file is `path` (`/dev/sdb1`), which isn't a folder itself, and
+    /// gives the folder it is at. `None` when `path` is no such file. The user may be asked for a
+    /// password first, until `gone` says that the answer isn't wanted any more.
+    fn mount(&self, _path: &Path, _gone: &dyn Fn() -> bool) -> Option<io::Result<PathBuf>> {
         None
     }
     /// The shares `server` offers, as it reports them (`\\server` is listed with
@@ -341,6 +347,11 @@ pub fn share_root(unc: &Path) -> Option<PathBuf> {
         _ => None,
     }
 }
+
+/// How long a server's name may take to resolve for [`tcp_reach`].
+pub const RESOLVE_BUDGET: Duration = Duration::from_secs(3);
+/// How long one of its addresses may take to answer.
+pub const CONNECT_TIMEOUT: Duration = Duration::from_millis(1500);
 
 /// Tries the SMB port on `server`. Name resolution gets at most `resolve_budget`, each
 /// address at most `connect_timeout`.

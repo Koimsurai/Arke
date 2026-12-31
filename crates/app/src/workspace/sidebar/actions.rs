@@ -463,7 +463,9 @@ impl Workspace {
                 );
             }
             SidebarAction::DisconnectDrive(drive) => self.disconnect_drive(drive, cx),
-            SidebarAction::EjectDrive(drive) => self.eject_drive(drive, cx),
+            SidebarAction::EjectDrive(drive) | SidebarAction::UnmountDrive(drive) => {
+                self.eject_drive(drive, cx);
+            }
             SidebarAction::ToggleSearchNetwork(path) => {
                 crate::global_search::toggle_network(path, cx);
             }
@@ -548,6 +550,7 @@ impl Workspace {
         let offer_windows = shell.ejects_with_windows();
         // Asked before the eject: it only reads the drive type, and the disc is gone afterwards.
         let optical = shell.is_optical(&drive);
+        let unmounts = shell.is_unmountable(&drive);
         let view = self.active_view().clone();
         let checker = Arc::clone(&shell);
         let target = drive.clone();
@@ -581,7 +584,11 @@ impl Workspace {
                     let notice = match result {
                         Ok(true) => {
                             this.reload_all_places(cx);
-                            eject_done_notice(optical, &name)
+                            if unmounts {
+                                t!("eject.unmounted", name = name).into_owned()
+                            } else {
+                                eject_done_notice(optical, &name)
+                            }
                         }
                         // Windows' own dialog (or the administrator prompt for a mounted VHD) was
                         // cancelled: nothing happened.
@@ -591,7 +598,11 @@ impl Workspace {
                         )) => return,
                         Err(error) => {
                             log::info!("eject {name} failed: {error}");
-                            t!("eject.failed", name = name, error = error).into_owned()
+                            if unmounts {
+                                t!("eject.unmount_failed", name = name, error = error).into_owned()
+                            } else {
+                                t!("eject.failed", name = name, error = error).into_owned()
+                            }
                         }
                     };
                     let actions = if busy && !windows {
@@ -697,15 +708,37 @@ impl Workspace {
     }
 }
 
-/// Whether `path` is on the drive whose root is `drive` (letters in any case).
+/// Whether `path` is on the drive whose root is `drive`: by its letter (in any case) or its share,
+/// and on Linux by the folder it is mounted at.
 fn on_drive(path: &Path, drive: &Path) -> bool {
-    arke_core::watches::volume_key(path)
-        .is_some_and(|v| arke_core::watches::volume_key(drive) == Some(v))
+    use arke_core::archive_path::ArchivePath;
+    use arke_core::watches::volume_key;
+    volume_key(drive).map_or_else(
+        || match ArchivePath::from_path(path) {
+            Some(place) => place.file().starts_with(drive),
+            None => path.starts_with(drive),
+        },
+        |drive| volume_key(path) == Some(drive),
+    )
 }
 
 #[cfg(test)]
 mod eject_notice_tests {
     use super::*;
+
+    /// What leaves a drive before it is ejected.
+    #[test]
+    fn a_folder_is_on_the_drive_it_is_below() {
+        let on = |path: &str, drive: &str| on_drive(Path::new(path), Path::new(drive));
+        assert!(on("/media/me/Stick", "/media/me/Stick"));
+        assert!(on("/media/me/Stick/a/b", "/media/me/Stick"));
+        assert!(!on("/media/me/Stick 2", "/media/me/Stick"));
+        assert!(!on("/home/me", "/media/me/Stick"));
+        if cfg!(windows) {
+            assert!(on(r"e:\a", r"E:\"));
+            assert!(!on(r"C:\a", r"E:\"));
+        }
+    }
 
     #[test]
     fn a_disc_is_said_ejected_and_a_removable_drive_safe_to_remove() {

@@ -227,6 +227,59 @@ fn a_zstd_entry_with_a_bad_crc_fails() {
     assert!(!out.join("a.txt").exists(), "the bad file isn't left");
 }
 
+/// [`write_new_file`] into a folder that is there, `size` being what the archive says.
+fn write_one(
+    path: &Path,
+    reader: impl Read,
+    size: Option<u64>,
+    options: &ExtractOptions<'_>,
+) -> Result<Written, ArchiveError> {
+    let folders = Folders::of(path.parent());
+    let new = (size, None, &mark::NO_MARK);
+    write_new_file(&folders, path, reader, new, &mut |_| {}, options)
+}
+
+/// A folder that is moved away while files go into it, with a link put in its place, gets the
+/// rest of them; nothing goes where the link leads.
+#[cfg(windows)]
+#[test]
+fn files_go_into_the_folder_that_was_made() {
+    let sb = Sandbox::new("moved-folder");
+    let zip = sb.0.join("a.zip");
+    let mut writer = zip::ZipWriter::new(File::create(&zip).unwrap());
+    for name in ["d/a.txt", "d/b.txt", "d/c.txt"] {
+        writer
+            .start_file(name, SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(name.as_bytes()).unwrap();
+    }
+    writer.finish().unwrap();
+    let (out, other) = (sb.0.join("out"), sb.0.join("other"));
+    fs::create_dir(&other).unwrap();
+    // Told of the user's own file, while none is being written.
+    fs::create_dir_all(out.join("d")).unwrap();
+    fs::write(out.join("d/b.txt"), "mine").unwrap();
+    let swap = |_: &Path| {
+        fs::rename(out.join("d"), out.join("moved")).unwrap();
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .args([&out.join("d"), &other])
+            .output()
+            .unwrap();
+        assert!(made.status.success());
+    };
+    let cancel = AtomicBool::new(false);
+    let mut options = opts(&cancel, &|_| {});
+    options.taken = Some(&swap);
+    let summary = extract(&zip, &out, ArchiveKind::Zip, &options).unwrap();
+    assert_eq!((summary.files, summary.skipped_existing), (2, 1));
+    for name in ["a.txt", "c.txt"] {
+        assert!(out.join("moved").join(name).exists(), "{name}");
+    }
+    assert_eq!(fs::read(out.join("moved/b.txt")).unwrap(), b"mine");
+    assert_eq!(fs::read_dir(&other).unwrap().count(), 0);
+}
+
 /// An item that brings more than the size the archive gives for it stops there, and nothing of
 /// it is left; one of that very size is written.
 #[test]
@@ -235,11 +288,10 @@ fn an_item_stops_at_the_size_the_archive_gives() {
     let cancel = AtomicBool::new(false);
     let options = opts(&cancel, &|_| {});
     let path = sb.0.join("a.bin");
-    let new = (Some(10), None, &mark::NO_MARK);
-    let err = write_new_file(&path, &[7u8; 100][..], new, &mut |_| {}, &options);
+    let err = write_one(&path, &[7u8; 100][..], Some(10), &options);
     assert!(matches!(err, Err(ArchiveError::Read { .. })));
     assert!(!path.exists(), "nothing of it is left");
-    let done = write_new_file(&path, &[7u8; 10][..], new, &mut |_| {}, &options);
+    let done = write_one(&path, &[7u8; 10][..], Some(10), &options);
     assert!(matches!(done, Ok(Written::Done)));
     assert_eq!(fs::read(&path).unwrap().len(), 10);
 }
@@ -266,8 +318,7 @@ fn extracting_stops_before_the_drive_fills() {
     };
     let big = sb.0.join("big.bin");
     let size = SPACE_CHECK_EVERY;
-    let new = (Some(size), None, &mark::NO_MARK);
-    let result = write_new_file(&big, io::repeat(1).take(size), new, &mut |_| {}, &options);
+    let result = write_one(&big, io::repeat(1).take(size), Some(size), &options);
     assert!(disk_full(result));
     assert!(!big.exists());
     // Small ones, of no stated size: the room left is asked about as they add up.
@@ -276,8 +327,7 @@ fn extracting_stops_before_the_drive_fills() {
     for i in 0..(SPACE_CHECK_EVERY / (4 << 20) + 2) {
         let path = sb.0.join(format!("small{i}.bin"));
         let small = io::repeat(1).take(4 << 20);
-        let new = (None, None, &mark::NO_MARK);
-        if disk_full(write_new_file(&path, small, new, &mut |_| {}, &options)) {
+        if disk_full(write_one(&path, small, None, &options)) {
             stopped = true;
             break;
         }
@@ -286,7 +336,6 @@ fn extracting_stops_before_the_drive_fills() {
     // Elsewhere, with room, nothing stops.
     let roomy = Sandbox::new("roomy");
     let path = roomy.0.join("a.bin");
-    let new = (Some(10), None, &mark::NO_MARK);
-    let done = write_new_file(&path, &[1u8; 10][..], new, &mut |_| {}, &options);
+    let done = write_one(&path, &[1u8; 10][..], Some(10), &options);
     assert!(matches!(done, Ok(Written::Done)));
 }

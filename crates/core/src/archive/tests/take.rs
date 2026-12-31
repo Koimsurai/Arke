@@ -462,7 +462,8 @@ fn items_come_out_of_the_formats_windows_reads() {
     let check = |name: &str, take: &dyn Fn(&Places<'_>) -> Result<ExtractSummary, ArchiveError>| {
         let dest = sb.0.join(name);
         fs::create_dir_all(&dest).unwrap();
-        let places = Places::new(Dest::Folder(&dest, &mark::NO_MARK), Some(&wanted));
+        let target = Target::unmarked(&dest);
+        let places = Places::new(Dest::Folder(&target), Some(&wanted));
         let summary = take(&places).unwrap();
         assert_eq!((summary.files, summary.skipped_unsafe), (1, 0), "{name}");
         assert_eq!(found(&dest), ["b.txt"], "{name}");

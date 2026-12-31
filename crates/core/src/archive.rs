@@ -40,6 +40,7 @@ mod bsdtar;
 mod contents;
 mod dates;
 mod edit;
+mod folders;
 #[cfg(windows)]
 mod libarchive;
 mod mark;
@@ -64,6 +65,7 @@ pub use mark::zone_of;
 pub use take::{ItemStart, copy_item, extract_items, extract_to, read_item};
 
 use contents::{Each, Found, FoundKind};
+use folders::Folders;
 use mark::Mark;
 use split::Source;
 use take::Wanted;
@@ -791,7 +793,8 @@ pub fn extract(
         source,
     })?;
     let mark = Mark::of(archive);
-    let places = Places::new(Dest::Folder(dest, &mark), None);
+    let target = Target::new(dest, &mark);
+    let places = Places::new(Dest::Folder(&target), None);
     take_out(archive, kind, &places, opts)
 }
 
@@ -1746,11 +1749,35 @@ impl Written {
     }
 }
 
+/// The folder an archive is extracted into.
+struct Target<'a> {
+    path: &'a Path,
+    /// What the files get.
+    mark: &'a Mark,
+    folders: Folders,
+}
+
+impl<'a> Target<'a> {
+    fn new(path: &'a Path, mark: &'a Mark) -> Self {
+        Self {
+            path,
+            mark,
+            folders: Folders::of([path]),
+        }
+    }
+
+    /// The files get no mark.
+    #[cfg(all(test, windows))]
+    fn unmarked(path: &'a Path) -> Self {
+        Self::new(path, &mark::NO_MARK)
+    }
+}
+
 /// Where what is taken out of an archive goes.
 #[derive(Clone, Copy)]
 enum Dest<'a> {
-    /// Into this folder, the files with this mark.
-    Folder(&'a Path, &'a Mark),
+    /// Into this folder.
+    Folder(&'a Target<'a>),
     /// Each item to a path of its own: what goes to `rel` goes exactly there.
     Placed(take::Placing<'a>),
     /// The start of one file, kept in memory.
@@ -1763,8 +1790,17 @@ impl<'a> Dest<'a> {
     /// The folder the paths of the items start from; `None` when nothing goes to the disk.
     fn folder(self) -> Option<&'a Path> {
         match self {
-            Self::Folder(dest, _) => Some(dest),
+            Self::Folder(target) => Some(target.path),
             Self::Placed(_) => Some(Path::new("")),
+            Self::Memory(_) | Self::Stream(_) => None,
+        }
+    }
+
+    /// The folders the items go into; `None` when nothing goes to the disk.
+    fn folders(self) -> Option<&'a Folders> {
+        match self {
+            Self::Folder(target) => Some(&target.folders),
+            Self::Placed(placing) => Some(placing.folders),
             Self::Memory(_) | Self::Stream(_) => None,
         }
     }
@@ -1772,7 +1808,7 @@ impl<'a> Dest<'a> {
     /// What the files written there get.
     fn mark(self) -> &'a Mark {
         match self {
-            Self::Folder(_, mark) => mark,
+            Self::Folder(target) => target.mark,
             Self::Placed(placing) => placing.mark,
             Self::Memory(_) | Self::Stream(_) => &mark::NO_MARK,
         }
@@ -1792,11 +1828,13 @@ impl<'a> Dest<'a> {
     }
 
     fn make_folder(self, rel: &Path) -> Result<(), ArchiveError> {
-        let Some(dest) = self.folder() else {
+        let Some(folders) = self.folders() else {
             return Ok(());
         };
-        let path = dest.join(rel);
-        fs::create_dir_all(&path).map_err(|source| ArchiveError::Create { path, source })
+        let path = self.path(rel);
+        folders
+            .make(&path)
+            .map_err(|source| ArchiveError::Create { path, source })
     }
 
     /// Puts a file there; see [`write_new_file`].
@@ -1811,9 +1849,11 @@ impl<'a> Dest<'a> {
     ) -> Result<Written, ArchiveError> {
         let new = (expected, modified, self.mark());
         match self {
-            Self::Folder(dest, _) => write_new_file(&dest.join(rel), reader, new, on_bytes, opts),
-            Self::Placed(_) => {
-                let written = write_new_file(rel, reader, new, on_bytes, opts)?;
+            Self::Folder(Target { path, folders, .. }) => {
+                write_new_file(folders, &path.join(rel), reader, new, on_bytes, opts)
+            }
+            Self::Placed(placing) => {
+                let written = write_new_file(placing.folders, rel, reader, new, on_bytes, opts)?;
                 if written == Written::Done {
                     self.placed(rel);
                 }
@@ -1860,7 +1900,7 @@ struct Places<'a> {
 impl<'a> Places<'a> {
     fn new(dest: Dest<'a>, wanted: Option<&'a Wanted<'a>>) -> Self {
         let there = match dest {
-            Dest::Folder(dest, _) => fs::read_dir(dest).map_or_default(|items| {
+            Dest::Folder(target) => fs::read_dir(target.path).map_or_default(|items| {
                 items
                     .flatten()
                     .map(|item| item.file_name().to_string_lossy().to_ascii_lowercase())
@@ -1877,10 +1917,10 @@ impl<'a> Places<'a> {
         }
     }
 
-    /// Everything goes into the folder `dest`, without a mark.
+    /// Everything goes into `target`.
     #[cfg(all(test, windows))]
-    fn everything(dest: &'a Path) -> Self {
-        Self::new(Dest::Folder(dest, &mark::NO_MARK), None)
+    fn everything(target: &'a Target<'a>) -> Self {
+        Self::new(Dest::Folder(target), None)
     }
 
     /// Where entry `index` goes, whose name is `raw`: where it was asked to, or to its
@@ -1903,9 +1943,10 @@ impl<'a> Places<'a> {
         self.wanted.map_or(usize::MAX, Wanted::end)
     }
 
-    /// Whether nothing on the way to `rel` is a link.
+    /// Whether nothing on the way to `rel` is a link. One that comes later isn't gone through
+    /// either ([`Folders`]), but fails the extraction instead of being passed over.
     fn clear(&self, rel: &Path) -> bool {
-        let Dest::Folder(dest, _) = self.dest else {
+        let Dest::Folder(Target { path: dest, .. }) = self.dest else {
             return true;
         };
         let Some(first) = rel.iter().next().map(|n| n.to_string_lossy()) else {
@@ -2017,29 +2058,28 @@ fn disk_full() -> io::Error {
 /// `mark`: the mark of the web it gets once it is complete, before its date is set; one that is
 /// cancelled or fails has none, and goes.
 fn write_new_file(
+    folders: &Folders,
     path: &Path,
     mut reader: impl Read,
     (expected, modified, mark): (Option<u64>, Option<std::time::SystemTime>, &Mark),
     on_bytes: &mut dyn FnMut(u64),
     opts: &ExtractOptions<'_>,
 ) -> Result<Written, ArchiveError> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|source| ArchiveError::Create {
-            path: parent.to_path_buf(),
-            source,
-        })?;
-        // A big entry is asked about before it starts; smaller ones as they are written.
-        if expected.is_some_and(|size| size >= SPACE_CHECK_EVERY)
-            && !has_room(parent, expected.unwrap_or(0))
-        {
-            return Err(ArchiveError::Write {
-                path: path.to_path_buf(),
-                source: disk_full(),
-            });
-        }
+    let parent = path.parent().unwrap_or(path);
+    let spot = folders.spot(path).map_err(|source| ArchiveError::Create {
+        path: parent.to_path_buf(),
+        source,
+    })?;
+    // A big entry is asked about before it starts; smaller ones as they are written.
+    if expected.is_some_and(|size| size >= SPACE_CHECK_EVERY)
+        && !has_room(parent, expected.unwrap_or(0))
+    {
+        return Err(ArchiveError::Write {
+            path: path.to_path_buf(),
+            source: disk_full(),
+        });
     }
-    // create_new: atomic create-if-absent, never overwrites the user's file.
-    let file = match File::options().write(true).create_new(true).open(path) {
+    let file = match spot.create() {
         Ok(f) => f,
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
             if let Some(taken) = opts.taken {
@@ -2057,7 +2097,7 @@ fn write_new_file(
     let copied = copy_entry(&file, path, &mut reader, expected, on_bytes, opts);
     if matches!(copied, Ok(true)) {
         // Writing the mark changes the date, which is set after it.
-        mark.put(path);
+        mark.put_on(&spot, path);
         dates::set_file(&file, modified);
     }
     drop(file);
@@ -2065,13 +2105,13 @@ fn write_new_file(
         Ok(true) => Ok(Written::Done),
         // Cancelled partway, or the archive broke off (an old tar.exe stops at a RAR entry it
         // can't decode): the half-written file would look like the real one, so it goes (#229).
-        // `create_new` above made it, so it was never the user's.
+        // It was made above, so it was never the user's.
         Ok(false) => {
-            let _ = fs::remove_file(path);
+            spot.remove();
             Ok(Written::Cancelled)
         }
         Err(e) => {
-            let _ = fs::remove_file(path);
+            spot.remove();
             Err(e)
         }
     }
@@ -3609,7 +3649,7 @@ mod tests {
             api,
             ArchiveKind::TarXz,
             &path,
-            &Places::everything(&dest),
+            &Places::everything(&Target::unmarked(&dest)),
             &opts(&cancel, &progress),
         )
         .unwrap();
@@ -3689,7 +3729,7 @@ mod tests {
             api,
             ArchiveKind::TarXz,
             &path,
-            &Places::everything(&sb.0.join("out")),
+            &Places::everything(&Target::unmarked(&sb.0.join("out"))),
             &opts(&cancel, &progress),
         )
         .unwrap();
@@ -3729,7 +3769,7 @@ mod tests {
             api,
             ArchiveKind::TarXz,
             &path,
-            &Places::everything(&dest),
+            &Places::everything(&Target::unmarked(&dest)),
             &opts(&cancel, &progress),
         )
         .unwrap();
@@ -3773,7 +3813,7 @@ mod tests {
             &tar,
             ArchiveKind::TarXz,
             &path,
-            &Places::everything(&dest),
+            &Places::everything(&Target::unmarked(&dest)),
             &opts(&cancel, &progress),
         )
         .unwrap();
@@ -3807,7 +3847,7 @@ mod tests {
             &tar,
             ArchiveKind::Rar,
             &wide,
-            &Places::everything(&dest),
+            &Places::everything(&Target::unmarked(&dest)),
             &opts(&cancel, &progress),
         ) {
             Ok(summary) => {
@@ -3830,7 +3870,7 @@ mod tests {
             &tar,
             ArchiveKind::TarXz,
             &many,
-            &Places::everything(&sb.0.join("partial")),
+            &Places::everything(&Target::unmarked(&sb.0.join("partial"))),
             &opts(&cancel, &progress),
         )
         .unwrap();
@@ -3877,7 +3917,7 @@ mod tests {
             ArchiveKind::Rar,
             &path,
             None,
-            &Places::everything(&dest),
+            &Places::everything(&Target::unmarked(&dest)),
             &opts(&cancel, &|_| {}),
         )
         .unwrap();

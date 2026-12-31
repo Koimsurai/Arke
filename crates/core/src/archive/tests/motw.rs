@@ -193,13 +193,15 @@ fn what_windows_tar_extracts_is_marked_too() {
     });
     both_ways(&sb, &path, "stream", &|out| {
         let mark = Mark::of(&path);
-        let places = Places::new(Dest::Folder(out, &mark), None);
+        let target = Target::new(out, &mark);
+        let places = Places::everything(&target);
         bsdtar::extract(&tar, kind, &path, &places, &options)
     });
     both_ways(&sb, &path, "staged", &|out| {
         fs::create_dir_all(out).unwrap();
         let mark = Mark::of(&path);
-        let places = Places::new(Dest::Folder(out, &mark), None);
+        let target = Target::new(out, &mark);
+        let places = Places::everything(&target);
         bsdtar::extract_staged(&tar, kind, &path, None, &places, &options)
     });
 }
@@ -245,7 +247,7 @@ fn a_cancelled_file_leaves_nothing_marked() {
 #[test]
 #[ignore = "benchmark; run manually"]
 #[expect(clippy::print_stderr, reason = "the result")]
-fn marking_costs_one_write_per_file() {
+fn mark_timing() {
     let sb = Sandbox::new("mark-speed");
     let zip = sb.0.join("many.zip");
     let mut writer = zip::ZipWriter::new(File::create(&zip).unwrap());

@@ -16,7 +16,8 @@
 
 use super::contents::{ArchiveNode, ArchiveStamp, ArchiveTree, NodeId, numbered};
 use super::{
-    ArchiveError, Dest, ExtractOptions, ExtractSummary, Mark, Places, Written, cancelled, take_out,
+    ArchiveError, Dest, ExtractOptions, ExtractSummary, Folders, Mark, Places, Target, Written,
+    cancelled, take_out,
 };
 use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
@@ -136,29 +137,46 @@ struct Twin {
 }
 
 impl Twin {
-    /// Copies it from its first place, and counts it.
-    fn make(&self, summary: &mut ExtractSummary) -> Result<(), ArchiveError> {
-        let create = |path: &Path| {
-            fs::create_dir_all(path).map_err(|source| ArchiveError::Create {
-                path: path.to_path_buf(),
-                source,
-            })
+    /// Copies it from its first place, both in `folders`, and counts it. A file gets `mark`.
+    fn make(
+        &self,
+        folders: &Folders,
+        mark: &Mark,
+        summary: &mut ExtractSummary,
+    ) -> Result<(), ArchiveError> {
+        let create = |source| ArchiveError::Create {
+            path: self.to.clone(),
+            source,
+        };
+        let write = |source| ArchiveError::Write {
+            path: self.to.clone(),
+            source,
         };
         if self.folder {
             summary.dirs += 1;
-            return create(&self.to);
+            return folders.make(&self.to).map_err(create);
         }
-        if let Some(parent) = self.to.parent() {
-            create(parent)?;
+        let spot = folders.spot(&self.to).map_err(create)?;
+        let mut file = match spot.create() {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                summary.skipped_existing += 1;
+                return Ok(());
+            }
+            file => file.map_err(write)?,
+        };
+        let copied = folders
+            .spot(&self.from)
+            .and_then(|from| from.open())
+            .and_then(|mut from| {
+                io::copy(&mut from, &mut file)?;
+                mark.put_on(&spot, &self.to);
+                file.set_modified(from.metadata()?.modified()?)
+            });
+        drop(file);
+        if let Err(source) = copied {
+            spot.remove();
+            return Err(write(source));
         }
-        if fs::symlink_metadata(&self.to).is_ok() {
-            summary.skipped_existing += 1;
-            return Ok(());
-        }
-        fs::copy(&self.from, &self.to).map_err(|source| ArchiveError::Write {
-            path: self.to.clone(),
-            source,
-        })?;
         summary.files += 1;
         Ok(())
     }
@@ -196,6 +214,8 @@ pub(super) struct Placing<'a> {
     pub(super) placed: &'a (dyn Fn(&Path) + Sync),
     /// What the files get.
     pub(super) mark: &'a Mark,
+    /// The folders the items go into.
+    pub(super) folders: &'a Folders,
 }
 
 /// Takes items out of the archive `tree` was read from, each to the path given with it, folders
@@ -218,10 +238,12 @@ pub fn extract_to(
     };
     let (wanted, twins) = Wanted::placed(tree, items);
     let mark = Mark::of(archive);
+    let folders = Folders::of(items.iter().filter_map(|(_, to)| to.parent()));
     let dest = Dest::Placed(Placing {
         beside,
         placed,
         mark: &mark,
+        folders: &folders,
     });
     let into = Places::new(dest, Some(&wanted));
     let mut summary = take_out(archive, tree.kind(), &into, opts)?;
@@ -231,7 +253,7 @@ pub fn extract_to(
             break;
         }
         let files = summary.files;
-        twin.make(&mut summary)?;
+        twin.make(&folders, &mark, &mut summary)?;
         if summary.files > files {
             placed(&twin.to);
         }
@@ -329,7 +351,8 @@ pub fn extract_items(
     })?;
     let wanted = Wanted::new(tree, items);
     let mark = Mark::of(archive);
-    let places = Places::new(Dest::Folder(dest, &mark), Some(&wanted));
+    let target = Target::new(dest, &mark);
+    let places = Places::new(Dest::Folder(&target), Some(&wanted));
     take_out(archive, tree.kind(), &places, opts)
 }
 

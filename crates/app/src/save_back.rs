@@ -72,11 +72,13 @@ pub(crate) fn start(services: &Services, cx: &App) {
     }
     let (tell, news) = flume::unbounded();
     let (give, work) = flume::unbounded();
+    let here = Arc::new(Mutex::new(HashSet::new()));
     let keeper = Keeper {
         remotes: Arc::clone(remotes),
         fs: Arc::clone(&services.fs),
         tell: tell.clone(),
         work: give,
+        here: Arc::clone(&here),
         tried: HashMap::new(),
         sending: HashSet::new(),
         seen: HashMap::new(),
@@ -94,10 +96,13 @@ pub(crate) fn start(services: &Services, cx: &App) {
     };
     let tell_keeper = Arc::new(tell_keeper);
     let wake = Arc::clone(&tell_keeper);
-    if !remotes
-        .opened()
-        .on_wake(move |which| wake(News::Wake(which)))
-    {
+    let woken = move |which| {
+        if let Wake::Copy(local) = &which {
+            here.lock().insert(local.clone());
+        }
+        wake(News::Wake(which));
+    };
+    if !remotes.opened().on_wake(woken) {
         return;
     }
     let there = Arc::clone(remotes);
@@ -139,6 +144,8 @@ struct Keeper {
     fs: Arc<dyn Fs>,
     tell: flume::Sender<News>,
     work: flume::Sender<Work>,
+    /// The copies opened since Arke started, each before the program had it.
+    here: Arc<Mutex<HashSet<PathBuf>>>,
     /// The copies that were sent, or couldn't be, as they were then: not again by themselves.
     tried: HashMap<PathBuf, Stamp>,
     /// The ones on their way.
@@ -209,10 +216,17 @@ impl Keeper {
             News::Started => {
                 // Not sent without a word, maybe days later: the user is told first.
                 let mut names = Vec::new();
-                for (copy, now) in opened.unsent() {
+                let unsent = opened.unsent();
+                let here = self.here.lock();
+                // One opened since may be saved already: that isn't from earlier.
+                for (copy, now) in unsent {
+                    if here.contains(&copy.local) {
+                        continue;
+                    }
                     names.push(name_of(&copy));
                     self.tried.insert(copy.local, now);
                 }
+                drop(here);
                 if !names.is_empty() {
                     let _ = self.work.send(Work::Unsent(names));
                 }

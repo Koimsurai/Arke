@@ -81,10 +81,12 @@ impl Server {
     fn holds(&self) -> Vec<(String, String)> {
         let mut files: Vec<_> = std::fs::read_dir(&self.root)
             .unwrap()
-            .map(|item| {
+            .filter_map(|item| {
                 let item = item.unwrap();
                 let name = item.file_name().to_string_lossy().into_owned();
-                (name, std::fs::read_to_string(item.path()).unwrap())
+                // One on its way is gone from its first name in between.
+                let text = std::fs::read_to_string(item.path()).ok()?;
+                Some((name, text))
             })
             .collect();
         files.sort();

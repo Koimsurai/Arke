@@ -559,6 +559,7 @@ impl Render for Properties {
                     .child(
                         div()
                             .id("props-scroll")
+                            .debug_selector(|| "props-page".to_owned())
                             .size_full()
                             .overflow_y_scroll()
                             .track_scroll(&self.scroll)

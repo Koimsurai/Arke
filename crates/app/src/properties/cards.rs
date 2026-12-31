@@ -167,24 +167,9 @@ pub(super) fn button(
         .into_any_element()
 }
 
-/// [`button`] on the focus handle `focus`, which the control drawn in its place next keeps: the
-/// keyboard stays on the row when the button is swapped for another (#795).
-pub(super) fn button_on(
-    id: &'static str,
-    label: impl std::fmt::Display,
-    focus: &gpui::FocusHandle,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> AnyElement {
-    crate::components::Button::new(id, label.to_string())
-        .in_row()
-        .key_stop()
-        .track_focus(focus)
-        .on_click(on_click)
-        .into_any_element()
-}
-
-/// A link-like click target (accent text), on the focus handle `focus` when given (see
-/// [`button_on`]).
+/// A link-like click target (accent text), on the focus handle `focus` when given: the control
+/// drawn in its place next keeps that, so the keyboard stays on the row when one is swapped for
+/// another (#795).
 pub(super) fn link(
     id: &'static str,
     text: impl Into<SharedString>,

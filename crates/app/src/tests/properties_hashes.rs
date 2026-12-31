@@ -237,6 +237,38 @@ fn a_pasted_value_is_compared(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("props-hash-compare").is_some());
 }
 
+/// In a window too short for all of it, what comes of comparing is in sight: the values above the
+/// box push it down.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn what_comes_of_comparing_is_in_sight(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = props(cx, &files(), &shell, &[(r"C:\h\abc.txt", false)]);
+    ready(cx, &view);
+    cx.run_until_parked();
+    paste(cx, SHA1);
+    wait_screen(cx, "the comparison", |cx| verdict(cx).is_some());
+
+    cx.simulate_resize(gpui::size(gpui::px(700.), gpui::px(420.)));
+    for (given, says) in [(SHA256, "It matches"), ("abc.txt", "")] {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(given.into()));
+        cx.simulate_keystrokes("ctrl-a ctrl-v");
+        wait_screen(cx, "the comparison", |cx| {
+            verdict(cx).is_some_and(|said| says.is_empty() || said == says)
+        });
+        super::kit::refresh(cx);
+        cx.run_until_parked();
+        let page = cx.debug_bounds("props-page").unwrap();
+        for id in ["props-hash-compare", "props-hash-verdict"] {
+            let at = cx.debug_bounds(id).unwrap();
+            assert!(
+                at.top() >= page.top() && at.bottom() <= page.bottom(),
+                "{given}: {id} at {at:?} in {page:?}"
+            );
+        }
+    }
+}
+
 /// A value that is typed is compared on Enter: on the way it is one of another kind.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]

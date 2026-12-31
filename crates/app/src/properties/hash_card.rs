@@ -10,7 +10,7 @@ use std::ops::Range;
 use arke_core::checksum::Algorithm;
 use gpui::{AnyElement, App, ClickEvent, Context, FocusHandle, Role, Window, div, prelude::*, svg};
 
-use super::cards::{CardRow, LABEL_W, ROW_H, button_on, card, field, link, text_value, wide};
+use super::cards::{CardRow, LABEL_W, ROW_H, card, field, link, text_value, wide};
 use super::hashes::{HashFile, Verdict, place};
 use super::{EST_GAP, EST_LINE, Properties, sc};
 use crate::a11y::A11yExt as _;
@@ -58,6 +58,12 @@ impl Properties {
             return None;
         }
         window.focus(&self.hashes.buttons[0], cx);
+        Some(self.scrolled_to())
+    }
+
+    /// Over something of the card that is to be in sight: a window too short to show all of itself
+    /// is scrolled to it.
+    fn scrolled_to(&self) -> AnyElement {
         let scroll = self.scroll.clone();
         let see = move |bounds: gpui::Bounds<gpui::Pixels>, window: &mut Window, _: &mut App| {
             let view = scroll.bounds();
@@ -69,7 +75,7 @@ impl Properties {
             }
         };
         let layer = gpui::canvas(see, |_, (), _, _| {}).absolute().inset_0();
-        Some(layer.into_any_element())
+        layer.into_any_element()
     }
 
     /// `algorithm`'s button. Greyed out while its values are known or on their way.
@@ -112,7 +118,13 @@ impl Properties {
                 rows.push(self.hash_value_row(file, algorithm, cx));
             }
         }
-        rows.push(self.compare_row(window, cx));
+        let mut compare = self.compare_row(window, cx);
+        if self.hashes.shows_box() {
+            // The values above it push it down, out of a short window.
+            let row = div().relative().child(compare.element);
+            compare.element = row.child(self.scrolled_to()).into_any_element();
+        }
+        rows.push(compare);
         rows
     }
 
@@ -339,6 +351,7 @@ impl Properties {
                     .items_center()
                     .gap(theme::s_16())
                     .text_size(theme::fs_13())
+                    .when(ix > 0, |d| d.border_t_1().border_color(theme::line()))
                     .when(cursor, |d| d.bg(theme::selection()))
                     .child(
                         div()
@@ -392,14 +405,19 @@ impl Properties {
             // None could be read: there is nothing to copy.
             foot.child(retry_link(algorithm, focus, cx))
         } else {
-            foot.child(button_on(
+            let copy = Button::new(
                 "props-hash-copy-all",
-                t!("props.hash_copy_all"),
-                focus,
-                cx.listener(move |this, _: &ClickEvent, _, _| {
-                    this.copy_text(this.hashes.text(algorithm));
-                }),
-            ))
+                t!("props.hash_copy_all").into_owned(),
+            );
+            foot.child(
+                copy.icon(Icon::Copy)
+                    .in_row()
+                    .key_stop()
+                    .track_focus(focus)
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, _| {
+                        this.copy_text(this.hashes.text(algorithm));
+                    })),
+            )
         };
         wide(foot.into_any_element(), ROW_H)
     }

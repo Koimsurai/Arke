@@ -6,6 +6,7 @@
 //! whether a value someone gave is this file's. Nothing is read until one is asked for, and only
 //! that one is worked out. `hash_card.rs` draws them.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -93,6 +94,10 @@ pub(super) struct Hashes {
     runs: usize,
     cancel: Arc<AtomicBool>,
     stated: Stated,
+    /// The box and what comes of it are to be brought in sight: the values above them push them
+    /// down.
+    show_box: Cell<bool>,
+    show_verdict: Cell<bool>,
     pub(super) input: Entity<TextInput>,
     /// The box's text before it changed, to tell what is pasted from what is typed.
     typed: String,
@@ -143,6 +148,8 @@ impl Hashes {
             runs: 0,
             cancel: Arc::default(),
             stated: Stated::Nothing,
+            show_box: Cell::new(false),
+            show_verdict: Cell::new(false),
             input,
             typed: String::new(),
             buttons: std::array::from_fn(|_| cx.focus_handle()),
@@ -228,6 +235,13 @@ impl Hashes {
         } else {
             Verdict::Different
         })
+    }
+
+    /// Whether the box is to come in sight now: once when something was given to compare with, and
+    /// once when it is known what comes of it.
+    pub(super) fn shows_box(&self) -> bool {
+        let known = self.verdict().is_some() && self.show_verdict.take();
+        self.show_box.take() || known
     }
 
     /// How many of the files have been read for `algorithm`, and of how many. Those that aren't on
@@ -448,6 +462,8 @@ impl Properties {
         if text.trim().is_empty() {
             return;
         }
+        self.hashes.show_box.set(true);
+        self.hashes.show_verdict.set(true);
         if let Some((algorithm, value)) = stated_in(&text) {
             self.hashes.stated = Stated::Checksum(algorithm, value);
             self.ask_hash(algorithm, cx);

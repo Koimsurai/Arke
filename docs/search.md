@@ -26,6 +26,11 @@ and `?` for exactly one, and the pattern covers the whole name, in any case. `re
 that start with "report", `a*b` names that start with "a" and end with "b", `*.png` every PNG, and
 `*.*` everything (also names without a dot).
 
+A `!` before a word or a filter leaves out what it finds: `report !draft` leaves out names with
+"draft", `!*.tmp`, `!type:image`, `!size:>1gb` and `!folder:` what those filters list. It works with
+everything above but `content:` and `tag:`, and leaves out only the items themselves: what is inside
+a folder left out is still searched.
+
 With filters but no name (`ext:pdf dm:7d`), results are listed newest first. Date keywords also work
 in the interface language (今天, 本周, 本週…). On the whole computer, what you open often ranks higher;
 turn it off or clear it in Settings › Search.

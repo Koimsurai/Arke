@@ -577,6 +577,10 @@ mod tests {
             ["trip.jpg"]
         );
         assert_eq!(
+            names(&filter_by_query(&list, &q("trip !type:image")).unwrap()),
+            ["trip notes.txt"]
+        );
+        assert_eq!(
             names(&filter_by_query(&list, &q("folder:")).unwrap()),
             ["photos"]
         );

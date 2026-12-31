@@ -263,7 +263,7 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 
 - As you type, in this folder, its subfolders or the whole computer: the names with the words as
   typed, which are marked in them, then similar ones on request, with filters for type, size, date
-  and tag ([search syntax](search.md)).
+  and tag; `!` before a word or a filter leaves out what fits it ([search syntax](search.md)).
 - Whole-computer results keep up by themselves: a file made, deleted, renamed or moved anywhere it
   covers comes or goes within a moment, and the list, the selection and the cursor stay where they
   are.

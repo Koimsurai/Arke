@@ -19,6 +19,8 @@
 //! | `type:image`, `type:document;video` | file type ([`TypeFilter`]; `type:folder` is folders only) |
 //! | `content:invoice`, `content:"due date"` | text inside files (this folder and subfolders only) |
 //! | `tag:work`, `tag:work,"to do"` | any of these tags ([`crate::tags`]); two terms: both. The word for it in any language Arke has works too (`query.tag`) |
+//! | `!old`, `!"old copy"` | names with this are left out |
+//! | `!*.tmp`, `!ext:tmp;log`, `!type:image`, `!size:>1gb`, `!dm:today`, `!folder:`, `!~*` | so is what a filter finds (not `content:` and `tag:`) |
 //!
 //! Unknown `xxx:` is treated as part of the name. With filters but no name, results are
 //! listed newest first. Quotes keep spaces inside one term, which the name then has as it is
@@ -171,6 +173,8 @@ pub struct Query {
     /// the list of tagged items, so whoever has it takes this out ([`std::mem::take`]) and searches
     /// among them; left in, nothing passes [`Self::accepts`].
     pub tags: Vec<Vec<String>>,
+    /// Filters with a `!` before them, each on its own: what passes one of them is left out.
+    pub without: Vec<Self>,
     /// How the name text matches (not part of the typed text; [`Self::parse`] gives
     /// [`NameMatch::Any`]).
     pub names: NameMatch,
@@ -306,18 +310,56 @@ impl Query {
         let mut q = Self::default();
         let mut text: Vec<Cow<'_, str>> = Vec::new();
         for (_, token) in tokens(input) {
-            if !q.apply_filter(token, clock) {
+            if let Some(left_out) = Self::left_out(token, clock) {
+                q.without.push(left_out);
+            } else if !q.apply_filter(token, clock) {
                 text.push(name_term(token));
             }
         }
         // Only quotes, with nothing in them yet.
         text.retain(|term| !term.is_empty());
         q.text = text.join(" ");
-        // Size only makes sense for files (folder sizes are not in the listing).
-        if q.size.is_some() && q.kind.is_none() {
-            q.kind = Some(Kind::File);
-        }
+        q.sizes_are_of_files();
         q
+    }
+
+    /// Size only makes sense for files (folder sizes are not in the listing).
+    fn sizes_are_of_files(&mut self) {
+        if self.size.is_some() && self.kind.is_none() {
+            self.kind = Some(Kind::File);
+        }
+    }
+
+    /// The filter in a term that leaves out what it finds (`!*.tmp`); `None` for another term, and
+    /// for the filters an item alone can't be asked about: its contents and its tags.
+    fn left_out(token: &str, clock: Clock) -> Option<Self> {
+        let mut filter = Self::default();
+        let known = filter.apply_filter(token.strip_prefix('!')?, clock);
+        filter.sizes_are_of_files();
+        (known && filter.has_filters() && filter.tags.is_empty()).then_some(filter)
+    }
+
+    /// Whether what is listed depends on sizes.
+    pub fn asks_size(&self) -> bool {
+        self.size.is_some() || self.without.iter().any(Self::asks_size)
+    }
+
+    /// Whether what is listed depends on dates.
+    pub fn asks_date(&self) -> bool {
+        self.modified.is_some() || self.without.iter().any(Self::asks_date)
+    }
+
+    /// This query without what it asks of sizes and dates: all it finds passes, whatever its size
+    /// and date turn out to be.
+    #[must_use]
+    pub fn by_name_and_kind(&self) -> Self {
+        let mut query = Self {
+            size: None,
+            modified: None,
+            ..self.clone()
+        };
+        query.without.retain(|f| !f.asks_size() && !f.asks_date());
+        query
     }
 
     /// Whether any filter (extension, size, date, kind, type, wildcard name, tag) is set. Content
@@ -330,6 +372,7 @@ impl Query {
             || !self.types.is_empty()
             || !self.globs.is_empty()
             || !self.tags.is_empty()
+            || !self.without.is_empty()
     }
 
     /// Text to search for inside files: `content:` with something after it.
@@ -351,6 +394,7 @@ impl Query {
             && self.types == other.types
             && self.globs == other.globs
             && self.tags == other.tags
+            && self.without == other.without
             && self.content_needle() == other.content_needle()
     }
 
@@ -385,6 +429,10 @@ impl Query {
             return false;
         }
         if !self.types.is_empty() && !self.types.iter().any(|t| t.accepts(name, is_dir)) {
+            return false;
+        }
+        let left_out = |filter: &Self| filter.accepts(name, is_dir, size, modified);
+        if self.without.iter().any(left_out) {
             return false;
         }
         // Folders have no contents to search.
@@ -912,6 +960,9 @@ pub fn set_content_search(input: &str, on: bool) -> String {
                 }
             }
             Some(_) => out.push(token.to_string()),
+            None if Query::left_out(token, Clock::default()).is_some() => {
+                out.push(token.to_string());
+            }
             // The content text is in quotes of its own, and has no way to hold others.
             None if on => words.push(token.replace('"', "")),
             None => words.push(token.to_string()),
@@ -1001,10 +1052,10 @@ fn parse_size(s: &str) -> Option<u64> {
     let num: f64 = num.replace(',', ".").parse().ok()?;
     let mult = match unit {
         "" | "b" => 1,
-        "k" | "kb" => KB,
-        "m" | "mb" => KB * KB,
-        "g" | "gb" => KB * KB * KB,
-        "t" | "tb" => KB * KB * KB * KB,
+        "k" | "kb" | "kib" => KB,
+        "m" | "mb" | "mib" => KB * KB,
+        "g" | "gb" | "gib" => KB * KB * KB,
+        "t" | "tb" | "tib" => KB * KB * KB * KB,
         _ => return None,
     };
     let bytes = (num * mult as f64) as u64;
@@ -1353,6 +1404,58 @@ mod tests {
         );
     }
 
+    /// D#2112, #3039: a `!` before a filter leaves out what it finds.
+    #[test]
+    fn filters_with_a_mark_leave_out() {
+        let mb = 1 << 20;
+        let q = Query::parse("report !*.TMP !ext:log;bak", tw());
+        assert_eq!(q.text, "report");
+        assert!(q.has_filters());
+        for (name, kept) in [("a.docx", true), ("a.tmp", false), ("a.bak", false)] {
+            assert_eq!(q.accepts(name, false, 1, 0), kept, "{name}");
+        }
+        assert!(
+            q.accepts("old.tmp", true, 0, 0),
+            "a folder has no extension"
+        );
+
+        let q = Query::parse("!type:image;video", tw());
+        assert!(!q.is_empty() && q.accepts("a.txt", false, 1, 0));
+        assert!(!q.accepts("a.png", false, 1, 0) && !q.accepts("a.mp4", false, 1, 0));
+        let q = Query::parse("!folder: !~*", tw());
+        assert!(!q.accepts("photos", true, 0, 0) && !q.accepts("~$a.docx", false, 1, 0));
+        assert!(q.accepts("a.docx", false, 1, 0));
+
+        // Folders have no size here, and an unknown date is none of today's.
+        let q = Query::parse("!size:>10mb !dm:today", tw());
+        assert_eq!(q.kind, None);
+        assert!(q.accepts("photos", true, 0, 0) && q.accepts("a.txt", false, 10 * mb, 0));
+        assert!(!q.accepts("a.txt", false, 11 * mb, 0));
+        assert!(!q.accepts("a.txt", false, 1, tw().now));
+        assert!(q.asks_size() && q.asks_date());
+        let named = q.by_name_and_kind();
+        assert!(named.accepts("a.txt", false, 11 * mb, tw().now));
+        let q = Query::parse("ext:pdf !draft*", tw());
+        assert!(!q.asks_size() && !q.asks_date() && q.by_name_and_kind() == q);
+        assert!(!q.same_filters(&Query::parse("ext:pdf", tw())));
+
+        // Names, and what only contents or the list of tags could tell, stay name text.
+        for text in ["!draft", r#"!"old copy""#, "!content:x", "!tag:work", "!"] {
+            let q = Query::parse(text, tw());
+            assert!(q.without.is_empty() && !q.text.is_empty(), "{text}");
+        }
+        // No chip: it stays in the text, also when the words around it are looked for in files.
+        assert_eq!(type_state("!type:image"), FacetState::Off);
+        assert_eq!(
+            take_conditions("!ext:tmp a", false),
+            (Vec::new(), "!ext:tmp a".to_owned())
+        );
+        assert_eq!(
+            set_content_search("due !ext:tmp", true),
+            r#"!ext:tmp content:"due""#
+        );
+    }
+
     #[test]
     fn parses_names_and_filters() {
         let q = Query::parse("report ext:pdf;DOCX size:>10mb dm:today", tw());
@@ -1382,6 +1485,7 @@ mod tests {
         assert_eq!(size("1.5kb"), Some((1536, 1536)));
         assert_eq!(size("<1kb"), Some((0, 1023)));
         assert_eq!(size("1mb..2mb"), Some((KB * KB, 2 * KB * KB)));
+        assert_eq!(size("1MiB..2mib"), size("1mb..2mb"), "as sizes may show");
         assert_eq!(size("empty"), Some((0, 0)));
         assert_eq!(size("gigantic").map(|s| s.1), Some(u64::MAX));
 

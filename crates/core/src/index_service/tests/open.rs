@@ -229,6 +229,13 @@ fn sizes_and_dates_count_where_the_query_goes_by_them() {
     fs.add_file(me, "a.log", 50);
     assert!(w.due_after(&["a.log"]), "large enough now");
 
+    // The same where the size leaves files out, in a list that is full.
+    w.query = "log !size:>10".to_owned();
+    w.limit = 1;
+    w.ask();
+    fs.add_file(me, "a.log", 5);
+    assert!(w.due_after(&["a.log"]), "small enough again");
+
     // Three match and one is listed: the others growing changes nothing, a new one may.
     w.query = "log".to_owned();
     w.limit = 1;

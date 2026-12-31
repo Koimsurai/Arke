@@ -260,7 +260,7 @@ impl Open {
         // The time only counts for a query of dates.
         if slot
             .as_ref()
-            .is_none_or(|t| t.text != text || (t.query.modified.is_some() && t.clock != clock))
+            .is_none_or(|t| t.text != text || (t.query.asks_date() && t.clock != clock))
         {
             *slot = Some(Tester::new(text, clock));
         }
@@ -356,11 +356,7 @@ impl Tester {
         Self {
             text,
             clock,
-            by_name: Query {
-                size: None,
-                modified: None,
-                ..query.clone()
-            },
+            by_name: query.by_name_and_kind(),
             exact: PathMatcher::new(&query),
             similar,
             folder_part: split_query(query.text.trim()).0.is_some(),
@@ -410,8 +406,7 @@ impl Tester {
         new: bool,
     ) -> bool {
         // Newest first without a name, so the date places an item.
-        let by_date =
-            self.query.modified.is_some() || self.exact.is_none() || listed.best.by_date();
+        let by_date = self.query.asks_date() || self.exact.is_none() || listed.best.by_date();
         if let Some(hit) = self.at.get(key).and_then(|&ix| listed.hits.get(ix)) {
             let shown = Seen::of(&hit.entry);
             // A folder's date changes with every file made in it, which is all the time for the
@@ -441,7 +436,7 @@ impl Tester {
         };
         // There before and not among the best the list holds: its size or date brings it in only
         // where the query goes by them.
-        new || !full || by_date || self.query.size.is_some() || listed.best.by_size()
+        new || !full || by_date || self.query.asks_size() || listed.best.by_size()
     }
 
     /// Whether an item at `path` could be listed, whatever its size and date.

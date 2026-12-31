@@ -105,6 +105,8 @@ const FOLDER: &str = "Design";
 const TABS: [&str; 3] = ["Contracts", "Video Edits", FOLDER];
 const FAVORITES: [&str; 3] = ["Client Website", "Video Edits", "Wedding"];
 const PATH: [&str; 4] = ["C:", "Work", "Client Website", FOLDER];
+/// The drives: each one's name, the gigabytes free and the part in use.
+const DRIVES: [(&str, u64, f32); 2] = [("Windows (C:)", 182, 0.62), ("Data (D:)", 413, 0.48)];
 
 /// The window drawn: as large as Arke's own at first, in pixels at 100%.
 const WINDOW: Size<f32> = Size {
@@ -297,7 +299,7 @@ fn window(shape: Shape, items: &[Entry], k: f32) -> Div {
                 .flex_1()
                 .min_h_0()
                 .flex()
-                .child(sidebar(&z, !on_top))
+                .child(sidebar(&z, !on_top, shape.decimal_sizes))
                 .child(content),
         )
 }
@@ -365,7 +367,48 @@ fn folder_icon(size: Pixels) -> impl IntoElement {
     crate::explorer::kind_icon(FileKind::Folder, size)
 }
 
-fn sidebar(z: &Zoom, tabs: bool) -> Div {
+/// A drive: its name, what is free, and the bar of what is used under them, in the accent.
+fn drive_row(z: &Zoom, decimal: bool, (name, free, used): (&'static str, u64, f32)) -> Div {
+    let unit: u64 = if decimal { 1000 } else { 1024 };
+    let free = arke_core::format::format_size_base(free * unit.pow(3), decimal);
+    div()
+        .h(z.px(38.))
+        .px(z.px(12.))
+        .flex()
+        .items_center()
+        .gap(z.px(10.))
+        .child(z.icon(Icon::Drive, 16., theme::text_muted()))
+        .child(
+            div()
+                .relative()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap(z.px(8.))
+                .child(z.text(name, 13., theme::text()).flex_1().min_w_0())
+                .child(z.text(free, 12., theme::text_subtle()).flex_none())
+                .child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom(z.px(-5.))
+                        .h(z.px(2.))
+                        .rounded(theme::R_FULL)
+                        .bg(theme::line())
+                        .child(
+                            div()
+                                .h_full()
+                                .w(gpui::relative(used))
+                                .rounded(theme::R_FULL)
+                                .bg(theme::usage_fill(used)),
+                        ),
+                ),
+        )
+}
+
+fn sidebar(z: &Zoom, tabs: bool, decimal: bool) -> Div {
     let ink = theme::text();
     let head = |icon: Icon, text: String| {
         div()
@@ -423,6 +466,8 @@ fn sidebar(z: &Zoom, tabs: bool) -> Div {
             d.child(head(Icon::TabsSide, t!("sidebar.tabs").into_owned()).mt(z.px(10.)))
                 .children(rows)
         })
+        .child(head(Icon::Drive, t!("sidebar.this_pc").into_owned()).mt(z.px(10.)))
+        .children(DRIVES.map(|drive| drive_row(z, decimal, drive)))
         .child(div().flex_1())
         .child(
             div()

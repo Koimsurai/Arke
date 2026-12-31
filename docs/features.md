@@ -538,7 +538,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   folder can only be changed with administrator approval, the update waits until you press "Update",
   and Settings > About says how to have it install by itself.
 - The first start opens a welcome page in a tab: pick what you are used to (File Explorer, Total
-  Commander, Directory Opus, Finder) and how Arke looks, with a preview that follows, choose what
+  Commander, Directory Opus, Finder) and how Arke looks, its accent color included, with a preview
+  that follows, choose what
   opens your folders, and see the most used features as short clips. It can be left at any step and
   opened again from Settings > About.
 - After an update with new features, their highlights open once in a tab, step by step with short

@@ -388,61 +388,63 @@ pub(super) fn tint_label(tint: Tint) -> String {
     }
 }
 
-/// The accent's swatches (Arke orange, each preset, Windows' own) as one radio group, "Custom"
-/// beside them; the hue strip and code under them while "Custom" is open.
-fn accent_body(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
-    let (page, window) = (p.panel, p.window);
-    let current = p.s.accent;
-    let focus = &page.radios[1];
-    let held = held(focus, window);
-    let mut options: Vec<(String, Accent, gpui::Background)> = vec![(
-        t!("accent.arke").into_owned(),
-        Accent::Arke,
-        theme::accent_default().into(),
-    )];
-    options.extend(theme::ACCENT_PRESETS.iter().map(|&(name, color)| {
-        (
-            accent_name(name).into_owned(),
-            Accent::Color(color),
-            theme::accent_preview(color).into(),
-        )
-    }));
-    if let Some(system) = crate::platform::sys::system_accent() {
-        // Two-toned: Windows' own color, not one more swatch of the same.
-        let color = theme::accent_preview(system);
-        options.push((
-            t!("settings.accent_windows").into_owned(),
-            Accent::Windows,
+/// How the swatch of `accent` is filled; `None` when it isn't to be had here (no system accent).
+fn accent_fill(accent: Accent) -> Option<gpui::Background> {
+    match accent {
+        Accent::Arke => Some(theme::accent_default().into()),
+        Accent::Color(color) => Some(theme::accent_preview(color).into()),
+        Accent::Windows => crate::platform::sys::system_accent().map(|system| {
+            // Two-toned: Windows' own color, not one more swatch of the same.
+            let color = theme::accent_preview(system);
             gpui::linear_gradient(
                 135.,
                 gpui::linear_color_stop(color, 0.49),
                 gpui::linear_color_stop(theme::blend(color, theme::card(), 0.5), 0.51),
-            ),
-        ));
+            )
+        }),
     }
+}
+
+/// The accents `offered` as swatches in one radio group, which set it as they are picked: here and
+/// on the welcome page. `ids`: the group's and the swatches'.
+pub(in crate::workspace) fn accent_swatches(
+    ids: (&'static str, &'static str),
+    offered: impl IntoIterator<Item = Accent>,
+    current: Accent,
+    focus: &FocusHandle,
+    window: &Window,
+) -> gpui::Stateful<gpui::Div> {
+    let held = held(focus, window);
     let mut picks = Vec::new();
     let mut at = None;
-    let swatches = options
+    let swatches = offered
         .into_iter()
+        .filter_map(|accent| Some((accent, accent_fill(accent)?)))
         .enumerate()
-        .map(|(ix, (label, accent, fill))| {
+        .map(|(ix, (accent, fill))| {
             let selected = current == accent;
             if selected {
                 at = Some(ix);
             }
             let pick = pick(move |st| st.accent = accent, held, selected);
             picks.push(Rc::clone(&pick.0));
-            swatch(("accent", ix), label, selected, fill, &pick)
+            swatch((ids.1, ix), accent_label(accent), selected, fill, &pick)
         })
         .collect();
-    let swatches = radio_group(
-        "accent-swatches",
-        t!("settings.accent"),
-        focus,
-        picks,
-        at,
-        swatches,
-    );
+    radio_group(ids.0, t!("settings.accent"), focus, picks, at, swatches)
+}
+
+/// The accent's swatches (Arke orange, each preset, Windows' own) as one radio group, "Custom"
+/// beside them; the hue strip and code under them while "Custom" is open.
+fn accent_body(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let (page, window) = (p.panel, p.window);
+    let current = p.s.accent;
+    let presets = theme::ACCENT_PRESETS.map(|(_, color)| Accent::Color(color));
+    let offered = std::iter::once(Accent::Arke)
+        .chain(presets)
+        .chain([Accent::Windows]);
+    let ids = ("accent-swatches", "accent");
+    let swatches = accent_swatches(ids, offered, current, &page.radios[1], window);
     let open = page.expanded.contains(CUSTOM);
     div()
         .flex()

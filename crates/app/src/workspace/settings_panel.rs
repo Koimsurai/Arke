@@ -65,6 +65,7 @@ mod tiles;
 
 use registry::{PAGES, PageDef};
 
+pub(in crate::workspace) use appearance::accent_swatches;
 pub(in crate::workspace) use registry::report_summary;
 
 pub(crate) use rows::flyout_switch;

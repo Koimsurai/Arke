@@ -7,8 +7,8 @@
 //!
 //! 1. The way of working: Arke's own, or as in File Explorer, Total/Double Commander, Directory
 //!    Opus/XYplorer or Finder, each a preset of existing settings (`onboarding.rs`).
-//! 2. The look: theme, where the tabs go and the file icons, which change as they are picked, as
-//!    in Settings.
+//! 2. The look: theme, where the tabs go, the file icons and the accent, which change as they are
+//!    picked, as in Settings.
 //! 3. Opening folders in Arke: not at all (picked), folders from other apps, or Win+E as well,
 //!    with keeping Arke running, the Start menu shortcut and starting with Windows. Nothing
 //!    outside Arke is ticked unless the user ticks it.
@@ -44,7 +44,7 @@ use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, Checkbox};
 use crate::keynav::KeyStop as _;
 use crate::onboarding::{Connect, Item, KEEP_TITLE, Source, Takeover};
-use crate::settings::{DarkShade, FileIcons, Settings, TabLayout, ThemeMode};
+use crate::settings::{Accent, DarkShade, FileIcons, Settings, TabLayout, ThemeMode};
 use crate::theme::{self, OverLights};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,6 +125,25 @@ const THEMES: [(ThemeMode, Option<DarkShade>); 5] = [
 const TABS: [TabLayout; 2] = [TabLayout::Vertical, TabLayout::Horizontal];
 const FILE_ICONS: [FileIcons; 2] = [FileIcons::Arke, FileIcons::System];
 
+/// The accents that go in one row, by the names of their presets; Settings has the rest.
+const ACCENTS: [&str; 6] = ["blue", "purple", "pink", "green", "teal", "graphite"];
+
+/// The accents offered: Arke's, the system's and [`ACCENTS`], then the one in use when it is none
+/// of those.
+fn accents(current: Accent) -> Vec<Accent> {
+    let mut offered = vec![Accent::Arke, Accent::Windows];
+    offered.extend(
+        theme::ACCENT_PRESETS
+            .iter()
+            .filter(|(name, _)| ACCENTS.contains(name))
+            .map(|&(_, color)| Accent::Color(color)),
+    );
+    if !offered.contains(&current) {
+        offered.push(current);
+    }
+    offered
+}
+
 /// Something the last step shows: its icon and the name of its clip in `assets/tour`.
 struct Topic {
     icon: Icon,
@@ -184,10 +203,11 @@ enum Group {
     Theme,
     Tabs,
     Icons,
+    Accent,
     Takeover,
 }
 
-const GROUPS: usize = 5;
+const GROUPS: usize = 6;
 
 /// The page's state: where it is, and what is picked, held until Get started.
 pub(crate) struct WelcomePage {
@@ -523,6 +543,28 @@ impl WelcomePage {
             ))
             .child(labelled(t!("settings.tabs"), tabs, ink))
             .child(labelled(t!("settings.file_icons"), icons, ink))
+            .child(
+                labelled(
+                    t!("settings.accent"),
+                    panel::accent_swatches(
+                        ("welcome-accents", "welcome-accent"),
+                        accents(s.accent),
+                        s.accent,
+                        &self.groups[Group::Accent as usize],
+                        window,
+                    )
+                    // The eight fit on one line of the column.
+                    .gap(theme::s_4())
+                    .into_any_element(),
+                    ink,
+                )
+                .child(
+                    div()
+                        .text_size(theme::fs_13())
+                        .text_color(ink.soft)
+                        .child(t!("welcome.accent_line").into_owned()),
+                ),
+            )
             .into_any_element()
     }
 

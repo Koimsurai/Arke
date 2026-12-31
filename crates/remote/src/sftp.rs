@@ -343,7 +343,9 @@ fn read_key(path: &Path, text: &str, passphrase: Option<&str>) -> RemoteResult<P
             Error::SshKey(KeyError::Ppk(_)) => (text.lines())
                 .filter_map(|line| line.strip_prefix("Encryption:"))
                 .any(|how| how.trim() != "none"),
-            _ => false,
+            // One in 256 other passphrases opens a PEM key to what only looks padded right: it is
+            // then no key.
+            _ => passphrase.is_some() && text.contains("ENCRYPTED"),
         };
         match passphrase {
             _ if !locked => RemoteError::BadKey(err.to_string()),
@@ -769,6 +771,13 @@ mod tests {
             let wrong = read(Some("open says me"));
             assert!(matches!(wrong, Err(RemoteError::LoginFailed)), "{wrong:?}");
             assert!(read(Some("open sesame")).is_ok());
+        }
+        // Enough of them that some open the older kind to something that isn't a key.
+        let pem = dir.path().join("pem");
+        let text = std::fs::read_to_string(&pem).unwrap();
+        for n in 0..2000 {
+            let wrong = read_key(&pem, &text, Some(&n.to_string()));
+            assert!(matches!(wrong, Err(RemoteError::LoginFailed)), "{wrong:?}");
         }
 
         let read = |text: &str, passphrase| {

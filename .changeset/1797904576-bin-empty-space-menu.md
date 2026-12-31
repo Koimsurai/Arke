@@ -1,6 +1,6 @@
 ---
 default: minor
-area: menus
+area: menu
 issues: [3237, 2824]
 ---
 

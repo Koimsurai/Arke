@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use arke_core::content::LegacyText;
 use arke_core::failure::FailReason;
 use arke_core::path::JoinName as _;
 use arke_core::pdf_text::TextPiece;
@@ -1238,6 +1239,12 @@ impl PdfWanted {
     }
 }
 
+/// [`Shell::decode_ansi`] for a search inside files.
+pub(crate) fn legacy_text(shell: &Arc<dyn Shell>) -> LegacyText {
+    let shell = Arc::clone(shell);
+    LegacyText::new(move |bytes| shell.decode_ansi(bytes))
+}
+
 pub(crate) trait Shell: Send + Sync + 'static {
     /// Last access time and space on disk of an item. Reads attributes only: a cloud file that is
     /// not on this device is never downloaded. Background thread.
@@ -2344,7 +2351,7 @@ pub(crate) trait Shell: Send + Sync + 'static {
     fn zone(&self) -> arke_core::time::Zone {
         arke_core::time::Zone::fixed(0)
     }
-    /// Decodes non-UTF-8 archive entry names with the system ANSI code page (Big5 on Traditional Chinese Windows). Pure.
+    /// Decodes archive entry names and text that aren't UTF-8 with the system ANSI code page (Big5 on Traditional Chinese Windows). Pure.
     fn decode_ansi(&self, bytes: &[u8]) -> String;
     /// The local drive holding `path` is solid state, where reading or writing many files at once
     /// beats one after another (a zip is extracted on several threads). `false` when unknown.

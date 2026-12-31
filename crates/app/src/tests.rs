@@ -2330,8 +2330,17 @@ impl Shell for FakeShell {
         }
     }
 
+    /// As much of Big5 as the tests write.
     fn decode_ansi(&self, bytes: &[u8]) -> String {
-        String::from_utf8_lossy(bytes).into_owned()
+        const WORD: &[u8] = &[0xA4, 0xA4, 0xA4, 0xE5];
+        let mut text = String::new();
+        let mut rest = bytes;
+        while let Some(at) = rest.windows(WORD.len()).position(|part| part == WORD) {
+            text.push_str(&String::from_utf8_lossy(&rest[..at]));
+            text.push_str("中文");
+            rest = &rest[at + WORD.len()..];
+        }
+        text + &String::from_utf8_lossy(rest)
     }
 
     fn run_program(&self, program: &Path, args: &std::ffi::OsStr) -> Result<(), ShellError> {

@@ -431,6 +431,42 @@ fn filter_chips_and_content_search(cx: &mut TestAppContext) {
     assert_eq!(lines, ["old invoice 7", "pay the Invoice"]);
 }
 
+/// Files in the system's legacy encoding are read as the preview reads them (#3214), in this
+/// folder and below it.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn content_search_reads_the_systems_legacy_encoding(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\c",
+        vec![dir("sub"), file("other.txt", 1), file("old.txt", 1)],
+    );
+    fs.insert_dir(r"C:\c\sub", vec![file("deep.txt", 1)]);
+    let big5 = b"first\r\nin \xA4\xA4\xA4\xE5 here\r\n".to_vec();
+    fs.set_content(r"C:\c\old.txt", big5.clone());
+    fs.set_content(r"C:\c\sub\deep.txt", big5);
+    fs.set_content(r"C:\c\other.txt", "in 中 文".as_bytes().to_vec());
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\c");
+    wait_until(cx, &view, "load", loaded(r"C:\c"));
+    cx.dispatch_action(FocusFilter);
+    cx.simulate_input("content:中文");
+    wait_until_ticking(cx, &view, "read", |v| {
+        view_names(v) == ["old.txt"] && !v.content_searching()
+    });
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            v.set_scope(crate::explorer::scope::Scope::Subfolders, cx);
+            v.keep_filter_focus(window, cx);
+        });
+    });
+    wait_until_ticking(cx, &view, "read below", |v| final_hits(v).len() == 2);
+    view.update(cx, |v, _| {
+        for hit in v.search.results.as_ref().unwrap().hits.iter() {
+            assert_eq!(hit.snippet.as_deref(), Some("in 中文 here"));
+        }
+    });
+}
+
 /// In a network folder the content search reads several files at once: one slow file doesn't hold
 /// up the others, and matches still show in the folder's order.
 #[gpui::test]

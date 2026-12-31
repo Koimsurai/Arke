@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use arke_core::content::{ContentReader, Outcome, worth_reading};
+use arke_core::content::{ContentReader, LegacyText, Outcome, worth_reading};
 use arke_core::filter::{NameHits, filter_by_query};
 use arke_core::index_query::Query;
 use arke_core::path::JoinName as _;
@@ -124,6 +124,7 @@ impl Drop for TagSearch {
 /// What the thread that looks at the items is given.
 struct Looking {
     fs: Arc<dyn Fs>,
+    legacy: LegacyText,
     listed: Listed,
     query: Query,
     similar: bool,
@@ -140,7 +141,8 @@ impl Looking {
             .paths
             .iter()
             .partition(|path| arke_core::fs::is_network_path(path));
-        let reader = self.query.content_needle().and_then(ContentReader::new);
+        let text = self.query.content_needle();
+        let reader = text.and_then(|text| ContentReader::new(text, &self.legacy));
         let unread = || reader.as_ref().map_or(0, ContentReader::unread);
         let mut found: Vec<(&Path, Entry, Option<Arc<str>>)> = Vec::new();
         let mut silent: HashSet<Option<&std::ffi::OsStr>> = HashSet::new();
@@ -416,6 +418,7 @@ impl Explorer {
         let cancel = Arc::new(AtomicBool::new(false));
         let looking = Looking {
             fs: Arc::clone(&self.services.fs),
+            legacy: crate::shell::legacy_text(&self.services.shell),
             listed,
             query,
             similar: self.similar_opened(),

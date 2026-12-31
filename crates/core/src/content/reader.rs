@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use parking_lot::Mutex;
 
-use super::{ContentMatcher, DocumentKind, kind_of_document};
+use super::{ContentMatcher, DocumentKind, LegacyText, kind_of_document};
 use crate::fs::Fs;
 use crate::office::Searched;
 
@@ -51,9 +51,9 @@ pub enum Outcome<T> {
 
 impl<T> ContentReader<T> {
     /// `None` for blank text.
-    pub fn new(text: &str) -> Option<Self> {
+    pub fn new(text: &str, legacy: &LegacyText) -> Option<Self> {
         Some(Self {
-            matcher: ContentMatcher::new(text)?,
+            matcher: ContentMatcher::new(text)?.reading(legacy),
             later: Mutex::new(Vec::new()),
             in_memory: Mutex::new(()),
             unread: AtomicU64::new(0),
@@ -151,7 +151,7 @@ mod tests {
     /// The names of the files that match, in the order they were read, and how many couldn't be.
     fn search(text: &str, files: &[(PathBuf, u64)]) -> (Vec<String>, u64) {
         let cancel = AtomicBool::new(false);
-        let reader = ContentReader::new(text).unwrap();
+        let reader = ContentReader::new(text, &LegacyText::default()).unwrap();
         let mut found = Vec::new();
         let mut keep = |outcome| {
             if let Outcome::Match(name, _) = outcome {
@@ -230,7 +230,7 @@ mod tests {
         let path = dir.path().join("scan.pdf");
         let pdf = crate::pdf_text::fixtures::pdf(&[&["needle"]], true);
         std::fs::write(&path, pdf).unwrap();
-        let reader = ContentReader::<()>::new("needle").unwrap();
+        let reader = ContentReader::<()>::new("needle", &LegacyText::default()).unwrap();
         let cancel = AtomicBool::new(false);
         let read = |free| reader.read_big_pdf(&RealFs, &path, 100, free, &cancel);
         assert_eq!(read(399), Searched::Broken);
@@ -241,7 +241,7 @@ mod tests {
 
     #[test]
     fn a_cancelled_search_reads_no_more_and_counts_nothing() {
-        let reader = ContentReader::new("needle").unwrap();
+        let reader = ContentReader::new("needle", &LegacyText::default()).unwrap();
         let cancel = AtomicBool::new(false);
         let gone = PathBuf::from("gone.log");
         let read = reader.read(&RealFs, gone, BIG_TEXT + 1, (), &cancel);

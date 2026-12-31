@@ -919,8 +919,10 @@ impl Explorer {
         among: Option<Among>,
         cx: &mut Context<Self>,
     ) {
+        let legacy = crate::shell::legacy_text(&self.services.shell);
+        let text = query.content_needle();
         let (Some(reader), Some(dir)) = (
-            query.content_needle().and_then(ContentReader::new),
+            text.and_then(|text| ContentReader::new(text, &legacy)),
             self.model.as_ref().map(|m| m.path.clone()),
         ) else {
             return;

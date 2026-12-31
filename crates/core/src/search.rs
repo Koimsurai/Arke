@@ -51,7 +51,7 @@ use std::time::{Duration, Instant};
 use nucleo::pattern::{CaseMatching, Normalization};
 use nucleo::{Config, Injector, Nucleo, Utf32String};
 
-use crate::content::{ContentReader, Outcome};
+use crate::content::{ContentReader, LegacyText, Outcome};
 use crate::entry::{Entry, EntryKind};
 use crate::filter::entry_accepted;
 use crate::fs::Fs;
@@ -226,6 +226,7 @@ struct Unstarted {
     fs: Arc<dyn Fs>,
     sink: SearchSink,
     index: Option<TreeSource>,
+    legacy: LegacyText,
     rx: flume::Receiver<Cmd>,
 }
 
@@ -246,10 +247,20 @@ impl SearchService {
                 fs,
                 sink,
                 index,
+                legacy: LegacyText::default(),
                 rx,
             })),
             footprint: Arc::default(),
         }
+    }
+
+    /// Reads files in the system's legacy encoding with `legacy`. Before the first search.
+    #[must_use]
+    pub fn reading(self, legacy: LegacyText) -> Self {
+        if let Some(unstarted) = self.unstarted.lock().as_mut() {
+            unstarted.legacy = legacy;
+        }
+        self
     }
 
     /// What the search holds now (see [`Footprint`]).
@@ -263,6 +274,7 @@ impl SearchService {
             fs,
             sink,
             index,
+            legacy,
             rx,
         }) = self.unstarted.lock().take()
         else {
@@ -272,7 +284,7 @@ impl SearchService {
         let footprint = Arc::clone(&self.footprint);
         let spawned = std::thread::Builder::new()
             .name("search".into())
-            .spawn(move || coordinator(&fs, index, footprint, &sink, &rx, &wake_tx));
+            .spawn(move || coordinator(&fs, index, legacy, footprint, &sink, &rx, &wake_tx));
         if let Err(err) = spawned {
             log::error!("failed to spawn search thread: {err}");
         }
@@ -413,6 +425,7 @@ type Notify = Arc<dyn Fn() + Send + Sync>;
 struct Coordinator {
     fs: Arc<dyn Fs>,
     index: Option<TreeSource>,
+    legacy: LegacyText,
     notify: Notify,
     wake_pending: Arc<AtomicBool>,
     /// Made by the first search after one ended, dropped (threads and all) when it ends.
@@ -435,6 +448,7 @@ struct Coordinator {
 fn coordinator(
     fs: &Arc<dyn Fs>,
     index: Option<TreeSource>,
+    legacy: LegacyText,
     footprint: Arc<Footprint>,
     sink: &SearchSink,
     rx: &flume::Receiver<Cmd>,
@@ -457,6 +471,7 @@ fn coordinator(
     let mut c = Coordinator {
         fs: Arc::clone(fs),
         index,
+        legacy,
         notify,
         wake_pending,
         nucleo: None,
@@ -587,6 +602,7 @@ impl Coordinator {
                 show_hidden,
                 query: query.clone(),
                 index: self.index.clone(),
+                legacy: self.legacy.clone(),
                 root_items: parking_lot::Mutex::new(root_items),
             },
             Sink {
@@ -800,6 +816,7 @@ struct WalkSpec {
     query: Query,
     /// Takes the place of the walk where it covers the root.
     index: Option<TreeSource>,
+    legacy: LegacyText,
     /// The root's own items as its pane lists them, taken (and so let go) by [`gather`] as soon
     /// as it has handed them over: the pane's list stays free to change in place meanwhile.
     root_items: parking_lot::Mutex<Option<RootListing>>,
@@ -1011,7 +1028,8 @@ fn walk_tree(
     // know which files are cloud placeholders, which the walk never reads (reading one downloads
     // it), and nothing else decides what's read.
     let index = spec.index.as_ref();
-    let Some(reader) = spec.query.content_needle().and_then(ContentReader::new) else {
+    let text = spec.query.content_needle();
+    let Some(reader) = text.and_then(|text| ContentReader::new(text, &spec.legacy)) else {
         let mut buf = String::new();
         gather(
             fs,
@@ -2343,6 +2361,7 @@ mod tests {
             show_hidden: false,
             query: Query::parse("x", Clock::default()),
             index: None,
+            legacy: LegacyText::default(),
             root_items: parking_lot::Mutex::new(None),
         };
         let cancel = Arc::new(AtomicBool::new(false));

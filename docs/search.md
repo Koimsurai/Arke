@@ -18,6 +18,9 @@ exact matches only. Put words in quotes to find them together, as they are typed
 | `folder\name` | `docs\report` | Name inside a folder whose name matches `docs` |
 | `content:` | `content:"due date"` | Text inside files, including PDF and Office documents (this folder and subfolders) |
 
+`content:` reads text files in UTF-8, UTF-16 and the encoding of Windows' own language (GBK on
+Simplified Chinese Windows, Big5 on Traditional Chinese), told apart as the preview does.
+
 Wildcards work as in File Explorer, in every scope: `*` stands for any run of characters (or none)
 and `?` for exactly one, and the pattern covers the whole name, in any case. `report*` finds names
 that start with "report", `a*b` names that start with "a" and end with "b", `*.png` every PNG, and

@@ -1821,7 +1821,8 @@ impl Explorer {
                 let _ = search_tx.send(AppEvent::Search(results));
             }),
             Some(Arc::new(crate::global_search::indexed_tree)),
-        );
+        )
+        .reading(crate::shell::legacy_text(&services.shell));
         // Background results are handled in order on this foreground task; awaiting doesn't block
         // the UI thread.
         let event_loop = cx.spawn(async move |this, cx| {

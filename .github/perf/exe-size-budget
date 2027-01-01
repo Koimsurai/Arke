@@ -17,7 +17,9 @@
 # The shipped 0.15.2 is 67,464,704, and 0.16 before its own clips 72,540,160: 3.6 MB of code (0.8 MB
 # of it libgit2, for branches, pull and push; the rest spread over the page that renames, the
 # sidebar, the menus and some forty smaller things, with no single large part) and its data, and
-# six languages (0.15 MB).
+# six languages (0.15 MB). With its clips (six highlights, 24 files in light and dark, 4.1 MB, each
+# under 500 KB) an RC is 76,585,984 with two of them still missing; the release drops the 0.8 MB of
+# 0.15's that the welcome page doesn't use.
 # Raising it is a deliberate change: do it in the pull request that adds the weight, with a reason
 # in the commit message.
-73500000
+77500000

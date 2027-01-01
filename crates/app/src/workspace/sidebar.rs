@@ -53,6 +53,7 @@ mod foot;
 mod groups;
 mod layout;
 mod menu;
+mod menu_find;
 mod pin_drag;
 mod recent;
 mod sections;

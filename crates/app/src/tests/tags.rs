@@ -777,6 +777,8 @@ fn the_menu_puts_tags_on_items(cx: &mut TestAppContext) {
         [t!("tag.make", name = "La").into_owned()],
         "nothing is called that"
     );
+    let make = t!("tag.make", name = "La").into_owned();
+    assert_eq!(side_menus::find_box_says(cx), [make], "the row Enter takes");
     cx.simulate_input("ter");
     cx.simulate_keystrokes("enter");
     assert_eq!(level(cx).1, ["Work", "Later"], "made, and the box is empty");

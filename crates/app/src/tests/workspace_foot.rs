@@ -12,6 +12,7 @@ use std::sync::Arc;
 use gpui::{Bounds, ExternalPaths, FileDropEvent, Modifiers, Pixels, point, px, size};
 
 use super::kit::{bounds, drawn, p, settle as refresh};
+use super::side_menus::find_box_says as said;
 use super::tabs::{save_workspace_as, workspace_card_shown, workspaces_error};
 use super::*;
 use crate::saved_workspaces::{SavedWorkspace, WorkspaceStore};
@@ -551,6 +552,74 @@ fn the_command_lists_the_workspaces(cx: &mut TestAppContext) {
     refresh(cx);
     let listed = side_menus::labels(cx).expect("the list");
     assert_eq!(listed[0], "Work", "{listed:?}");
+}
+
+/// Typing in the list finds a workspace by a part of its name, and Enter opens it; the arrow keys
+/// go to the others found (#1065). Esc takes away what is typed, then closes the list, and the
+/// keyboard is back where it was. What can't be found has no row, "Save tabs as workspace…" among
+/// it, and a line says so when nothing is left.
+#[gpui::test]
+fn typing_in_the_list_finds_a_workspace(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx, TabLayout::Horizontal);
+    save_as(cx, "Work");
+    cx.dispatch_action(OpenWorkspaces);
+    refresh(cx);
+    let mut menu = menu_window(&ws, cx);
+    assert!(
+        menu.debug_bounds("sidebar-menu-find").is_none(),
+        "one workspace is nothing to find"
+    );
+    cx.simulate_keystrokes("escape");
+    refresh(cx);
+    save_as(cx, "Homework");
+    save_as(cx, "Photos");
+    let before = cx.update(|window, cx| window.focused(cx));
+    cx.dispatch_action(OpenWorkspaces);
+    refresh(cx);
+    let mut menu = menu_window(&ws, cx);
+    assert!(menu.debug_bounds("sidebar-menu-find").is_some());
+    let all = side_menus::labels(cx).expect("the list");
+    assert_eq!(all.len(), 4, "{all:?}");
+
+    let listed = |cx: &mut VisualTestContext| side_menus::labels(cx).expect("still open");
+    cx.simulate_input("WORK");
+    refresh(cx);
+    assert_eq!(listed(cx), ["Work", "Homework"]);
+    assert_eq!(said(cx), ["Work"], "a screen reader is told the row");
+    cx.simulate_keystrokes("down");
+    refresh(cx);
+    assert_eq!(said(cx), ["Homework"]);
+    cx.simulate_keystrokes("backspace space");
+    refresh(cx);
+    assert_eq!(listed(cx), ["Work", "Homework"], "every key edits the text");
+    cx.simulate_input("x");
+    refresh(cx);
+    assert_eq!(listed(cx), [""; 0], "nothing of that name");
+    assert_eq!(said(cx), [t!("list.no_match").into_owned()]);
+    cx.simulate_keystrokes("enter");
+    refresh(cx);
+    assert_eq!(listed(cx), [""; 0], "and nothing to open");
+    cx.simulate_keystrokes("escape");
+    refresh(cx);
+    assert_eq!(listed(cx), all, "all of them again");
+    cx.simulate_keystrokes("escape");
+    refresh(cx);
+    assert_eq!(side_menus::labels(cx), None, "closed");
+    assert_eq!(cx.update(|window, cx| window.focused(cx)), before);
+
+    cx.dispatch_action(OpenWorkspaces);
+    refresh(cx);
+    cx.simulate_input("home");
+    cx.simulate_keystrokes("enter");
+    refresh(cx);
+    let shown = ws.update(cx, |ws, cx| ws.shown_workspace_name(cx));
+    assert_eq!(shown.as_deref(), Some("Homework"));
+}
+
+/// The window of the open menu.
+fn menu_window(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> VisualTestContext {
+    let window = ws.update(cx, |ws, _| ws.menu_window()).expect("a menu");
+    VisualTestContext::from_window(window, cx)
 }
 
 /// A picture let go on a workspace's icon becomes it: the file stays where it is, and Undo brings

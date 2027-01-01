@@ -729,7 +729,7 @@ impl Sidebar {
             let name = name.clone();
             Rc::new(move |this, window, cx| {
                 if now {
-                    this.open_workspace_list(ListAt::Icon, cx);
+                    this.open_workspace_list(ListAt::Icon, window, cx);
                 } else {
                     this.open_saved_workspace(&name, window, cx);
                 }
@@ -772,7 +772,7 @@ impl Sidebar {
         };
         let open: Open = Rc::new(move |this, window, cx| {
             if now {
-                this.open_workspace_list(ListAt::Icon, cx);
+                this.open_workspace_list(ListAt::Icon, window, cx);
             } else {
                 this.open_unsaved_tabs(window, cx);
             }
@@ -927,7 +927,7 @@ impl Workspace {
         };
         let place = place.unwrap_or_else(|| MenuAt::Above(Self::foot_corner(window)));
         let items = self.workspace_list(cx);
-        self.open_sidebar_menu_at(place, items, cx);
+        self.open_find_menu_at(place, items, window, cx);
         if window.last_input_was_keyboard() {
             self.show_menu_cues();
         }
@@ -940,7 +940,12 @@ impl Workspace {
     }
 
     /// The list of every workspace, with the one shown now checked, and saving these tabs as one.
-    pub(in crate::workspace) fn open_workspace_list(&mut self, at: ListAt, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn open_workspace_list(
+        &mut self,
+        at: ListAt,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         let items = self.workspace_list(cx);
         let place = {
             let sidebar = self.sidebar.read(cx);
@@ -950,7 +955,7 @@ impl Workspace {
             }
         };
         if let Some(place) = place {
-            self.open_sidebar_menu_at(place, items, cx);
+            self.open_find_menu_at(place, items, window, cx);
         }
     }
 

@@ -506,8 +506,8 @@ impl Sidebar {
                 d.cursor_pointer()
                     .hover(|s| s.bg(theme::wash()))
                     .child(self.heading_at.noted())
-                    .on_click(self.on_window(|this, _: &ClickEvent, _, cx| {
-                        this.open_workspace_list(super::foot::ListAt::Heading, cx);
+                    .on_click(self.on_window(|this, _: &ClickEvent, window, cx| {
+                        this.open_workspace_list(super::foot::ListAt::Heading, window, cx);
                     }))
             })
             // Where the layout editor finds the tabs' section (`layout/marks.rs`).
@@ -578,9 +578,9 @@ impl Sidebar {
                 expanded: None,
                 // The saved workspaces; without any, nothing: the tabs are the rows under it,
                 // reached with the mouse or Ctrl+Tab.
-                open: Rc::new(move |this, _, cx| {
+                open: Rc::new(move |this, window, cx| {
                     if lists {
-                        this.open_workspace_list(super::foot::ListAt::Heading, cx);
+                        this.open_workspace_list(super::foot::ListAt::Heading, window, cx);
                     }
                 }),
                 expand: None,

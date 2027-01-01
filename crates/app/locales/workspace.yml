@@ -2155,6 +2155,24 @@ workspaces.title:
   uk: Робочі області
   sk: Pracovné priestory
   cs: Pracovní prostory
+workspaces.find:
+  en: "Find a workspace"
+  zh-TW: "找工作區"
+  zh-CN: "查找工作区"
+  de: "Arbeitsbereich suchen"
+  es: "Buscar espacio de trabajo"
+  pt-BR: "Localizar espaço de trabalho"
+  ja: "ワークスペースを検索"
+  ru: "Найти рабочую область"
+  fr: "Chercher un espace"
+  ko: "작업 영역 찾기"
+  th: "ค้นหาพื้นที่ทำงาน"
+  vi: "Tìm không gian làm việc"
+  it: "Cerca area di lavoro"
+  pl: "Znajdź obszar roboczy"
+  uk: "Знайти робочу область"
+  sk: "Nájsť pracovný priestor"
+  cs: "Najít pracovní prostor"
 workspaces.name_hint:
   en: Name
   zh-TW: 名稱

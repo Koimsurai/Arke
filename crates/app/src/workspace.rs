@@ -614,7 +614,9 @@ impl Workspace {
                     cx.stop_propagation();
                     return;
                 }
-                if own_key && this.menu_has_keys(window, cx) {
+                if (own_key && this.menu_has_keys(window, cx))
+                    || this.menu_box_takes(&event.keystroke, window)
+                {
                     return;
                 }
                 if this.menu.take().is_some() {

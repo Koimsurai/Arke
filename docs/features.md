@@ -76,7 +76,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   icon: the first letter of its name, a dot or one of Arke's, in one of the tag colors or your own,
   or any picture, icon file, program or shortcut, which can be let go right on it. What is picked
   stays with a click elsewhere, not with Cancel or Esc. A click on the one you are in lists them
-  all.
+  all, and so does the "Workspaces" command; part of a name typed there finds one, and Enter opens
+  it.
 - Tabs you can pin or name, in the sidebar, on top or in the title bar. A tab
   shows its folder's own icon, as the favorites do, and so do the folders of the sidebar's tree, the
   path bar's lists, the shelf and the name conflict dialog. Desktop, Downloads and the other user folders

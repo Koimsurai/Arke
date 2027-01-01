@@ -12,10 +12,12 @@ use std::sync::Arc;
 use arke_core::archive_path::{in_archive, is_archive_root};
 use arke_remote::mtp::Access as DeviceAccess;
 use gpui::{
-    AnimationExt, AnyElement, App, ClickEvent, Context, KeyDownEvent, MouseDownEvent,
-    MouseMoveEvent, Pixels, Point, SharedString, Window, canvas, div, prelude::*, px, svg,
+    AnimationExt, AnyElement, App, ClickEvent, Context, KeyDownEvent, Keystroke, MouseDownEvent,
+    MouseMoveEvent, Pixels, Point, ScrollHandle, SharedString, Window, canvas, div, prelude::*, px,
+    svg,
 };
 
+use super::menu_find::Find;
 use super::submenu::{HoverWait, RowBounds, opens_submenu};
 use super::tree::place_default_name;
 use super::{Root, SidebarAction, SidebarRow, folder_or_root, row};
@@ -696,7 +698,7 @@ pub(in crate::workspace) struct SidebarMenu {
     /// The row the arrow keys are on.
     pub(super) highlighted: Option<usize>,
     /// The letter that picks each row (#795), and whether the underlines are drawn.
-    access: Vec<Option<Access>>,
+    pub(super) access: Vec<Option<Access>>,
     pub(super) cues: Cues,
     /// While the pointer rests on a row: the short wait before a submenu opens or closes.
     pub(super) hover_wait: Option<HoverWait>,
@@ -705,6 +707,22 @@ pub(in crate::workspace) struct SidebarMenu {
     /// not open a submenu by itself (as for the file list's menu, #601).
     at: (i32, i32),
     pointer_moved: bool,
+    /// The box at its top that finds its rows, in the list of workspaces.
+    pub(super) find: Option<Find>,
+    /// Its rows, which scroll when there are more than the screen has room for.
+    scroll: ScrollHandle,
+}
+
+impl SidebarMenu {
+    /// Highlights row `ix` from the keyboard, in sight.
+    pub(super) fn highlight(&mut self, ix: Option<usize>) {
+        self.highlighted = ix;
+        if let Some(ix) = ix {
+            // The lines between the groups are drawn among the rows.
+            let lines = (0..=ix).filter(|&ix| line_before(&self.items, ix)).count();
+            self.scroll.scroll_to_item(ix + lines);
+        }
+    }
 }
 
 /// How far (physical pixels) the pointer may drift from where a menu opened and still count as
@@ -1050,6 +1068,8 @@ impl Workspace {
             hover_wait: None,
             at: (i32::MIN, i32::MIN),
             pointer_moved: false,
+            find: None,
+            scroll: ScrollHandle::new(),
         });
         cx.stop_propagation();
         cx.notify();
@@ -1208,6 +1228,16 @@ impl Workspace {
             || self.sub_menu_has_keys(window, cx)
     }
 
+    /// Whether `key` goes to the box at the top of the open menu. Tab doesn't: it leaves the menu,
+    /// as it does one without the box.
+    pub(in crate::workspace) fn menu_box_takes(&self, key: &Keystroke, window: &Window) -> bool {
+        self.menu
+            .as_ref()
+            .is_some_and(|m| m.find.is_some() && m.focus.is_focused(window))
+            && key.key != "tab"
+            && crate::menu_find::box_takes(key)
+    }
+
     /// Up and Down: the row before or after, round the ends, as in a Windows menu.
     fn sidebar_menu_step(&mut self, forward: bool, cx: &mut Context<Self>) {
         let Some(menu) = self.menu.as_mut() else {
@@ -1217,7 +1247,7 @@ impl Workspace {
         if count == 0 {
             return;
         }
-        menu.highlighted = Some(step_around(menu.highlighted, count, forward));
+        menu.highlight(Some(step_around(menu.highlighted, count, forward)));
         cx.notify();
     }
 
@@ -1229,12 +1259,12 @@ impl Workspace {
         let Some(end) = menu.items.len().checked_sub(1) else {
             return;
         };
-        menu.highlighted = Some(if last { end } else { 0 });
+        menu.highlight(Some(if last { end } else { 0 }));
         cx.notify();
     }
 
     /// Enter: runs the highlighted row, as its click does (nothing when it can't run now).
-    fn sidebar_menu_confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn sidebar_menu_confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.drop_stale_menu();
         let Some((ix, action)) = self
             .menu
@@ -1264,7 +1294,8 @@ impl Workspace {
         if mods.control || mods.alt || mods.platform || mods.function {
             return;
         }
-        let Some(menu) = self.menu.as_mut() else {
+        // With the box at its top, what is typed goes into it.
+        let Some(menu) = self.menu.as_mut().filter(|menu| menu.find.is_none()) else {
             return;
         };
         menu.cues.pressed();
@@ -1371,6 +1402,7 @@ impl Workspace {
             window,
             cx,
         );
+        let find = menu.find_input(window);
         Some(
             div()
                 .absolute()
@@ -1389,7 +1421,9 @@ impl Workspace {
                 .size_0()
                 // The same keys as the file list's menu (`explorer/menu.rs`).
                 .key_context("ContextMenu")
-                .track_focus(&focus)
+                // The box at its top has the keyboard itself.
+                .when(find.is_none(), |d| d.track_focus(&focus))
+                .children(find)
                 .on_action(cx.listener(|this, _: &MenuUp, _, cx| {
                     this.sidebar_menu_step(false, cx);
                 }))
@@ -1676,15 +1710,32 @@ impl Workspace {
                     .into_any_element(),
             );
         }
+        rows.extend(menu.nothing_found().map(|line| {
+            div()
+                .id("sidebar-menu-nothing")
+                .a11y(gpui::Role::Label, line.clone())
+                .px(theme::s_12())
+                .py(theme::s_6())
+                .text_color(theme::text_disabled())
+                .child(line)
+                .into_any_element()
+        }));
+        let find = menu.find.as_ref();
+        // As wide as the file list's menu at least.
+        let least = find
+            .and_then(|find| find.least_size(cx))
+            .unwrap_or_default();
         Some(
             div()
                 .id("sidebar-menu")
                 .role(gpui::Role::Menu)
                 .occlude()
-                // As wide as the file list's menu at least.
-                .min_w(theme::menu_min_w())
+                .min_w(theme::menu_min_w().max(least.width))
+                .min_h(least.height)
                 .max_h(max_h)
-                .overflow_y_scroll()
+                .relative()
+                .flex()
+                .flex_col()
                 .py(theme::s_4())
                 .rounded(theme::r_12())
                 .bg(theme::overlay())
@@ -1692,7 +1743,18 @@ impl Workspace {
                 .ui_font()
                 .text_size(theme::fs_14())
                 .text_color(theme::text())
-                .children(rows)
+                .children(find.and_then(|find| find.measure(cx)))
+                .children(find.map(|find| find.shown(cx).into_any_element()))
+                // As in the list's context menu: a menu taller than the screen scrolls its rows,
+                // and only they and the lines between them are in here (`SidebarMenu::highlight`).
+                .child(
+                    div()
+                        .id("sidebar-menu-rows")
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .track_scroll(&menu.scroll)
+                        .children(rows),
+                )
                 // Like the list's context menu: fades in, again for each new menu.
                 .with_animation(
                     gpui::ElementId::Name(format!("sidebar-menu-{:?}", menu.position).into()),

@@ -963,8 +963,7 @@ pub(crate) fn find(text: &str, cx: &App) -> (Vec<Tag>, Option<String>) {
         return (tags, None);
     }
     let make = named(&tags, &name).is_none().then_some(name);
-    let typed = text.trim().to_lowercase();
-    tags.retain(|tag| tag.name.to_lowercase().contains(&typed));
+    tags.retain(|tag| crate::menu_find::name_has(&tag.name, text));
     (tags, make)
 }
 

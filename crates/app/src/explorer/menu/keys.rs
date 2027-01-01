@@ -15,6 +15,7 @@ use super::{
 };
 use crate::explorer::Explorer;
 use crate::keynav::step_around;
+use crate::menu_find::box_takes;
 
 /// Hover delay before a submenu opens or switches, so moving diagonally into a submenu doesn't
 /// close it. The sort flyout's submenus wait as long (`explorer/sortopts.rs`).
@@ -32,30 +33,8 @@ fn menu_uses(key: &Keystroke, typing: bool) -> bool {
     if key.is_modifier_key() || (mods.alt && matches!(key.key.as_str(), "f4" | "space")) {
         return true;
     }
-    let function_key = (key.key.strip_prefix('f')).is_some_and(|n| n.parse::<u8>().is_ok());
     if typing {
-        // What a text box takes: typing (AltGr's too, which is Ctrl+Alt) and its editing keys.
-        let edits = matches!(
-            key.key.as_str(),
-            "a" | "c"
-                | "v"
-                | "x"
-                | "y"
-                | "z"
-                | "left"
-                | "right"
-                | "home"
-                | "end"
-                | "backspace"
-                | "delete"
-                | "insert"
-                | "space"
-        );
-        let alt_gr = mods.control && mods.alt && key.key_char.is_some();
-        return !mods.platform
-            && !function_key
-            && !matches!(key.key.as_str(), "back" | "forward")
-            && (alt_gr || (!mods.alt && (!mods.control || edits)));
+        return box_takes(key);
     }
     if mods.control || mods.alt || mods.platform || mods.function {
         return false;

@@ -7,18 +7,14 @@
 //! - One row in the menu, with the bookmarks they all have at its right. The submenu lists the
 //!   tags, those with a check; a click changes one and the menu stays, for the next.
 //! - A box above them finds a tag or makes one, as in the list in the corner of the pane
-//!   (`tagging/list.rs`). A menu's windows never take the keyboard, so what is typed goes to a
-//!   text box in the menu's own window, there under the submenu but not to be seen
-//!   ([`Explorer::render_menu_tag_input`]), which gives input methods their place too; the box in
-//!   the submenu shows what is in it.
+//!   (`tagging/list.rs`); how a menu has one is in `crate::menu_find`.
 
 use std::path::PathBuf;
 use std::rc::Rc;
 
 use arke_core::tags::{TagColor, TagId};
 use gpui::{
-    AnyElement, App, Context, Entity, Focusable as _, Pixels, Point, SharedString, Window,
-    anchored, deferred, div, prelude::*, px,
+    AnyElement, App, Context, Entity, Focusable as _, Pixels, Point, Window, div, prelude::*,
 };
 
 use super::access::own_access;
@@ -26,12 +22,12 @@ use super::{
     ContextMenu, MenuCommand, MenuConfirm, MenuDismiss, MenuEntry, MenuItem, MenuLeft, item, lab,
     placeholder, text_row,
 };
-use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::Explorer;
 use crate::explorer::ops::UndoHistory;
 use crate::explorer::tagging::{Finder, OnPick, Row, color_row};
 use crate::explorer::view::tag_marks::tag_mark;
+use crate::menu_find::{shown_box, typed_box};
 use crate::settings::SettingsStore;
 use crate::tags::TagStore;
 use crate::text_input::{self, InputEvent, TextInput};
@@ -381,9 +377,7 @@ impl Explorer {
         let find = menu.tags.find.input()?;
         let at = menu.tags.corner.unwrap_or(menu.position);
         Some(
-            div()
-                .id("menu-tag-input")
-                .a11y_announce(|| menu.tag_row_words())
+            typed_box(find, at, width(), || menu.tag_row_words())
                 // Left has nowhere to go in an empty box: it leaves the submenu, as elsewhere.
                 .capture_action(cx.listener(|this, _: &text_input::Left, window, cx| {
                     let menu = this.context_menu.open.as_ref();
@@ -392,54 +386,14 @@ impl Explorer {
                         this.menu_left(&MenuLeft, window, cx);
                     }
                 }))
-                .child(deferred(
-                    anchored().position(at).child(
-                        div()
-                            .opacity(0.)
-                            .w(width())
-                            .h(theme::h_ctl_md())
-                            .flex()
-                            .px(theme::s_16())
-                            .child(find.clone()),
-                    ),
-                ))
                 .into_any_element(),
         )
     }
 
     /// The box as the submenu shows it, above the tags.
     pub(super) fn render_menu_tag_box(menu: &ContextMenu, cx: &App) -> AnyElement {
-        let find = menu.tags.find.input().map(|find| find.read(cx));
-        let text = find.map_or("", TextInput::text);
-        let caret = find.map_or(0, |find| find.selection().end).min(text.len());
-        let bar = div()
-            .flex_none()
-            .w(px(1.))
-            .h(theme::s_16())
-            .bg(theme::text());
-        let part = |text: &str| div().flex_none().child(SharedString::from(text.to_owned()));
-        let shown = if text.is_empty() {
-            div()
-                .child(bar)
-                .child(part(&t!("tag.find")).text_color(theme::text_subtle()))
-        } else {
-            let (before, after) = text.split_at(caret);
-            div().child(part(before)).child(bar).child(part(after))
-        };
-        crate::components::field_frame(true)
+        shown_box(menu.tags.find.input(), &t!("tag.find"), cx)
             .debug_selector(|| "menu-tag-box".to_owned())
-            .h(theme::h_ctl_md())
-            .mx(theme::s_8())
-            .mb(theme::s_4())
-            .child(
-                shown
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .overflow_hidden()
-                    .whitespace_nowrap(),
-            )
             .into_any_element()
     }
 

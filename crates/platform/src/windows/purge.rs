@@ -488,8 +488,7 @@ fn remove_tree(
 ) -> Walked {
     const FILE: Walked = Walked::Done { is_dir: false };
     const FOLDER: Walked = Walked::Done { is_dir: true };
-    progress.wait_if_paused();
-    if progress.cancel.load(Ordering::Relaxed) {
+    if !progress.goes_on() {
         return Walked::Cancelled;
     }
     // The only stat of the walk: what was selected. Everything below comes with its listing.

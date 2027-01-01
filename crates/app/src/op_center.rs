@@ -17,8 +17,13 @@ use std::time::{Duration, Instant};
 
 use gpui::{App, BorrowAppContext, Context, EntityId, Global, Task};
 
+use crate::platform::types::Afterwork;
 use crate::platform::types::TaskbarProgress;
 use crate::shell::{OpOutcome, OpProgress};
+
+/// The job that deletes the oldest items of a full Recycle Bin after a delete
+/// ([`OpCenter::run_afterwork`]).
+pub(crate) const MAKE_ROOM: &str = "op.make_room";
 
 /// A running operation gets its bottom-right progress toast only after this long; shorter ones
 /// are just in the top bar's operation center.
@@ -421,7 +426,12 @@ impl Job {
     /// someone to have gone on to something else: a title and a line of text. Whoever cancelled it
     /// knows.
     fn notice(&self) -> Option<(String, String)> {
-        let ended = matches!(self.state, JobState::Done { .. } | JobState::Failed(_));
+        let ended = match self.state {
+            // Nobody waits for it.
+            JobState::Done { .. } => self.verb != MAKE_ROOM,
+            JobState::Failed(_) => true,
+            _ => false,
+        };
         (ended && self.started.elapsed() >= NOTICE_AFTER)
             .then(|| (self.title_parts().text(), self.detail()))
     }
@@ -534,6 +544,16 @@ impl Job {
                         t!("ops.state_verifying_percent", percent = percent).into_owned()
                     },
                 )
+            }
+            // One old folder may take minutes: what it is at is said before the first is done.
+            JobState::Running if self.verb == MAKE_ROOM => {
+                let at = t!("ops.state_making_room");
+                if items == 0 {
+                    at.into_owned()
+                } else {
+                    let done = tn!("ops.state_running", items);
+                    format!("{done}{}{at}", t!("ops.separator"))
+                }
             }
             JobState::Running if self.finishing() => t!("ops.state_finishing").into_owned(),
             JobState::Running if self.done_items() == 0 => {
@@ -704,7 +724,7 @@ fn round_eta(left: Duration) -> Duration {
 pub(crate) fn op_icon(verb: &str) -> crate::assets::Icon {
     use crate::assets::Icon;
     match verb {
-        "op.recycle" | "op.delete_permanently" => Icon::Trash,
+        "op.recycle" | "op.delete_permanently" | MAKE_ROOM => Icon::Trash,
         "op.move" => Icon::Cut,
         _ => Icon::Copy,
     }
@@ -741,6 +761,8 @@ pub(crate) struct OpCenter {
     news: crate::op_news::OpNews,
     /// Long jobs that just ended, for a system notification: a title and a line of text.
     ended: Vec<(String, String)>,
+    /// Takes what jobs leave to do once they are over ([`OpCenter::run_afterwork`]).
+    afterwork: Option<flume::Sender<Afterwork>>,
     /// Tests: the notifications asked for.
     #[cfg(test)]
     notified: Vec<(String, String)>,
@@ -756,8 +778,48 @@ impl OpCenter {
         subject: Option<(String, usize)>,
     ) -> (u64, Arc<OpProgress>) {
         let progress = Arc::new(OpProgress::default());
+        let left = Self::afterwork(cx);
+        progress.hand_afterwork_to(move |work| {
+            let _ = left.send(work);
+        });
         let id = Self::begin_with(cx, verb, subject, Arc::clone(&progress));
         (id, progress)
+    }
+
+    /// Where jobs leave what is to be done once they are over.
+    fn afterwork(cx: &mut App) -> flume::Sender<Afterwork> {
+        let center = cx.default_global::<Self>();
+        if let Some(tx) = &center.afterwork {
+            return tx.clone();
+        }
+        let (tx, rx) = flume::unbounded();
+        center.afterwork = Some(tx.clone());
+        cx.spawn(async move |cx| {
+            while let Ok(work) = rx.recv_async().await {
+                cx.update(|cx| Self::run_afterwork(cx, work));
+            }
+        })
+        .detach();
+        tx
+    }
+
+    /// Makes room in a full Recycle Bin after a delete (#3535), as a job of its own: the delete is
+    /// over and can be undone, while this may take minutes and can be paused and cancelled.
+    fn run_afterwork(cx: &mut App, work: Afterwork) {
+        let (id, progress) = Self::begin(cx, MAKE_ROOM, None);
+        let (tx, rx) = flume::bounded(1);
+        crate::explorer::spawn_thread("make-room", move || {
+            let _ = tx.send(work(&progress));
+        });
+        cx.spawn(async move |cx| {
+            let ended = rx.recv_async().await;
+            cx.update(|cx| {
+                let ended = ended.map_err(|_crashed| t!("ops.crashed").into_owned());
+                Self::finish(cx, id, MAKE_ROOM, &ended);
+                crate::recycle_bin::bin_changed(cx);
+            });
+        })
+        .detach();
     }
 
     /// A screen reader is told how job `id` ended, however short it was.
@@ -1568,6 +1630,52 @@ mod tests {
             "{}",
             job.title()
         );
+    }
+
+    /// #3535: what a delete leaves to do runs as a job of its own, which says what it is at and
+    /// can be cancelled.
+    #[gpui::test]
+    fn room_in_the_bin_is_made_as_a_job_of_its_own(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        let (going, goes) = flume::bounded::<()>(0);
+        let (_, delete) = cx.update(|cx| OpCenter::begin(cx, "op.recycle", None));
+        delete.leave(Box::new(move |progress| {
+            progress.done.fetch_add(1, Ordering::Relaxed);
+            let _ = goes.recv();
+            if progress.goes_on() {
+                OpOutcome::Done
+            } else {
+                OpOutcome::Cancelled
+            }
+        }));
+        cx.run_until_parked();
+        let progress = cx.update(|cx| {
+            let [delete, room] = OpCenter::jobs(cx) else {
+                panic!("two jobs");
+            };
+            assert_eq!((delete.verb, room.verb), ("op.recycle", MAKE_ROOM));
+            assert!(room.can_pause());
+            assert!(
+                room.detail().ends_with(&*t!("ops.state_making_room")),
+                "{}",
+                room.detail()
+            );
+            Arc::clone(&room.progress)
+        });
+        progress.request_cancel();
+        going.send(()).unwrap();
+        for _ in 0..200 {
+            cx.run_until_parked();
+            if cx.update(|cx| !OpCenter::jobs(cx)[1].running()) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        cx.update(|cx| {
+            assert_eq!(OpCenter::jobs(cx)[1].state, JobState::Cancelled);
+            assert!(OpCenter::jobs(cx)[0].running(), "the delete isn't touched");
+        });
+        assert!(!delete.cancel.load(Ordering::Relaxed));
     }
 
     /// A job counted in bytes that hasn't read any yet (a big file dragged out of a zip while

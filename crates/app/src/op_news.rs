@@ -16,7 +16,7 @@
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
-use crate::op_center::{Job, JobState};
+use crate::op_center::{Job, JobState, MAKE_ROOM};
 
 /// A job shorter than this isn't read out: its files show up in the list by then.
 const LONG: Duration = Duration::from_secs(5);
@@ -59,13 +59,15 @@ impl OpNews {
     }
 
     /// `job` ended. Reads out that a long one, or one that is waited for, is done; a failure and a
-    /// delete have a toast that is read out, and whoever cancelled knows.
+    /// delete have a toast that is read out, whoever cancelled knows, and nobody waits for room in
+    /// the Recycle Bin.
     pub(crate) fn finished(&mut self, job: &Job, now: Instant) {
         let told = self.told.remove(&job.id) | self.expected.remove(&job.id);
         let JobState::Done { took } = job.state else {
             return;
         };
-        if (told || took >= LONG) && job.verb != "op.recycle" {
+        let quiet = matches!(job.verb, "op.recycle" | MAKE_ROOM);
+        if (told || took >= LONG) && !quiet {
             self.say(job, &job.detail(), now);
         }
     }

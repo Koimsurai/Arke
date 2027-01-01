@@ -3072,6 +3072,24 @@ op.copy:
   uk: Копіювати
   sk: Kopírovať
   cs: Kopírovat
+op.make_room:
+  en: Make room in the Recycle Bin
+  zh-TW: 騰出資源回收筒空間
+  zh-CN: 腾出回收站空间
+  de: Platz im Papierkorb schaffen
+  es: Hacer espacio en la Papelera de reciclaje
+  pt-BR: Abrir espaço na Lixeira
+  ja: ごみ箱の空きを作る
+  ru: "Освободить место в корзине"
+  fr: "Libérer de l’espace dans la Corbeille"
+  ko: "휴지통 공간 확보"
+  th: "เพิ่มพื้นที่ว่างในถังรีไซเคิล"
+  vi: Giải phóng chỗ trong Thùng rác
+  it: Libera spazio nel Cestino
+  pl: Zwolnij miejsce w Koszu
+  uk: Звільнити місце в кошику
+  sk: Uvoľniť miesto v Koši
+  cs: Uvolnit místo v Koši
 op.move:
   en: Move
   zh-TW: 移動
@@ -4950,6 +4968,24 @@ ops.state_finishing:
   uk: Завершення…
   sk: Dokončuje sa…
   cs: Dokončování…
+ops.state_making_room:
+  en: "Deleting the oldest items…"
+  zh-TW: "正在刪除最舊的項目…"
+  zh-CN: "正在删除最旧的项目…"
+  de: Die ältesten Elemente werden gelöscht…
+  es: Eliminando los elementos más antiguos…
+  pt-BR: Excluindo os itens mais antigos…
+  ja: 最も古い項目を削除しています…
+  ru: "Удаление самых старых элементов…"
+  fr: "Suppression des éléments les plus anciens…"
+  ko: "가장 오래된 항목을 삭제하는 중…"
+  th: "กำลังลบรายการที่เก่าที่สุด…"
+  vi: Đang xóa các mục cũ nhất…
+  it: Eliminazione degli elementi più vecchi…
+  pl: Usuwanie najstarszych elementów…
+  uk: Видалення найстаріших елементів…
+  sk: Odstraňujú sa najstaršie položky…
+  cs: Odstraňují se nejstarší položky…
 ops.state_verifying:
   en: "Verifying…"
   zh-TW: "正在驗證…"

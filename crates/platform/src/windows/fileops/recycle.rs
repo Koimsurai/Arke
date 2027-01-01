@@ -193,13 +193,16 @@ fn recycle_one(
     let watches = arke_core::watches::hold([path]);
     let began = Instant::now();
     let outcome = batch.as_mut().map(|batch| batch.recycle(path, None));
+    // Done once it is in the bin: making room there may take a while, and isn't what was asked for.
+    if matches!(outcome, Some(Outcome::Recycled(_))) {
+        note_fast(progress, began);
+        progress.log.ran("fast recycle");
+    }
     if let Some(batch) = batch {
         batch.finish();
     }
     let fit = match outcome {
         Some(Outcome::Recycled(now)) => {
-            note_fast(progress, began);
-            progress.log.ran("fast recycle");
             let back = put_back(path, &now).map(|item| Undo::PutBack(vec![item]));
             return (Ok(OpOutcome::Done), back);
         }
@@ -291,7 +294,9 @@ fn recycle_sorted(
     if !fast.is_empty() {
         progress.log.ran("fast recycle");
     }
-    let rest = if cancelled {
+    // Cancelled while room was made here (`OpProgress::leave`), everything is where it was asked
+    // to go, unless some of it still waits for the engine.
+    let rest = if cancelled || (stop() && !left.is_empty()) {
         Ok(OpOutcome::Cancelled)
     } else if left.is_empty() {
         Ok(OpOutcome::Done)

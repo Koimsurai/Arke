@@ -23,6 +23,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -207,6 +208,17 @@ struct Bin {
     work: Condvar,
     /// Wakes those waiting for the first scan.
     ready: Condvar,
+    /// A delete is making room here ([`Tracker::claim`]).
+    making_room: AtomicBool,
+}
+
+/// Making room in a bin is up to whoever holds this; the next one may once it is dropped.
+pub(crate) struct Claim(Arc<Bin>);
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        self.0.making_room.store(false, Ordering::SeqCst);
+    }
 }
 
 /// The bins being kept track of, each with its own thread.
@@ -301,6 +313,23 @@ impl Tracker {
         }
     }
 
+    /// Bytes `bin`'s records hold now, without waiting; `None` while they aren't known.
+    pub(crate) fn total(&self, bin: &Path) -> Option<u64> {
+        let tracked = self.get(bin)?;
+        let state = tracked.state.lock();
+        (state.listed == Some(true)).then_some(state.total)
+    }
+
+    /// Leaves making room in `bin` to the caller; `None` while another delete is at it there
+    /// (#3535): several at once would delete the same old items, and wait for each other's. The
+    /// one at it goes by what the bin holds after each item, so what others bring meanwhile is
+    /// in it.
+    pub(crate) fn claim(&self, bin: &Path) -> Option<Claim> {
+        let tracked = self.get(bin)?;
+        let taken = tracked.making_room.swap(true, Ordering::SeqCst);
+        (!taken).then(|| Claim(tracked))
+    }
+
     /// Lists `bin`'s folder again and forgets the records no longer in it, or whose item (`$R`)
     /// is gone, returning what the rest hold. A delete goes by this before deleting older items
     /// for good to make room: a record the watcher missed going, or one left without its item,
@@ -387,6 +416,7 @@ impl Tracker {
             state: Mutex::default(),
             work: Condvar::new(),
             ready: Condvar::new(),
+            making_room: AtomicBool::new(false),
         });
         bins.insert(path.to_path_buf(), Arc::clone(&bin));
         drop(bins);
@@ -969,6 +999,24 @@ mod tests {
             ["$IAAAAAA.txt", "$IBBBBBB"],
             "only version 2 records can make room"
         );
+    }
+
+    /// #3535: one delete at a time makes room in a bin; another one goes on without.
+    #[test]
+    fn one_delete_makes_room_at_a_time() {
+        let fs = fake();
+        add_record(&fs, "AAAAAA", VERSION, 100);
+        let tracker = Tracker::new(fs, None);
+        assert_eq!(tracker.total(&bin()), None, "not counted yet");
+        assert!(tracker.claim(&bin()).is_none(), "nor known");
+        assert_eq!(tracker.bytes(&bin()), Some(100));
+        let first = tracker.claim(&bin()).unwrap();
+        assert!(tracker.claim(&bin()).is_none(), "one is at it");
+        assert!(tracker.claim(&bin()).is_none(), "asking leaves it so");
+        tracker.note_removed(&bin(), "$IAAAAAA");
+        assert_eq!(tracker.total(&bin()), Some(0));
+        drop(first);
+        assert!(tracker.claim(&bin()).is_some(), "free again");
     }
 
     #[test]

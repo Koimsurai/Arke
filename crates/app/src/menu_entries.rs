@@ -247,8 +247,12 @@ menu_entries! {
             C::Undo => row("undo").keyed("undo"),
             C::Redo => plain().label("menu.redo_op").glyph(Icon::Redo).keyed("redo"),
         }
-        entry("view", Icon::ViewList, &["menu.view", "settings.sort_by", "menu.refresh"])
-            .row_only() => {
+        entry(
+            "view",
+            Icon::ViewList,
+            &["menu.view", "settings.sort_by", "menu.group_by", "menu.refresh"],
+        )
+        .row_only() => {
             C::ViewDetails => row("view_details").label("menu.view_details").keyed("view_details"),
             C::ViewList => row("view_list")
                 .label("view.list")

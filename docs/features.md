@@ -19,7 +19,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   columns show, never from online-only cloud files or servers). An Age column says how long ago each
   item was modified ("5 hours", "19 days") on a color that goes from new to old; the texts go on by
   themselves. Items can be
-  grouped by the sort column or another one ("Group by" under Sort). By name or a date, folders go
+  grouped by the sort column or another one ("Group by" in the Sort panel, and under "Sort by" in
+  the menu of the empty space). By name or a date, folders go
   into the same groups as files, or form a group of their own if you like (the same choices in Settings › Browsing set the default for every
   folder that has none of its own); a click on a group's header collapses it, and its
   right-click menu collapses or expands them all.

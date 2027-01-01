@@ -771,6 +771,7 @@ fn background() -> Vec<MenuEntry> {
         MenuEntry::Separator,
         submenu("view", t!("menu.view"), None, "view"),
         submenu("sort_by", t!("settings.sort_by"), Some(Icon::Sort), "view"),
+        submenu("group_by", t!("menu.group_by"), Some(Icon::Group), "view"),
         row(C::Refresh),
         MenuEntry::Separator,
         row(C::CopyPath),

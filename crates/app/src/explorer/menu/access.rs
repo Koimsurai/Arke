@@ -238,7 +238,8 @@ mod access_tests {
 
     /// No key for these: every letter of their words was taken by something they share a menu
     /// with.
-    const NO_KEY: [(&str, &str); 18] = [
+    const NO_KEY: [(&str, &str); 19] = [
+        ("it", "group_by"),
         ("en", "tags"),
         ("de", "tags"),
         ("ru", "tags"),
@@ -320,13 +321,13 @@ mod access_tests {
         ),
         (
             "background",
-            "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_add \
-         props more undo paste_shortcut",
+            "new paste redo_op view sort_by group_by refresh copy_path open_explorer terminal \
+         fav_add props more undo paste_shortcut",
         ),
         (
             "background_rm",
-            "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_remove \
-         props more undo paste_shortcut",
+            "new paste redo_op view sort_by group_by refresh copy_path open_explorer terminal \
+         fav_remove props more undo paste_shortcut",
         ),
         (
             "view_sub",
@@ -350,13 +351,13 @@ mod access_tests {
         ("status_off", "tags_on"),
         (
             "background_op",
-            "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_add \
-         props more undo_op",
+            "new paste redo_op view sort_by group_by refresh copy_path open_explorer terminal \
+         fav_add props more undo_op",
         ),
         (
             "background_rm_op",
-            "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_remove \
-         props more undo_op",
+            "new paste redo_op view sort_by group_by refresh copy_path open_explorer terminal \
+         fav_remove props more undo_op",
         ),
         // The sidebar's, Home's and the tab strip's menus (#795). A drive or network place has its
         // own rows; a folder in it has "Copy" instead (D#774).
@@ -449,6 +450,7 @@ mod access_tests {
          tags=tag.list tags_off=tag.turn_off tags_on=tag.turn_on more=menu.more_options \
          copy_item=menu.copy undo_op=menu.undo_op redo_op=menu.redo_op \
          open_explorer=menu.open_in_explorer view=menu.view sort_by=settings.sort_by \
+         group_by=menu.group_by \
          asc=settings.ascending desc=settings.descending copy_address=menu.copy_address \
          copy_as_path=menu.copy_as_path edit_address=menu.edit_address \
          clear_history=menu.clear_history reset_cols=menu.reset_column_order \
@@ -491,8 +493,8 @@ mod access_tests {
                 let added = if menu.starts_with("background") {
                     "sync compare"
                 } else if SELECTION.contains(menu) {
-                    // "Sort by" comes too, but keeps its key only where no row has it
-                    // (`add_rows`): beside Open, every language's is taken.
+                    // "Sort by" and "Group by" come too, but keep their keys only where no row has
+                    // them (`add_rows`).
                     "sync compare"
                 } else {
                     return None;

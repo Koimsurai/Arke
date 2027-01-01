@@ -4567,6 +4567,24 @@ access.sort_by:
   uk: Н
   sk: D
   cs: S
+access.group_by:
+  en: "G"
+  zh-TW: "G"
+  zh-CN: "G"
+  de: "G"
+  es: "G"
+  pt-BR: "G"
+  ja: "G"
+  ru: "Г"
+  fr: "G"
+  ko: "G"
+  th: "G"
+  vi: T
+  it: "-"
+  pl: G
+  uk: Г
+  sk: U
+  cs: K
 access.asc:
   en: "A"
   zh-TW: "A"

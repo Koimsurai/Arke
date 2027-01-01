@@ -346,35 +346,7 @@ impl Explorer {
         } else {
             self.without_empty_more_options(entries, &targets)
         };
-        // Opened from the pane row's "⋯" with Sort folded into it (#474): its choices come along.
-        // The background menu has "Sort by" anyway, and while searching there is no Sort.
-        let from_more = std::mem::take(&mut self.row_fold.menu_from_more);
-        let row = self.row_fold.row.filter(|_| from_more);
-        // "New folder" (#2385) and Paste folded in with a selection, whose menu has neither.
-        if let Some(row) = row.filter(|_| !targets.is_empty()) {
-            let folded = self.folder_commands_folded(&row);
-            if !folded.is_empty() {
-                let rows = folded.into_iter().map(|command| {
-                    let label = if command == MenuCommand::Paste {
-                        lab("paste", t!("ctx.paste"))
-                    } else {
-                        lab("new_folder", t!("ctx.new_folder"))
-                    };
-                    item(label, KEYED, command)
-                });
-                let rows = std::iter::once(MenuEntry::Separator).chain(rows).collect();
-                add_rows(&mut entries, rows);
-            }
-        }
-        if row.is_some_and(|row| row.sort_folded()) && !self.search.mode && !targets.is_empty() {
-            let rows = vec![MenuEntry::Separator, self.sort_submenu()];
-            add_rows(&mut entries, rows);
-        }
-        // With synchronized browsing and compare folded into it: they come along, checked while
-        // on, as the buttons show them (#474).
-        if row.is_some_and(|row| row.toggles_folded()) && self.pane.pair_toggles {
-            add_rows(&mut entries, self.dual_toggle_items());
-        }
+        self.add_folded_rows(&mut entries, !targets.is_empty());
         let mut menu = ContextMenu::new(position, entries, cx.focus_handle(), targets, Some(&**cx));
         menu.timeline.made = asked;
         menu.mark("Arke's rows built");
@@ -388,6 +360,45 @@ impl Explorer {
         self.add_windows_menu(&mut menu, cx);
         menu.mark("made");
         menu
+    }
+
+    /// Adds to a menu opened from the pane row's "⋯" what is folded into that (#474). `selection`:
+    /// it is the menu of what is selected, not of the folder.
+    fn add_folded_rows(&mut self, entries: &mut Vec<MenuEntry>, selection: bool) {
+        let from_more = std::mem::take(&mut self.row_fold.menu_from_more);
+        let Some(row) = self.row_fold.row.filter(|_| from_more) else {
+            return;
+        };
+        if selection {
+            // "New folder" (#2385) and Paste, which a selection's menu has neither of.
+            let folded = self.folder_commands_folded(&row);
+            if !folded.is_empty() {
+                let rows = folded.into_iter().map(|command| {
+                    let label = if command == MenuCommand::Paste {
+                        lab("paste", t!("ctx.paste"))
+                    } else {
+                        lab("new_folder", t!("ctx.new_folder"))
+                    };
+                    item(label, KEYED, command)
+                });
+                let rows = std::iter::once(MenuEntry::Separator).chain(rows).collect();
+                add_rows(entries, rows);
+            }
+            // Sort's choices. The background menu has "Sort by" anyway, and while searching there
+            // is no Sort.
+            if row.sort_folded() && !self.search.mode {
+                let rows = vec![
+                    MenuEntry::Separator,
+                    self.sort_submenu(),
+                    self.group_submenu(),
+                ];
+                add_rows(entries, rows);
+            }
+        }
+        // Synchronized browsing and compare come along checked while on, as the buttons show them.
+        if row.toggles_folded() && self.pane.pair_toggles {
+            add_rows(entries, self.dual_toggle_items());
+        }
     }
 
     /// Asks for the Windows menu of `menu`'s items, where it has "More options", and for its
@@ -648,7 +659,6 @@ impl Explorer {
         children.extend(crate::explorer::sortopts::folder_orders().into_iter().map(
             |(value, label)| checked_item(label, None, C::FolderOrder(value), order == value),
         ));
-        children.extend([MenuEntry::Separator, self.group_submenu()]);
         Self::sort_by(children)
     }
 
@@ -685,26 +695,12 @@ impl Explorer {
 
     /// "Sort by", with `children`.
     fn sort_by(children: Vec<MenuEntry>) -> MenuEntry {
-        let label = t!("settings.sort_by");
-        let access = own_access("sort_by", &label, None);
-        MenuEntry::Submenu {
-            label: label.into(),
-            access,
-            enabled: true,
-            icon: None,
-            glyph: Some(Icon::Sort),
-            children,
-            shell: false,
-            lazy: None,
-            // No entry of its own in Settings › Context menu: it is shown or hidden with View,
-            // whose switch covers "Sort by" (#1372).
-            key: Some("view"),
-            pin: None,
-        }
+        arrange_submenu("sort_by", &t!("settings.sort_by"), Icon::Sort, children)
     }
 
-    /// "Group by" (#402), under "Sort by" and on a group's header: not grouped, by the sort's
-    /// column, or by another; and folders as a group of their own (#995). For this folder.
+    /// "Group by" (#402), under "Sort by" as in File Explorer's menu (#2651) and on a group's
+    /// header: not grouped, by the sort's column, or by another; and folders as a group of their
+    /// own (#995). For this folder.
     fn group_submenu(&self) -> MenuEntry {
         use MenuCommand as C;
         let grouping = self.group_choice();
@@ -736,18 +732,7 @@ impl Explorer {
                 grouping.folders_own_counts(&self.sort),
             ),
         ]);
-        MenuEntry::Submenu {
-            label: t!("menu.group_by").into(),
-            access: None,
-            enabled: true,
-            icon: None,
-            glyph: None,
-            children,
-            shell: false,
-            lazy: None,
-            key: None,
-            pin: None,
-        }
+        arrange_submenu("group_by", &t!("menu.group_by"), Icon::Group, children)
     }
 
     #[expect(
@@ -803,11 +788,11 @@ impl Explorer {
                 // Icon size, grouping and the other view switches are in the view options flyout.
                 self.view_submenu(),
             ]);
-            entries.push(if self.search.mode {
-                self.sort_results_submenu()
+            if self.search.mode {
+                entries.push(self.sort_results_submenu());
             } else {
-                self.sort_submenu()
-            });
+                entries.extend([self.sort_submenu(), self.group_submenu()]);
+            }
             entries.extend([
                 item(lab("refresh", t!("menu.refresh")), KEYED, C::Refresh),
                 MenuEntry::Separator,
@@ -1378,6 +1363,24 @@ impl Explorer {
         }
         self.show_menu(menu, window, cx);
         self.pending_drop = Some(drop);
+    }
+}
+
+/// "Sort by" or "Group by": `label` under the letter of `access.<name>`, and its `children`.
+fn arrange_submenu(name: &str, label: &str, glyph: Icon, children: Vec<MenuEntry>) -> MenuEntry {
+    MenuEntry::Submenu {
+        label: label.to_owned().into(),
+        access: own_access(name, label, None),
+        enabled: true,
+        icon: None,
+        glyph: Some(glyph),
+        children,
+        shell: false,
+        lazy: None,
+        // No entry of its own in Settings › Context menu: it is shown or hidden with View, whose
+        // switch covers it (#1372).
+        key: Some("view"),
+        pin: None,
     }
 }
 

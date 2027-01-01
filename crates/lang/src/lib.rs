@@ -148,10 +148,23 @@ pub const LANGS: &[Lang] = &[
         text_locale: None,
         readme: true,
     },
+    // Before pt-BR, which takes every other Portuguese.
+    Lang {
+        code: "pt-PT",
+        native: "Português (Portugal)",
+        // The Portuguese of Africa and Asia is written as Portugal's.
+        system: &[
+            "pt-pt", "pt-ao", "pt-cv", "pt-gw", "pt-mo", "pt-mz", "pt-st", "pt-tl",
+        ],
+        system_scripts: &[],
+        keys: AccessKeys::InWord,
+        plural: Plural::OneOther,
+        text_locale: None,
+        readme: false,
+    },
     Lang {
         code: "pt-BR",
         native: "Português (Brasil)",
-        // Portugal's Portuguese reads Brazilian text far better than English.
         system: &["pt"],
         system_scripts: &[],
         keys: AccessKeys::InWord,
@@ -259,6 +272,56 @@ pub const LANGS: &[Lang] = &[
         code: "cs",
         native: "Čeština",
         system: &["cs"],
+        system_scripts: &[],
+        keys: AccessKeys::InWord,
+        plural: Plural::OneOther,
+        text_locale: None,
+        readme: false,
+    },
+    Lang {
+        code: "tr",
+        native: "Türkçe",
+        system: &["tr"],
+        system_scripts: &[],
+        keys: AccessKeys::InWord,
+        plural: Plural::OneOther,
+        text_locale: None,
+        readme: false,
+    },
+    Lang {
+        code: "hu",
+        native: "Magyar",
+        system: &["hu"],
+        system_scripts: &[],
+        keys: AccessKeys::InWord,
+        plural: Plural::OneOther,
+        text_locale: None,
+        readme: false,
+    },
+    Lang {
+        code: "da",
+        native: "Dansk",
+        system: &["da"],
+        system_scripts: &[],
+        keys: AccessKeys::InWord,
+        plural: Plural::OneOther,
+        text_locale: None,
+        readme: false,
+    },
+    Lang {
+        code: "el",
+        native: "Ελληνικά",
+        system: &["el"],
+        system_scripts: &[],
+        keys: AccessKeys::InWord,
+        plural: Plural::OneOther,
+        text_locale: None,
+        readme: false,
+    },
+    Lang {
+        code: "sv",
+        native: "Svenska",
+        system: &["sv"],
         system_scripts: &[],
         keys: AccessKeys::InWord,
         plural: Plural::OneOther,
@@ -407,7 +470,12 @@ mod tests {
         for cn in ["zh-CN", "zh-SG", "zh-Hans-HK", "zh", "ZH-cn", "zh_CN"] {
             assert_eq!(code(cn), Some("zh-CN"), "{cn}");
         }
-        assert_eq!(code("pt-PT"), Some("pt-BR"));
+        for pt in ["pt-PT", "pt_PT", "pt-AO", "pt-MZ"] {
+            assert_eq!(code(pt), Some("pt-PT"), "{pt}");
+        }
+        for br in ["pt-BR", "pt"] {
+            assert_eq!(code(br), Some("pt-BR"), "{br}");
+        }
         assert_eq!(code("de_AT"), Some("de"));
         assert_eq!(code("EN-us"), Some("en"));
         for (system, own) in [
@@ -416,6 +484,11 @@ mod tests {
             ("it-CH", "it"),
             ("pl-PL", "pl"),
             ("uk-UA", "uk"),
+            ("tr-TR", "tr"),
+            ("hu-HU", "hu"),
+            ("da-DK", "da"),
+            ("el-CY", "el"),
+            ("sv-FI", "sv"),
         ] {
             assert_eq!(code(system), Some(own), "{system}");
         }

@@ -24,6 +24,12 @@ confirm.recycle_title_trash:
   uk: Перемістити до смітника?
   sk: Presunúť do Koša?
   cs: Přesunout do Koše?
+  pt-PT: Mover para o Lixo?
+  tr: "Çöp Kutusu'na taşınsın mı?"
+  hu: Áthelyezi a Kukába?
+  da: Vil du flytte til Papirkurven?
+  el: Μετακίνηση στα Απορρίμματα;
+  sv: Flytta till Papperskorgen?
 confirm.recycle_one_trash:
   en: "“%{name}” will be moved to the Trash."
   zh-TW: "「%{name}」會移到垃圾桶。"
@@ -42,6 +48,12 @@ confirm.recycle_one_trash:
   uk: "«%{name}» буде переміщено до смітника."
   sk: "„%{name}“ sa presunie do Koša."
   cs: Položka „%{name}“ bude přesunuta do Koše.
+  pt-PT: O item “%{name}” vai ser movido para o Lixo.
+  tr: "“%{name}” Çöp Kutusu'na taşınacak."
+  hu: "A Kukába kerül: „%{name}”."
+  da: "\"%{name}\" flyttes til Papirkurven."
+  el: Το «%{name}» θα μετακινηθεί στα Απορρίμματα.
+  sv: "”%{name}” flyttas till Papperskorgen."
 confirm.recycle_many_trash:
   en: "%{count} items will be moved to the Trash."
   zh-TW: "%{count} 個項目會移到垃圾桶。"
@@ -60,6 +72,12 @@ confirm.recycle_many_trash:
   uk: "До смітника буде переміщено елементів: %{count}."
   sk: "Položky, ktoré sa presunú do Koša: %{count}."
   cs: "Do Koše bude přesunuto položek: %{count}."
+  pt-PT: "%{count} itens vão ser movidos para o Lixo."
+  tr: "%{count} öğe Çöp Kutusu'na taşınacak."
+  hu: "%{count} elem a Kukába kerül."
+  da: "%{count} elementer flyttes til Papirkurven."
+  el: "%{count} στοιχεία θα μετακινηθούν στα Απορρίμματα."
+  sv: "%{count} objekt flyttas till Papperskorgen."
 confirm.recycle_ok_trash:
   en: "Move to Trash"
   zh-TW: "移到垃圾桶"
@@ -78,6 +96,12 @@ confirm.recycle_ok_trash:
   uk: Перемістити до смітника
   sk: Presunúť do Koša
   cs: Přesunout do Koše
+  pt-PT: Mover para o Lixo
+  tr: "Çöp Kutusu'na taşı"
+  hu: Áthelyezés a Kukába
+  da: Flyt til Papirkurv
+  el: Στα Απορρίμματα
+  sv: Flytta till Papperskorgen
 fail.no_recycle_bin_trash:
   en: "“%{name}” can't go to the Trash"
   zh-TW: "「%{name}」無法移到垃圾桶"
@@ -96,6 +120,12 @@ fail.no_recycle_bin_trash:
   uk: "«%{name}» не можна перемістити до смітника"
   sk: "„%{name}“ sa nemôže dostať do Koša"
   cs: Položku „%{name}“ nelze přesunout do Koše
+  pt-PT: Não é possível mover “%{name}” para o Lixo
+  tr: "“%{name}” Çöp Kutusu'na taşınamıyor"
+  hu: "Nem helyezhető a Kukába: „%{name}”"
+  da: "\"%{name}\" kan ikke flyttes til Papirkurven"
+  el: Το «%{name}» δεν μπορεί να μπει στα Απορρίμματα
+  sv: "”%{name}” kan inte flyttas till Papperskorgen"
 fail.too_big_for_bin_trash:
   en: "“%{name}” is too big for the Trash"
   zh-TW: "「%{name}」太大，無法放進垃圾桶"
@@ -114,6 +144,12 @@ fail.too_big_for_bin_trash:
   uk: "«%{name}» завеликий для смітника"
   sk: "„%{name}“ je pre Kôš príliš veľký"
   cs: Položka „%{name}“ je pro Koš příliš velká
+  pt-PT: "“%{name}” é demasiado grande para o Lixo"
+  tr: "“%{name}” Çöp Kutusu için çok büyük"
+  hu: "Túl nagy a Kukához: „%{name}”"
+  da: "\"%{name}\" er for stor til Papirkurven"
+  el: Το «%{name}» είναι πολύ μεγάλο για τα Απορρίμματα
+  sv: "”%{name}” är för stort för Papperskorgen"
 fail.partly_deleted_trash:
   en: "“%{name}” was only partly deleted; what's left of it is still in the Trash"
   zh-TW: "「%{name}」只刪了一部分，剩下的仍在垃圾桶中"
@@ -132,6 +168,12 @@ fail.partly_deleted_trash:
   uk: "«%{name}» видалено лише частково; те, що лишилося, і далі в смітнику"
   sk: "„%{name}“ sa odstránil iba čiastočne; zvyšok je stále v Koši"
   cs: Položka „%{name}“ byla odstraněna jen částečně; zbytek je stále v Koši
+  pt-PT: Só foi possível eliminar parte de “%{name}”; o resto continua no Lixo
+  tr: "“%{name}” yalnızca kısmen silindi; kalanı hâlâ Çöp Kutusu'nda"
+  hu: "Csak részben törlődött: „%{name}”; ami megmaradt belőle, még a Kukában van"
+  da: "\"%{name}\" blev kun delvist slettet. Resten ligger stadig i Papirkurven"
+  el: Το «%{name}» διαγράφηκε μόνο εν μέρει. Ό,τι απέμεινε βρίσκεται ακόμη στα Απορρίμματα
+  sv: "”%{name}” togs bara delvis bort; det som finns kvar ligger fortfarande i Papperskorgen"
 fail.why_no_bin_trash:
   en: can't go to the Trash
   zh-TW: 無法移到垃圾桶
@@ -150,6 +192,12 @@ fail.why_no_bin_trash:
   uk: не можна перемістити до смітника
   sk: nemôže sa dostať do Koša
   cs: nelze přesunout do Koše
+  pt-PT: não pode ir para o Lixo
+  tr: "Çöp Kutusu'na taşınamıyor"
+  hu: nem helyezhető a Kukába
+  da: kan ikke flyttes til Papirkurven
+  el: δεν μπορεί να μπει στα Απορρίμματα
+  sv: kan inte flyttas till Papperskorgen
 confirm.no_bin_one_trash:
   en: "“%{name}” is on a drive without Trash, so it will be permanently deleted. This can't be undone."
   zh-TW: "「%{name}」所在的磁碟沒有垃圾桶，會永久刪除，無法復原。"
@@ -168,6 +216,12 @@ confirm.no_bin_one_trash:
   uk: "«%{name}» на диску без смітника, тому його буде видалено безповоротно. Скасувати це неможливо."
   sk: "„%{name}“ je na jednotke bez Koša, preto sa odstráni natrvalo. Túto akciu nie je možné vrátiť späť."
   cs: Položka „%{name}“ je na disku bez Koše, takže bude odstraněna trvale. Tuto akci nelze vrátit zpět.
+  pt-PT: "“%{name}” está numa unidade sem Lixo, pelo que será eliminado permanentemente. Não é possível anular esta ação."
+  tr: "“%{name}” Çöp Kutusu olmayan bir sürücüde olduğundan kalıcı olarak silinecek. Bu işlem geri alınamaz."
+  hu: "Ez az elem olyan meghajtón van, amelyen nincs Kuka, ezért véglegesen törlődik: „%{name}”. Ez nem vonható vissza."
+  da: "\"%{name}\" ligger på et drev uden papirkurv og slettes derfor permanent. Det kan ikke fortrydes."
+  el: Το «%{name}» βρίσκεται σε μονάδα χωρίς Απορρίμματα, οπότε θα διαγραφεί οριστικά. Αυτή η ενέργεια δεν αναιρείται.
+  sv: "”%{name}” finns på en enhet utan papperskorg och tas därför bort permanent. Det går inte att ångra."
 confirm.no_bin_many_trash:
   en: "%{count} items are on a drive without Trash, so they will be permanently deleted. This can't be undone."
   zh-TW: "有 %{count} 個項目所在的磁碟沒有垃圾桶，會永久刪除，無法復原。"
@@ -186,6 +240,12 @@ confirm.no_bin_many_trash:
   uk: "Елементи на диску без смітника буде видалено безповоротно: %{count}. Скасувати це неможливо."
   sk: "Položky sú na jednotke bez Koša, preto sa odstránia natrvalo (počet: %{count}). Túto akciu nie je možné vrátiť späť."
   cs: Položky (%{count}) jsou na disku bez Koše, takže budou odstraněny trvale. Tuto akci nelze vrátit zpět.
+  pt-PT: "%{count} itens estão numa unidade sem Lixo, pelo que serão eliminados permanentemente. Não é possível anular esta ação."
+  tr: "%{count} öğe Çöp Kutusu olmayan bir sürücüde olduğundan kalıcı olarak silinecek. Bu işlem geri alınamaz."
+  hu: "%{count} elem olyan meghajtón van, amelyen nincs Kuka, ezért véglegesen törlődik. Ez nem vonható vissza."
+  da: "%{count} elementer ligger på et drev uden papirkurv og slettes derfor permanent. Det kan ikke fortrydes."
+  el: "%{count} στοιχεία βρίσκονται σε μονάδα χωρίς Απορρίμματα, οπότε θα διαγραφούν οριστικά. Αυτή η ενέργεια δεν αναιρείται."
+  sv: "%{count} objekt finns på en enhet utan papperskorg och tas därför bort permanent. Det går inte att ångra."
 confirm.too_big_one_trash:
   en: "“%{name}” is too big for the Trash, so it can only be deleted permanently. This can't be undone."
   zh-TW: "「%{name}」太大，無法放進垃圾桶，只能永久刪除，無法復原。"
@@ -204,6 +264,12 @@ confirm.too_big_one_trash:
   uk: "«%{name}» завеликий для смітника, тому його можна лише видалити безповоротно. Скасувати це неможливо."
   sk: "„%{name}“ je pre Kôš príliš veľký, preto ho možno iba odstrániť natrvalo. Túto akciu nie je možné vrátiť späť."
   cs: Položka „%{name}“ je pro Koš příliš velká, lze ji proto odstranit pouze trvale. Tuto akci nelze vrátit zpět.
+  pt-PT: "“%{name}” é demasiado grande para o Lixo, pelo que só pode ser eliminado permanentemente. Não é possível anular esta ação."
+  tr: "“%{name}” Çöp Kutusu için çok büyük olduğundan yalnızca kalıcı olarak silinebilir. Bu işlem geri alınamaz."
+  hu: "Ez az elem túl nagy a Kukához, ezért csak véglegesen törölhető: „%{name}”. Ez nem vonható vissza."
+  da: "\"%{name}\" er for stor til Papirkurven og kan kun slettes permanent. Det kan ikke fortrydes."
+  el: Το «%{name}» είναι πολύ μεγάλο για τα Απορρίμματα, οπότε μπορεί μόνο να διαγραφεί οριστικά. Αυτή η ενέργεια δεν αναιρείται.
+  sv: "”%{name}” är för stort för Papperskorgen och kan därför bara tas bort permanent. Det går inte att ångra."
 confirm.too_big_many_trash:
   en: "%{count} items are too big for the Trash, so they can only be deleted permanently. This can't be undone."
   zh-TW: "有 %{count} 個項目太大，無法放進垃圾桶，只能永久刪除，無法復原。"
@@ -222,6 +288,12 @@ confirm.too_big_many_trash:
   uk: "Елементи, завеликі для смітника, можна лише видалити безповоротно: %{count}. Скасувати це неможливо."
   sk: "Položky sú pre Kôš príliš veľké, preto ich možno iba odstrániť natrvalo (počet: %{count}). Túto akciu nie je možné vrátiť späť."
   cs: Položky (%{count}) jsou pro Koš příliš velké, lze je proto odstranit pouze trvale. Tuto akci nelze vrátit zpět.
+  pt-PT: "%{count} itens são demasiado grandes para o Lixo, pelo que só podem ser eliminados permanentemente. Não é possível anular esta ação."
+  tr: "%{count} öğe Çöp Kutusu için çok büyük olduğundan yalnızca kalıcı olarak silinebilir. Bu işlem geri alınamaz."
+  hu: "%{count} elem túl nagy a Kukához, ezért csak véglegesen törölhető. Ez nem vonható vissza."
+  da: "%{count} elementer er for store til Papirkurven og kan kun slettes permanent. Det kan ikke fortrydes."
+  el: "%{count} στοιχεία είναι πολύ μεγάλα για τα Απορρίμματα, οπότε μπορούν μόνο να διαγραφούν οριστικά. Αυτή η ενέργεια δεν αναιρείται."
+  sv: "%{count} objekt är för stora för Papperskorgen och kan därför bara tas bort permanent. Det går inte att ångra."
 confirm.no_bin_others_one_trash:
   en: "The other item goes to the Trash."
   zh-TW: "另外 %{count} 個項目會移到垃圾桶。"
@@ -240,6 +312,12 @@ confirm.no_bin_others_one_trash:
   uk: Інший елемент буде переміщено до смітника.
   sk: Druhá položka ide do Koša.
   cs: Druhá položka přejde do Koše.
+  pt-PT: O outro item vai para o Lixo.
+  tr: "Diğer öğe Çöp Kutusu'na gider."
+  hu: A másik elem a Kukába kerül.
+  da: Det andet element kommer i Papirkurven.
+  el: Το άλλο στοιχείο μετακινείται στα Απορρίμματα.
+  sv: Det andra objektet flyttas till Papperskorgen.
 confirm.no_bin_others_other_trash:
   en: "The other %{count} items go to the Trash."
   zh-TW: "另外 %{count} 個項目會移到垃圾桶。"
@@ -258,6 +336,12 @@ confirm.no_bin_others_other_trash:
   uk: "Інші елементи буде переміщено до смітника: %{count}."
   sk: "Ostatné položky idú do Koša (počet: %{count})."
   cs: Ostatní položky přejdou do Koše (%{count}).
+  pt-PT: Os outros %{count} itens vão para o Lixo.
+  tr: "Diğer %{count} öğe Çöp Kutusu'na gider."
+  hu: A többi %{count} elem a Kukába kerül.
+  da: De andre %{count} elementer kommer i Papirkurven.
+  el: Τα άλλα %{count} στοιχεία μετακινούνται στα Απορρίμματα.
+  sv: De andra %{count} objekten flyttas till Papperskorgen.
 confirm.bin_some_title_trash:
   en: "Some items don't fit in the Trash"
   zh-TW: "有些項目放不進垃圾桶"
@@ -276,6 +360,12 @@ confirm.bin_some_title_trash:
   uk: "Деякі елементи не вміщаються в смітник"
   sk: Niektoré položky sa nezmestia do Koša
   cs: Některé položky se do Koše nevejdou
+  pt-PT: Alguns itens não cabem no Lixo
+  tr: "Bazı öğeler Çöp Kutusu'na sığmıyor"
+  hu: Néhány elem nem fér a Kukába
+  da: Nogle elementer kan ikke være i Papirkurven
+  el: Ορισμένα στοιχεία δεν χωρούν στα Απορρίμματα
+  sv: Vissa objekt får inte plats i Papperskorgen
 confirm.bin_none_trash:
   en: "None of the %{count} items fit in the Trash, so they can only be deleted permanently. This can't be undone."
   zh-TW: "%{count} 個項目都放不進垃圾桶，只能永久刪除，無法復原。"
@@ -294,6 +384,12 @@ confirm.bin_none_trash:
   uk: "Жоден з елементів (%{count}) не вміщається в смітник, тому їх можна лише видалити безповоротно. Скасувати це неможливо."
   sk: "Žiadna z položiek sa nezmestí do Koša (počet: %{count}), preto ich možno iba odstrániť natrvalo. Túto akciu nie je možné vrátiť späť."
   cs: Žádná z položek (%{count}) se do Koše nevejde, lze je proto odstranit pouze trvale. Tuto akci nelze vrátit zpět.
+  pt-PT: Nenhum dos %{count} itens cabe no Lixo, pelo que só podem ser eliminados permanentemente. Não é possível anular esta ação.
+  tr: "%{count} öğenin hiçbiri Çöp Kutusu'na sığmadığından yalnızca kalıcı olarak silinebilir. Bu işlem geri alınamaz."
+  hu: Az összesen %{count} elem egyike sem fér a Kukába, ezért csak véglegesen törölhető. Ez nem vonható vissza.
+  da: Ingen af de %{count} elementer kan være i Papirkurven, så de kan kun slettes permanent. Det kan ikke fortrydes.
+  el: Κανένα από τα %{count} στοιχεία δεν χωρά στα Απορρίμματα, οπότε μπορούν μόνο να διαγραφούν οριστικά. Αυτή η ενέργεια δεν αναιρείται.
+  sv: Inget av de %{count} objekten får plats i Papperskorgen, så de kan bara tas bort permanent. Det går inte att ångra.
 notice.recycled_one_trash:
   en: "Moved to Trash"
   zh-TW: "已移到垃圾桶"
@@ -312,6 +408,12 @@ notice.recycled_one_trash:
   uk: Переміщено до смітника
   sk: Presunuté do Koša
   cs: Přesunuto do Koše
+  pt-PT: Movido para o Lixo
+  tr: "Çöp Kutusu'na taşındı"
+  hu: Áthelyezve a Kukába
+  da: Flyttet til Papirkurven
+  el: Μετακινήθηκε στα Απορρίμματα
+  sv: Flyttat till Papperskorgen
 notice.recycled_other_trash:
   en: "Moved %{count} items to Trash"
   zh-TW: "已將 %{count} 個項目移到垃圾桶"
@@ -330,6 +432,12 @@ notice.recycled_other_trash:
   uk: "Переміщено до смітника елементів: %{count}"
   sk: "Položky presunuté do Koša: %{count}"
   cs: "Položky přesunuté do Koše: %{count}"
+  pt-PT: "%{count} itens movidos para o Lixo"
+  tr: "%{count} öğe Çöp Kutusu'na taşındı"
+  hu: "%{count} elem áthelyezve a Kukába"
+  da: "%{count} elementer flyttet til Papirkurven"
+  el: Μετακινήθηκαν %{count} στοιχεία στα Απορρίμματα
+  sv: "%{count} objekt flyttades till Papperskorgen"
 op.recycle_trash:
   en: "Move to Trash"
   zh-TW: "移到垃圾桶"
@@ -348,6 +456,12 @@ op.recycle_trash:
   uk: Перемістити до смітника
   sk: Presunúť do Koša
   cs: Přesunout do Koše
+  pt-PT: Mover para o Lixo
+  tr: "Çöp Kutusu'na taşı"
+  hu: Áthelyezés a Kukába
+  da: Flytning til Papirkurven
+  el: Στα Απορρίμματα
+  sv: Flytt till Papperskorgen
 recycle.title_trash:
   en: "Trash"
   zh-TW: "垃圾桶"
@@ -366,6 +480,12 @@ recycle.title_trash:
   uk: Смітник
   sk: Kôš
   cs: Koš
+  pt-PT: Lixo
+  tr: Çöp Kutusu
+  hu: Kuka
+  da: Papirkurv
+  el: Απορρίμματα
+  sv: Papperskorgen
 recycle.search_placeholder_trash:
   en: "Search Trash"
   zh-TW: "搜尋垃圾桶"
@@ -384,6 +504,12 @@ recycle.search_placeholder_trash:
   uk: Пошук у смітнику
   sk: Hľadať v Koši
   cs: Hledat v Koši
+  pt-PT: Pesquisar no Lixo
+  tr: "Çöp Kutusu'nda ara"
+  hu: Keresés a Kukában
+  da: Søg i Papirkurven
+  el: Αναζήτηση στα Απορρίμματα
+  sv: Sök i Papperskorgen
 recycle.empty_trash:
   en: "The Trash is empty"
   zh-TW: "垃圾桶是空的"
@@ -402,6 +528,12 @@ recycle.empty_trash:
   uk: Смітник порожній
   sk: Kôš je prázdny
   cs: Koš je prázdný
+  pt-PT: O Lixo está vazio
+  tr: Çöp Kutusu boş
+  hu: A Kuka üres
+  da: Papirkurven er tom
+  el: Τα Απορρίμματα είναι άδεια
+  sv: Papperskorgen är tom
 recycle.empty_bin_trash:
   en: "Empty Trash"
   zh-TW: "清空垃圾桶"
@@ -420,6 +552,12 @@ recycle.empty_bin_trash:
   uk: Очистити смітник
   sk: Vyprázdniť Kôš
   cs: Vysypat Koš
+  pt-PT: Esvaziar Lixo
+  tr: "Çöp Kutusu'nu boşalt"
+  hu: Kuka ürítése
+  da: Tøm Papirkurv
+  el: Άδειασμα Απορριμμάτων
+  sv: Töm Papperskorgen
 recycle.confirm_empty_title_trash:
   en: "Empty the Trash?"
   zh-TW: "清空垃圾桶？"
@@ -438,6 +576,12 @@ recycle.confirm_empty_title_trash:
   uk: Очистити смітник?
   sk: Vyprázdniť Kôš?
   cs: Vysypat Koš?
+  pt-PT: Esvaziar o Lixo?
+  tr: Çöp Kutusu boşaltılsın mı?
+  hu: Kiüríti a Kukát?
+  da: Vil du tømme Papirkurven?
+  el: Να αδειάσουν τα Απορρίμματα;
+  sv: Tömma Papperskorgen?
 ops.recycle_one_trash:
   en: "Move “%{name}” to Trash"
   zh-TW: "將「%{name}」移到垃圾桶"
@@ -456,6 +600,12 @@ ops.recycle_one_trash:
   uk: Перемістити «%{name}» до смітника
   sk: Presunúť „%{name}“ do Koša
   cs: Přesunout „%{name}“ do Koše
+  pt-PT: Mover “%{name}” para o Lixo
+  tr: "“%{name}” öğesini Çöp Kutusu'na taşı"
+  hu: "Kukába helyezés: „%{name}”"
+  da: "Flyt \"%{name}\" til Papirkurven"
+  el: Μετακίνηση του «%{name}» στα Απορρίμματα
+  sv: Flytta ”%{name}” till Papperskorgen
 ops.recycle_many_trash:
   en: "Move “%{name}” and others to Trash (%{count} items)"
   zh-TW: "將「%{name}」等 %{count} 項移到垃圾桶"
@@ -474,6 +624,12 @@ ops.recycle_many_trash:
   uk: "Перемістити «%{name}» та інші до смітника (елементів: %{count})"
   sk: "Presunúť „%{name}“ a ďalšie do Koša (položky: %{count})"
   cs: "Přesunout „%{name}“ a další do Koše (položky: %{count})"
+  pt-PT: Mover “%{name}” e outros para o Lixo (%{count} itens)
+  tr: "“%{name}” ve diğerlerini Çöp Kutusu'na taşı (%{count} öğe)"
+  hu: "Kukába helyezés: „%{name}” és továbbiak (%{count} elem)"
+  da: "Flyt \"%{name}\" og andre til Papirkurven (%{count} elementer)"
+  el: Μετακίνηση του «%{name}» και άλλων στα Απορρίμματα (%{count} στοιχεία)
+  sv: Flytta ”%{name}” med flera till Papperskorgen (%{count} objekt)
 settings.fast_recycle_trash:
   en: "Fast Trash"
   zh-TW: "快速丟垃圾桶"
@@ -492,6 +648,12 @@ settings.fast_recycle_trash:
   uk: Швидкий смітник
   sk: Rýchly Kôš
   cs: Rychlý Koš
+  pt-PT: Lixo rápido
+  tr: Hızlı Çöp Kutusu
+  hu: Gyors Kuka
+  da: Hurtig Papirkurv
+  el: Γρήγορα Απορρίμματα
+  sv: Snabb papperskorg
 settings.confirm_recycle_trash:
   en: "Ask before moving to the Trash"
   zh-TW: "移到垃圾桶前先確認"
@@ -510,6 +672,12 @@ settings.confirm_recycle_trash:
   uk: Питати перед переміщенням до смітника
   sk: Pýtať sa pred presunutím do Koša
   cs: Zeptat se před přesunem do Koše
+  pt-PT: Perguntar antes de mover para o Lixo
+  tr: "Çöp Kutusu'na taşımadan önce sor"
+  hu: Megerősítés kérése a Kukába helyezés előtt
+  da: Spørg, før der flyttes til Papirkurven
+  el: Ερώτηση πριν από τη μετακίνηση στα Απορρίμματα
+  sv: Fråga innan något flyttas till Papperskorgen
 settings.recycle_pinned_trash:
   en: "Trash in favorites"
   zh-TW: "垃圾桶放在最愛"
@@ -528,6 +696,12 @@ settings.recycle_pinned_trash:
   uk: Смітник у вибраному
   sk: Kôš v obľúbených
   cs: Koš v oblíbených
+  pt-PT: Lixo nos Favoritos
+  tr: Çöp Kutusu sık kullanılanlarda
+  hu: Kuka a Kedvencek között
+  da: Papirkurven i Favoritter
+  el: Απορρίμματα στα Αγαπημένα
+  sv: Papperskorgen i Favoriter
 sidebar.recycle_on_home_trash:
   en: "The Trash is on the Home page now, next to the drives."
   zh-TW: "垃圾桶現在在首頁，就在磁碟旁邊。"
@@ -546,3 +720,9 @@ sidebar.recycle_on_home_trash:
   uk: Смітник тепер на Головній, поруч із дисками.
   sk: Kôš je teraz na domovskej stránke, vedľa jednotiek.
   cs: Koš je nyní na úvodní stránce, vedle disků.
+  pt-PT: O Lixo está agora na Página inicial, junto às unidades.
+  tr: Çöp Kutusu artık Giriş sayfasında, sürücülerin yanında.
+  hu: A Kuka mostantól a Kezdőlapon van, a meghajtók mellett.
+  da: Papirkurven ligger nu på Startsiden, ved siden af drevene.
+  el: Τα Απορρίμματα βρίσκονται πλέον στην Αρχική, δίπλα στις μονάδες.
+  sv: Papperskorgen finns nu på Start-sidan, bredvid enheterna.

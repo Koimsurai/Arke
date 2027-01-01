@@ -18,6 +18,12 @@ type.folder:
   uk: Папка
   sk: Priečinok
   cs: Složka
+  pt-PT: Pasta
+  tr: Dosya klasörü
+  hu: Fájlmappa
+  da: Filmappe
+  el: Φάκελος
+  sv: Mapp
 type.folder_link:
   en: Folder shortcut
   zh-TW: 資料夾捷徑
@@ -36,6 +42,12 @@ type.folder_link:
   uk: Ярлик папки
   sk: Odkaz na priečinok
   cs: Zástupce složky
+  pt-PT: Atalho de pasta
+  tr: Klasör kısayolu
+  hu: Mappa parancsikonja
+  da: Mappegenvej
+  el: Συντόμευση φακέλου
+  sv: Mappgenväg
 type.file:
   en: File
   zh-TW: 檔案
@@ -54,6 +66,12 @@ type.file:
   uk: Файл
   sk: Súbor
   cs: Soubor
+  pt-PT: Ficheiro
+  tr: Dosya
+  hu: Fájl
+  da: Fil
+  el: Αρχείο
+  sv: Fil
 type.ext_file:
   en: "%{ext} File"
   zh-TW: "%{ext} 檔案"
@@ -72,6 +90,12 @@ type.ext_file:
   uk: Файл %{ext}
   sk: Súbor %{ext}
   cs: Soubor %{ext}
+  pt-PT: Ficheiro %{ext}
+  tr: "%{ext} Dosyası"
+  hu: "%{ext} fájl"
+  da: "%{ext}-fil"
+  el: Αρχείο %{ext}
+  sv: "%{ext}-fil"
 type.text:
   en: Text Document
   zh-TW: 文字文件
@@ -90,6 +114,12 @@ type.text:
   uk: Текстовий документ
   sk: Textový dokument
   cs: Textový dokument
+  pt-PT: Documento de texto
+  tr: Metin Belgesi
+  hu: Szöveges dokumentum
+  da: Tekstdokument
+  el: Έγγραφο κειμένου
+  sv: Textdokument
 type.markdown:
   en: Markdown Document
   zh-TW: Markdown 文件
@@ -108,6 +138,12 @@ type.markdown:
   uk: Документ Markdown
   sk: Dokument Markdown
   cs: Dokument Markdown
+  pt-PT: Documento Markdown
+  tr: Markdown Belgesi
+  hu: Markdown-dokumentum
+  da: Markdown-dokument
+  el: Έγγραφο Markdown
+  sv: Markdown-dokument
 type.exe:
   en: Application
   zh-TW: 應用程式
@@ -126,6 +162,12 @@ type.exe:
   uk: За замовчуванням
   sk: Aplikácia
   cs: Aplikace
+  pt-PT: Aplicação
+  tr: Uygulama
+  hu: Alkalmazás
+  da: Program
+  el: Εφαρμογή
+  sv: Program
 type.msi:
   en: Windows Installer
   zh-TW: Windows 安裝程式
@@ -144,6 +186,12 @@ type.msi:
   uk: Інсталятор Windows
   sk: Inštalátor Windows
   cs: Instalační program Windows
+  pt-PT: Windows Installer
+  tr: Windows Installer
+  hu: Windows Installer-csomag
+  da: Windows Installer
+  el: Windows Installer
+  sv: Windows Installer-paket
 type.dll:
   en: Application Extension
   zh-TW: 應用程式擴充
@@ -162,6 +210,12 @@ type.dll:
   uk: Розширення програми
   sk: Rozšírenie aplikácie
   cs: Rozšíření aplikace
+  pt-PT: Extensão da aplicação
+  tr: Uygulama uzantısı
+  hu: Alkalmazáskiterjesztés
+  da: Programudvidelse
+  el: Επέκταση εφαρμογής
+  sv: Programtillägg
 type.lnk:
   en: Shortcut
   zh-TW: 捷徑
@@ -180,6 +234,12 @@ type.lnk:
   uk: Ярлик
   sk: Odkaz
   cs: Zástupce
+  pt-PT: Atalho
+  tr: Kısayol
+  hu: Parancsikon
+  da: Genvej
+  el: Συντόμευση
+  sv: Genväg
 type.url:
   en: Internet Shortcut
   zh-TW: 網際網路捷徑
@@ -198,6 +258,12 @@ type.url:
   uk: Ярлик інтернету
   sk: Internetový odkaz
   cs: Internetový zástupce
+  pt-PT: Atalho de Internet
+  tr: Internet Kısayolu
+  hu: Internetes parancsikon
+  da: Internetgenvej
+  el: Συντόμευση Internet
+  sv: Internetgenväg
 type.batch:
   en: Batch File
   zh-TW: 批次檔
@@ -216,6 +282,12 @@ type.batch:
   uk: Пакетний файл
   sk: Dávkový súbor
   cs: Dávkový soubor
+  pt-PT: Ficheiro batch
+  tr: Toplu İş Dosyası
+  hu: Kötegfájl
+  da: Batchfil
+  el: Αρχείο δέσμης
+  sv: Kommandofil
 type.ps1:
   en: PowerShell Script
   zh-TW: PowerShell 指令碼
@@ -234,6 +306,12 @@ type.ps1:
   uk: Скрипт PowerShell
   sk: Skript PowerShell
   cs: Skript PowerShellu
+  pt-PT: Script do PowerShell
+  tr: PowerShell Betiği
+  hu: PowerShell-parancsfájl
+  da: PowerShell-script
+  el: Δέσμη ενεργειών PowerShell
+  sv: PowerShell-skript
 type.zip:
   en: ZIP Archive
   zh-TW: ZIP 壓縮檔
@@ -252,6 +330,12 @@ type.zip:
   uk: Архів ZIP
   sk: Archív ZIP
   cs: Archiv ZIP
+  pt-PT: Ficheiro comprimido ZIP
+  tr: ZIP Arşivi
+  hu: ZIP-archívum
+  da: ZIP-arkiv
+  el: Συμπιεσμένο αρχείο ZIP
+  sv: ZIP-arkiv
 type.7z:
   en: 7-Zip Archive
   zh-TW: 7-Zip 壓縮檔
@@ -270,6 +354,12 @@ type.7z:
   uk: Архів 7-Zip
   sk: Archív 7-Zip
   cs: Archiv 7-Zip
+  pt-PT: Ficheiro comprimido 7-Zip
+  tr: 7-Zip Arşivi
+  hu: 7-Zip-archívum
+  da: 7-Zip-arkiv
+  el: Συμπιεσμένο αρχείο 7-Zip
+  sv: 7-Zip-arkiv
 type.rar:
   en: RAR Archive
   zh-TW: RAR 壓縮檔
@@ -288,6 +378,12 @@ type.rar:
   uk: Архів RAR
   sk: Archív RAR
   cs: Archiv RAR
+  pt-PT: Ficheiro comprimido RAR
+  tr: RAR Arşivi
+  hu: RAR-archívum
+  da: RAR-arkiv
+  el: Συμπιεσμένο αρχείο RAR
+  sv: RAR-arkiv
 type.jpeg:
   en: JPEG Image
   zh-TW: JPEG 影像
@@ -306,6 +402,12 @@ type.jpeg:
   uk: Зображення JPEG
   sk: Obrázok JPEG
   cs: Obrázek JPEG
+  pt-PT: Imagem JPEG
+  tr: JPEG Resmi
+  hu: JPEG-kép
+  da: JPEG-billede
+  el: Εικόνα JPEG
+  sv: JPEG-bild
 type.png:
   en: PNG Image
   zh-TW: PNG 影像
@@ -324,6 +426,12 @@ type.png:
   uk: Зображення PNG
   sk: Obrázok PNG
   cs: Obrázek PNG
+  pt-PT: Imagem PNG
+  tr: PNG Resmi
+  hu: PNG-kép
+  da: PNG-billede
+  el: Εικόνα PNG
+  sv: PNG-bild
 type.gif:
   en: GIF Image
   zh-TW: GIF 影像
@@ -342,6 +450,12 @@ type.gif:
   uk: Зображення GIF
   sk: Obrázok GIF
   cs: Obrázek GIF
+  pt-PT: Imagem GIF
+  tr: GIF Resmi
+  hu: GIF-kép
+  da: GIF-billede
+  el: Εικόνα GIF
+  sv: GIF-bild
 type.webp:
   en: WebP Image
   zh-TW: WebP 影像
@@ -360,6 +474,12 @@ type.webp:
   uk: Зображення WebP
   sk: Obrázok WebP
   cs: Obrázek WebP
+  pt-PT: Imagem WebP
+  tr: WebP Resmi
+  hu: WebP-kép
+  da: WebP-billede
+  el: Εικόνα WebP
+  sv: WebP-bild
 type.svg:
   en: SVG Image
   zh-TW: SVG 影像
@@ -378,6 +498,12 @@ type.svg:
   uk: Зображення SVG
   sk: Obrázok SVG
   cs: Obrázek SVG
+  pt-PT: Imagem SVG
+  tr: SVG Resmi
+  hu: SVG-kép
+  da: SVG-billede
+  el: Εικόνα SVG
+  sv: SVG-bild
 type.ico:
   en: Icon
   zh-TW: 圖示
@@ -396,6 +522,12 @@ type.ico:
   uk: Значок
   sk: Ikona
   cs: Ikona
+  pt-PT: Ícone
+  tr: Simge
+  hu: Ikon
+  da: Ikon
+  el: Εικονίδιο
+  sv: Ikon
 type.mp3:
   en: MP3 Audio
   zh-TW: MP3 音訊
@@ -414,6 +546,12 @@ type.mp3:
   uk: Аудіо MP3
   sk: Zvuk MP3
   cs: Zvuk MP3
+  pt-PT: Áudio MP3
+  tr: MP3 Ses Dosyası
+  hu: MP3-hangfájl
+  da: MP3-lyd
+  el: Αρχείο ήχου MP3
+  sv: MP3-ljud
 type.wav:
   en: WAV Audio
   zh-TW: WAV 音訊
@@ -432,6 +570,12 @@ type.wav:
   uk: Аудіо WAV
   sk: Zvuk WAV
   cs: Zvuk WAV
+  pt-PT: Áudio WAV
+  tr: WAV Ses Dosyası
+  hu: WAV-hangfájl
+  da: WAV-lyd
+  el: Αρχείο ήχου WAV
+  sv: WAV-ljud
 type.flac:
   en: FLAC Audio
   zh-TW: FLAC 音訊
@@ -450,6 +594,12 @@ type.flac:
   uk: Аудіо FLAC
   sk: Zvuk FLAC
   cs: Zvuk FLAC
+  pt-PT: Áudio FLAC
+  tr: FLAC Ses Dosyası
+  hu: FLAC-hangfájl
+  da: FLAC-lyd
+  el: Αρχείο ήχου FLAC
+  sv: FLAC-ljud
 type.mp4:
   en: MP4 Video
   zh-TW: MP4 影片
@@ -468,6 +618,12 @@ type.mp4:
   uk: Відео MP4
   sk: Video MP4
   cs: Video MP4
+  pt-PT: Vídeo MP4
+  tr: MP4 Videosu
+  hu: MP4-videó
+  da: MP4-video
+  el: Αρχείο βίντεο MP4
+  sv: MP4-video
 type.mkv:
   en: MKV Video
   zh-TW: MKV 影片
@@ -486,6 +642,12 @@ type.mkv:
   uk: Відео MKV
   sk: Video MKV
   cs: Video MKV
+  pt-PT: Vídeo MKV
+  tr: MKV Videosu
+  hu: MKV-videó
+  da: MKV-video
+  el: Αρχείο βίντεο MKV
+  sv: MKV-video
 type.mov:
   en: QuickTime Video
   zh-TW: QuickTime 影片
@@ -504,6 +666,12 @@ type.mov:
   uk: Відео QuickTime
   sk: Video QuickTime
   cs: Video QuickTime
+  pt-PT: Vídeo QuickTime
+  tr: QuickTime Videosu
+  hu: QuickTime-videó
+  da: QuickTime-video
+  el: Αρχείο βίντεο QuickTime
+  sv: QuickTime-video
 type.pdf:
   en: PDF Document
   zh-TW: PDF 文件
@@ -522,6 +690,12 @@ type.pdf:
   uk: Документ PDF
   sk: Dokument PDF
   cs: Dokument PDF
+  pt-PT: Documento PDF
+  tr: PDF Belgesi
+  hu: PDF-dokumentum
+  da: PDF-dokument
+  el: Έγγραφο PDF
+  sv: PDF-dokument
 type.word:
   en: Word Document
   zh-TW: Word 文件
@@ -540,6 +714,12 @@ type.word:
   uk: Документ Word
   sk: Dokument programu Word
   cs: Dokument aplikace Word
+  pt-PT: Documento do Word
+  tr: Word Belgesi
+  hu: Word-dokumentum
+  da: Word-dokument
+  el: Έγγραφο Word
+  sv: Word-dokument
 type.excel:
   en: Excel Spreadsheet
   zh-TW: Excel 試算表
@@ -558,6 +738,12 @@ type.excel:
   uk: Таблиця Excel
   sk: Zošit programu Excel
   cs: List aplikace Excel
+  pt-PT: Folha de cálculo do Excel
+  tr: Excel Çalışma Sayfası
+  hu: Excel-munkafüzet
+  da: Excel-regneark
+  el: Υπολογιστικό φύλλο Excel
+  sv: Excel-kalkylblad
 type.powerpoint:
   en: PowerPoint Presentation
   zh-TW: PowerPoint 簡報
@@ -576,6 +762,12 @@ type.powerpoint:
   uk: Презентація PowerPoint
   sk: Prezentácia programu PowerPoint
   cs: Prezentace aplikace PowerPoint
+  pt-PT: Apresentação do PowerPoint
+  tr: PowerPoint Sunusu
+  hu: PowerPoint-bemutató
+  da: PowerPoint-præsentation
+  el: Παρουσίαση PowerPoint
+  sv: PowerPoint-presentation
 type.csv:
   en: CSV File
   zh-TW: CSV 檔案
@@ -594,6 +786,12 @@ type.csv:
   uk: Файл CSV
   sk: Súbor CSV
   cs: Soubor CSV
+  pt-PT: Ficheiro CSV
+  tr: CSV Dosyası
+  hu: CSV-fájl
+  da: CSV-fil
+  el: Αρχείο CSV
+  sv: CSV-fil
 type.json:
   en: JSON File
   zh-TW: JSON 檔案
@@ -612,6 +810,12 @@ type.json:
   uk: Файл JSON
   sk: Súbor JSON
   cs: Soubor JSON
+  pt-PT: Ficheiro JSON
+  tr: JSON Dosyası
+  hu: JSON-fájl
+  da: JSON-fil
+  el: Αρχείο JSON
+  sv: JSON-fil
 type.xml:
   en: XML File
   zh-TW: XML 檔案
@@ -630,6 +834,12 @@ type.xml:
   uk: Файл XML
   sk: Súbor XML
   cs: Soubor XML
+  pt-PT: Ficheiro XML
+  tr: XML Dosyası
+  hu: XML-fájl
+  da: XML-fil
+  el: Αρχείο XML
+  sv: XML-fil
 type.html:
   en: HTML Document
   zh-TW: HTML 文件
@@ -648,6 +858,12 @@ type.html:
   uk: Документ HTML
   sk: Dokument HTML
   cs: Dokument HTML
+  pt-PT: Documento HTML
+  tr: HTML Belgesi
+  hu: HTML-dokumentum
+  da: HTML-dokument
+  el: Έγγραφο HTML
+  sv: HTML-dokument
 type.rust:
   en: Rust Source
   zh-TW: Rust 原始碼
@@ -666,6 +882,12 @@ type.rust:
   uk: Вихідний код Rust
   sk: Zdrojový kód Rust
   cs: Zdrojový kód Rust
+  pt-PT: Código-fonte Rust
+  tr: Rust Kaynak Dosyası
+  hu: Rust-forráskód
+  da: Rust-kildekode
+  el: Πηγαίος κώδικας Rust
+  sv: Rust-källkod
 type.python:
   en: Python Source
   zh-TW: Python 原始碼
@@ -684,6 +906,12 @@ type.python:
   uk: Вихідний код Python
   sk: Zdrojový kód Python
   cs: Zdrojový kód Python
+  pt-PT: Código-fonte Python
+  tr: Python Kaynak Dosyası
+  hu: Python-forráskód
+  da: Python-kildekode
+  el: Πηγαίος κώδικας Python
+  sv: Python-källkod
 type.javascript:
   en: JavaScript File
   zh-TW: JavaScript 檔案
@@ -702,6 +930,12 @@ type.javascript:
   uk: Файл JavaScript
   sk: Súbor JavaScript
   cs: Soubor JavaScript
+  pt-PT: Ficheiro JavaScript
+  tr: JavaScript Dosyası
+  hu: JavaScript-fájl
+  da: JavaScript-fil
+  el: Αρχείο JavaScript
+  sv: JavaScript-fil
 type.typescript:
   en: TypeScript File
   zh-TW: TypeScript 檔案
@@ -720,6 +954,12 @@ type.typescript:
   uk: Файл TypeScript
   sk: Súbor TypeScript
   cs: Soubor TypeScript
+  pt-PT: Ficheiro TypeScript
+  tr: TypeScript Dosyası
+  hu: TypeScript-fájl
+  da: TypeScript-fil
+  el: Αρχείο TypeScript
+  sv: TypeScript-fil
 type.toml:
   en: TOML File
   zh-TW: TOML 檔案
@@ -738,6 +978,12 @@ type.toml:
   uk: Файл TOML
   sk: Súbor TOML
   cs: Soubor TOML
+  pt-PT: Ficheiro TOML
+  tr: TOML Dosyası
+  hu: TOML-fájl
+  da: TOML-fil
+  el: Αρχείο TOML
+  sv: TOML-fil
 type.yaml:
   en: YAML File
   zh-TW: YAML 檔案
@@ -756,6 +1002,12 @@ type.yaml:
   uk: Файл YAML
   sk: Súbor YAML
   cs: Soubor YAML
+  pt-PT: Ficheiro YAML
+  tr: YAML Dosyası
+  hu: YAML-fájl
+  da: YAML-fil
+  el: Αρχείο YAML
+  sv: YAML-fil
 type.iso:
   en: Disc Image
   zh-TW: 光碟映像檔
@@ -774,6 +1026,12 @@ type.iso:
   uk: Образ диска
   sk: Obraz disku
   cs: Obraz disku
+  pt-PT: Imagem de disco
+  tr: Disk Görüntüsü
+  hu: Lemezkép
+  da: Diskaftryk
+  el: Εικόνα δίσκου
+  sv: Skivavbildning
 # ─── File name validation (path::validate_file_name)
 name.empty:
   en: The name can't be empty
@@ -793,6 +1051,12 @@ name.empty:
   uk: Ім’я не може бути порожнім
   sk: Názov nemôže byť prázdny
   cs: Název nesmí být prázdný
+  pt-PT: O nome não pode estar vazio
+  tr: Ad boş olamaz
+  hu: A név nem lehet üres
+  da: Navnet må ikke være tomt
+  el: Το όνομα δεν μπορεί να είναι κενό
+  sv: Namnet får inte vara tomt
 name.bad_chars:
   en: 'A name can''t contain any of these characters: \ / : * ? " < > |'
   zh-TW: '名稱不能包含下列字元：\ / : * ? " < > |'
@@ -811,6 +1075,12 @@ name.bad_chars:
   uk: "Ім’я не може містити жодного з таких символів: \\ / : * ? \" < > |"
   sk: "Názov nemôže obsahovať žiadny z týchto znakov: \\ / : * ? \" < > |"
   cs: "Název nesmí obsahovat žádný z těchto znaků: \\ / : * ? \" < > |"
+  pt-PT: "Um nome não pode conter nenhum destes carateres: \\ / : * ? \" < > |"
+  tr: "Ad şu karakterlerden hiçbirini içeremez: \\ / : * ? \" < > |"
+  hu: "A név nem tartalmazhatja a következő karaktereket: \\ / : * ? \" < > |"
+  da: "Et navn må ikke indeholde nogen af disse tegn: \\ / : * ? \" < > |"
+  el: "Ένα όνομα δεν μπορεί να περιέχει κανέναν από αυτούς τους χαρακτήρες: \\ / : * ? \" < > |"
+  sv: "Ett namn får inte innehålla något av följande tecken: \\ / : * ? \" < > |"
 name.trailing:
   en: A name can't end with a period or a space
   zh-TW: 名稱結尾不能是句點或空白
@@ -829,6 +1099,12 @@ name.trailing:
   uk: Ім’я не може закінчуватися крапкою чи пробілом
   sk: Názov nemôže končiť bodkou ani medzerou
   cs: Název nesmí končit tečkou ani mezerou
+  pt-PT: Um nome não pode terminar com um ponto ou um espaço
+  tr: Ad nokta veya boşlukla bitemez
+  hu: A név nem végződhet pontra vagy szóközre
+  da: Et navn må ikke slutte med punktum eller mellemrum
+  el: Ένα όνομα δεν μπορεί να λήγει σε τελεία ή κενό
+  sv: Ett namn får inte sluta med punkt eller blanksteg
 name.too_long:
   en: The name is too long
   zh-TW: 名稱太長
@@ -847,6 +1123,12 @@ name.too_long:
   uk: Ім’я задовге
   sk: Názov je príliš dlhý
   cs: Název je příliš dlouhý
+  pt-PT: O nome é demasiado longo
+  tr: Ad çok uzun
+  hu: A név túl hosszú
+  da: Navnet er for langt
+  el: Το όνομα είναι πολύ μεγάλο
+  sv: Namnet är för långt
 name.reserved:
   en: This name is reserved by Windows
   zh-TW: 這是 Windows 保留的名稱
@@ -865,6 +1147,12 @@ name.reserved:
   uk: Це ім’я зарезервовано Windows
   sk: Tento názov je vyhradený systémom Windows
   cs: Tento název je ve Windows vyhrazen
+  pt-PT: Este nome é reservado pelo Windows
+  tr: Bu ad Windows tarafından ayrılmış
+  hu: Ezt a nevet a Windows fenntartja
+  da: Dette navn er reserveret af Windows
+  el: Αυτό το όνομα είναι δεσμευμένο από τα Windows
+  sv: Namnet är reserverat av Windows
 # ─── Listing errors (service)
 io.internal:
   en: "Internal error (logged); please report it"
@@ -884,6 +1172,12 @@ io.internal:
   uk: Внутрішня помилка (записано в журнал); повідомте про неї
   sk: Vnútorná chyba (zapísaná do záznamu); nahláste ju
   cs: Vnitřní chyba (zaznamenána do protokolu); nahlaste ji prosím
+  pt-PT: Erro interno (registado); comunique-o
+  tr: İç hata (günlüğe yazıldı); lütfen bildirin
+  hu: Belső hiba (naplózva); kérjük, jelentse
+  da: Intern fejl (gemt i loggen). Rapportér den venligst
+  el: Εσωτερικό σφάλμα (καταγράφηκε). Αναφέρετέ το
+  sv: Internt fel (loggat); rapportera det gärna
 io.not_found:
   en: This location can't be found
   zh-TW: 找不到這個位置
@@ -902,6 +1196,12 @@ io.not_found:
   uk: Не вдалося знайти це розташування
   sk: Toto umiestnenie sa nenašlo
   cs: Toto umístění nelze najít
+  pt-PT: Não foi possível encontrar esta localização
+  tr: Bu konum bulunamıyor
+  hu: Ez a hely nem található
+  da: Denne placering blev ikke fundet
+  el: Δεν είναι δυνατή η εύρεση αυτής της θέσης
+  sv: Det går inte att hitta platsen
 io.denied:
   en: Access denied
   zh-TW: 沒有存取權限
@@ -920,6 +1220,12 @@ io.denied:
   uk: Доступ заборонено
   sk: Prístup bol odmietnutý
   cs: Přístup byl odepřen
+  pt-PT: Acesso negado
+  tr: Erişim engellendi
+  hu: Hozzáférés megtagadva
+  da: Adgang nægtet
+  el: Δεν επιτρέπεται η πρόσβαση
+  sv: Åtkomst nekad
 io.not_dir:
   en: "This isn't a folder"
   zh-TW: 這不是資料夾
@@ -938,6 +1244,12 @@ io.not_dir:
   uk: Це не папка
   sk: Toto nie je priečinok
   cs: Toto není složka
+  pt-PT: Isto não é uma pasta
+  tr: Bu bir klasör değil
+  hu: Ez nem mappa
+  da: Dette er ikke en mappe
+  el: Αυτό δεν είναι φάκελος
+  sv: Det här är ingen mapp
 io.too_large:
   en: The file is too large
   zh-TW: 檔案太大
@@ -956,6 +1268,12 @@ io.too_large:
   uk: Файл завеликий
   sk: Súbor je príliš veľký
   cs: Soubor je příliš velký
+  pt-PT: O ficheiro é demasiado grande
+  tr: Dosya çok büyük
+  hu: A fájl túl nagy
+  da: Filen er for stor
+  el: Το αρχείο είναι πολύ μεγάλο
+  sv: Filen är för stor
 io.not_in_archive:
   en: Not available inside an archive
   zh-TW: 壓縮檔裡無法使用這項功能
@@ -974,6 +1292,12 @@ io.not_in_archive:
   uk: Недоступно всередині архіву
   sk: Vnútri archívu nie je dostupné
   cs: Uvnitř archivu není k dispozici
+  pt-PT: Não disponível dentro de um ficheiro comprimido
+  tr: Arşiv içinde kullanılamaz
+  hu: Archívumon belül nem érhető el
+  da: Ikke tilgængelig inde i et arkiv
+  el: Δεν διατίθεται μέσα σε συμπιεσμένο αρχείο
+  sv: Inte tillgängligt inuti ett arkiv
 # ─── Extraction (archive)
 archive.folder_fallback:
   en: Extracted
@@ -993,6 +1317,12 @@ archive.folder_fallback:
   uk: Видобуто
   sk: Extrahované
   cs: Extrahováno
+  pt-PT: Extraído
+  tr: Ayıklanan
+  hu: Kibontott
+  da: Udpakket
+  el: Εξαχθέντα
+  sv: Extraherat
 archive.exists:
   en: "%{path} already exists"
   zh-TW: "%{path} 已經存在"
@@ -1011,6 +1341,12 @@ archive.exists:
   uk: "%{path} уже існує"
   sk: "%{path} už existuje"
   cs: "%{path} již existuje"
+  pt-PT: "%{path} já existe"
+  tr: "%{path} zaten var"
+  hu: "Már létezik: %{path}"
+  da: "%{path} findes allerede"
+  el: Το %{path} υπάρχει ήδη
+  sv: "%{path} finns redan"
 archive.zip_failed:
   en: "Couldn't create the zip file: %{error}"
   zh-TW: "無法建立 zip 檔：%{error}"
@@ -1029,6 +1365,12 @@ archive.zip_failed:
   uk: "Не вдалося створити файл zip: %{error}"
   sk: "Súbor zip sa nepodarilo vytvoriť: %{error}"
   cs: "Soubor zip se nepodařilo vytvořit: %{error}"
+  pt-PT: "Não foi possível criar o ficheiro zip: %{error}"
+  tr: "ZIP dosyası oluşturulamadı: %{error}"
+  hu: "Nem sikerült létrehozni a ZIP-fájlt: %{error}"
+  da: "ZIP-filen kunne ikke oprettes: %{error}"
+  el: "Δεν ήταν δυνατή η δημιουργία του αρχείου zip: %{error}"
+  sv: "Det gick inte att skapa zip-filen: %{error}"
 archive.create_failed:
   en: "Couldn't create %{path}: %{error}"
   zh-TW: "無法建立 %{path}：%{error}"
@@ -1047,6 +1389,12 @@ archive.create_failed:
   uk: "Не вдалося створити %{path}: %{error}"
   sk: "Nepodarilo sa vytvoriť %{path}: %{error}"
   cs: "Nelze vytvořit: %{path}: %{error}"
+  pt-PT: "Não foi possível criar %{path}: %{error}"
+  tr: "%{path} oluşturulamadı: %{error}"
+  hu: "Nem sikerült létrehozni: %{path}: %{error}"
+  da: "%{path} kunne ikke oprettes: %{error}"
+  el: "Δεν ήταν δυνατή η δημιουργία του %{path}: %{error}"
+  sv: "Det gick inte att skapa %{path}: %{error}"
 archive.open_failed:
   en: "Couldn't open the archive: %{error}"
   zh-TW: "無法開啟壓縮檔：%{error}"
@@ -1065,6 +1413,12 @@ archive.open_failed:
   uk: "Не вдалося відкрити архів: %{error}"
   sk: "Archív sa nepodarilo otvoriť: %{error}"
   cs: "Archiv se nepodařilo otevřít: %{error}"
+  pt-PT: "Não foi possível abrir o ficheiro comprimido: %{error}"
+  tr: "Arşiv açılamadı: %{error}"
+  hu: "Nem sikerült megnyitni az archívumot: %{error}"
+  da: "Arkivet kunne ikke åbnes: %{error}"
+  el: "Δεν ήταν δυνατό το άνοιγμα του συμπιεσμένου αρχείου: %{error}"
+  sv: "Det gick inte att öppna arkivet: %{error}"
 archive.write_failed:
   en: "Couldn't write %{path}: %{error}"
   zh-TW: "無法寫入 %{path}：%{error}"
@@ -1083,6 +1437,12 @@ archive.write_failed:
   uk: "Не вдалося записати %{path}: %{error}"
   sk: "Nepodarilo sa zapísať %{path}: %{error}"
   cs: "Nelze zapsat: %{path}: %{error}"
+  pt-PT: "Não foi possível escrever %{path}: %{error}"
+  tr: "%{path} yazılamadı: %{error}"
+  hu: "Nem sikerült írni: %{path}: %{error}"
+  da: "%{path} kunne ikke skrives: %{error}"
+  el: "Δεν ήταν δυνατή η εγγραφή του %{path}: %{error}"
+  sv: "Det gick inte att skriva %{path}: %{error}"
 archive.read_failed:
   en: "Couldn't read the archive (%{name}): %{error}"
   zh-TW: "壓縮檔讀取失敗（%{name}）：%{error}"
@@ -1101,6 +1461,12 @@ archive.read_failed:
   uk: "Не вдалося прочитати архів (%{name}): %{error}"
   sk: "Archív sa nepodarilo prečítať (%{name}): %{error}"
   cs: "Archiv se nepodařilo přečíst (%{name}): %{error}"
+  pt-PT: "Não foi possível ler o ficheiro comprimido (%{name}): %{error}"
+  tr: "Arşiv okunamadı (%{name}): %{error}"
+  hu: "Nem sikerült beolvasni az archívumot (%{name}): %{error}"
+  da: "Arkivet (%{name}) kunne ikke læses: %{error}"
+  el: "Δεν ήταν δυνατή η ανάγνωση του συμπιεσμένου αρχείου (%{name}): %{error}"
+  sv: "Det gick inte att läsa arkivet (%{name}): %{error}"
 archive.not_zip:
   en: "Not a valid zip file: %{error}"
   zh-TW: "不是有效的 zip 檔：%{error}"
@@ -1119,6 +1485,12 @@ archive.not_zip:
   uk: "Недійсний файл zip: %{error}"
   sk: "Nie je platný súbor zip: %{error}"
   cs: "Neplatný soubor zip: %{error}"
+  pt-PT: "Não é um ficheiro zip válido: %{error}"
+  tr: "Geçerli bir ZIP dosyası değil: %{error}"
+  hu: "Nem érvényes ZIP-fájl: %{error}"
+  da: "Ikke en gyldig ZIP-fil: %{error}"
+  el: "Μη έγκυρο αρχείο zip: %{error}"
+  sv: "Inte en giltig zip-fil: %{error}"
 archive.not_tar:
   en: "Not a valid tar file: %{error}"
   zh-TW: "不是有效的 tar 檔：%{error}"
@@ -1137,6 +1509,12 @@ archive.not_tar:
   uk: "Недійсний файл tar: %{error}"
   sk: "Nie je platný súbor tar: %{error}"
   cs: "Neplatný soubor tar: %{error}"
+  pt-PT: "Não é um ficheiro tar válido: %{error}"
+  tr: "Geçerli bir TAR dosyası değil: %{error}"
+  hu: "Nem érvényes TAR-fájl: %{error}"
+  da: "Ikke en gyldig tar-fil: %{error}"
+  el: "Μη έγκυρο αρχείο tar: %{error}"
+  sv: "Inte en giltig tar-fil: %{error}"
 archive.corrupt:
   en: "The archive is damaged: %{error}"
   zh-TW: "壓縮檔損毀：%{error}"
@@ -1155,6 +1533,12 @@ archive.corrupt:
   uk: "Архів пошкоджено: %{error}"
   sk: "Archív je poškodený: %{error}"
   cs: "Archiv je poškozený: %{error}"
+  pt-PT: "O ficheiro comprimido está danificado: %{error}"
+  tr: "Arşiv bozuk: %{error}"
+  hu: "Az archívum sérült: %{error}"
+  da: "Arkivet er beskadiget: %{error}"
+  el: "Το συμπιεσμένο αρχείο είναι κατεστραμμένο: %{error}"
+  sv: "Arkivet är skadat: %{error}"
 archive.not_format:
   en: "Not a valid %{format} file: %{error}"
   zh-TW: "不是有效的 %{format} 檔：%{error}"
@@ -1173,6 +1557,12 @@ archive.not_format:
   uk: "Недійсний файл %{format}: %{error}"
   sk: "Nie je platný súbor %{format}: %{error}"
   cs: "Neplatný soubor %{format}: %{error}"
+  pt-PT: "Não é um ficheiro %{format} válido: %{error}"
+  tr: "Geçerli bir %{format} dosyası değil: %{error}"
+  hu: "Nem érvényes %{format} fájl: %{error}"
+  da: "Ikke en gyldig %{format}-fil: %{error}"
+  el: "Μη έγκυρο αρχείο %{format}: %{error}"
+  sv: "Inte en giltig %{format}-fil: %{error}"
 archive.encrypted:
   en: This archive is password-protected
   zh-TW: 這個壓縮檔有密碼保護
@@ -1191,6 +1581,12 @@ archive.encrypted:
   uk: Цей архів захищено паролем
   sk: Tento archív je chránený heslom
   cs: Tento archiv je chráněn heslem
+  pt-PT: Este ficheiro comprimido está protegido por palavra-passe
+  tr: Bu arşiv parola korumalı
+  hu: Az archívum jelszóval védett
+  da: Dette arkiv er beskyttet med adgangskode
+  el: Αυτό το συμπιεσμένο αρχείο προστατεύεται με κωδικό πρόσβασης
+  sv: Arkivet är lösenordsskyddat
 archive.wrong_password:
   en: The password is incorrect
   zh-TW: 密碼不正確
@@ -1209,7 +1605,13 @@ archive.wrong_password:
   uk: Неправильний пароль
   sk: Heslo je nesprávne
   cs: Heslo není správné
-archive.locked:
+  pt-PT: A palavra-passe está incorreta
+  tr: Parola yanlış
+  hu: Helytelen jelszó
+  da: Adgangskoden er forkert
+  el: Ο κωδικός πρόσβασης είναι λανθασμένος
+  sv: Fel lösenord
+archive.cant_unlock:
   en: "Arke can't unlock %{format} files that have a password"
   zh-TW: "Arke 無法解開有密碼的 %{format} 檔"
   zh-CN: "Arke 无法解开有密码的 %{format} 文件"
@@ -1227,6 +1629,12 @@ archive.locked:
   uk: "Arke не може відкрити файли %{format}, захищені паролем"
   sk: "Arke nevie odomknúť súbory %{format} chránené heslom"
   cs: "Arke neumí odemknout soubory %{format} chráněné heslem"
+  pt-PT: O Arke não consegue desbloquear ficheiros %{format} com palavra-passe
+  tr: Arke parolalı %{format} dosyalarının kilidini açamıyor
+  hu: Az Arke nem tudja feloldani a jelszóval védett %{format} fájlokat
+  da: Arke kan ikke låse %{format}-filer med adgangskode op
+  el: Το Arke δεν μπορεί να ξεκλειδώσει αρχεία %{format} με κωδικό πρόσβασης
+  sv: Arke kan inte låsa upp %{format}-filer med lösenord
 archive.unreadable:
   en: "Arke can't read this %{format} file"
   zh-TW: "Arke 無法讀取這個 %{format} 檔"
@@ -1245,6 +1653,12 @@ archive.unreadable:
   uk: "Arke не може прочитати цей файл %{format}"
   sk: "Arke nevie prečítať tento súbor %{format}"
   cs: "Arke neumí přečíst tento soubor %{format}"
+  pt-PT: O Arke não consegue ler este ficheiro %{format}
+  tr: Arke bu %{format} dosyasını okuyamıyor
+  hu: Az Arke nem tudja olvasni ezt a %{format} fájlt
+  da: Arke kan ikke læse denne %{format}-fil
+  el: Το Arke δεν μπορεί να διαβάσει αυτό το αρχείο %{format}
+  sv: Arke kan inte läsa den här %{format}-filen
 archive.unsupported_method:
   en: "Compressed with %{method}, which Arke can't read"
   zh-TW: "以 %{method} 壓縮，Arke 無法讀取"
@@ -1263,6 +1677,12 @@ archive.unsupported_method:
   uk: Стиснуто методом %{method}, який Arke не може прочитати
   sk: Skomprimované metódou %{method}, ktorú Arke nevie prečítať
   cs: Zkomprimováno metodou %{method}, kterou Arke neumí přečíst
+  pt-PT: Comprimido com %{method}, que o Arke não consegue ler
+  tr: "%{method} ile sıkıştırılmış; Arke bunu okuyamıyor"
+  hu: A tömörítési módszert (%{method}) az Arke nem tudja olvasni
+  da: Komprimeret med %{method}, som Arke ikke kan læse
+  el: Συμπιεσμένο με %{method}, που το Arke δεν μπορεί να διαβάσει
+  sv: Komprimerad med %{method}, som Arke inte kan läsa
 archive.system_missing:
   en: "Opening %{format} files needs Windows 11 version 23H2 or later"
   zh-TW: "開啟 %{format} 檔需要 Windows 11 23H2 以上版本"
@@ -1281,6 +1701,12 @@ archive.system_missing:
   uk: Для відкриття файлів %{format} потрібна Windows 11 версії 23H2 або новішої
   sk: Otváranie súborov %{format} vyžaduje Windows 11 verzie 23H2 alebo novší
   cs: Otevírání souborů %{format} vyžaduje Windows 11 verze 23H2 nebo novější
+  pt-PT: Para abrir ficheiros %{format} é necessário o Windows 11 versão 23H2 ou posterior
+  tr: "%{format} dosyalarını açmak için Windows 11 sürüm 23H2 veya üzeri gerekir"
+  hu: "%{format} fájlok megnyitásához Windows 11 23H2 vagy újabb verzió szükséges"
+  da: Det kræver Windows 11 version 23H2 eller nyere at åbne %{format}-filer
+  el: Για το άνοιγμα αρχείων %{format} χρειάζονται Windows 11 έκδοση 23H2 ή νεότερη
+  sv: Windows 11 version 23H2 eller senare krävs för att öppna %{format}-filer
 archive.system_unsupported:
   en: "This version of Windows can't read this %{format} file (%{error}). The file may be damaged, or it may need Windows 11 version 23H2 or later."
   zh-TW: "這個 Windows 版本無法讀取這個 %{format} 檔（%{error}）。檔案可能已損毀，或需要 Windows 11 23H2 以上版本。"
@@ -1299,6 +1725,12 @@ archive.system_unsupported:
   uk: Ця версія Windows не може прочитати цей файл %{format} (%{error}). Файл може бути пошкоджений або потребувати Windows 11 версії 23H2 чи новішої.
   sk: Táto verzia systému Windows nevie prečítať tento súbor %{format} (%{error}). Súbor môže byť poškodený alebo vyžaduje Windows 11 verzie 23H2 alebo novší.
   cs: Tato verze Windows nemůže přečíst tento soubor %{format} (%{error}). Soubor může být poškozený nebo může vyžadovat Windows 11 verze 23H2 nebo novější.
+  pt-PT: Esta versão do Windows não consegue ler este ficheiro %{format} (%{error}). O ficheiro pode estar danificado ou pode requerer o Windows 11 versão 23H2 ou posterior.
+  tr: Bu Windows sürümü bu %{format} dosyasını okuyamıyor (%{error}). Dosya bozuk olabilir veya Windows 11 sürüm 23H2 ya da üzerini gerektiriyor olabilir.
+  hu: A Windows ezen verziója nem tudja olvasni ezt a %{format} fájlt (%{error}). Lehet, hogy a fájl sérült, vagy Windows 11 23H2 vagy újabb verzió kell hozzá.
+  da: Denne version af Windows kan ikke læse denne %{format}-fil (%{error}). Filen kan være beskadiget, eller den kræver Windows 11 version 23H2 eller nyere.
+  el: Αυτή η έκδοση των Windows δεν μπορεί να διαβάσει αυτό το αρχείο %{format} (%{error}). Το αρχείο μπορεί να είναι κατεστραμμένο ή να χρειάζονται Windows 11 έκδοση 23H2 ή νεότερη.
+  sv: Den här versionen av Windows kan inte läsa %{format}-filen (%{error}). Filen kan vara skadad, eller så krävs Windows 11 version 23H2 eller senare.
 archive.system_names:
   en: "This version of Windows can't handle some file names in this archive (characters outside the system language). Files before them were kept; Windows 11 version 23H2 or later can extract it all."
   zh-TW: "這個 Windows 版本無法處理壓縮檔裡的部分檔名（含系統語言以外的字元）。之前的檔案已保留；Windows 11 23H2 以上版本可以完整解壓縮。"
@@ -1317,6 +1749,12 @@ archive.system_names:
   uk: Ця версія Windows не може обробити деякі імена файлів в архіві (символи поза системною мовою). Файли до них збережено; Windows 11 версії 23H2 або новішої може видобути все.
   sk: Táto verzia systému Windows nevie spracovať niektoré názvy súborov v tomto archíve (znaky mimo jazyka systému). Súbory pred nimi sa zachovali; Windows 11 verzie 23H2 alebo novší dokáže extrahovať všetko.
   cs: Tato verze Windows neumí zpracovat některé názvy souborů v tomto archivu (znaky mimo jazyk systému). Soubory před nimi byly zachovány; Windows 11 verze 23H2 nebo novější umí extrahovat vše.
+  pt-PT: Esta versão do Windows não consegue processar alguns nomes de ficheiros deste ficheiro comprimido (carateres fora do idioma do sistema). Os ficheiros anteriores foram mantidos; o Windows 11 versão 23H2 ou posterior consegue extrair tudo.
+  tr: Bu Windows sürümü bu arşivdeki bazı dosya adlarını işleyemiyor (sistem dilinde olmayan karakterler). Onlardan önceki dosyalar tutuldu; Windows 11 sürüm 23H2 veya üzeri tümünü ayıklayabilir.
+  hu: A Windows ezen verziója nem tud kezelni néhány fájlnevet az archívumban (a rendszer nyelvén kívüli karakterek). Az előttük lévő fájlok megmaradtak; Windows 11 23H2 vagy újabb verzióval minden kibontható.
+  da: Denne version af Windows kan ikke håndtere nogle filnavne i arkivet (tegn uden for systemsproget). Filerne før dem blev beholdt. Windows 11 version 23H2 eller nyere kan udpakke det hele.
+  el: Αυτή η έκδοση των Windows δεν μπορεί να χειριστεί ορισμένα ονόματα αρχείων σε αυτό το συμπιεσμένο αρχείο (χαρακτήρες εκτός της γλώσσας του συστήματος). Τα αρχεία πριν από αυτά διατηρήθηκαν. Τα Windows 11 έκδοση 23H2 ή νεότερη μπορούν να τα εξαγάγουν όλα.
+  sv: Den här versionen av Windows kan inte hantera vissa filnamn i arkivet (tecken utanför systemspråket). Filerna före dem har behållits; Windows 11 version 23H2 eller senare kan extrahera allt.
 archive.tar_failed:
   en: "Windows' tar.exe failed: %{error}"
   zh-TW: "Windows 的 tar.exe 執行失敗：%{error}"
@@ -1335,6 +1773,12 @@ archive.tar_failed:
   uk: "Не вдалося запустити tar.exe з Windows: %{error}"
   sk: "Príkaz tar.exe systému Windows zlyhal: %{error}"
   cs: "Příkaz tar.exe systému Windows selhal: %{error}"
+  pt-PT: "O tar.exe do Windows falhou: %{error}"
+  tr: "Windows'un tar.exe programı başarısız oldu: %{error}"
+  hu: "A Windows tar.exe programja hibát adott: %{error}"
+  da: "Windows' tar.exe mislykkedes: %{error}"
+  el: "Το tar.exe των Windows απέτυχε: %{error}"
+  sv: "Windows tar.exe misslyckades: %{error}"
 archive.run_failed:
   en: "Couldn't run %{path}: %{error}"
   zh-TW: "無法執行 %{path}：%{error}"
@@ -1353,6 +1797,12 @@ archive.run_failed:
   uk: "Не вдалося запустити %{path}: %{error}"
   sk: "Nepodarilo sa spustiť %{path}: %{error}"
   cs: "Nelze spustit: %{path}: %{error}"
+  pt-PT: "Não foi possível executar %{path}: %{error}"
+  tr: "%{path} çalıştırılamadı: %{error}"
+  hu: "Nem sikerült futtatni: %{path}: %{error}"
+  da: "%{path} kunne ikke køres: %{error}"
+  el: "Δεν ήταν δυνατή η εκτέλεση του %{path}: %{error}"
+  sv: "Det gick inte att köra %{path}: %{error}"
 archive.needs_file:
   en: "%{format} archives can only be read from a file on disk"
   zh-TW: "%{format} 壓縮檔只能從磁碟上的檔案讀取"
@@ -1371,6 +1821,12 @@ archive.needs_file:
   uk: Архіви %{format} можна читати лише з файлу на диску
   sk: Archívy %{format} je možné čítať iba zo súboru na disku
   cs: Archivy %{format} lze číst pouze ze souboru na disku
+  pt-PT: Os ficheiros comprimidos %{format} só podem ser lidos a partir de um ficheiro no disco
+  tr: "%{format} arşivleri yalnızca diskteki bir dosyadan okunabilir"
+  hu: "%{format} archívum csak lemezen lévő fájlból olvasható"
+  da: "%{format}-arkiver kan kun læses fra en fil på disken"
+  el: Τα συμπιεσμένα αρχεία %{format} διαβάζονται μόνο από αρχείο στον δίσκο
+  sv: "%{format}-arkiv kan bara läsas från en fil på disken"
 archive.missing_part:
   en: "A part of this split archive is missing: %{name}"
   zh-TW: "這個分卷壓縮檔缺少一個部分：%{name}"
@@ -1389,6 +1845,12 @@ archive.missing_part:
   uk: "У цьому багатотомному архіві бракує частини: %{name}"
   sk: "Chýba časť tohto rozdeleného archívu: %{name}"
   cs: "Chybí část tohoto vícedílného archivu: %{name}"
+  pt-PT: "Falta uma parte deste ficheiro comprimido dividido: %{name}"
+  tr: "Bu bölünmüş arşivin bir parçası eksik: %{name}"
+  hu: "A többrészes archívum egyik része hiányzik: %{name}"
+  da: "Der mangler en del af dette opdelte arkiv: %{name}"
+  el: "Λείπει ένα μέρος αυτού του διαιρεμένου συμπιεσμένου αρχείου: %{name}"
+  sv: "En del av det delade arkivet saknas: %{name}"
 archive.changed:
   en: "%{name} was changed after it was opened. Refresh and try again."
   zh-TW: "%{name} 在開啟之後被更動過。請重新整理後再試一次。"
@@ -1407,6 +1869,12 @@ archive.changed:
   uk: "%{name} змінено після відкриття. Оновіть і повторіть спробу."
   sk: "%{name} sa po otvorení zmenil. Obnovte a skúste to znova."
   cs: Položka %{name} byla po otevření změněna. Aktualizujte a zkuste to znovu.
+  pt-PT: "%{name} foi alterado depois de ser aberto. Atualize e tente novamente."
+  tr: "%{name} açıldıktan sonra değişti. Yenileyip yeniden deneyin."
+  hu: "%{name} a megnyitás óta megváltozott. Frissítsen, és próbálja újra."
+  da: "%{name} blev ændret, efter at den blev åbnet. Opdater, og prøv igen."
+  el: Το %{name} άλλαξε αφού ανοίχτηκε. Κάντε ανανέωση και δοκιμάστε ξανά.
+  sv: "%{name} har ändrats efter att det öppnades. Uppdatera och försök igen."
 archive.not_there:
   en: "%{name} isn't in the archive"
   zh-TW: "壓縮檔裡沒有 %{name}"
@@ -1425,6 +1893,12 @@ archive.not_there:
   uk: "%{name} немає в архіві"
   sk: "%{name} nie je v archíve"
   cs: Položka %{name} v archivu není
+  pt-PT: "%{name} não está no ficheiro comprimido"
+  tr: "%{name} arşivde yok"
+  hu: "Nincs benne az archívumban: %{name}"
+  da: "%{name} findes ikke i arkivet"
+  el: Το %{name} δεν υπάρχει στο συμπιεσμένο αρχείο
+  sv: "%{name} finns inte i arkivet"
 archive.declined:
   en: The archive's password is needed
   zh-TW: 需要這個壓縮檔的密碼
@@ -1443,6 +1917,12 @@ archive.declined:
   uk: Потрібен пароль до архіву
   sk: Je potrebné heslo archívu
   cs: Je vyžadováno heslo archivu
+  pt-PT: É necessária a palavra-passe do ficheiro comprimido
+  tr: Arşivin parolası gerekiyor
+  hu: Az archívum jelszava szükséges
+  da: Arkivets adgangskode er påkrævet
+  el: Χρειάζεται ο κωδικός πρόσβασης του συμπιεσμένου αρχείου
+  sv: Arkivets lösenord krävs
 archive.into_itself:
   en: "%{name} can't be moved into itself"
   zh-TW: "無法把 %{name} 移到它自己裡面"
@@ -1461,6 +1941,12 @@ archive.into_itself:
   uk: "%{name} не можна перемістити в самого себе"
   sk: "%{name} sa nedá presunúť sám do seba"
   cs: Položku %{name} nelze přesunout do ní samé
+  pt-PT: Não é possível mover %{name} para dentro de si próprio
+  tr: "%{name} kendi içine taşınamaz"
+  hu: "%{name} nem helyezhető át saját magába"
+  da: "%{name} kan ikke flyttes ind i sig selv"
+  el: Το %{name} δεν μπορεί να μετακινηθεί μέσα στον εαυτό του
+  sv: "%{name} kan inte flyttas in i sig själv"
 archive.replace_failed:
   en: "The zip file couldn't be replaced and is unchanged: %{error}"
   zh-TW: "無法取代 zip 檔，原本的檔案沒有更動：%{error}"
@@ -1479,6 +1965,12 @@ archive.replace_failed:
   uk: "Не вдалося замінити файл zip, його не змінено: %{error}"
   sk: "Súbor zip sa nepodarilo nahradiť a zostal nezmenený: %{error}"
   cs: "Soubor zip se nepodařilo nahradit a zůstal beze změny: %{error}"
+  pt-PT: "Não foi possível substituir o ficheiro zip, que não foi alterado: %{error}"
+  tr: "ZIP dosyası değiştirilemedi ve olduğu gibi duruyor: %{error}"
+  hu: "A ZIP-fájlt nem sikerült lecserélni, ezért változatlan: %{error}"
+  da: "ZIP-filen kunne ikke erstattes og er uændret: %{error}"
+  el: "Δεν ήταν δυνατή η αντικατάσταση του αρχείου zip, το οποίο έμεινε αμετάβλητο: %{error}"
+  sv: "Det gick inte att ersätta zip-filen, så den är oförändrad: %{error}"
 archive.check_failed:
   en: The changed zip file didn't read back correctly, so the original was kept unchanged
   zh-TW: 更動後的 zip 檔讀回來不正確，所以保留原本的檔案，沒有更動
@@ -1497,6 +1989,12 @@ archive.check_failed:
   uk: Змінений файл zip неправильно прочитався назад, тому оригінал залишено без змін
   sk: Zmenený súbor zip sa nepodarilo správne prečítať späť, preto zostal originál nezmenený
   cs: Změněný soubor zip se nepodařilo správně přečíst zpět, proto byl originál ponechán beze změny
+  pt-PT: O ficheiro zip alterado não foi relido corretamente, pelo que o original foi mantido sem alterações
+  tr: Değiştirilen ZIP dosyası doğru okunamadı, bu yüzden özgün dosya değiştirilmeden tutuldu
+  hu: A módosított ZIP-fájlt nem sikerült hibátlanul visszaolvasni, ezért az eredeti változatlan maradt
+  da: Den ændrede ZIP-fil kunne ikke læses korrekt igen, så originalen blev beholdt uændret
+  el: "Το αλλαγμένο αρχείο zip δεν διαβάστηκε σωστά, γι' αυτό διατηρήθηκε το αρχικό αμετάβλητο"
+  sv: Den ändrade zip-filen kunde inte läsas tillbaka korrekt, så originalet har behållits oförändrat
 archive.fixed_format:
   en: Only zip files can be changed. Items can still be copied out of this one.
   zh-TW: 只有 zip 檔可以更動。這個壓縮檔裡的項目仍然可以複製出來。
@@ -1515,6 +2013,12 @@ archive.fixed_format:
   uk: Змінювати можна лише файли zip. Елементи з цього архіву все одно можна скопіювати.
   sk: Zmeniť sa dajú iba súbory zip. Položky z tohto archívu je stále možné kopírovať.
   cs: Měnit lze pouze soubory zip. Položky z tohoto archivu lze stále kopírovat.
+  pt-PT: Só é possível alterar ficheiros zip. Ainda assim, pode copiar itens deste.
+  tr: Yalnızca ZIP dosyaları değiştirilebilir. Bu arşivden yine de öğe kopyalanabilir.
+  hu: Csak ZIP-fájl módosítható. Ebből az archívumból az elemek továbbra is kimásolhatók.
+  da: Kun ZIP-filer kan ændres. Du kan stadig kopiere elementer ud af dette arkiv.
+  el: Μόνο τα αρχεία zip μπορούν να αλλάξουν. Από αυτό μπορείτε ακόμη να αντιγράψετε στοιχεία.
+  sv: Bara zip-filer kan ändras. Objekt kan ändå kopieras ut ur den här.
 archive.fixed_split:
   en: This zip file is split into several files, so it can't be changed
   zh-TW: 這個 zip 檔分成好幾個檔案，所以無法更動
@@ -1533,6 +2037,12 @@ archive.fixed_split:
   uk: Цей файл zip розбито на кілька файлів, тому його не можна змінити
   sk: Tento súbor zip je rozdelený na viac súborov, preto sa nedá zmeniť
   cs: Tento soubor zip je rozdělen na několik souborů, proto jej nelze změnit
+  pt-PT: Este ficheiro zip está dividido em vários ficheiros, pelo que não pode ser alterado
+  tr: Bu ZIP dosyası birkaç dosyaya bölünmüş olduğundan değiştirilemez
+  hu: Ez a ZIP-fájl több fájlra van felosztva, ezért nem módosítható
+  da: Denne ZIP-fil er delt i flere filer og kan derfor ikke ændres
+  el: "Αυτό το αρχείο zip είναι διαιρεμένο σε πολλά αρχεία, γι' αυτό δεν μπορεί να αλλάξει"
+  sv: Zip-filen är uppdelad i flera filer och kan därför inte ändras
 archive.fixed_program:
   en: This zip file has something else in front of it, such as a program that unpacks it, so it can't be changed
   zh-TW: 這個 zip 檔前面還有別的內容（例如自動解壓縮的程式），所以無法更動
@@ -1551,6 +2061,12 @@ archive.fixed_program:
   uk: Перед цим файлом zip є щось інше, як-от програма для розпакування, тому його не можна змінити
   sk: Tento súbor zip má pred sebou niečo iné, napríklad program, ktorý ho rozbaľuje, preto sa nedá zmeniť
   cs: Tento soubor zip má před sebou něco dalšího, například program, který jej rozbaluje, proto jej nelze změnit
+  pt-PT: Este ficheiro zip tem outro conteúdo antes dele, como um programa que o descomprime, pelo que não pode ser alterado
+  tr: Bu ZIP dosyasının önünde, onu açan bir program gibi başka bir şey olduğundan değiştirilemez
+  hu: A ZIP-fájl elején valami más is van, például egy kicsomagoló program, ezért nem módosítható
+  da: Der ligger noget andet foran denne ZIP-fil, f.eks. et program, der pakker den ud, så den kan ikke ændres
+  el: "Αυτό το αρχείο zip έχει κάτι άλλο μπροστά του, όπως ένα πρόγραμμα που το αποσυμπιέζει, γι' αυτό δεν μπορεί να αλλάξει"
+  sv: Zip-filen har något annat framför sig, till exempel ett program som packar upp den, och kan därför inte ändras
 archive.fixed_signed:
   en: This zip file is signed, and changing it would break the signature
   zh-TW: 這個 zip 檔有簽章，更動它會讓簽章失效
@@ -1569,6 +2085,12 @@ archive.fixed_signed:
   uk: Цей файл zip підписано, і зміна порушить підпис
   sk: Tento súbor zip je podpísaný a jeho zmena by podpis porušila
   cs: Tento soubor zip je podepsán a jeho změna by podpis zneplatnila
+  pt-PT: Este ficheiro zip está assinado e alterá-lo invalidaria a assinatura
+  tr: Bu ZIP dosyası imzalı; değiştirmek imzayı bozar
+  hu: Ez a ZIP-fájl alá van írva, és a módosítás érvénytelenítené az aláírást
+  da: Denne ZIP-fil er signeret, og en ændring ville bryde signaturen
+  el: Αυτό το αρχείο zip είναι υπογεγραμμένο και η αλλαγή του θα ακύρωνε την υπογραφή
+  sv: Zip-filen är signerad och en ändring skulle bryta signaturen
 archive.fixed_unknown:
   en: This zip file has something in it that Arke doesn't know and could lose, so it can't be changed
   zh-TW: 這個 zip 檔裡有 Arke 不認得、可能會遺失的內容，所以無法更動
@@ -1587,6 +2109,12 @@ archive.fixed_unknown:
   uk: У цьому файлі zip є щось невідоме Arke, що може втратитися, тому його не можна змінити
   sk: Tento súbor zip obsahuje niečo, čo Arke nepozná a mohol by to stratiť, preto sa nedá zmeniť
   cs: Tento soubor zip obsahuje něco, co Arke nezná a mohl by to ztratit, proto jej nelze změnit
+  pt-PT: Este ficheiro zip contém algo que o Arke não reconhece e poderia perder, pelo que não pode ser alterado
+  tr: "Bu ZIP dosyasında Arke'nin tanımadığı ve kaybedebileceği bir şey olduğundan değiştirilemez"
+  hu: A ZIP-fájlban van valami, amit az Arke nem ismer és elveszíthetne, ezért nem módosítható
+  da: Denne ZIP-fil indeholder noget, som Arke ikke kender og kunne miste, så den kan ikke ændres
+  el: "Αυτό το αρχείο zip περιέχει κάτι που το Arke δεν γνωρίζει και θα μπορούσε να χαθεί, γι' αυτό δεν μπορεί να αλλάξει"
+  sv: Zip-filen innehåller något som Arke inte känner till och kan förlora, så den kan inte ändras
 archive.fixed_nested:
   en: This archive is inside another one, so it can't be changed. Items can still be copied out of it.
   zh-TW: 這個壓縮檔在另一個壓縮檔裡，所以無法更動。裡面的項目仍然可以複製出來。
@@ -1605,6 +2133,12 @@ archive.fixed_nested:
   uk: Цей архів розташований усередині іншого, тому його не можна змінити. Елементи з нього все одно можна скопіювати.
   sk: Tento archív je vo vnútri iného, preto sa nedá zmeniť. Položky z neho je stále možné kopírovať.
   cs: Tento archiv je uvnitř jiného, proto jej nelze změnit. Položky z něj lze stále kopírovat.
+  pt-PT: Este ficheiro comprimido está dentro de outro, pelo que não pode ser alterado. Ainda assim, pode copiar itens dele.
+  tr: Bu arşiv başka bir arşivin içinde olduğundan değiştirilemez. Yine de içinden öğe kopyalanabilir.
+  hu: Ez az archívum egy másikon belül van, ezért nem módosítható. Az elemek továbbra is kimásolhatók belőle.
+  da: Dette arkiv ligger inde i et andet og kan derfor ikke ændres. Du kan stadig kopiere elementer ud af det.
+  el: "Αυτό το συμπιεσμένο αρχείο βρίσκεται μέσα σε άλλο, γι' αυτό δεν μπορεί να αλλάξει. Μπορείτε ακόμη να αντιγράψετε στοιχεία από αυτό."
+  sv: Arkivet ligger inuti ett annat och kan därför inte ändras. Objekt kan ändå kopieras ut ur det.
 archive.fixed_passwords:
   en: The files in this zip file are protected in different ways, so nothing can be added to it
   zh-TW: 這個 zip 檔裡的檔案用了不同的保護方式，所以無法加入檔案
@@ -1623,6 +2157,12 @@ archive.fixed_passwords:
   uk: Файли в цьому архіві zip захищено по-різному, тому нічого додати не можна
   sk: Súbory v tomto súbore zip sú chránené rôznymi spôsobmi, preto sa do neho nedá nič pridať
   cs: Soubory v tomto souboru zip jsou chráněny různými způsoby, proto do něj nelze nic přidat
+  pt-PT: Os ficheiros deste zip estão protegidos de formas diferentes, pelo que não é possível adicionar nada
+  tr: Bu ZIP dosyasındaki dosyalar farklı biçimlerde korunduğundan içine bir şey eklenemez
+  hu: A ZIP-fájl fájljai eltérő módon vannak védve, ezért semmi nem adható hozzá
+  da: Filerne i denne ZIP-fil er beskyttet på forskellige måder, så der kan ikke føjes noget til den
+  el: "Τα αρχεία σε αυτό το αρχείο zip προστατεύονται με διαφορετικούς τρόπους, γι' αυτό δεν μπορεί να προστεθεί τίποτα"
+  sv: Filerna i zip-filen är skyddade på olika sätt, så inget kan läggas till i den
 # ─── Date keywords for dm:… (English always works; these are the localized forms, comma-separated)
 query.dm.today:
   en: today
@@ -1642,6 +2182,12 @@ query.dm.today:
   uk: сьогодні
   sk: dnes
   cs: dnes
+  pt-PT: hoje
+  tr: bugün,bugun
+  hu: ma
+  da: idag
+  el: σήμερα,σημερα
+  sv: idag
 query.dm.yesterday:
   en: yesterday
   zh-TW: 昨天
@@ -1660,6 +2206,12 @@ query.dm.yesterday:
   uk: учора
   sk: vcera,včera
   cs: vcera,včera
+  pt-PT: ontem
+  tr: dün,dun
+  hu: tegnap
+  da: igår,igar,igaar
+  el: χθες,χτες,εχθές,εχθες
+  sv: igår,igar
 query.dm.thisweek:
   en: thisweek
   zh-TW: 本週,這週
@@ -1678,6 +2230,12 @@ query.dm.thisweek:
   uk: цьоготижня,цейтиждень
   sk: tentotyzden,tyzden,týždeň
   cs: tentotyden,tentotýden,tyden,týden
+  pt-PT: estasemana
+  tr: buhafta
+  hu: ezenahéten,ezenaheten,eheten,ehéten
+  da: denneuge
+  el: αυτήτηνεβδομάδα,αυτητηνεβδομαδα,εβδομάδα,εβδομαδα
+  sv: denhärveckan,denharveckan,dennavecka
 query.dm.thismonth:
   en: thismonth
   zh-TW: 本月,這個月
@@ -1696,6 +2254,12 @@ query.dm.thismonth:
   uk: цьогомісяця,цеймісяць
   sk: tentomesiac,mesiac
   cs: tentomesic,tentoměsíc,mesic,měsíc
+  pt-PT: estemês,estemes
+  tr: buay
+  hu: ebbenahónapban,ebbenahonapban,ehónapban,ehonapban
+  da: dennemåned,dennemaned,dennemaaned
+  el: αυτόντονμήνα,αυτοντονμηνα,μήνας,μηνας
+  sv: denhärmånaden,denharmanaden,dennamånad,dennamanad
 query.dm.thisyear:
   en: thisyear
   zh-TW: 今年
@@ -1714,6 +2278,12 @@ query.dm.thisyear:
   uk: цьогороку,цейрік
   sk: tentorok,rok
   cs: tentorok,rok
+  pt-PT: esteano
+  tr: buyıl,buyil
+  hu: idén,iden
+  da: iår,iar,iaar
+  el: φέτος,φετος
+  sv: iår,iar
 # The word before the colon in `tag:work`. Commas separate several that are understood.
 query.tag:
   en: tag,tags
@@ -1733,6 +2303,12 @@ query.tag:
   uk: тег,теги
   sk: štítok,štítky,stitok,stitky
   cs: stitek,štítek,stitky,štítky
+  pt-PT: etiqueta,etiquetas,tag
+  tr: etiket,etiketler,tag
+  hu: címke,címkék,cimke,cimkek,tag
+  da: mærke,mærker,maerke,maerker,tag
+  el: ετικέτα,ετικέτες,ετικετα,ετικετες,tag
+  sv: tagg,taggar,tag
 # ─── Network locations (SMB)
 io.net_not_found:
   en: "Can't find the network path; check the server name and that the server is on"
@@ -1752,6 +2328,12 @@ io.net_not_found:
   uk: Не вдалося знайти мережевий шлях; перевірте ім’я сервера й чи сервер увімкнено
   sk: Sieťová cesta sa nenašla; skontrolujte názov servera a či je server zapnutý
   cs: Síťovou cestu nelze najít; zkontrolujte název serveru a zda je server zapnutý
+  pt-PT: Não foi possível encontrar o caminho de rede; verifique o nome do servidor e se o servidor está ligado
+  tr: Ağ yolu bulunamıyor; sunucu adını ve sunucunun açık olduğunu kontrol edin
+  hu: A hálózati útvonal nem található; ellenőrizze a kiszolgáló nevét és azt, hogy be van-e kapcsolva
+  da: Netværksstien blev ikke fundet. Kontrollér servernavnet, og at serveren er tændt
+  el: Δεν βρέθηκε η διαδρομή δικτύου. Ελέγξτε το όνομα του διακομιστή και ότι είναι ενεργός
+  sv: Det går inte att hitta nätverkssökvägen; kontrollera servernamnet och att servern är på
 io.net_offline:
   en: "The server isn't responding; check your network or VPN connection"
   zh-TW: "伺服器沒有回應，請檢查網路或 VPN 連線"
@@ -1770,6 +2352,12 @@ io.net_offline:
   uk: Сервер не відповідає; перевірте мережу чи VPN
   sk: Server neodpovedá; skontrolujte sieťové pripojenie alebo VPN
   cs: Server neodpovídá; zkontrolujte síťové připojení nebo VPN
+  pt-PT: O servidor não está a responder; verifique a ligação de rede ou VPN
+  tr: Sunucu yanıt vermiyor; ağ veya VPN bağlantınızı kontrol edin
+  hu: A kiszolgáló nem válaszol; ellenőrizze a hálózati vagy VPN-kapcsolatot
+  da: Serveren svarer ikke. Kontrollér din netværks- eller VPN-forbindelse
+  el: Ο διακομιστής δεν αποκρίνεται. Ελέγξτε τη σύνδεση δικτύου ή VPN
+  sv: Servern svarar inte; kontrollera nätverks- eller VPN-anslutningen
 io.net_no_share:
   en: The server has no shared folder with this name
   zh-TW: 伺服器上沒有這個共用資料夾
@@ -1788,6 +2376,12 @@ io.net_no_share:
   uk: На сервері немає спільної папки з таким іменем
   sk: Server nemá zdieľaný priečinok s týmto názvom
   cs: Server nemá sdílenou složku s tímto názvem
+  pt-PT: O servidor não tem nenhuma pasta partilhada com este nome
+  tr: Sunucuda bu adda paylaşılan klasör yok
+  hu: A kiszolgálón nincs ilyen nevű megosztott mappa
+  da: Serveren har ingen delt mappe med dette navn
+  el: Ο διακομιστής δεν έχει κοινόχρηστο φάκελο με αυτό το όνομα
+  sv: Servern har ingen delad mapp med det namnet
 io.net_other_account:
   en: You're already connected to this server with a different account; disconnect it first
   zh-TW: "已經用其他帳戶連到這台伺服器，請先中斷該連線"
@@ -1806,6 +2400,12 @@ io.net_other_account:
   uk: Ви вже підключені до цього сервера з іншим обліковим записом; спершу відключіть його
   sk: K tomuto serveru ste už pripojení pod iným účtom; najprv ho odpojte
   cs: K tomuto serveru jste již připojeni pomocí jiného účtu; nejprve se odpojte
+  pt-PT: Já está ligado a este servidor com outra conta; desligue-a primeiro
+  tr: Bu sunucuya zaten farklı bir hesapla bağlısınız; önce o bağlantıyı kesin
+  hu: Már csatlakozik ehhez a kiszolgálóhoz egy másik fiókkal; először válassza le
+  da: Du har allerede forbindelse til serveren med en anden konto. Afbryd den først
+  el: Είστε ήδη συνδεδεμένοι σε αυτόν τον διακομιστή με άλλον λογαριασμό. Αποσυνδέστε τον πρώτα
+  sv: Du är redan ansluten till den här servern med ett annat konto; koppla från det först
 io.net_login:
   en: You need to sign in to this server
   zh-TW: 需要登入這台伺服器
@@ -1824,6 +2424,12 @@ io.net_login:
   uk: Потрібно увійти на цей сервер
   sk: K tomuto serveru sa musíte prihlásiť
   cs: K tomuto serveru se musíte přihlásit
+  pt-PT: Tem de iniciar sessão neste servidor
+  tr: Bu sunucuda oturum açmanız gerekiyor
+  hu: Be kell jelentkeznie erre a kiszolgálóra
+  da: Du skal logge på denne server
+  el: Πρέπει να συνδεθείτε σε αυτόν τον διακομιστή
+  sv: Du måste logga in på den här servern
 io.net_account:
   en: The server didn't accept your account (password expired, account locked, or restricted)
   zh-TW: "伺服器不接受這個帳戶（密碼過期、帳戶遭鎖定或受限制）"
@@ -1842,6 +2448,12 @@ io.net_account:
   uk: Сервер не прийняв ваш обліковий запис (термін дії пароля сплив, обліковий запис заблоковано або обмежено)
   sk: Server neprijal váš účet (heslo vypršalo, účet je zamknutý alebo obmedzený)
   cs: Server váš účet nepřijal (vypršelo heslo, účet je uzamčen nebo omezen)
+  pt-PT: O servidor não aceitou a sua conta (palavra-passe expirada, conta bloqueada ou restrita)
+  tr: Sunucu hesabınızı kabul etmedi (parolanın süresi dolmuş, hesap kilitlenmiş veya kısıtlanmış)
+  hu: A kiszolgáló nem fogadta el a fiókját (lejárt jelszó, zárolt vagy korlátozott fiók)
+  da: Serveren accepterede ikke din konto (adgangskoden er udløbet, kontoen er låst eller begrænset)
+  el: Ο διακομιστής δεν δέχτηκε τον λογαριασμό σας (έληξε ο κωδικός, κλειδωμένος λογαριασμός ή περιορισμός)
+  sv: Servern godtog inte ditt konto (lösenordet har gått ut, kontot är låst eller begränsat)
 io.net_denied:
   en: Access denied; you may need to sign in with another account
   zh-TW: "沒有存取權限，可能要用其他帳戶登入"
@@ -1860,6 +2472,12 @@ io.net_denied:
   uk: Доступ заборонено; можливо, потрібно ввійти з іншим обліковим записом
   sk: Prístup bol odmietnutý; možno sa budete musieť prihlásiť iným účtom
   cs: Přístup byl odepřen; možná se budete muset přihlásit jiným účtem
+  pt-PT: Acesso negado; poderá ter de iniciar sessão com outra conta
+  tr: Erişim engellendi; başka bir hesapla oturum açmanız gerekebilir
+  hu: Hozzáférés megtagadva; lehet, hogy másik fiókkal kell bejelentkeznie
+  da: Adgang nægtet. Du skal muligvis logge på med en anden konto
+  el: Δεν επιτρέπεται η πρόσβαση. Ίσως χρειάζεται σύνδεση με άλλον λογαριασμό
+  sv: Åtkomst nekad; du kan behöva logga in med ett annat konto
 io.net_no_host:
   en: Can't find a server named %{server}
   zh-TW: 找不到名為 %{server} 的伺服器
@@ -1878,6 +2496,12 @@ io.net_no_host:
   uk: Не вдалося знайти сервер %{server}
   sk: Server s názvom %{server} sa nenašiel
   cs: Server s názvem %{server} nelze najít
+  pt-PT: Não foi possível encontrar um servidor com o nome %{server}
+  tr: "%{server} adlı sunucu bulunamıyor"
+  hu: "Nem található ilyen nevű kiszolgáló: %{server}"
+  da: Der blev ikke fundet en server med navnet %{server}
+  el: Δεν βρέθηκε διακομιστής με όνομα %{server}
+  sv: Det går inte att hitta någon server med namnet %{server}
 io.net_down:
   en: Can't reach %{server} (it may be off, or the network or VPN is down)
   zh-TW: 連不到 %{server}（可能沒開機，或網路、VPN 斷了）
@@ -1896,3 +2520,9 @@ io.net_down:
   uk: Не вдалося зв’язатися з %{server} (можливо, його вимкнено, або немає мережі чи VPN)
   sk: Server %{server} je nedostupný (môže byť vypnutý alebo nefunguje sieť či VPN)
   cs: Server %{server} není dostupný (může být vypnutý nebo nefunguje síť či VPN)
+  pt-PT: Não é possível aceder a %{server} (pode estar desligado, ou a rede ou a VPN estão em baixo)
+  tr: "%{server} sunucusuna ulaşılamıyor (kapalı olabilir ya da ağ veya VPN bağlantısı yok)"
+  hu: "Nem érhető el: %{server} (lehet, hogy ki van kapcsolva, vagy a hálózat vagy a VPN nem működik)"
+  da: Kan ikke få forbindelse til %{server} (den kan være slukket, eller netværket eller VPN kan være nede)
+  el: Δεν είναι δυνατή η πρόσβαση στον διακομιστή %{server} (ίσως είναι κλειστός ή το δίκτυο ή το VPN δεν λειτουργεί)
+  sv: Det går inte att nå %{server} (den kan vara avstängd, eller så ligger nätverket eller VPN nere)

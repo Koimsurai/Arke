@@ -17,6 +17,12 @@ repo.on_branch:
   uk: "Поточна гілка: %{name}"
   sk: "Aktuálna vetva: %{name}"
   cs: "Aktuální větev: %{name}"
+  pt-PT: No branch %{name}
+  tr: "Branch: %{name}"
+  hu: "Branch: %{name}"
+  da: På branchen %{name}
+  el: Στον κλάδο %{name}
+  sv: På branchen %{name}
 repo.behind_one:
   en: "%{count} commit to pull"
   zh-TW: "%{count} 個提交待拉取"
@@ -35,6 +41,12 @@ repo.behind_one:
   uk: "Комітів до отримання: %{count}"
   sk: "Commity na stiahnutie: %{count}"
   cs: "Commity ke stažení: %{count}"
+  pt-PT: "%{count} commit por obter (pull)"
+  tr: Pull edilecek %{count} commit
+  hu: "%{count} commit vár pullra"
+  da: "%{count} commit klar til pull"
+  el: "%{count} commit για pull"
+  sv: "%{count} commit att pulla"
 repo.behind_other:
   en: "%{count} commits to pull"
   zh-TW: "%{count} 個提交待拉取"
@@ -53,6 +65,12 @@ repo.behind_other:
   uk: "Комітів до отримання: %{count}"
   sk: "Commity na stiahnutie: %{count}"
   cs: "Commity ke stažení: %{count}"
+  pt-PT: "%{count} commits por obter (pull)"
+  tr: Pull edilecek %{count} commit
+  hu: "%{count} commit vár pullra"
+  da: "%{count} commits klar til pull"
+  el: "%{count} commit για pull"
+  sv: "%{count} commits att pulla"
 repo.ahead_one:
   en: "%{count} commit to push"
   zh-TW: "%{count} 個提交待推送"
@@ -71,6 +89,12 @@ repo.ahead_one:
   uk: "Комітів до надсилання: %{count}"
   sk: "Commity na odoslanie: %{count}"
   cs: "Commity k odeslání: %{count}"
+  pt-PT: "%{count} commit por enviar (push)"
+  tr: Push edilecek %{count} commit
+  hu: "%{count} commit vár pushra"
+  da: "%{count} commit klar til push"
+  el: "%{count} commit για push"
+  sv: "%{count} commit att pusha"
 repo.ahead_other:
   en: "%{count} commits to push"
   zh-TW: "%{count} 個提交待推送"
@@ -89,6 +113,12 @@ repo.ahead_other:
   uk: "Комітів до надсилання: %{count}"
   sk: "Commity na odoslanie: %{count}"
   cs: "Commity k odeslání: %{count}"
+  pt-PT: "%{count} commits por enviar (push)"
+  tr: Push edilecek %{count} commit
+  hu: "%{count} commit vár pushra"
+  da: "%{count} commits klar til push"
+  el: "%{count} commit για push"
+  sv: "%{count} commits att pusha"
 repo.current:
   en: "Current"
   zh-TW: "現在"
@@ -107,6 +137,12 @@ repo.current:
   uk: "Поточна"
   sk: "Aktuálna"
   cs: "Aktuální"
+  pt-PT: Atual
+  tr: Geçerli
+  hu: Aktuális
+  da: Aktuel
+  el: Τρέχων
+  sv: Aktuell
 repo.check:
   en: "Check for updates"
   zh-TW: "檢查更新"
@@ -125,6 +161,12 @@ repo.check:
   uk: "Перевірити нове"
   sk: "Skontrolovať novinky"
   cs: "Zkontrolovat novinky"
+  pt-PT: Procurar atualizações
+  tr: Güncellemeleri denetle
+  hu: Frissítések keresése
+  da: Søg efter opdateringer
+  el: Έλεγχος για αλλαγές
+  sv: Sök efter uppdateringar
 repo.checked:
   en: "Checked: %{when}"
   zh-TW: "%{when} 檢查過"
@@ -143,6 +185,12 @@ repo.checked:
   uk: "Перевірено: %{when}"
   sk: "Skontrolované: %{when}"
   cs: "Zkontrolováno: %{when}"
+  pt-PT: "Verificado: %{when}"
+  tr: "Denetlendi: %{when}"
+  hu: "Ellenőrizve: %{when}"
+  da: "Kontrolleret: %{when}"
+  el: "Ελέγχθηκε: %{when}"
+  sv: "Kontrollerat: %{when}"
 repo.check_done:
   en: "Checked the server"
   zh-TW: "已檢查伺服器"
@@ -161,6 +209,12 @@ repo.check_done:
   uk: "Сервер перевірено"
   sk: "Server skontrolovaný"
   cs: "Server zkontrolován"
+  pt-PT: Servidor verificado
+  tr: Sunucu denetlendi
+  hu: A kiszolgáló ellenőrizve
+  da: Serveren er kontrolleret
+  el: Ο διακομιστής ελέγχθηκε
+  sv: Servern har kontrollerats
 repo.new:
   en: "New branch…"
   zh-TW: "新分支…"
@@ -179,6 +233,12 @@ repo.new:
   uk: "Нова гілка…"
   sk: "Nová vetva…"
   cs: "Nová větev…"
+  pt-PT: Novo branch…
+  tr: Yeni branch…
+  hu: Új branch…
+  da: Ny branch…
+  el: Νέος κλάδος…
+  sv: Ny branch…
 repo.name:
   en: "Branch name"
   zh-TW: "分支名稱"
@@ -197,6 +257,12 @@ repo.name:
   uk: "Назва гілки"
   sk: "Názov vetvy"
   cs: "Název větve"
+  pt-PT: Nome do branch
+  tr: Branch adı
+  hu: Branch neve
+  da: Navn på branch
+  el: Όνομα κλάδου
+  sv: Branchnamn
 repo.delete:
   en: "Delete branch"
   zh-TW: "刪除分支"
@@ -215,6 +281,12 @@ repo.delete:
   uk: "Видалити гілку"
   sk: "Odstrániť vetvu"
   cs: "Odstranit větev"
+  pt-PT: Eliminar branch
+  tr: "Branch'i sil"
+  hu: Branch törlése
+  da: Slet branch
+  el: Διαγραφή κλάδου
+  sv: Ta bort branch
 repo.delete_title:
   en: "Delete this branch?"
   zh-TW: "要刪除這個分支嗎？"
@@ -233,6 +305,12 @@ repo.delete_title:
   uk: "Видалити цю гілку?"
   sk: "Odstrániť túto vetvu?"
   cs: "Odstranit tuto větev?"
+  pt-PT: Eliminar este branch?
+  tr: Bu branch silinsin mi?
+  hu: Törli ezt a branchet?
+  da: Vil du slette denne branch?
+  el: Διαγραφή αυτού του κλάδου;
+  sv: Vill du ta bort den här branchen?
 repo.deleted:
   en: "Deleted the branch “%{name}”"
   zh-TW: "已刪除分支「%{name}」"
@@ -251,6 +329,12 @@ repo.deleted:
   uk: "Гілку «%{name}» видалено"
   sk: "Vetva „%{name}“ bola odstránená"
   cs: "Větev „%{name}“ byla odstraněna"
+  pt-PT: O branch “%{name}” foi eliminado
+  tr: "“%{name}” branch'i silindi"
+  hu: "Branch törölve: „%{name}”"
+  da: "Slettede branchen \"%{name}\""
+  el: Ο κλάδος «%{name}» διαγράφηκε
+  sv: Tog bort branchen ”%{name}”
 repo.pull:
   en: "Pull"
   zh-TW: "拉取"
@@ -269,6 +353,12 @@ repo.pull:
   uk: "Отримати"
   sk: "Stiahnuť"
   cs: "Stáhnout"
+  pt-PT: Pull
+  tr: Pull
+  hu: Pull
+  da: Pull
+  el: Pull
+  sv: Pull
 repo.push:
   en: "Push"
   zh-TW: "推送"
@@ -287,6 +377,12 @@ repo.push:
   uk: "Надіслати"
   sk: "Odoslať"
   cs: "Odeslat"
+  pt-PT: Push
+  tr: Push
+  hu: Push
+  da: Push
+  el: Push
+  sv: Push
 repo.sync:
   en: "Sync"
   zh-TW: "同步"
@@ -305,6 +401,12 @@ repo.sync:
   uk: "Синхронізувати"
   sk: "Synchronizovať"
   cs: "Synchronizovat"
+  pt-PT: Sincronizar
+  tr: Eşitle
+  hu: Szinkronizálás
+  da: Synkroniser
+  el: Συγχρονισμός
+  sv: Synkronisera
 repo.stop:
   en: "Stop"
   zh-TW: "停止"
@@ -323,6 +425,12 @@ repo.stop:
   uk: "Зупинити"
   sk: "Zastaviť"
   cs: "Zastavit"
+  pt-PT: Parar
+  tr: Durdur
+  hu: Leállítás
+  da: Stop
+  el: Διακοπή
+  sv: Stoppa
 repo.checking:
   en: "Checking…"
   zh-TW: "正在檢查…"
@@ -341,6 +449,12 @@ repo.checking:
   uk: "Перевірка…"
   sk: "Kontroluje sa…"
   cs: "Kontroluje se…"
+  pt-PT: A verificar…
+  tr: Denetleniyor…
+  hu: Ellenőrzés…
+  da: Kontrollerer…
+  el: Έλεγχος…
+  sv: Söker…
 repo.pulling:
   en: "Pulling…"
   zh-TW: "正在拉取…"
@@ -359,6 +473,12 @@ repo.pulling:
   uk: "Отримання…"
   sk: "Sťahuje sa…"
   cs: "Stahuje se…"
+  pt-PT: A fazer pull…
+  tr: Pull ediliyor…
+  hu: Pull folyamatban…
+  da: Kører pull…
+  el: Γίνεται pull…
+  sv: Pullar…
 repo.pushing:
   en: "Pushing…"
   zh-TW: "正在推送…"
@@ -377,6 +497,12 @@ repo.pushing:
   uk: "Надсилання…"
   sk: "Odosiela sa…"
   cs: "Odesílá se…"
+  pt-PT: A fazer push…
+  tr: Push ediliyor…
+  hu: Push folyamatban…
+  da: Kører push…
+  el: Γίνεται push…
+  sv: Pushar…
 repo.syncing:
   en: "Syncing…"
   zh-TW: "正在同步…"
@@ -395,6 +521,12 @@ repo.syncing:
   uk: "Синхронізація…"
   sk: "Synchronizuje sa…"
   cs: "Synchronizuje se…"
+  pt-PT: A sincronizar…
+  tr: Eşitleniyor…
+  hu: Szinkronizálás…
+  da: Synkroniserer…
+  el: Συγχρονισμός…
+  sv: Synkroniserar…
 repo.switching:
   en: "Switching…"
   zh-TW: "正在切換…"
@@ -413,6 +545,12 @@ repo.switching:
   uk: "Перемикання…"
   sk: "Prepína sa…"
   cs: "Přepíná se…"
+  pt-PT: A mudar…
+  tr: Geçiliyor…
+  hu: Váltás…
+  da: Skifter…
+  el: Εναλλαγή…
+  sv: Byter…
 repo.deleting:
   en: "Deleting…"
   zh-TW: "正在刪除…"
@@ -431,6 +569,12 @@ repo.deleting:
   uk: "Видалення…"
   sk: "Odstraňuje sa…"
   cs: "Odstraňuje se…"
+  pt-PT: A eliminar…
+  tr: Siliniyor…
+  hu: Törlés…
+  da: Sletter…
+  el: Διαγραφή…
+  sv: Tar bort…
 repo.stopping:
   en: "Stopping…"
   zh-TW: "正在停止…"
@@ -449,6 +593,12 @@ repo.stopping:
   uk: "Зупинення…"
   sk: "Zastavuje sa…"
   cs: "Zastavuje se…"
+  pt-PT: A parar…
+  tr: Durduruluyor…
+  hu: Leállítás…
+  da: Stopper…
+  el: Διακοπή…
+  sv: Stoppar…
 repo.pulled_one:
   en: "Pulled %{count} commit"
   zh-TW: "已拉取 %{count} 個提交"
@@ -467,6 +617,12 @@ repo.pulled_one:
   uk: "Отримано комітів: %{count}"
   sk: "Stiahnuté commity: %{count}"
   cs: "Stažené commity: %{count}"
+  pt-PT: "Pull concluído: %{count} commit"
+  tr: "%{count} commit pull edildi"
+  hu: "Pull: %{count} commit"
+  da: Pullede %{count} commit
+  el: Έγινε pull σε %{count} commit
+  sv: Pullade %{count} commit
 repo.pulled_other:
   en: "Pulled %{count} commits"
   zh-TW: "已拉取 %{count} 個提交"
@@ -485,6 +641,12 @@ repo.pulled_other:
   uk: "Отримано комітів: %{count}"
   sk: "Stiahnuté commity: %{count}"
   cs: "Stažené commity: %{count}"
+  pt-PT: "Pull concluído: %{count} commits"
+  tr: "%{count} commit pull edildi"
+  hu: "Pull: %{count} commit"
+  da: Pullede %{count} commits
+  el: Έγινε pull σε %{count} commit
+  sv: Pullade %{count} commits
 repo.pushed_one:
   en: "Pushed %{count} commit"
   zh-TW: "已推送 %{count} 個提交"
@@ -503,6 +665,12 @@ repo.pushed_one:
   uk: "Надіслано комітів: %{count}"
   sk: "Odoslané commity: %{count}"
   cs: "Odeslané commity: %{count}"
+  pt-PT: "Push concluído: %{count} commit"
+  tr: "%{count} commit push edildi"
+  hu: "Push: %{count} commit"
+  da: Pushede %{count} commit
+  el: Έγινε push σε %{count} commit
+  sv: Pushade %{count} commit
 repo.pushed_other:
   en: "Pushed %{count} commits"
   zh-TW: "已推送 %{count} 個提交"
@@ -521,6 +689,12 @@ repo.pushed_other:
   uk: "Надіслано комітів: %{count}"
   sk: "Odoslané commity: %{count}"
   cs: "Odeslané commity: %{count}"
+  pt-PT: "Push concluído: %{count} commits"
+  tr: "%{count} commit push edildi"
+  hu: "Push: %{count} commit"
+  da: Pushede %{count} commits
+  el: Έγινε push σε %{count} commit
+  sv: Pushade %{count} commits
 repo.up_to_date:
   en: "Everything is up to date"
   zh-TW: "已經是最新的了"
@@ -539,6 +713,12 @@ repo.up_to_date:
   uk: "Усе вже актуальне"
   sk: "Všetko je aktuálne"
   cs: "Vše je aktuální"
+  pt-PT: Está tudo atualizado
+  tr: Her şey güncel
+  hu: Minden naprakész
+  da: Alt er opdateret
+  el: Όλα είναι ενημερωμένα
+  sv: Allt är uppdaterat
 repo.sign_in:
   en: "Git needs a sign-in to %{name}"
   zh-TW: "Git 需要登入 %{name}"
@@ -557,6 +737,12 @@ repo.sign_in:
   uk: "Git потребує входу на %{name}"
   sk: "Git potrebuje prihlásenie na %{name}"
   cs: "Git potřebuje přihlášení k %{name}"
+  pt-PT: O Git precisa que inicie sessão em %{name}
+  tr: Git, %{name} için oturum açılmasını istiyor
+  hu: "A Git bejelentkezést kér ehhez: %{name}"
+  da: Git kræver, at du logger på %{name}
+  el: Το Git χρειάζεται σύνδεση στο %{name}
+  sv: Git kräver inloggning till %{name}
 repo.password_or_token:
   en: "Password or token"
   zh-TW: "密碼或權杖"
@@ -575,3 +761,9 @@ repo.password_or_token:
   uk: "Пароль або токен"
   sk: "Heslo alebo token"
   cs: "Heslo nebo token"
+  pt-PT: Palavra-passe ou token
+  tr: Parola veya belirteç
+  hu: Jelszó vagy token
+  da: Adgangskode eller token
+  el: Κωδικός πρόσβασης ή token
+  sv: Lösenord eller token

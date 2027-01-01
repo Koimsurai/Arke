@@ -24,6 +24,12 @@ place.profile:
   uk: Папка користувача
   sk: Používateľský priečinok
   cs: Uživatelská složka
+  pt-PT: Pasta do utilizador
+  tr: Kullanıcı klasörü
+  hu: Felhasználói mappa
+  da: Brugermappe
+  el: Φάκελος χρήστη
+  sv: Användarmapp
 place.desktop:
   en: Desktop
   zh-TW: 桌面
@@ -42,6 +48,12 @@ place.desktop:
   uk: Робочий стіл
   sk: Pracovná plocha
   cs: Plocha
+  pt-PT: Ambiente de trabalho
+  tr: Masaüstü
+  hu: Asztal
+  da: Skrivebord
+  el: Επιφάνεια εργασίας
+  sv: Skrivbord
 place.downloads:
   en: Downloads
   zh-TW: 下載
@@ -60,6 +72,12 @@ place.downloads:
   uk: Завантаження
   sk: Stiahnuté súbory
   cs: Stažené soubory
+  pt-PT: Transferências
+  tr: İndirilenler
+  hu: Letöltések
+  da: Overførsler
+  el: Λήψεις
+  sv: Hämtade filer
 place.documents:
   en: Documents
   zh-TW: 文件
@@ -78,6 +96,12 @@ place.documents:
   uk: Документи
   sk: Dokumenty
   cs: Dokumenty
+  pt-PT: Documentos
+  tr: Belgeler
+  hu: Dokumentumok
+  da: Dokumenter
+  el: Έγγραφα
+  sv: Dokument
 place.pictures:
   en: Pictures
   zh-TW: 圖片
@@ -96,6 +120,12 @@ place.pictures:
   uk: Зображення
   sk: Obrázky
   cs: Obrázky
+  pt-PT: Imagens
+  tr: Resimler
+  hu: Képek
+  da: Billeder
+  el: Εικόνες
+  sv: Bilder
 place.music:
   en: Music
   zh-TW: 音樂
@@ -114,6 +144,12 @@ place.music:
   uk: Музика
   sk: Hudba
   cs: Hudba
+  pt-PT: Música
+  tr: Müzik
+  hu: Zene
+  da: Musik
+  el: Μουσική
+  sv: Musik
 place.videos:
   en: Videos
   zh-TW: 影片
@@ -132,6 +168,12 @@ place.videos:
   uk: Відео
   sk: Videá
   cs: Videa
+  pt-PT: Vídeos
+  tr: Videolar
+  hu: Videók
+  da: Videoer
+  el: Βίντεο
+  sv: Videor
 # ─── Top bar
 nav.back:
   en: Back
@@ -151,6 +193,12 @@ nav.back:
   uk: Назад
   sk: Späť
   cs: Zpět
+  pt-PT: Retroceder
+  tr: Geri
+  hu: Vissza
+  da: Tilbage
+  el: Πίσω
+  sv: Bakåt
 nav.forward:
   en: Forward
   zh-TW: 前進
@@ -169,6 +217,12 @@ nav.forward:
   uk: Вперед
   sk: Dopredu
   cs: Vpřed
+  pt-PT: Avançar
+  tr: İleri
+  hu: Előre
+  da: Frem
+  el: Εμπρός
+  sv: Framåt
 nav.back_to:
   en: "Back to %{folder}"
   zh-TW: "返回「%{folder}」"
@@ -187,6 +241,12 @@ nav.back_to:
   uk: Назад до «%{folder}»
   sk: "Späť do: „%{folder}“"
   cs: Zpět do složky „%{folder}“
+  pt-PT: Retroceder para %{folder}
+  tr: "Geri: %{folder}"
+  hu: "Vissza ide: %{folder}"
+  da: Tilbage til %{folder}
+  el: Πίσω σε «%{folder}»
+  sv: Tillbaka till %{folder}
 nav.forward_to:
   en: "Forward to %{folder}"
   zh-TW: "前進到「%{folder}」"
@@ -205,6 +265,12 @@ nav.forward_to:
   uk: Вперед до «%{folder}»
   sk: "Dopredu do: „%{folder}“"
   cs: Vpřed do složky „%{folder}“
+  pt-PT: Avançar para %{folder}
+  tr: "İleri: %{folder}"
+  hu: "Előre ide: %{folder}"
+  da: Frem til %{folder}
+  el: Εμπρός σε «%{folder}»
+  sv: Framåt till %{folder}
 nav.up:
   en: Up
   zh-TW: 上一層
@@ -223,6 +289,12 @@ nav.up:
   pl: W górę
   sk: Nahor
   cs: Nahoru
+  pt-PT: Para cima
+  tr: Yukarı
+  hu: Fel
+  da: Op
+  el: Επάνω
+  sv: Upp
 nav.refresh:
   en: Refresh
   zh-TW: 重新整理
@@ -241,6 +313,12 @@ nav.refresh:
   uk: Оновити
   sk: Obnoviť
   cs: Aktualizovat
+  pt-PT: Atualizar
+  tr: Yenile
+  hu: Frissítés
+  da: Opdater
+  el: Ανανέωση
+  sv: Uppdatera
 path.placeholder:
   en: Type a path, e.g. C:\Windows or %USERPROFILE%
   zh-TW: 輸入路徑，例如 C:\Windows 或 %USERPROFILE%
@@ -259,6 +337,12 @@ path.placeholder:
   uk: "Введіть шлях, наприклад C:\\Windows або %USERPROFILE%"
   sk: "Zadajte cestu, napr. C:\\Windows alebo %USERPROFILE%"
   cs: "Zadejte cestu, např. C:\\Windows nebo %USERPROFILE%"
+  pt-PT: "Escreva um caminho, p. ex. C:\\Windows ou %USERPROFILE%"
+  tr: "Bir yol yazın, ör. C:\\Windows veya %USERPROFILE%"
+  hu: "Írjon be egy elérési utat, pl. C:\\Windows vagy %USERPROFILE%"
+  da: "Skriv en sti, f.eks. C:\\Windows eller %USERPROFILE%"
+  el: "Πληκτρολογήστε διαδρομή, π.χ. C:\\Windows ή %USERPROFILE%"
+  sv: "Skriv en sökväg, t.ex. C:\\Windows eller %USERPROFILE%"
 filter.placeholder:
   en: Search
   zh-TW: 搜尋
@@ -277,6 +361,12 @@ filter.placeholder:
   uk: Пошук
   sk: Hľadať
   cs: Hledat
+  pt-PT: Pesquisar
+  tr: Ara
+  hu: Keresés
+  da: Søg
+  el: Αναζήτηση
+  sv: Sök
 filter.placeholder_in:
   en: "Search %{folder}"
   zh-TW: "搜尋「%{folder}」"
@@ -295,6 +385,12 @@ filter.placeholder_in:
   uk: Пошук у «%{folder}»
   sk: "Hľadať v: „%{folder}“"
   cs: "Hledat v: „%{folder}“"
+  pt-PT: Pesquisar em %{folder}
+  tr: "Şurada ara: %{folder}"
+  hu: "Keresés itt: %{folder}"
+  da: Søg i %{folder}
+  el: Αναζήτηση σε %{folder}
+  sv: Sök i %{folder}
 filter.chip_tip:
   en: Show this filter in the search box
   zh-TW: 在搜尋框中顯示這個篩選
@@ -313,6 +409,12 @@ filter.chip_tip:
   uk: Показувати цей фільтр у полі пошуку
   sk: Zobraziť tento filter vo vyhľadávacom poli
   cs: Zobrazit tento filtr ve vyhledávacím poli
+  pt-PT: Mostrar este filtro na caixa de pesquisa
+  tr: Bu filtreyi arama kutusunda göster
+  hu: Szűrő megjelenítése a keresőmezőben
+  da: Vis dette filter i søgefeltet
+  el: Εμφάνιση αυτού του φίλτρου στο πλαίσιο αναζήτησης
+  sv: Visa det här filtret i sökrutan
 filter.search_placeholder:
   en: Search subfolders
   zh-TW: 搜尋子資料夾
@@ -331,6 +433,12 @@ filter.search_placeholder:
   uk: Пошук у вкладених папках
   sk: Hľadať v podpriečinkoch
   cs: Hledat v podsložkách
+  pt-PT: Pesquisar nas subpastas
+  tr: Alt klasörlerde ara
+  hu: Keresés az almappákban
+  da: Søg i undermapper
+  el: Αναζήτηση σε υποφακέλους
+  sv: Sök i undermappar
 filter.search_in_placeholder:
   en: "Search subfolders of %{name}"
   zh-TW: "搜尋「%{name}」的子資料夾"
@@ -349,6 +457,12 @@ filter.search_in_placeholder:
   uk: Пошук у вкладених папках «%{name}»
   sk: "Hľadať v podpriečinkoch: „%{name}“"
   cs: "Hledat v podsložkách: „%{name}“"
+  pt-PT: Pesquisar nas subpastas de %{name}
+  tr: "Şunun alt klasörlerinde ara: %{name}"
+  hu: "Keresés ennek almappáiban: %{name}"
+  da: Søg i undermapper til %{name}
+  el: Αναζήτηση στους υποφακέλους του φακέλου %{name}
+  sv: Sök i undermappar till %{name}
 filter.computer_placeholder:
   en: Search this PC
   zh-TW: 搜尋整台電腦
@@ -367,6 +481,12 @@ filter.computer_placeholder:
   uk: Пошук на цьому ПК
   sk: Hľadať v tomto počítači
   cs: Hledat v tomto počítači
+  pt-PT: Pesquisar neste PC
+  tr: Bu bilgisayarda ara
+  hu: Keresés ezen a gépen
+  da: Søg på denne pc
+  el: Αναζήτηση στον υπολογιστή
+  sv: Sök på den här datorn
 search.results_in:
   en: "Search results in %{place}"
   zh-TW: "「%{place}」的搜尋結果"
@@ -385,6 +505,12 @@ search.results_in:
   uk: Результати пошуку в «%{place}»
   sk: "Výsledky vyhľadávania v: „%{place}“"
   cs: "Výsledky hledání v: „%{place}“"
+  pt-PT: Resultados da pesquisa em %{place}
+  tr: "Arama sonuçları: %{place}"
+  hu: "Keresési eredmények itt: %{place}"
+  da: Søgeresultater i %{place}
+  el: Αποτελέσματα αναζήτησης σε %{place}
+  sv: Sökresultat i %{place}
 scope.here:
   en: This folder
   zh-TW: 這個資料夾
@@ -403,6 +529,12 @@ scope.here:
   uk: Ця папка
   sk: Tento priečinok
   cs: Tato složka
+  pt-PT: Esta pasta
+  tr: Bu klasör
+  hu: Ez a mappa
+  da: Denne mappe
+  el: Αυτός ο φάκελος
+  sv: Den här mappen
 scope.subfolders:
   en: Subfolders
   zh-TW: 含子資料夾
@@ -421,6 +553,12 @@ scope.subfolders:
   uk: З вкладеними папками
   sk: Podpriečinky
   cs: Podsložky
+  pt-PT: Subpastas
+  tr: Alt klasörler
+  hu: Almappák
+  da: Undermapper
+  el: Υποφάκελοι
+  sv: Undermappar
 scope.computer:
   en: This PC
   zh-TW: 整台電腦
@@ -439,6 +577,12 @@ scope.computer:
   uk: Цей ПК
   sk: Tento počítač
   cs: Tento počítač
+  pt-PT: Este PC
+  tr: Bu bilgisayar
+  hu: Ez a gép
+  da: Denne pc
+  el: Αυτός ο υπολογιστής
+  sv: Den här datorn
 scope.here_hint:
   en: Filters as you type
   zh-TW: 邊打邊篩選
@@ -457,6 +601,12 @@ scope.here_hint:
   uk: Фільтрує під час введення
   sk: Filtruje počas písania
   cs: Filtruje při psaní
+  pt-PT: Filtra enquanto escreve
+  tr: Siz yazdıkça filtreler
+  hu: Gépelés közben szűr
+  da: Filtrerer, mens du skriver
+  el: Φιλτράρει καθώς πληκτρολογείτε
+  sv: Filtrerar medan du skriver
 scope.subfolders_hint:
   en: This folder and everything under it
   zh-TW: 這個資料夾與底下所有資料夾
@@ -475,6 +625,12 @@ scope.subfolders_hint:
   uk: Ця папка й увесь її вміст
   sk: Tento priečinok a všetko v ňom
   cs: Tato složka a vše v ní
+  pt-PT: Esta pasta e tudo o que contém
+  tr: Bu klasör ve altındaki her şey
+  hu: Ez a mappa és minden, ami benne van
+  da: Denne mappe og alt under den
+  el: Αυτός ο φάκελος και όλα τα περιεχόμενά του
+  sv: Den här mappen och allt i den
 scope.search_in_hint:
   en: "%{name} and everything under it"
   zh-TW: "%{name} 與底下所有資料夾"
@@ -493,6 +649,12 @@ scope.search_in_hint:
   uk: "%{name} і весь вміст"
   sk: "„%{name}“ a všetko v ňom"
   cs: "„%{name}“ a vše v ní"
+  pt-PT: "%{name} e tudo o que contém"
+  tr: "%{name} ve altındaki her şey"
+  hu: "%{name} és minden, ami benne van"
+  da: "%{name} og alt derunder"
+  el: "%{name} και όλα τα περιεχόμενά του"
+  sv: "%{name} och allt i den mappen"
 scope.chip_tip:
   en: Search options (Alt+↓)
   zh-TW: 搜尋選項（Alt+↓）
@@ -511,6 +673,12 @@ scope.chip_tip:
   uk: Параметри пошуку (Alt+↓)
   sk: Možnosti vyhľadávania (Alt+↓)
   cs: Možnosti hledání (Alt+↓)
+  pt-PT: Opções de pesquisa (Alt+↓)
+  tr: Arama seçenekleri (Alt+↓)
+  hu: Keresési beállítások (Alt+↓)
+  da: Søgeindstillinger (Alt+↓)
+  el: Επιλογές αναζήτησης (Alt+↓)
+  sv: Sökalternativ (Alt+↓)
 scope.open_hint:
   en: Alt+↓ for options
   zh-TW: 按 Alt+↓ 調整選項
@@ -529,6 +697,12 @@ scope.open_hint:
   uk: Alt+↓ — параметри
   sk: Alt+↓ – možnosti
   cs: Alt+↓ pro možnosti
+  pt-PT: Alt+↓ para ver opções
+  tr: Seçenekler için Alt+↓
+  hu: "Beállítások: Alt+↓"
+  da: Alt+↓ for indstillinger
+  el: Alt+↓ για επιλογές
+  sv: Alt+↓ för alternativ
 scope.keys_hint:
   en: "Arrows to move · Enter to choose · Esc to close"
   zh-TW: "方向鍵移動 · Enter 選擇 · Esc 關閉"
@@ -547,6 +721,12 @@ scope.keys_hint:
   uk: Стрілки — переміщення · Enter — вибір · Esc — закрити
   sk: "Šípky: pohyb · Enter: vybrať · Esc: zavrieť"
   cs: "Šipky: pohyb · Enter: výběr · Esc: zavřít"
+  pt-PT: Setas para mover · Enter para escolher · Esc para fechar
+  tr: "Oklar: gezin · Enter: seç · Esc: kapat"
+  hu: "Nyilak: mozgás · Enter: választás · Esc: bezárás"
+  da: Piletaster for at flytte · Enter for at vælge · Esc for at lukke
+  el: Βέλη για μετακίνηση · Enter για επιλογή · Esc για κλείσιμο
+  sv: Pilarna flyttar · Enter väljer · Esc stänger
 scope.section:
   en: Search in
   zh-TW: 搜尋範圍
@@ -565,6 +745,12 @@ scope.section:
   uk: Де шукати
   sk: Hľadať v
   cs: Hledat v
+  pt-PT: Pesquisar em
+  tr: Arama yeri
+  hu: Keresés helye
+  da: Søg i
+  el: Αναζήτηση σε
+  sv: Sök i
 search.panel:
   en: Search options
   zh-TW: 搜尋選項
@@ -583,6 +769,12 @@ search.panel:
   uk: Параметри пошуку
   sk: Možnosti vyhľadávania
   cs: Možnosti hledání
+  pt-PT: Opções de pesquisa
+  tr: Arama seçenekleri
+  hu: Keresési beállítások
+  da: Søgeindstillinger
+  el: Επιλογές αναζήτησης
+  sv: Sökalternativ
 search.in_place:
   en: "Search in %{place}"
   zh-TW: "在「%{place}」中搜尋"
@@ -601,6 +793,12 @@ search.in_place:
   uk: Пошук у «%{place}»
   sk: "Hľadať v: „%{place}“"
   cs: "Hledat v: „%{place}“"
+  pt-PT: Pesquisar em %{place}
+  tr: "Şurada ara: %{place}"
+  hu: "Keresés itt: %{place}"
+  da: Søg i %{place}
+  el: Αναζήτηση σε %{place}
+  sv: Sök i %{place}
 search.close_to_path:
   en: Clear the search and show the path
   zh-TW: 清除搜尋並顯示路徑
@@ -619,6 +817,12 @@ search.close_to_path:
   uk: Очистити пошук і показати шлях
   sk: Vymazať vyhľadávanie a zobraziť cestu
   cs: Vymazat hledání a zobrazit cestu
+  pt-PT: Limpar a pesquisa e mostrar o caminho
+  tr: Aramayı temizle ve yolu göster
+  hu: Keresés törlése és az elérési út megjelenítése
+  da: Ryd søgningen, og vis stien
+  el: Απαλοιφή της αναζήτησης και εμφάνιση της διαδρομής
+  sv: Rensa sökningen och visa sökvägen
 scope.computer_off:
   en: Searching this PC is off
   zh-TW: 還沒開啟搜尋整台電腦
@@ -637,6 +841,12 @@ scope.computer_off:
   uk: Пошук на цьому ПК вимкнено
   sk: Vyhľadávanie v tomto počítači je vypnuté
   cs: Hledání v tomto počítači je vypnuto
+  pt-PT: A pesquisa neste PC está desativada
+  tr: Bu bilgisayarda arama kapalı
+  hu: A keresés ezen a gépen ki van kapcsolva
+  da: Søgning på denne pc er slået fra
+  el: Η αναζήτηση σε αυτόν τον υπολογιστή είναι απενεργοποιημένη
+  sv: Sökning på den här datorn är av
 scope.enable:
   en: Turn on
   zh-TW: 開啟
@@ -655,6 +865,12 @@ scope.enable:
   uk: Увімкнути
   sk: Zapnúť
   cs: Zapnout
+  pt-PT: Ativar
+  tr: Aç
+  hu: Bekapcsolás
+  da: Slå til
+  el: Ενεργοποίηση
+  sv: Aktivera
 scope.computer_prompt:
   en: Type a name to search this PC
   zh-TW: 輸入名稱搜尋整台電腦
@@ -673,6 +889,12 @@ scope.computer_prompt:
   uk: Введіть ім’я для пошуку на цьому ПК
   sk: Zadajte názov na vyhľadávanie v tomto počítači
   cs: Zadejte název pro hledání v tomto počítači
+  pt-PT: Escreva um nome para pesquisar neste PC
+  tr: Bu bilgisayarda aramak için bir ad yazın
+  hu: Írjon be egy nevet a gépen való kereséshez
+  da: Skriv et navn for at søge på denne pc
+  el: Πληκτρολογήστε όνομα για αναζήτηση σε αυτόν τον υπολογιστή
+  sv: Skriv ett namn för att söka på den här datorn
 scope.results_incomplete:
   en: results may be incomplete while indexing
   zh-TW: 索引建立中，結果可能不完整
@@ -691,6 +913,12 @@ scope.results_incomplete:
   uk: під час індексування результати можуть бути неповними
   sk: výsledky môžu byť počas indexovania neúplné
   cs: výsledky mohou být při indexování neúplné
+  pt-PT: os resultados podem estar incompletos durante a indexação
+  tr: dizin oluşturulurken sonuçlar eksik olabilir
+  hu: indexelés közben az eredmények hiányosak lehetnek
+  da: resultaterne kan være ufuldstændige under indeksering
+  el: τα αποτελέσματα μπορεί να είναι ελλιπή κατά τη δημιουργία ευρετηρίου
+  sv: resultaten kan vara ofullständiga under indexeringen
 scope.building_hint:
   en: "Results appear once the index is ready"
   zh-TW: "索引建好後就會顯示結果"
@@ -709,6 +937,12 @@ scope.building_hint:
   uk: Результати з’являться, коли індекс буде готовий
   sk: Výsledky sa zobrazia, keď bude index pripravený
   cs: Výsledky se zobrazí, jakmile bude index připraven
+  pt-PT: Os resultados aparecem quando o índice estiver pronto
+  tr: Dizin hazır olunca sonuçlar görünür
+  hu: Az eredmények az index elkészülte után jelennek meg
+  da: Resultaterne vises, når indekset er klart
+  el: Τα αποτελέσματα εμφανίζονται μόλις είναι έτοιμο το ευρετήριο
+  sv: Resultat visas när indexet är klart
 scope.widen_subfolders:
   en: Search subfolders
   zh-TW: "搜尋子資料夾"
@@ -727,6 +961,12 @@ scope.widen_subfolders:
   uk: Шукати у вкладених папках
   sk: Hľadať v podpriečinkoch
   cs: Hledat v podsložkách
+  pt-PT: Pesquisar nas subpastas
+  tr: Alt klasörlerde ara
+  hu: Keresés az almappákban
+  da: Søg i undermapper
+  el: Αναζήτηση σε υποφακέλους
+  sv: Sök i undermappar
 scope.top_hits:
   en: Top %{count} matches
   zh-TW: 最符合的 %{count} 個
@@ -745,6 +985,12 @@ scope.top_hits:
   uk: "Найкращі збіги: %{count}"
   sk: "Najlepšie zhody: %{count}"
   cs: "Nejlepší shody: %{count}"
+  pt-PT: "%{count} melhores resultados"
+  tr: En iyi %{count} eşleşme
+  hu: A legjobb %{count} találat
+  da: De %{count} bedste match
+  el: Οι %{count} καλύτερες αντιστοιχίες
+  sv: De %{count} bästa träffarna
 scope.widen_computer:
   en: Search this PC
   zh-TW: 搜尋整台電腦
@@ -763,6 +1009,12 @@ scope.widen_computer:
   uk: Шукати на цьому ПК
   sk: Hľadať v tomto počítači
   cs: Hledat v tomto počítači
+  pt-PT: Pesquisar neste PC
+  tr: Bu bilgisayarda ara
+  hu: Keresés ezen a gépen
+  da: Søg på denne pc
+  el: Αναζήτηση στον υπολογιστή
+  sv: Sök på den här datorn
 scope.search_here:
   en: Search this folder
   zh-TW: 搜尋這個資料夾
@@ -781,6 +1033,12 @@ scope.search_here:
   uk: Шукати в цій папці
   sk: Hľadať v tomto priečinku
   cs: Hledat v této složce
+  pt-PT: Pesquisar nesta pasta
+  tr: Bu klasörde ara
+  hu: Keresés ebben a mappában
+  da: Søg i denne mappe
+  el: Αναζήτηση σε αυτόν τον φάκελο
+  sv: Sök i den här mappen
 scope.contents_unavailable:
   en: This PC can't search inside files
   zh-TW: 整台電腦無法搜尋檔案內容
@@ -799,6 +1057,12 @@ scope.contents_unavailable:
   uk: На цьому ПК не можна шукати вміст файлів
   sk: Tento počítač nevie prehľadávať obsah súborov
   cs: Tento počítač neumí hledat uvnitř souborů
+  pt-PT: Este PC não pesquisa dentro de ficheiros
+  tr: Bu bilgisayarda dosyaların içinde arama yapılamaz
+  hu: Az egész gépen nem lehet a fájlok tartalmában keresni
+  da: Denne pc kan ikke søge i filers indhold
+  el: Το «Αυτός ο υπολογιστής» δεν μπορεί να ψάξει μέσα σε αρχεία
+  sv: Den här datorn kan inte söka inuti filer
 scope.contents_unavailable_hint:
   en: "The index only knows names. Search this folder or its subfolders to look inside files."
   zh-TW: "索引只有檔名。要搜尋檔案內容，請改搜這個資料夾或含子資料夾。"
@@ -817,6 +1081,12 @@ scope.contents_unavailable_hint:
   uk: Індекс містить лише імена. Щоб шукати вміст файлів, шукайте в цій папці або в її вкладених папках.
   sk: Index pozná iba názvy. Ak chcete hľadať v obsahu súborov, prehľadajte tento priečinok alebo jeho podpriečinky.
   cs: Index zná pouze názvy. Chcete-li hledat uvnitř souborů, prohledejte tuto složku nebo její podsložky.
+  pt-PT: O índice só conhece nomes. Pesquise nesta pasta ou nas subpastas para procurar dentro dos ficheiros.
+  tr: Dizin yalnızca adları bilir. Dosyaların içine bakmak için bu klasörde veya alt klasörlerinde arayın.
+  hu: Az index csak a neveket ismeri. A fájlok tartalmában való kereséshez keressen ebben a mappában vagy az almappáiban.
+  da: Indekset kender kun navne. Søg i denne mappe eller dens undermapper for at søge i filernes indhold.
+  el: Το ευρετήριο γνωρίζει μόνο ονόματα. Αναζητήστε σε αυτόν τον φάκελο ή στους υποφακέλους του για να ψάξετε μέσα στα αρχεία.
+  sv: Indexet känner bara till namn. Sök i den här mappen eller dess undermappar för att söka inuti filer.
 filter.type:
   en: Type
   zh-TW: 類型
@@ -835,6 +1105,12 @@ filter.type:
   uk: Тип
   sk: Typ
   cs: Typ
+  pt-PT: Tipo
+  tr: Tür
+  hu: Típus
+  da: Type
+  el: Τύπος
+  sv: Typ
 filter.size:
   en: Size
   zh-TW: 大小
@@ -853,6 +1129,12 @@ filter.size:
   uk: Розмір
   sk: Veľkosť
   cs: Velikost
+  pt-PT: Tamanho
+  tr: Boyut
+  hu: Méret
+  da: Størrelse
+  el: Μέγεθος
+  sv: Storlek
 filter.date:
   en: Date modified
   zh-TW: 修改日期
@@ -871,6 +1153,12 @@ filter.date:
   uk: Дата змінення
   sk: Dátum úpravy
   cs: Datum změny
+  pt-PT: Data de modificação
+  tr: Değiştirme tarihi
+  hu: Módosítás dátuma
+  da: Ændringsdato
+  el: Ημερομηνία τροποποίησης
+  sv: Senast ändrad
 filter.contents:
   en: Contents
   zh-TW: 內容
@@ -889,6 +1177,12 @@ filter.contents:
   uk: Вміст
   sk: Obsah
   cs: Obsah
+  pt-PT: Conteúdo
+  tr: İçerik
+  hu: Tartalom
+  da: Indhold
+  el: Περιεχόμενα
+  sv: Innehåll
 filter.contents_tip:
   en: Search in file contents
   zh-TW: 搜尋檔案內容
@@ -907,6 +1201,12 @@ filter.contents_tip:
   uk: Шукати у вмісті файлів
   sk: Hľadať v obsahu súborov
   cs: Hledat v obsahu souborů
+  pt-PT: Pesquisar no conteúdo dos ficheiros
+  tr: Dosya içeriklerinde ara
+  hu: Keresés a fájlok tartalmában
+  da: Søg i filindhold
+  el: Αναζήτηση στα περιεχόμενα των αρχείων
+  sv: Sök i filernas innehåll
 filter.contents_unavailable:
   en: "Not available for This PC: the index only knows names"
   zh-TW: "整台電腦無法使用：索引只有檔名"
@@ -925,6 +1225,12 @@ filter.contents_unavailable:
   uk: "Недоступно для цього ПК: індекс містить лише імена"
   sk: "Nedostupné pre tento počítač: index pozná iba názvy"
   cs: "Pro tento počítač není k dispozici: index zná pouze názvy"
+  pt-PT: "Não disponível para Este PC: o índice só conhece nomes"
+  tr: "Bu bilgisayar için kullanılamaz: dizin yalnızca adları bilir"
+  hu: "Az egész gépre nem érhető el: az index csak a neveket ismeri"
+  da: "Ikke tilgængelig for Denne pc: Indekset kender kun navne"
+  el: "Δεν διατίθεται για «Αυτός ο υπολογιστής»: το ευρετήριο γνωρίζει μόνο ονόματα"
+  sv: "Inte tillgängligt för Den här datorn: indexet känner bara till namn"
 filter.contents_remote:
   en: "Not available on servers: every file would be downloaded"
   zh-TW: "伺服器上無法使用：每個檔案都得先下載"
@@ -943,6 +1249,12 @@ filter.contents_remote:
   uk: "Недоступно на серверах: довелося б завантажити кожен файл"
   sk: "Nedostupné na serveroch: bolo by treba stiahnuť každý súbor"
   cs: "Na serverech není k dispozici: bylo by nutné stáhnout každý soubor"
+  pt-PT: "Não disponível em servidores: todos os ficheiros seriam transferidos"
+  tr: "Sunucularda kullanılamaz: her dosyanın indirilmesi gerekirdi"
+  hu: "Kiszolgálókon nem érhető el: minden fájlt le kellene tölteni"
+  da: "Ikke tilgængelig på servere: Alle filer ville blive downloadet"
+  el: "Δεν διατίθεται σε διακομιστές: θα γινόταν λήψη κάθε αρχείου"
+  sv: "Inte tillgängligt på servrar: varje fil skulle behöva hämtas"
 filter.remove:
   en: Remove filter
   zh-TW: 移除篩選
@@ -961,6 +1273,12 @@ filter.remove:
   uk: Вилучити фільтр
   sk: Odstrániť filter
   cs: Odebrat filtr
+  pt-PT: Remover filtro
+  tr: Filtreyi kaldır
+  hu: Szűrő eltávolítása
+  da: Fjern filter
+  el: Κατάργηση φίλτρου
+  sv: Ta bort filtret
 filter.type_folder:
   en: Folders
   zh-TW: 資料夾
@@ -979,6 +1297,12 @@ filter.type_folder:
   uk: Папки
   sk: Priečinky
   cs: Složky
+  pt-PT: Pastas
+  tr: Klasörler
+  hu: Mappák
+  da: Mapper
+  el: Φάκελοι
+  sv: Mappar
 filter.type_document:
   en: Documents
   zh-TW: 文件
@@ -997,6 +1321,12 @@ filter.type_document:
   uk: Документи
   sk: Dokumenty
   cs: Dokumenty
+  pt-PT: Documentos
+  tr: Belgeler
+  hu: Dokumentumok
+  da: Dokumenter
+  el: Έγγραφα
+  sv: Dokument
 filter.type_image:
   en: Images
   zh-TW: 圖片
@@ -1015,6 +1345,12 @@ filter.type_image:
   uk: Зображення
   sk: Obrázky
   cs: Obrázky
+  pt-PT: Imagens
+  tr: Resimler
+  hu: Képek
+  da: Billeder
+  el: Εικόνες
+  sv: Bilder
 filter.type_audio:
   en: Audio
   zh-TW: 音訊
@@ -1033,6 +1369,12 @@ filter.type_audio:
   uk: Аудіо
   sk: Zvuk
   cs: Zvuk
+  pt-PT: Áudio
+  tr: Ses
+  hu: Hangfájlok
+  da: Lyd
+  el: Ήχος
+  sv: Ljud
 filter.type_video:
   en: Video
   zh-TW: 影片
@@ -1051,6 +1393,12 @@ filter.type_video:
   uk: Відео
   sk: Videá
   cs: Videa
+  pt-PT: Vídeo
+  tr: Video
+  hu: Videók
+  da: Video
+  el: Βίντεο
+  sv: Video
 filter.type_archive:
   en: Archives
   zh-TW: 壓縮檔
@@ -1069,6 +1417,12 @@ filter.type_archive:
   uk: Архіви
   sk: Archívy
   cs: Archivy
+  pt-PT: Ficheiros comprimidos
+  tr: Arşivler
+  hu: Archívumok
+  da: Arkiver
+  el: Συμπιεσμένα αρχεία
+  sv: Arkiv
 filter.type_code:
   en: Code
   zh-TW: 程式碼
@@ -1087,6 +1441,12 @@ filter.type_code:
   uk: Код
   sk: Kód
   cs: Kód
+  pt-PT: Código
+  tr: Kod
+  hu: Kód
+  da: Kode
+  el: Κώδικας
+  sv: Kod
 filter.type_app:
   en: Apps
   zh-TW: 應用程式
@@ -1105,6 +1465,12 @@ filter.type_app:
   uk: Застосунки
   sk: Aplikácie
   cs: Aplikace
+  pt-PT: Aplicações
+  tr: Uygulamalar
+  hu: Alkalmazások
+  da: Apps
+  el: Εφαρμογές
+  sv: Appar
 filter.size_over:
   en: "Over %{size}"
   zh-TW: "大於 %{size}"
@@ -1123,6 +1489,12 @@ filter.size_over:
   uk: Понад %{size}
   sk: Nad %{size}
   cs: Přes %{size}
+  pt-PT: Mais de %{size}
+  tr: "%{size} üzeri"
+  hu: "%{size} felett"
+  da: Over %{size}
+  el: Πάνω από %{size}
+  sv: Över %{size}
 filter.size_empty:
   en: Empty
   zh-TW: 空白
@@ -1141,6 +1513,12 @@ filter.size_empty:
   uk: Порожні
   sk: Prázdne
   cs: Prázdné
+  pt-PT: Vazio
+  tr: Boş
+  hu: Üres
+  da: Tom
+  el: Κενό
+  sv: Tom
 filter.date_today:
   en: Today
   zh-TW: 今天
@@ -1159,6 +1537,12 @@ filter.date_today:
   uk: Сьогодні
   sk: Dnes
   cs: Dnes
+  pt-PT: Hoje
+  tr: Bugün
+  hu: Ma
+  da: I dag
+  el: Σήμερα
+  sv: I dag
 filter.date_week:
   en: This week
   zh-TW: 本週
@@ -1177,6 +1561,12 @@ filter.date_week:
   uk: Цього тижня
   sk: Tento týždeň
   cs: Tento týden
+  pt-PT: Esta semana
+  tr: Bu hafta
+  hu: Ezen a héten
+  da: Denne uge
+  el: Αυτή την εβδομάδα
+  sv: Den här veckan
 filter.date_month:
   en: This month
   zh-TW: 本月
@@ -1195,6 +1585,12 @@ filter.date_month:
   uk: Цього місяця
   sk: Tento mesiac
   cs: Tento měsíc
+  pt-PT: Este mês
+  tr: Bu ay
+  hu: Ebben a hónapban
+  da: Denne måned
+  el: Αυτόν τον μήνα
+  sv: Den här månaden
 filter.date_year:
   en: This year
   zh-TW: 今年
@@ -1213,6 +1609,12 @@ filter.date_year:
   uk: Цього року
   sk: Tento rok
   cs: Tento rok
+  pt-PT: Este ano
+  tr: Bu yıl
+  hu: Idén
+  da: I år
+  el: Φέτος
+  sv: I år
 filter.section:
   en: Filters
   zh-TW: 篩選條件
@@ -1231,6 +1633,12 @@ filter.section:
   uk: Фільтри
   sk: Filtre
   cs: Filtry
+  pt-PT: Filtros
+  tr: Filtreler
+  hu: Szűrők
+  da: Filtre
+  el: Φίλτρα
+  sv: Filter
 filter.clear_all:
   en: Clear filters
   zh-TW: 清除篩選
@@ -1249,6 +1657,12 @@ filter.clear_all:
   uk: Очистити фільтри
   sk: Vymazať filtre
   cs: Vymazat filtry
+  pt-PT: Limpar filtros
+  tr: Filtreleri temizle
+  hu: Szűrők törlése
+  da: Ryd filtre
+  el: Απαλοιφή φίλτρων
+  sv: Rensa filter
 filter.any_type:
   en: Any type
   zh-TW: 所有類型
@@ -1267,6 +1681,12 @@ filter.any_type:
   uk: Будь-який тип
   sk: Ľubovoľný typ
   cs: Libovolný typ
+  pt-PT: Qualquer tipo
+  tr: Tüm türler
+  hu: Bármilyen típus
+  da: Alle typer
+  el: Οποιοσδήποτε τύπος
+  sv: Alla typer
 filter.any_size:
   en: Any size
   zh-TW: 不限大小
@@ -1285,6 +1705,12 @@ filter.any_size:
   uk: Будь-який розмір
   sk: Ľubovoľná veľkosť
   cs: Libovolná velikost
+  pt-PT: Qualquer tamanho
+  tr: Tüm boyutlar
+  hu: Bármilyen méret
+  da: Alle størrelser
+  el: Οποιοδήποτε μέγεθος
+  sv: Alla storlekar
 filter.any_date:
   en: Any time
   zh-TW: 不限時間
@@ -1303,6 +1729,12 @@ filter.any_date:
   uk: Будь-коли
   sk: Kedykoľvek
   cs: Kdykoli
+  pt-PT: Qualquer data
+  tr: Tüm zamanlar
+  hu: Bármikor
+  da: Når som helst
+  el: Οποτεδήποτε
+  sv: När som helst
 filter.custom:
   en: "Custom: %{term}"
   zh-TW: "自訂：%{term}"
@@ -1321,6 +1753,12 @@ filter.custom:
   uk: "Власний: %{term}"
   sk: "Vlastné: %{term}"
   cs: "Vlastní: %{term}"
+  pt-PT: "Personalizado: %{term}"
+  tr: "Özel: %{term}"
+  hu: "Egyéni: %{term}"
+  da: "Brugerdefineret: %{term}"
+  el: "Προσαρμοσμένο: %{term}"
+  sv: "Anpassat: %{term}"
 filter.contents_desc:
   en: "Finds text inside files, PDFs and Office documents included, typed after content:"
   zh-TW: "找出檔案裡的文字（含 PDF 和 Office 文件），打在 content: 後面"
@@ -1339,6 +1777,12 @@ filter.contents_desc:
   uk: "Знаходить текст у файлах, зокрема в PDF і документах Office; вводиться після content:"
   sk: "Nájde text v súboroch vrátane súborov PDF a dokumentov balíka Office, zadaný za content:"
   cs: "Najde text uvnitř souborů, včetně PDF a dokumentů Office, zadaný za content:"
+  pt-PT: "Encontra texto dentro de ficheiros, incluindo PDF e documentos do Office, escrito a seguir a content:"
+  tr: "content: sonrasına yazılan metni PDF ve Office belgeleri dahil dosyaların içinde bulur"
+  hu: "A fájlokban – a PDF- és Office-dokumentumokban is – a content: után beírt szöveget keresi"
+  da: "Finder tekst inde i filer, også i PDF-filer og Office-dokumenter, når den skrives efter content:"
+  el: "Βρίσκει κείμενο μέσα σε αρχεία, ακόμη και σε PDF και έγγραφα Office, όταν το πληκτρολογείτε μετά το content:"
+  sv: "Hittar text inuti filer, även PDF- och Office-dokument, när du skriver den efter content:"
 search.content_match:
   en: "Content match: %{line}"
   zh-TW: "內容符合：%{line}"
@@ -1357,6 +1801,12 @@ search.content_match:
   uk: "Збіг у вмісті: %{line}"
   sk: "Zhoda v obsahu: %{line}"
   cs: "Shoda v obsahu: %{line}"
+  pt-PT: "Correspondência no conteúdo: %{line}"
+  tr: "İçerik eşleşmesi: %{line}"
+  hu: "Tartalmi találat: %{line}"
+  da: "Match i indhold: %{line}"
+  el: "Αντιστοιχία περιεχομένου: %{line}"
+  sv: "Träff i innehållet: %{line}"
 filter.remove_named:
   en: "Remove filter %{name}"
   zh-TW: "移除篩選 %{name}"
@@ -1375,6 +1825,12 @@ filter.remove_named:
   uk: Вилучити фільтр %{name}
   sk: Odstrániť filter %{name}
   cs: Odebrat filtr %{name}
+  pt-PT: Remover filtro %{name}
+  tr: "Filtreyi kaldır: %{name}"
+  hu: "Szűrő eltávolítása: %{name}"
+  da: Fjern filteret %{name}
+  el: Κατάργηση φίλτρου %{name}
+  sv: Ta bort filtret %{name}
 filter.conditions_one:
   en: "1 filter"
   zh-TW: "%{count} 個篩選"
@@ -1393,6 +1849,12 @@ filter.conditions_one:
   uk: 1 фільтр
   sk: 1 filter
   cs: 1 filtr
+  pt-PT: 1 filtro
+  tr: 1 filtre
+  hu: 1 szűrő
+  da: 1 filter
+  el: 1 φίλτρο
+  sv: 1 filter
 filter.conditions_other:
   en: "%{count} filters"
   zh-TW: "%{count} 個篩選"
@@ -1411,6 +1873,12 @@ filter.conditions_other:
   uk: "Фільтри: %{count}"
   sk: "Filtre: %{count}"
   cs: "Filtry: %{count}"
+  pt-PT: "%{count} filtros"
+  tr: "%{count} filtre"
+  hu: "%{count} szűrő"
+  da: "%{count} filtre"
+  el: "%{count} φίλτρα"
+  sv: "%{count} filter"
 view.options:
   en: View options
   zh-TW: 檢視選項
@@ -1429,6 +1897,12 @@ view.options:
   uk: Параметри подання
   sk: Možnosti zobrazenia
   cs: Možnosti zobrazení
+  pt-PT: Opções de vista
+  tr: Görünüm seçenekleri
+  hu: Nézetbeállítások
+  da: Visningsindstillinger
+  el: Επιλογές προβολής
+  sv: Visningsalternativ
 view.sort:
   en: Sort
   zh-TW: 排序
@@ -1447,6 +1921,12 @@ view.sort:
   uk: Сортувати
   sk: Zoradiť
   cs: Řazení
+  pt-PT: Ordenar
+  tr: Sırala
+  hu: Rendezés
+  da: Sortér
+  el: Ταξινόμηση
+  sv: Sortera
 view.layout:
   en: Layout
   zh-TW: 版面配置
@@ -1465,6 +1945,12 @@ view.layout:
   uk: Макет
   sk: Rozloženie
   cs: Rozložení
+  pt-PT: Esquema
+  tr: Düzen
+  hu: Elrendezés
+  da: Layout
+  el: Διάταξη
+  sv: Layout
 view.icons:
   en: Icons
   zh-TW: 圖示
@@ -1483,6 +1969,12 @@ view.icons:
   uk: Значки
   sk: Ikony
   cs: Ikony
+  pt-PT: Ícones
+  tr: Simgeler
+  hu: Ikonok
+  da: Ikoner
+  el: Εικονίδια
+  sv: Ikoner
 view.icon_size:
   en: Icon size
   zh-TW: 圖示大小
@@ -1501,6 +1993,12 @@ view.icon_size:
   uk: Розмір значків
   sk: Veľkosť ikon
   cs: Velikost ikon
+  pt-PT: Tamanho dos ícones
+  tr: Simge boyutu
+  hu: Ikonméret
+  da: Ikonstørrelse
+  el: Μέγεθος εικονιδίων
+  sv: Ikonstorlek
 view.icon_px:
   en: "%{px} px"
   zh-TW: "%{px} px"
@@ -1519,6 +2017,12 @@ view.icon_px:
   uk: "%{px} px"
   sk: "%{px} px"
   cs: "%{px} px"
+  pt-PT: "%{px} px"
+  tr: "%{px} px"
+  hu: "%{px} px"
+  da: "%{px} px"
+  el: "%{px} px"
+  sv: "%{px} px"
 # ─── Photo wall (#289)
 view.photos:
   en: "Photos"
@@ -1538,6 +2042,12 @@ view.photos:
   uk: Фотографії
   sk: Fotografie
   cs: Fotografie
+  pt-PT: Fotografias
+  tr: Fotoğraflar
+  hu: Fényképek
+  da: Fotos
+  el: Φωτογραφίες
+  sv: Foton
 view.photo_size:
   en: "Picture size"
   zh-TW: "相片大小"
@@ -1556,6 +2066,12 @@ view.photo_size:
   uk: Розмір фотографій
   sk: Veľkosť obrázkov
   cs: Velikost obrázků
+  pt-PT: Tamanho das imagens
+  tr: Resim boyutu
+  hu: Képméret
+  da: Billedstørrelse
+  el: Μέγεθος εικόνων
+  sv: Bildstorlek
 # ─── List view (#364): small icons and names in columns, scrolled sideways, as File Explorer's
 # "List" (the view switcher, the View menu, Settings' default view).
 view.list:
@@ -1576,6 +2092,12 @@ view.list:
   uk: Список
   sk: Zoznam
   cs: Seznam
+  pt-PT: Lista
+  tr: Liste
+  hu: Lista
+  da: Liste
+  el: Λίστα
+  sv: Lista
 # A month on the photo wall's timeline: %{month} from photos.months.
 photos.month_year:
   en: "%{month} %{year}"
@@ -1595,6 +2117,12 @@ photos.month_year:
   uk: "%{month} %{year}"
   sk: "%{month} %{year}"
   cs: "%{month} %{year}"
+  pt-PT: "%{month} de %{year}"
+  tr: "%{month} %{year}"
+  hu: "%{year}. %{month}"
+  da: "%{month} %{year}"
+  el: "%{month} %{year}"
+  sv: "%{month} %{year}"
 # A day on the timeline (few pictures): %{month} from photos.months_of.
 photos.day_month_year:
   en: "%{month} %{day}, %{year}"
@@ -1614,6 +2142,12 @@ photos.day_month_year:
   uk: "%{day} %{month} %{year}"
   sk: "%{day}. %{month} %{year}"
   cs: "%{day}. %{month} %{year}"
+  pt-PT: "%{day} de %{month} de %{year}"
+  tr: "%{day} %{month} %{year}"
+  hu: "%{year}. %{month} %{day}."
+  da: "%{day}. %{month} %{year}"
+  el: "%{day} %{month} %{year}"
+  sv: "%{day} %{month} %{year}"
 # The twelve months, comma-separated, as named alone (with a year).
 photos.months:
   en: "January,February,March,April,May,June,July,August,September,October,November,December"
@@ -1633,6 +2167,12 @@ photos.months:
   uk: Січень,Лютий,Березень,Квітень,Травень,Червень,Липень,Серпень,Вересень,Жовтень,Листопад,Грудень
   sk: Január,Február,Marec,Apríl,Máj,Jún,Júl,August,September,Október,November,December
   cs: Leden,Únor,Březen,Duben,Květen,Červen,Červenec,Srpen,Září,Říjen,Listopad,Prosinec
+  pt-PT: janeiro,fevereiro,março,abril,maio,junho,julho,agosto,setembro,outubro,novembro,dezembro
+  tr: Ocak,Şubat,Mart,Nisan,Mayıs,Haziran,Temmuz,Ağustos,Eylül,Ekim,Kasım,Aralık
+  hu: január,február,március,április,május,június,július,augusztus,szeptember,október,november,december
+  da: Januar,Februar,Marts,April,Maj,Juni,Juli,August,September,Oktober,November,December
+  el: Ιανουάριος,Φεβρουάριος,Μάρτιος,Απρίλιος,Μάιος,Ιούνιος,Ιούλιος,Αύγουστος,Σεπτέμβριος,Οκτώβριος,Νοέμβριος,Δεκέμβριος
+  sv: januari,februari,mars,april,maj,juni,juli,augusti,september,oktober,november,december
 # The twelve months, comma-separated, as named with a day (Russian takes the genitive).
 photos.months_of:
   en: "January,February,March,April,May,June,July,August,September,October,November,December"
@@ -1652,6 +2192,12 @@ photos.months_of:
   uk: січня,лютого,березня,квітня,травня,червня,липня,серпня,вересня,жовтня,листопада,грудня
   sk: januára,februára,marca,apríla,mája,júna,júla,augusta,septembra,októbra,novembra,decembra
   cs: ledna,února,března,dubna,května,června,července,srpna,září,října,listopadu,prosince
+  pt-PT: janeiro,fevereiro,março,abril,maio,junho,julho,agosto,setembro,outubro,novembro,dezembro
+  tr: Ocak,Şubat,Mart,Nisan,Mayıs,Haziran,Temmuz,Ağustos,Eylül,Ekim,Kasım,Aralık
+  hu: január,február,március,április,május,június,július,augusztus,szeptember,október,november,december
+  da: januar,februar,marts,april,maj,juni,juli,august,september,oktober,november,december
+  el: Ιανουαρίου,Φεβρουαρίου,Μαρτίου,Απριλίου,Μαΐου,Ιουνίου,Ιουλίου,Αυγούστου,Σεπτεμβρίου,Οκτωβρίου,Νοεμβρίου,Δεκεμβρίου
+  sv: januari,februari,mars,april,maj,juni,juli,augusti,september,oktober,november,december
 # The twelve months, short, comma-separated, for the timeline's jump list.
 photos.months_short:
   en: "Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec"
@@ -1671,6 +2217,12 @@ photos.months_short:
   uk: січ,лют,бер,квіт,трав,черв,лип,серп,вер,жовт,лист,груд
   sk: jan,feb,mar,apr,máj,jún,júl,aug,sep,okt,nov,dec
   cs: led,úno,bře,dub,kvě,čvn,čvc,srp,zář,říj,lis,pro
+  pt-PT: jan,fev,mar,abr,mai,jun,jul,ago,set,out,nov,dez
+  tr: Oca,Şub,Mar,Nis,May,Haz,Tem,Ağu,Eyl,Eki,Kas,Ara
+  hu: jan,febr,márc,ápr,máj,jún,júl,aug,szept,okt,nov,dec
+  da: jan,feb,mar,apr,maj,jun,jul,aug,sep,okt,nov,dec
+  el: Ιαν,Φεβ,Μαρ,Απρ,Μάι,Ιουν,Ιουλ,Αυγ,Σεπ,Οκτ,Νοε,Δεκ
+  sv: jan,feb,mar,apr,maj,jun,jul,aug,sep,okt,nov,dec
 photos.undated:
   en: "No date"
   zh-TW: "沒有日期"
@@ -1689,6 +2241,12 @@ photos.undated:
   uk: Без дати
   sk: Bez dátumu
   cs: Bez data
+  pt-PT: Sem data
+  tr: Tarih yok
+  hu: Nincs dátum
+  da: Ingen dato
+  el: Χωρίς ημερομηνία
+  sv: Inget datum
 photos.jump:
   en: "Go to a month"
   zh-TW: "跳到月份"
@@ -1707,6 +2265,12 @@ photos.jump:
   uk: Перейти до місяця
   sk: Prejsť na mesiac
   cs: Přejít na měsíc
+  pt-PT: Ir para um mês
+  tr: Bir aya git
+  hu: Ugrás adott hónapra
+  da: Gå til en måned
+  el: Μετάβαση σε μήνα
+  sv: Gå till en månad
 photos.timeline:
   en: "Timeline"
   zh-TW: "時間軸"
@@ -1725,6 +2289,12 @@ photos.timeline:
   uk: Часова шкала
   sk: Časová os
   cs: Časová osa
+  pt-PT: Linha cronológica
+  tr: Zaman çizelgesi
+  hu: Idővonal
+  da: Tidslinje
+  el: Χρονολόγιο
+  sv: Tidslinje
 photos.sort_by_date:
   en: "Sort by date for the timeline"
   zh-TW: "依日期排列以顯示時間軸"
@@ -1743,6 +2313,12 @@ photos.sort_by_date:
   uk: Відсортуйте за датою, щоб побачити часову шкалу
   sk: Zoraďte podľa dátumu, aby sa zobrazila časová os
   cs: Seřaďte podle data, aby se zobrazila časová osa
+  pt-PT: Ordenar por data para ver a linha cronológica
+  tr: Zaman çizelgesi için tarihe göre sırala
+  hu: Az idővonalhoz rendezzen dátum szerint
+  da: Sortér efter dato for at få tidslinjen
+  el: Ταξινόμηση κατά ημερομηνία για το χρονολόγιο
+  sv: Sortera efter datum för att få en tidslinje
 view.density:
   en: Density
   zh-TW: 清單密度
@@ -1761,6 +2337,12 @@ view.density:
   uk: Щільність
   sk: Hustota
   cs: Hustota
+  pt-PT: Densidade
+  tr: Yoğunluk
+  hu: Sűrűség
+  da: Tæthed
+  el: Πυκνότητα
+  sv: Täthet
 view.tree_desc:
   en: "Click the arrow next to a folder to see its contents here"
   zh-TW: "點資料夾旁的箭頭，直接在下方看內容"
@@ -1779,6 +2361,12 @@ view.tree_desc:
   uk: Клацніть стрілку біля папки, щоб побачити її вміст тут
   sk: Kliknutím na šípku vedľa priečinka tu zobrazíte jeho obsah
   cs: Kliknutím na šipku vedle složky zobrazíte její obsah zde
+  pt-PT: Clique na seta junto a uma pasta para ver o respetivo conteúdo aqui
+  tr: Bir klasörün içeriğini burada görmek için yanındaki oka tıklayın
+  hu: Kattintson a mappa melletti nyílra a tartalma itteni megtekintéséhez
+  da: Klik på pilen ved en mappe for at se dens indhold her
+  el: Κάντε κλικ στο βέλος δίπλα σε έναν φάκελο για να δείτε τα περιεχόμενά του εδώ
+  sv: Klicka på pilen bredvid en mapp för att se innehållet här
 sel.count:
   en: "%{count} selected"
   zh-TW: 已選取 %{count} 個
@@ -1797,6 +2385,12 @@ sel.count:
   uk: "Вибрано: %{count}"
   sk: "Vybraté: %{count}"
   cs: "Vybráno: %{count}"
+  pt-PT: "Selecionados: %{count}"
+  tr: "%{count} öğe seçili"
+  hu: "%{count} kijelölve"
+  da: "%{count} markeret"
+  el: "Επιλεγμένα: %{count}"
+  sv: "%{count} markerade"
 sel.left_out_one:
   en: " (not counting 1 folder)"
   zh-TW: （不含 1 個資料夾）
@@ -1815,6 +2409,12 @@ sel.left_out_one:
   uk: " (крім 1 папки)"
   sk: " (bez 1 priečinka)"
   cs: " (kromě 1 složky)"
+  pt-PT: " (sem contar 1 pasta)"
+  tr: " (1 klasör sayılmadı)"
+  hu: " (1 mappa nélkül)"
+  da: " (1 mappe ikke medregnet)"
+  el: " (χωρίς να υπολογίζεται 1 φάκελος)"
+  sv: " (1 mapp ej medräknad)"
 sel.left_out_other:
   en: " (not counting %{count} folders)"
   zh-TW: （不含 %{count} 個資料夾）
@@ -1833,6 +2433,12 @@ sel.left_out_other:
   uk: " (крім папок: %{count})"
   sk: " (bez priečinkov: %{count})"
   cs: " (kromě složek: %{count})"
+  pt-PT: " (sem contar %{count} pastas)"
+  tr: " (%{count} klasör sayılmadı)"
+  hu: " (%{count} mappa nélkül)"
+  da: " (%{count} mapper ikke medregnet)"
+  el: " (χωρίς να υπολογίζονται %{count} φάκελοι)"
+  sv: " (%{count} mappar ej medräknade)"
 sel.calculate_size:
   en: Calculate size
   zh-TW: 計算大小
@@ -1851,6 +2457,12 @@ sel.calculate_size:
   uk: Обчислити розмір
   sk: Vypočítať veľkosť
   cs: Vypočítat velikost
+  pt-PT: Calcular tamanho
+  tr: Boyutu hesapla
+  hu: Méret kiszámítása
+  da: Beregn størrelse
+  el: Υπολογισμός μεγέθους
+  sv: Beräkna storlek
 sel.calculate:
   en: Calculate
   zh-TW: 計算
@@ -1869,6 +2481,12 @@ sel.calculate:
   uk: Обчислити
   sk: Vypočítať
   cs: Vypočítat
+  pt-PT: Calcular
+  tr: Hesapla
+  hu: Kiszámítás
+  da: Beregn
+  el: Υπολογισμός
+  sv: Beräkna
 sel.modified:
   en: "Modified %{date}"
   zh-TW: 修改於 %{date}
@@ -1887,6 +2505,12 @@ sel.modified:
   uk: Змінено %{date}
   sk: "Upravené: %{date}"
   cs: "Změněno: %{date}"
+  pt-PT: "Modificado: %{date}"
+  tr: "Değiştirilme: %{date}"
+  hu: "Módosítva: %{date}"
+  da: Ændret %{date}
+  el: "Τροποποίηση: %{date}"
+  sv: Ändrad %{date}
 sel.created:
   en: "Created %{date}"
   zh-TW: 建立於 %{date}
@@ -1905,6 +2529,12 @@ sel.created:
   uk: Створено %{date}
   sk: "Vytvorené: %{date}"
   cs: "Vytvořeno: %{date}"
+  pt-PT: "Criado: %{date}"
+  tr: "Oluşturulma: %{date}"
+  hu: "Létrehozva: %{date}"
+  da: Oprettet %{date}
+  el: "Δημιουργία: %{date}"
+  sv: Skapad %{date}
 sel.deleted:
   en: "Deleted %{date}"
   zh-TW: 刪除於 %{date}
@@ -1923,6 +2553,12 @@ sel.deleted:
   uk: Видалено %{date}
   sk: "Odstránené: %{date}"
   cs: "Odstraněno: %{date}"
+  pt-PT: "Eliminado: %{date}"
+  tr: "Silinme: %{date}"
+  hu: "Törölve: %{date}"
+  da: Slettet %{date}
+  el: "Διαγραφή: %{date}"
+  sv: Borttagen %{date}
 sel.was_in:
   en: "Original location: %{folder}"
   zh-TW: 原來的位置：%{folder}
@@ -1941,6 +2577,12 @@ sel.was_in:
   uk: "Початкове розташування: %{folder}"
   sk: "Pôvodné umiestnenie: %{folder}"
   cs: "Původní umístění: %{folder}"
+  pt-PT: "Localização original: %{folder}"
+  tr: "Özgün konum: %{folder}"
+  hu: "Eredeti hely: %{folder}"
+  da: "Oprindelig placering: %{folder}"
+  el: "Αρχική θέση: %{folder}"
+  sv: "Ursprunglig plats: %{folder}"
 sel.copy_to:
   en: Copy to %{name}
   zh-TW: 複製到 %{name}
@@ -1959,6 +2601,12 @@ sel.copy_to:
   uk: "Копіювати до: %{name}"
   sk: "Kopírovať do: %{name}"
   cs: "Kopírovat do: %{name}"
+  pt-PT: Copiar para %{name}
+  tr: "Şuraya kopyala: %{name}"
+  hu: "Másolás ide: %{name}"
+  da: Kopiér til %{name}
+  el: Αντιγραφή σε %{name}
+  sv: Kopiera till %{name}
 sel.move_to:
   en: Move to %{name}
   zh-TW: 移動到 %{name}
@@ -1977,6 +2625,12 @@ sel.move_to:
   uk: "Перемістити до: %{name}"
   sk: "Presunúť do: %{name}"
   cs: "Přesunout do: %{name}"
+  pt-PT: Mover para %{name}
+  tr: "Şuraya taşı: %{name}"
+  hu: "Áthelyezés ide: %{name}"
+  da: Flyt til %{name}
+  el: Μετακίνηση σε %{name}
+  sv: Flytta till %{name}
 sel.open:
   en: Open
   zh-TW: 開啟
@@ -1995,6 +2649,12 @@ sel.open:
   uk: Відкрити
   sk: Otvoriť
   cs: Otevřít
+  pt-PT: Abrir
+  tr: Aç
+  hu: Megnyitás
+  da: Åbn
+  el: Άνοιγμα
+  sv: Öppna
 sel.cut:
   en: Cut
   zh-TW: 剪下
@@ -2013,6 +2673,12 @@ sel.cut:
   uk: Вирізати
   sk: Vystrihnúť
   cs: Vyjmout
+  pt-PT: Cortar
+  tr: Kes
+  hu: Kivágás
+  da: Klip
+  el: Αποκοπή
+  sv: Klipp ut
 sel.copy:
   en: Copy
   zh-TW: 複製
@@ -2031,6 +2697,12 @@ sel.copy:
   uk: Копіювати
   sk: Kopírovať
   cs: Kopírovat
+  pt-PT: Copiar
+  tr: Kopyala
+  hu: Másolás
+  da: Kopiér
+  el: Αντιγραφή
+  sv: Kopiera
 sel.rename:
   en: Rename
   zh-TW: 重新命名
@@ -2049,6 +2721,12 @@ sel.rename:
   uk: Перейменувати
   sk: Premenovať
   cs: Přejmenovat
+  pt-PT: Mudar o nome
+  tr: Yeniden adlandır
+  hu: Átnevezés
+  da: Omdøb
+  el: Μετονομασία
+  sv: Byt namn
 sel.more:
   en: More actions
   zh-TW: 更多動作
@@ -2067,6 +2745,12 @@ sel.more:
   uk: Інші дії
   sk: Ďalšie akcie
   cs: Další akce
+  pt-PT: Mais ações
+  tr: Diğer eylemler
+  hu: További műveletek
+  da: Flere handlinger
+  el: Περισσότερες ενέργειες
+  sv: Fler åtgärder
 sel.delete:
   en: Delete
   zh-TW: 刪除
@@ -2085,6 +2769,12 @@ sel.delete:
   uk: Видалити
   sk: Odstrániť
   cs: Odstranit
+  pt-PT: Eliminar
+  tr: Sil
+  hu: Törlés
+  da: Slet
+  el: Διαγραφή
+  sv: Ta bort
 info.matched_one:
   en: "1 match"
   zh-TW: "符合 %{count} 個"
@@ -2103,6 +2793,12 @@ info.matched_one:
   uk: 1 збіг
   sk: 1 zhoda
   cs: 1 shoda
+  pt-PT: 1 resultado
+  tr: 1 eşleşme
+  hu: 1 találat
+  da: 1 match
+  el: 1 αντιστοιχία
+  sv: 1 träff
 info.matched_other:
   en: "%{count} matches"
   zh-TW: "符合 %{count} 個"
@@ -2121,6 +2817,12 @@ info.matched_other:
   uk: "Збігів: %{count}"
   sk: "Zhody: %{count}"
   cs: "Shody: %{count}"
+  pt-PT: "%{count} resultados"
+  tr: "%{count} eşleşme"
+  hu: "%{count} találat"
+  da: "%{count} match"
+  el: "%{count} αντιστοιχίες"
+  sv: "%{count} träffar"
 info.scanned:
   en: Scanned %{count} items
   zh-TW: 已掃描 %{count} 個項目
@@ -2139,6 +2841,12 @@ info.scanned:
   uk: "Проскановано елементів: %{count}"
   sk: "Skontrolované položky: %{count}"
   cs: "Prohledané položky: %{count}"
+  pt-PT: "Itens analisados: %{count}"
+  tr: "%{count} öğe tarandı"
+  hu: "%{count} elem átvizsgálva"
+  da: "%{count} elementer gennemsøgt"
+  el: "Σαρώθηκαν στοιχεία: %{count}"
+  sv: "%{count} objekt genomsökta"
 info.content_read_one:
   en: "Read 1 file"
   zh-TW: "已讀 %{count} 個檔案"
@@ -2157,6 +2865,12 @@ info.content_read_one:
   uk: Прочитано 1 файл
   sk: Prečítaný 1 súbor
   cs: Přečten 1 soubor
+  pt-PT: 1 ficheiro lido
+  tr: 1 dosya okundu
+  hu: 1 fájl beolvasva
+  da: 1 fil læst
+  el: Διαβάστηκε 1 αρχείο
+  sv: 1 fil läst
 info.content_read_other:
   en: "Read %{count} files"
   zh-TW: "已讀 %{count} 個檔案"
@@ -2175,6 +2889,12 @@ info.content_read_other:
   uk: "Прочитано файлів: %{count}"
   sk: "Prečítané súbory: %{count}"
   cs: "Přečtené soubory: %{count}"
+  pt-PT: "Ficheiros lidos: %{count}"
+  tr: "%{count} dosya okundu"
+  hu: "%{count} fájl beolvasva"
+  da: "%{count} filer læst"
+  el: Διαβάστηκαν %{count} αρχεία
+  sv: "%{count} filer lästa"
 info.content_reading:
   en: "Searching contents… %{read} of %{total} files"
   zh-TW: "搜尋內容中… %{read} / %{total} 個檔案"
@@ -2193,6 +2913,12 @@ info.content_reading:
   uk: "Пошук у вмісті… опрацьовано файлів: %{read} із %{total}"
   sk: Prehľadávanie obsahu… %{read} z %{total} súborov
   cs: Prohledávání obsahu… %{read} z %{total} souborů
+  pt-PT: A pesquisar no conteúdo… %{read} de %{total} ficheiros
+  tr: İçerikler aranıyor… %{read} / %{total} dosya
+  hu: Keresés a tartalomban… %{read}/%{total} fájl
+  da: Søger i indhold… %{read} af %{total} filer
+  el: Αναζήτηση στα περιεχόμενα… %{read} από %{total} αρχεία
+  sv: Söker i innehållet… %{read} av %{total} filer
 info.searching:
   en: Searching… %{scanned}
   zh-TW: 搜尋中… %{scanned}
@@ -2211,6 +2937,12 @@ info.searching:
   uk: Пошук… %{scanned}
   sk: Vyhľadávanie… %{scanned}
   cs: Hledání… %{scanned}
+  pt-PT: A pesquisar… %{scanned}
+  tr: Aranıyor… %{scanned}
+  hu: Keresés… %{scanned}
+  da: Søger… %{scanned}
+  el: Αναζήτηση… %{scanned}
+  sv: Söker… %{scanned}
 info.truncated:
   en: "Too many results; narrow the search"
   zh-TW: "結果太多，請縮小範圍"
@@ -2229,6 +2961,12 @@ info.truncated:
   uk: Забагато результатів; звузьте пошук
   sk: Príliš veľa výsledkov; zúžte vyhľadávanie
   cs: Příliš mnoho výsledků; zúžte hledání
+  pt-PT: Demasiados resultados; restrinja a pesquisa
+  tr: Çok fazla sonuç var; aramayı daraltın
+  hu: Túl sok eredmény; szűkítse a keresést
+  da: For mange resultater. Afgræns søgningen
+  el: Πάρα πολλά αποτελέσματα. Περιορίστε την αναζήτηση
+  sv: För många resultat; begränsa sökningen
 info.unreadable_one:
   en: "1 folder couldn't be read"
   zh-TW: "%{count} 個資料夾無法讀取"
@@ -2247,6 +2985,12 @@ info.unreadable_one:
   uk: Не вдалося прочитати 1 папку
   sk: 1 priečinok sa nepodarilo prečítať
   cs: 1 složku se nepodařilo přečíst
+  pt-PT: Não foi possível ler 1 pasta
+  tr: 1 klasör okunamadı
+  hu: 1 mappát nem sikerült beolvasni
+  da: 1 mappe kunne ikke læses
+  el: Δεν ήταν δυνατή η ανάγνωση 1 φακέλου
+  sv: 1 mapp kunde inte läsas
 info.unreadable_other:
   en: "%{count} folders couldn't be read"
   zh-TW: "%{count} 個資料夾無法讀取"
@@ -2265,6 +3009,12 @@ info.unreadable_other:
   uk: "Не вдалося прочитати папок: %{count}"
   sk: "Nečitateľné priečinky: %{count}"
   cs: "Složky, které se nepodařilo přečíst: %{count}"
+  pt-PT: Não foi possível ler %{count} pastas
+  tr: "%{count} klasör okunamadı"
+  hu: "%{count} mappát nem sikerült beolvasni"
+  da: "%{count} mapper kunne ikke læses"
+  el: Δεν ήταν δυνατή η ανάγνωση %{count} φακέλων
+  sv: "%{count} mappar kunde inte läsas"
 info.unsearched_one:
   en: "1 file wasn't searched"
   zh-TW: "有 %{count} 個檔案沒搜尋"
@@ -2283,6 +3033,12 @@ info.unsearched_one:
   uk: Пошук не виконано в 1 файлі
   sk: 1 súbor sa neprehľadal
   cs: 1 soubor nebyl prohledán
+  pt-PT: 1 ficheiro não foi pesquisado
+  tr: 1 dosyada arama yapılmadı
+  hu: 1 fájlban nem történt keresés
+  da: 1 fil blev ikke gennemsøgt
+  el: Δεν έγινε αναζήτηση σε 1 αρχείο
+  sv: 1 fil genomsöktes inte
 info.unsearched_other:
   en: "%{count} files weren't searched"
   zh-TW: "有 %{count} 個檔案沒搜尋"
@@ -2301,6 +3057,12 @@ info.unsearched_other:
   uk: "Пошук не виконано у файлах: %{count}"
   sk: "Neprehľadané súbory: %{count}"
   cs: "Neprohledané soubory: %{count}"
+  pt-PT: "%{count} ficheiros não foram pesquisados"
+  tr: "%{count} dosyada arama yapılmadı"
+  hu: "%{count} fájlban nem történt keresés"
+  da: "%{count} filer blev ikke gennemsøgt"
+  el: Δεν έγινε αναζήτηση σε %{count} αρχεία
+  sv: "%{count} filer genomsöktes inte"
 info.filtered:
   en: "%{shown} of %{total} items match"
   zh-TW: 符合 %{shown} 個，共 %{total} 個項目
@@ -2319,6 +3081,12 @@ info.filtered:
   uk: "Відповідає фільтру: %{shown} із %{total}"
   sk: "Zodpovedajúce položky: %{shown} z %{total}"
   cs: "Odpovídající položky: %{shown} z %{total}"
+  pt-PT: "%{shown} de %{total} itens correspondem"
+  tr: "%{total} öğeden %{shown} tanesi eşleşiyor"
+  hu: "Találat: %{shown}/%{total} elem"
+  da: "%{shown} af %{total} elementer matcher"
+  el: Αντιστοιχούν %{shown} από %{total} στοιχεία
+  sv: "%{shown} av %{total} objekt matchar"
 info.items_one:
   en: "1 item"
   zh-TW: "%{count} 個項目"
@@ -2337,6 +3105,12 @@ info.items_one:
   uk: 1 елемент
   sk: 1 položka
   cs: 1 položka
+  pt-PT: 1 item
+  tr: 1 öğe
+  hu: 1 elem
+  da: 1 element
+  el: 1 στοιχείο
+  sv: 1 objekt
 info.items_other:
   en: "%{count} items"
   zh-TW: "%{count} 個項目"
@@ -2355,6 +3129,12 @@ info.items_other:
   uk: "Елементи: %{count}"
   sk: "Položky: %{count}"
   cs: "Položky: %{count}"
+  pt-PT: "%{count} itens"
+  tr: "%{count} öğe"
+  hu: "%{count} elem"
+  da: "%{count} elementer"
+  el: "%{count} στοιχεία"
+  sv: "%{count} objekt"
 time.today:
   en: "Today %{time}"
   zh-TW: 今天 %{time}
@@ -2373,6 +3153,12 @@ time.today:
   uk: Сьогодні, %{time}
   sk: Dnes %{time}
   cs: Dnes %{time}
+  pt-PT: Hoje %{time}
+  tr: Bugün %{time}
+  hu: Ma %{time}
+  da: I dag %{time}
+  el: Σήμερα %{time}
+  sv: I dag %{time}
 time.yesterday:
   en: "Yesterday %{time}"
   zh-TW: 昨天 %{time}
@@ -2391,6 +3177,12 @@ time.yesterday:
   uk: Учора, %{time}
   sk: Včera %{time}
   cs: Včera %{time}
+  pt-PT: Ontem %{time}
+  tr: Dün %{time}
+  hu: Tegnap %{time}
+  da: I går %{time}
+  el: Χθες %{time}
+  sv: I går %{time}
 time.this_year:
   en: "%{month}/%{day}"
   zh-TW: "%{month} 月 %{day} 日"
@@ -2409,6 +3201,12 @@ time.this_year:
   uk: "%{day}.%{month}"
   sk: "%{day}. %{month}."
   cs: "%{day}. %{month}"
+  pt-PT: "%{day}/%{month}"
+  tr: "%{day}.%{month}"
+  hu: "%{month}.%{day}."
+  da: "%{day}/%{month}"
+  el: "%{day}/%{month}"
+  sv: "%{day}/%{month}"
 time.date:
   en: "%{year}/%{month}/%{day}"
   zh-TW: "%{year}/%{month}/%{day}"
@@ -2427,6 +3225,12 @@ time.date:
   uk: "%{day}.%{month}.%{year}"
   sk: "%{day}. %{month}. %{year}"
   cs: "%{day}. %{month}. %{year}"
+  pt-PT: "%{day}/%{month}/%{year}"
+  tr: "%{day}.%{month}.%{year}"
+  hu: "%{year}.%{month}.%{day}."
+  da: "%{day}-%{month}-%{year}"
+  el: "%{day}/%{month}/%{year}"
+  sv: "%{year}-%{month}-%{day}"
 path.edit_tip:
   en: Click to type a path
   zh-TW: 按一下以輸入路徑
@@ -2445,6 +3249,12 @@ path.edit_tip:
   uk: Клацніть, щоб ввести шлях
   sk: Kliknutím zadáte cestu
   cs: Kliknutím zadáte cestu
+  pt-PT: Clique para escrever um caminho
+  tr: Yol yazmak için tıklayın
+  hu: Kattintson ide elérési út beírásához
+  da: Klik for at skrive en sti
+  el: Κάντε κλικ για να πληκτρολογήσετε διαδρομή
+  sv: Klicka för att skriva en sökväg
 path.no_folders:
   en: No folders
   zh-TW: 沒有資料夾
@@ -2463,6 +3273,12 @@ path.no_folders:
   uk: Немає папок
   sk: Žiadne priečinky
   cs: Žádné složky
+  pt-PT: Sem pastas
+  tr: Klasör yok
+  hu: Nincsenek mappák
+  da: Ingen mapper
+  el: Δεν υπάρχουν φάκελοι
+  sv: Inga mappar
 path.history:
   en: Recent locations
   zh-TW: 最近的位置
@@ -2481,6 +3297,12 @@ path.history:
   uk: Недавні розташування
   sk: Nedávne umiestnenia
   cs: Nedávná umístění
+  pt-PT: Localizações recentes
+  tr: Son konumlar
+  hu: Legutóbbi helyek
+  da: Seneste placeringer
+  el: Πρόσφατες θέσεις
+  sv: Senaste platser
 path.no_history:
   en: No recent locations
   zh-TW: 沒有最近的位置
@@ -2499,6 +3321,12 @@ path.no_history:
   uk: Немає недавніх розташувань
   sk: Žiadne nedávne umiestnenia
   cs: Žádná nedávná umístění
+  pt-PT: Sem localizações recentes
+  tr: Son konum yok
+  hu: Nincsenek legutóbbi helyek
+  da: Ingen seneste placeringer
+  el: Δεν υπάρχουν πρόσφατες θέσεις
+  sv: Inga senaste platser
 path.suggest_hint:
   en: "↑↓ choose · Tab complete · Enter go"
   zh-TW: ↑↓ 選擇 · Tab 補完 · Enter 前往
@@ -2517,6 +3345,12 @@ path.suggest_hint:
   uk: "↑↓ вибір · Tab — доповнити · Enter — перейти"
   sk: "↑↓ vybrať · Tab dokončiť · Enter prejsť"
   cs: "↑↓ výběr · Tab doplnit · Enter přejít"
+  pt-PT: "↑↓ escolher · Tab completar · Enter ir"
+  tr: "↑↓ seç · Tab tamamla · Enter git"
+  hu: "↑↓ választás · Tab kiegészítés · Enter ugrás"
+  da: "↑↓ vælg · Tab fuldfør · Enter gå til"
+  el: "↑↓ επιλογή · Tab συμπλήρωση · Enter μετάβαση"
+  sv: "↑↓ välj · Tab komplettera · Enter gå dit"
 group.today:
   en: Today
   zh-TW: 今天
@@ -2535,6 +3369,12 @@ group.today:
   uk: Сьогодні
   sk: Dnes
   cs: Dnes
+  pt-PT: Hoje
+  tr: Bugün
+  hu: Ma
+  da: I dag
+  el: Σήμερα
+  sv: I dag
 group.yesterday:
   en: Yesterday
   zh-TW: 昨天
@@ -2553,6 +3393,12 @@ group.yesterday:
   uk: Учора
   sk: Včera
   cs: Včera
+  pt-PT: Ontem
+  tr: Dün
+  hu: Tegnap
+  da: I går
+  el: Χθες
+  sv: I går
 group.this_week:
   en: Earlier this week
   zh-TW: 本週稍早
@@ -2571,6 +3417,12 @@ group.this_week:
   uk: Раніше цього тижня
   sk: Skôr tento týždeň
   cs: Dříve tento týden
+  pt-PT: No início desta semana
+  tr: Bu haftanın başlarında
+  hu: Korábban ezen a héten
+  da: Tidligere på ugen
+  el: Νωρίτερα αυτή την εβδομάδα
+  sv: Tidigare den här veckan
 group.last_week:
   en: Last week
   zh-TW: 上週
@@ -2589,6 +3441,12 @@ group.last_week:
   uk: Минулого тижня
   sk: Minulý týždeň
   cs: Minulý týden
+  pt-PT: Semana passada
+  tr: Geçen hafta
+  hu: Múlt héten
+  da: Sidste uge
+  el: Την προηγούμενη εβδομάδα
+  sv: Förra veckan
 group.this_month:
   en: Earlier this month
   zh-TW: 本月稍早
@@ -2607,6 +3465,12 @@ group.this_month:
   uk: Раніше цього місяця
   sk: Skôr tento mesiac
   cs: Dříve tento měsíc
+  pt-PT: No início deste mês
+  tr: Bu ayın başlarında
+  hu: Korábban ebben a hónapban
+  da: Tidligere på måneden
+  el: Νωρίτερα αυτόν τον μήνα
+  sv: Tidigare den här månaden
 group.last_month:
   en: Last month
   zh-TW: 上個月
@@ -2625,6 +3489,12 @@ group.last_month:
   uk: Минулого місяця
   sk: Minulý mesiac
   cs: Minulý měsíc
+  pt-PT: Mês passado
+  tr: Geçen ay
+  hu: Múlt hónapban
+  da: Sidste måned
+  el: Τον προηγούμενο μήνα
+  sv: Förra månaden
 group.this_year:
   en: Earlier this year
   zh-TW: 今年稍早
@@ -2643,6 +3513,12 @@ group.this_year:
   uk: Раніше цього року
   sk: Skôr tento rok
   cs: Dříve letos
+  pt-PT: No início deste ano
+  tr: Bu yılın başlarında
+  hu: Korábban az idén
+  da: Tidligere på året
+  el: Νωρίτερα φέτος
+  sv: Tidigare i år
 group.year:
   en: "%{year}"
   zh-TW: "%{year} 年"
@@ -2661,6 +3537,12 @@ group.year:
   uk: "%{year}"
   sk: "%{year}"
   cs: "%{year}"
+  pt-PT: "%{year}"
+  tr: "%{year}"
+  hu: "%{year}"
+  da: "%{year}"
+  el: "%{year}"
+  sv: "%{year}"
 group.future:
   en: In the future
   zh-TW: 未來
@@ -2679,6 +3561,12 @@ group.future:
   uk: У майбутньому
   sk: V budúcnosti
   cs: V budoucnosti
+  pt-PT: No futuro
+  tr: Gelecekte
+  hu: A jövőben
+  da: I fremtiden
+  el: Στο μέλλον
+  sv: I framtiden
 group.unknown:
   en: Unknown
   zh-TW: 不明
@@ -2697,6 +3585,12 @@ group.unknown:
   uk: Невідомо
   sk: Neznáme
   cs: Neznámé
+  pt-PT: Desconhecido
+  tr: Bilinmiyor
+  hu: Ismeretlen
+  da: Ukendt
+  el: Άγνωστο
+  sv: Okänt
 group.other:
   en: Other
   zh-TW: 其他
@@ -2715,6 +3609,12 @@ group.other:
   uk: Other
   sk: Iné
   cs: Ostatní
+  pt-PT: Outros
+  tr: Diğer
+  hu: Egyéb
+  da: Andet
+  el: Άλλα
+  sv: Övrigt
 group.no_extension:
   en: No extension
   zh-TW: 沒有副檔名
@@ -2733,6 +3633,12 @@ group.no_extension:
   uk: Без розширення
   sk: Bez prípony
   cs: Bez přípony
+  pt-PT: Sem extensão
+  tr: Uzantısız
+  hu: Nincs kiterjesztés
+  da: Intet filtypenavn
+  el: Χωρίς επέκταση
+  sv: Inget filnamnstillägg
 group.no_attributes:
   en: No attributes
   zh-TW: 沒有屬性
@@ -2751,6 +3657,12 @@ group.no_attributes:
   uk: Без атрибутів
   sk: Bez atribútov
   cs: Bez atributů
+  pt-PT: Sem atributos
+  tr: Öznitelik yok
+  hu: Nincsenek attribútumok
+  da: Ingen attributter
+  el: Χωρίς χαρακτηριστικά
+  sv: Inga attribut
 group.size_empty:
   en: Empty (0 KB)
   zh-TW: 空的（0 KB）
@@ -2769,6 +3681,12 @@ group.size_empty:
   uk: Порожній (0 КБ)
   sk: Prázdne (0 KB)
   cs: Prázdné (0 KB)
+  pt-PT: Vazio (0 KB)
+  tr: Boş (0 KB)
+  hu: Üres (0 KB)
+  da: Tom (0 KB)
+  el: Κενά (0 KB)
+  sv: Tom (0 KB)
 group.size_tiny:
   en: Tiny (0 – 16 KB)
   zh-TW: 極小（0 – 16 KB）
@@ -2787,6 +3705,12 @@ group.size_tiny:
   uk: Крихітний (0 – 16 КБ)
   sk: Drobné (0 – 16 KB)
   cs: Drobné (0 – 16 KB)
+  pt-PT: Minúsculo (0 – 16 KB)
+  tr: Minik (0 – 16 KB)
+  hu: Apró (0 – 16 KB)
+  da: Meget lille (0 – 16 KB)
+  el: Μικροσκοπικά (0 – 16 KB)
+  sv: Mycket liten (0–16 KB)
 group.size_small:
   en: Small (16 KB – 1 MB)
   zh-TW: 小（16 KB – 1 MB）
@@ -2805,6 +3729,12 @@ group.size_small:
   uk: Малий (16 КБ – 1 МБ)
   sk: Malé (16 KB – 1 MB)
   cs: Malé (16 KB – 1 MB)
+  pt-PT: Pequeno (16 KB – 1 MB)
+  tr: Küçük (16 KB – 1 MB)
+  hu: Kicsi (16 KB – 1 MB)
+  da: Lille (16 KB – 1 MB)
+  el: Μικρά (16 KB – 1 MB)
+  sv: Liten (16 KB–1 MB)
 group.size_medium:
   en: Medium (1 – 128 MB)
   zh-TW: 中（1 – 128 MB）
@@ -2823,6 +3753,12 @@ group.size_medium:
   uk: Середній (1 – 128 МБ)
   sk: Stredné (1 – 128 MB)
   cs: Střední (1 – 128 MB)
+  pt-PT: Médio (1 – 128 MB)
+  tr: Orta (1 – 128 MB)
+  hu: Közepes (1 – 128 MB)
+  da: Mellemstor (1 – 128 MB)
+  el: Μεσαία (1 – 128 MB)
+  sv: Medelstor (1–128 MB)
 group.size_large:
   en: Large (128 MB – 1 GB)
   zh-TW: 大（128 MB – 1 GB）
@@ -2841,6 +3777,12 @@ group.size_large:
   uk: Великий (128 МБ – 1 ГБ)
   sk: Veľké (128 MB – 1 GB)
   cs: Velké (128 MB – 1 GB)
+  pt-PT: Grande (128 MB – 1 GB)
+  tr: Büyük (128 MB – 1 GB)
+  hu: Nagy (128 MB – 1 GB)
+  da: Stor (128 MB – 1 GB)
+  el: Μεγάλα (128 MB – 1 GB)
+  sv: Stor (128 MB–1 GB)
 group.size_huge:
   en: Huge (1 – 4 GB)
   zh-TW: 非常大（1 – 4 GB）
@@ -2859,6 +3801,12 @@ group.size_huge:
   uk: Величезний (1 – 4 ГБ)
   sk: Obrovské (1 – 4 GB)
   cs: Obrovské (1 – 4 GB)
+  pt-PT: Enorme (1 – 4 GB)
+  tr: Çok büyük (1 – 4 GB)
+  hu: Hatalmas (1 – 4 GB)
+  da: Meget stor (1 – 4 GB)
+  el: Πολύ μεγάλα (1 – 4 GB)
+  sv: Mycket stor (1–4 GB)
 group.size_gigantic:
   en: Gigantic (> 4 GB)
   zh-TW: 巨大（超過 4 GB）
@@ -2877,6 +3825,12 @@ group.size_gigantic:
   uk: Гігантський (> 4 ГБ)
   sk: Gigantické (> 4 GB)
   cs: Gigantické (> 4 GB)
+  pt-PT: Gigantesco (> 4 GB)
+  tr: Devasa (> 4 GB)
+  hu: Óriási (> 4 GB)
+  da: Enorm (> 4 GB)
+  el: Τεράστια (> 4 GB)
+  sv: Enorm (> 4 GB)
 key.with:
   en: "%{label} (%{shortcut})"
   zh-TW: "%{label}（%{shortcut}）"
@@ -2895,6 +3849,12 @@ key.with:
   uk: "%{label} (%{shortcut})"
   sk: "%{label} (%{shortcut})"
   cs: "%{label} (%{shortcut})"
+  pt-PT: "%{label} (%{shortcut})"
+  tr: "%{label} (%{shortcut})"
+  hu: "%{label} (%{shortcut})"
+  da: "%{label} (%{shortcut})"
+  el: "%{label} (%{shortcut})"
+  sv: "%{label} (%{shortcut})"
 key.twice:
   en: "%{key} twice"
   zh-TW: "雙擊 %{key}"
@@ -2913,6 +3873,12 @@ key.twice:
   uk: "%{key} двічі"
   sk: "%{key} dvakrát"
   cs: "%{key} dvakrát"
+  pt-PT: "%{key} duas vezes"
+  tr: İki kez %{key}
+  hu: "%{key} kétszer"
+  da: "%{key} to gange"
+  el: "%{key} δύο φορές"
+  sv: "%{key} två gånger"
 # The keys whose name on this language's keyboards (and in Windows) isn't the English one, as
 # english=name, separated by commas. A language that uses the English names has ctrl=Ctrl alone.
 key.names:
@@ -2933,6 +3899,12 @@ key.names:
   uk: ctrl=Ctrl
   sk: ctrl=Ctrl
   cs: ctrl=Ctrl
+  pt-PT: ctrl=Ctrl
+  tr: ctrl=Ctrl,shift=Shift,enter=Enter,space=Boşluk,backspace=Backspace,delete=Delete,insert=Insert,escape=Esc,home=Home,end=End,pageup=Page Up,pagedown=Page Down,pgup=Page Up,pgdn=Page Down,left=Sol ok,right=Sağ ok,up=Yukarı ok,down=Aşağı ok
+  hu: ctrl=Ctrl,shift=Shift,enter=Enter,space=Szóköz,backspace=Backspace,delete=Delete,insert=Insert,escape=Esc,home=Home,end=End,pageup=Page Up,pagedown=Page Down,pgup=Page Up,pgdn=Page Down,left=Balra nyíl,right=Jobbra nyíl,up=Felfelé nyíl,down=Lefelé nyíl
+  da: ctrl=Ctrl,shift=Skift,enter=Enter,space=Mellemrum,backspace=Backspace,delete=Delete,insert=Insert,escape=Esc,home=Home,end=End,pageup=Page Up,pagedown=Page Down,pgup=Page Up,pgdn=Page Down,left=Venstre pil,right=Højre pil,up=Pil op,down=Pil ned
+  el: ctrl=Ctrl,space=Διάστημα,left=Αριστερό βέλος,right=Δεξιό βέλος,up=Επάνω βέλος,down=Κάτω βέλος
+  sv: ctrl=Ctrl,shift=Skift,enter=Enter,space=Blanksteg,backspace=Backsteg,delete=Delete,insert=Insert,escape=Esc,home=Home,end=End,pageup=Page Up,pagedown=Page Down,pgup=Page Up,pgdn=Page Down,left=Vänsterpil,right=Högerpil,up=Uppil,down=Nedpil
 info.hidden:
   en: "%{count} hidden (%{shortcut} to show)"
   zh-TW: 另有 %{count} 個隱藏（%{shortcut} 顯示）
@@ -2951,6 +3923,12 @@ info.hidden:
   uk: "Приховано: %{count} (%{shortcut} — показати)"
   sk: "Skryté: %{count} (%{shortcut} – zobraziť)"
   cs: "Skryto: %{count} (%{shortcut} pro zobrazení)"
+  pt-PT: "Ocultos: %{count} (%{shortcut} para mostrar)"
+  tr: "%{count} gizli (göstermek için %{shortcut})"
+  hu: "%{count} rejtett (megjelenítés: %{shortcut})"
+  da: "%{count} skjulte (%{shortcut} for at vise)"
+  el: "Κρυφά: %{count} (%{shortcut} για εμφάνιση)"
+  sv: "%{count} dolda (%{shortcut} visar dem)"
 info.hidden_short:
   en: "%{count} hidden"
   zh-TW: "%{count} 個隱藏"
@@ -2969,6 +3947,12 @@ info.hidden_short:
   uk: "Приховано: %{count}"
   sk: "Skryté: %{count}"
   cs: "Skryto: %{count}"
+  pt-PT: "Ocultos: %{count}"
+  tr: "%{count} gizli"
+  hu: "%{count} rejtett"
+  da: "%{count} skjulte"
+  el: "Κρυφά: %{count}"
+  sv: "%{count} dolda"
 info.size_files:
   en: "%{size} in files"
   zh-TW: "檔案共 %{size}"
@@ -2987,6 +3971,12 @@ info.size_files:
   uk: "У файлах: %{size}"
   sk: "%{size} v súboroch"
   cs: "%{size} v souborech"
+  pt-PT: "%{size} em ficheiros"
+  tr: Dosyalarda %{size}
+  hu: "%{size} a fájlokban"
+  da: "%{size} i filer"
+  el: "%{size} σε αρχεία"
+  sv: "%{size} i filer"
 info.size_total:
   en: "%{size} with subfolders"
   zh-TW: "含子資料夾共 %{size}"
@@ -3005,6 +3995,12 @@ info.size_total:
   uk: "З вкладеними папками: %{size}"
   sk: "%{size} s podpriečinkami"
   cs: "%{size} s podsložkami"
+  pt-PT: "%{size} com subpastas"
+  tr: Alt klasörlerle %{size}
+  hu: "%{size} az almappákkal együtt"
+  da: "%{size} med undermapper"
+  el: "%{size} με υποφακέλους"
+  sv: "%{size} med undermappar"
 info.size_show:
   en: Show the folder's size
   zh-TW: 顯示資料夾大小
@@ -3023,6 +4019,12 @@ info.size_show:
   uk: Показувати розмір папки
   sk: Zobraziť veľkosť priečinka
   cs: Zobrazit velikost složky
+  pt-PT: Mostrar o tamanho da pasta
+  tr: Klasör boyutunu göster
+  hu: Mappaméret megjelenítése
+  da: Vis mappens størrelse
+  el: Εμφάνιση μεγέθους φακέλου
+  sv: Visa mappens storlek
 info.size_hide:
   en: Hide the folder's size
   zh-TW: 隱藏資料夾大小
@@ -3041,6 +4043,12 @@ info.size_hide:
   uk: Не показувати розмір папки
   sk: Skryť veľkosť priečinka
   cs: Skrýt velikost složky
+  pt-PT: Ocultar o tamanho da pasta
+  tr: Klasör boyutunu gizle
+  hu: Mappaméret elrejtése
+  da: Skjul mappens størrelse
+  el: Απόκρυψη μεγέθους φακέλου
+  sv: Dölj mappens storlek
 info.loading:
   en: Loading…
   zh-TW: 載入中…
@@ -3059,6 +4067,12 @@ info.loading:
   uk: Завантаження…
   sk: Načítava sa…
   cs: Načítání…
+  pt-PT: A carregar…
+  tr: Yükleniyor…
+  hu: Betöltés…
+  da: Indlæser…
+  el: Φόρτωση…
+  sv: Läser in…
 # A phone or other portable device answers nothing while Windows' driver reads all of it again
 # (`explorer/held_up.rs`).
 info.device_rereading:
@@ -3079,6 +4093,12 @@ info.device_rereading:
   uk: Windows повторно зчитує пристрій, це може тривати кілька хвилин
   sk: Windows znova číta zariadenie, čo môže trvať niekoľko minút
   cs: Windows znovu čte zařízení, což může trvat několik minut
+  pt-PT: O Windows está a ler novamente o dispositivo, o que pode demorar alguns minutos
+  tr: Windows aygıtı yeniden okuyor; bu birkaç dakika sürebilir
+  hu: A Windows újraolvassa az eszközt, ez néhány percig is eltarthat
+  da: Windows læser enheden igen. Det kan tage nogle få minutter
+  el: Τα Windows διαβάζουν ξανά τη συσκευή, κάτι που μπορεί να διαρκέσει μερικά λεπτά
+  sv: Windows läser om enheten, vilket kan ta några minuter
 # ─── List
 col.name:
   en: Name
@@ -3098,6 +4118,12 @@ col.name:
   uk: Ім’я
   sk: Názov
   cs: Název
+  pt-PT: Nome
+  tr: Ad
+  hu: Név
+  da: Navn
+  el: Όνομα
+  sv: Namn
 col.location:
   en: Location
   zh-TW: 位置
@@ -3116,6 +4142,12 @@ col.location:
   uk: Розташування
   sk: Umiestnenie
   cs: Umístění
+  pt-PT: Localização
+  tr: Konum
+  hu: Hely
+  da: Placering
+  el: Θέση
+  sv: Plats
 col.created:
   en: Date created
   zh-TW: 建立日期
@@ -3134,6 +4166,12 @@ col.created:
   uk: Дата створення
   sk: Dátum vytvorenia
   cs: Datum vytvoření
+  pt-PT: Data de criação
+  tr: Oluşturma tarihi
+  hu: Létrehozás dátuma
+  da: Oprettelsesdato
+  el: Δημιουργία
+  sv: Skapad
 # How long ago an item was modified: a column of its own, with age.* in its cells.
 col.age:
   en: Age
@@ -3153,6 +4191,12 @@ col.age:
   uk: Давність
   sk: Vek
   cs: Stáří
+  pt-PT: Idade
+  tr: Yaş
+  hu: Kor
+  da: Alder
+  el: Ηλικία
+  sv: Ålder
 # How old an item is, in the largest unit. A narrow column: short words, no "ago".
 age.minutes_one:
   en: "%{count} minute"
@@ -3172,6 +4216,12 @@ age.minutes_one:
   uk: "%{count} хв"
   sk: "%{count} min"
   cs: "%{count} min"
+  pt-PT: "%{count} minuto"
+  tr: "%{count} dakika"
+  hu: "%{count} perc"
+  da: "%{count} minut"
+  el: "%{count} λεπτό"
+  sv: "%{count} minut"
 age.minutes_other:
   en: "%{count} minutes"
   zh-TW: "%{count} 分鐘"
@@ -3190,6 +4240,12 @@ age.minutes_other:
   uk: "%{count} хв"
   sk: "%{count} min"
   cs: "%{count} min"
+  pt-PT: "%{count} minutos"
+  tr: "%{count} dakika"
+  hu: "%{count} perc"
+  da: "%{count} minutter"
+  el: "%{count} λεπτά"
+  sv: "%{count} minuter"
 age.hours_one:
   en: "%{count} hour"
   zh-TW: "%{count} 小時"
@@ -3208,6 +4264,12 @@ age.hours_one:
   uk: "%{count} год"
   sk: "%{count} hod."
   cs: "%{count} hod."
+  pt-PT: "%{count} hora"
+  tr: "%{count} saat"
+  hu: "%{count} óra"
+  da: "%{count} time"
+  el: "%{count} ώρα"
+  sv: "%{count} timme"
 age.hours_other:
   en: "%{count} hours"
   zh-TW: "%{count} 小時"
@@ -3226,6 +4288,12 @@ age.hours_other:
   uk: "%{count} год"
   sk: "%{count} hod."
   cs: "%{count} hod."
+  pt-PT: "%{count} horas"
+  tr: "%{count} saat"
+  hu: "%{count} óra"
+  da: "%{count} timer"
+  el: "%{count} ώρες"
+  sv: "%{count} timmar"
 age.days_one:
   en: "%{count} day"
   zh-TW: "%{count} 天"
@@ -3244,6 +4312,12 @@ age.days_one:
   uk: "%{count} дн."
   sk: "%{count} deň"
   cs: "%{count} den"
+  pt-PT: "%{count} dia"
+  tr: "%{count} gün"
+  hu: "%{count} nap"
+  da: "%{count} dag"
+  el: "%{count} ημέρα"
+  sv: "%{count} dag"
 age.days_other:
   en: "%{count} days"
   zh-TW: "%{count} 天"
@@ -3262,6 +4336,12 @@ age.days_other:
   uk: "%{count} дн."
   sk: "%{count} d."
   cs: "%{count} d."
+  pt-PT: "%{count} dias"
+  tr: "%{count} gün"
+  hu: "%{count} nap"
+  da: "%{count} dage"
+  el: "%{count} ημέρες"
+  sv: "%{count} dagar"
 age.months_one:
   en: "%{count} month"
   zh-TW: "%{count} 個月"
@@ -3280,6 +4360,12 @@ age.months_one:
   uk: "%{count} міс."
   sk: "%{count} mes."
   cs: "%{count} měs."
+  pt-PT: "%{count} mês"
+  tr: "%{count} ay"
+  hu: "%{count} hónap"
+  da: "%{count} måned"
+  el: "%{count} μήνας"
+  sv: "%{count} månad"
 age.months_other:
   en: "%{count} months"
   zh-TW: "%{count} 個月"
@@ -3298,6 +4384,12 @@ age.months_other:
   uk: "%{count} міс."
   sk: "%{count} mes."
   cs: "%{count} měs."
+  pt-PT: "%{count} meses"
+  tr: "%{count} ay"
+  hu: "%{count} hónap"
+  da: "%{count} måneder"
+  el: "%{count} μήνες"
+  sv: "%{count} månader"
 age.years_one:
   en: "%{count} year"
   zh-TW: "%{count} 年"
@@ -3316,6 +4408,12 @@ age.years_one:
   uk: "%{count} р."
   sk: "%{count} r."
   cs: "%{count} r."
+  pt-PT: "%{count} ano"
+  tr: "%{count} yıl"
+  hu: "%{count} év"
+  da: "%{count} år"
+  el: "%{count} έτος"
+  sv: "%{count} år"
 age.years_other:
   en: "%{count} years"
   zh-TW: "%{count} 年"
@@ -3334,6 +4432,12 @@ age.years_other:
   uk: "%{count} р."
   sk: "%{count} r."
   cs: "%{count} r."
+  pt-PT: "%{count} anos"
+  tr: "%{count} yıl"
+  hu: "%{count} év"
+  da: "%{count} år"
+  el: "%{count} έτη"
+  sv: "%{count} år"
 col.modified:
   en: Date modified
   zh-TW: 修改日期
@@ -3352,6 +4456,12 @@ col.modified:
   uk: Дата змінення
   sk: Dátum úpravy
   cs: Datum změny
+  pt-PT: Data de modificação
+  tr: Değiştirme tarihi
+  hu: Módosítás dátuma
+  da: Ændringsdato
+  el: Τροποποίηση
+  sv: Senast ändrad
 col.type:
   en: Type
   zh-TW: 類型
@@ -3370,6 +4480,12 @@ col.type:
   uk: Тип
   sk: Typ
   cs: Typ
+  pt-PT: Tipo
+  tr: Tür
+  hu: Típus
+  da: Type
+  el: Τύπος
+  sv: Typ
 col.size:
   en: Size
   zh-TW: 大小
@@ -3388,6 +4504,12 @@ col.size:
   uk: Розмір
   sk: Veľkosť
   cs: Velikost
+  pt-PT: Tamanho
+  tr: Boyut
+  hu: Méret
+  da: Størrelse
+  el: Μέγεθος
+  sv: Storlek
 col.extension:
   en: Extension
   zh-TW: 副檔名
@@ -3406,6 +4528,12 @@ col.extension:
   uk: Розширення
   sk: Prípona
   cs: Přípona
+  pt-PT: Extensão
+  tr: Uzantı
+  hu: Kiterjesztés
+  da: Filtypenavn
+  el: Επέκταση
+  sv: Filnamnstillägg
 col.attributes:
   en: Attributes
   zh-TW: 屬性
@@ -3424,6 +4552,12 @@ col.attributes:
   uk: "Атрибути:"
   sk: Atribúty
   cs: Atributy
+  pt-PT: Atributos
+  tr: Öznitelikler
+  hu: Attribútumok
+  da: Attributter
+  el: Χαρακτηριστικά
+  sv: Attribut
 # The same column on Linux, where it shows the Unix permissions (rwxr-xr-x).
 col.permissions:
   en: Permissions
@@ -3443,6 +4577,12 @@ col.permissions:
   uk: Дозволи
   sk: Oprávnenia
   cs: Oprávnění
+  pt-PT: Permissões
+  tr: İzinler
+  hu: Engedélyek
+  da: Tilladelser
+  el: Δικαιώματα
+  sv: Behörigheter
 col.link_target:
   en: Link target
   zh-TW: 連結目標
@@ -3461,6 +4601,12 @@ col.link_target:
   uk: Ціль посилання
   sk: Cieľ prepojenia
   cs: Cíl odkazu
+  pt-PT: Destino da ligação
+  tr: Bağlantı hedefi
+  hu: Hivatkozás célja
+  da: Linkets mål
+  el: Προορισμός συνδέσμου
+  sv: Länkens mål
 col.dimensions:
   en: Dimensions
   zh-TW: 影像尺寸
@@ -3479,6 +4625,12 @@ col.dimensions:
   uk: Розміри
   sk: Rozmery
   cs: Rozměry
+  pt-PT: Dimensões
+  tr: Boyutlar
+  hu: Méretek
+  da: Dimensioner
+  el: Διαστάσεις
+  sv: Dimensioner
 col.packed:
   en: Compressed size
   zh-TW: 壓縮後大小
@@ -3497,6 +4649,12 @@ col.packed:
   uk: Стиснутий розмір
   sk: Komprimovaná veľkosť
   cs: Komprimovaná velikost
+  pt-PT: Tamanho comprimido
+  tr: Sıkıştırılmış boyut
+  hu: Tömörített méret
+  da: Komprimeret størrelse
+  el: Συμπιεσμένο μέγεθος
+  sv: Komprimerad storlek
 col.ratio:
   en: Ratio
   zh-TW: 比例
@@ -3515,6 +4673,12 @@ col.ratio:
   uk: Ступінь стиснення
   sk: Pomer
   cs: Poměr
+  pt-PT: Taxa
+  tr: Oran
+  hu: Arány
+  da: Forhold
+  el: Αναλογία
+  sv: Komprimeringsgrad
 ctx.extract:
   en: Extract
   zh-TW: 解壓縮
@@ -3533,6 +4697,12 @@ ctx.extract:
   uk: Видобути
   sk: Extrahovať
   cs: Extrahovat
+  pt-PT: Extrair
+  tr: Ayıkla
+  hu: Kibontás
+  da: Udpak
+  el: Εξαγωγή
+  sv: Extrahera
 props.method:
   en: Compression method
   zh-TW: 壓縮方法
@@ -3551,6 +4721,12 @@ props.method:
   uk: Метод стиснення
   sk: Metóda kompresie
   cs: Metoda komprese
+  pt-PT: Método de compressão
+  tr: Sıkıştırma yöntemi
+  hu: Tömörítési módszer
+  da: Komprimeringsmetode
+  el: Μέθοδος συμπίεσης
+  sv: Komprimeringsmetod
 archive.locked:
   en: Needs the password
   zh-TW: 需要密碼
@@ -3569,6 +4745,12 @@ archive.locked:
   uk: Потрібен пароль
   sk: Vyžaduje heslo
   cs: Vyžaduje heslo
+  pt-PT: Requer a palavra-passe
+  tr: Parola gerekiyor
+  hu: Jelszó szükséges
+  da: Kræver adgangskoden
+  el: Χρειάζεται κωδικό πρόσβασης
+  sv: Kräver lösenordet
 col.sort_hint:
   en: "Shift+click to also sort by this"
   zh-TW: "Shift+按一下：同時依此排序"
@@ -3587,6 +4769,12 @@ col.sort_hint:
   uk: Shift+клацання — також сортувати за цим стовпцем
   sk: "Shift+kliknutie: zoradiť aj podľa tohto stĺpca"
   cs: "Shift+kliknutí: řadit také podle tohoto sloupce"
+  pt-PT: Shift+clique para ordenar também por esta coluna
+  tr: Buna göre de sıralamak için Shift+tıklayın
+  hu: "Shift+kattintás: rendezés e szerint is"
+  da: Skift+klik for også at sortere efter denne
+  el: Shift+κλικ για ταξινόμηση και κατά αυτήν τη στήλη
+  sv: Skift+klicka för att även sortera efter den här
 list.here:
   en: (this folder)
   zh-TW: "（這個資料夾）"
@@ -3605,6 +4793,12 @@ list.here:
   uk: "(ця папка)"
   sk: "(tento priečinok)"
   cs: "(tato složka)"
+  pt-PT: "(esta pasta)"
+  tr: "(bu klasör)"
+  hu: "(ez a mappa)"
+  da: "(denne mappe)"
+  el: "(αυτός ο φάκελος)"
+  sv: "(den här mappen)"
 list.search_prompt:
   en: "Type a name to search this folder and its subfolders"
   zh-TW: "輸入名稱搜尋這個資料夾與子資料夾"
@@ -3623,6 +4817,12 @@ list.search_prompt:
   uk: Введіть ім’я для пошуку в цій папці та її вкладених папках
   sk: Zadajte názov na vyhľadávanie v tomto priečinku a jeho podpriečinkoch
   cs: Zadejte název pro hledání v této složce a jejích podsložkách
+  pt-PT: Escreva um nome para pesquisar nesta pasta e nas subpastas
+  tr: Bu klasörde ve alt klasörlerinde aramak için bir ad yazın
+  hu: Írjon be egy nevet a kereséshez ebben a mappában és almappáiban
+  da: Skriv et navn for at søge i denne mappe og dens undermapper
+  el: Πληκτρολογήστε όνομα για αναζήτηση σε αυτόν τον φάκελο και στους υποφακέλους του
+  sv: Skriv ett namn för att söka i den här mappen och dess undermappar
 list.search_in_prompt:
   en: "Type a name to search %{name} and its subfolders"
   zh-TW: "輸入名稱搜尋 %{name} 與子資料夾"
@@ -3641,6 +4841,12 @@ list.search_in_prompt:
   uk: Введіть ім’я для пошуку в «%{name}» і його вкладених папках
   sk: "Zadajte názov na vyhľadávanie v: „%{name}“ a jeho podpriečinkoch"
   cs: "Zadejte název pro hledání v: „%{name}“ a jeho podsložkách"
+  pt-PT: Escreva um nome para pesquisar em %{name} e nas subpastas
+  tr: "“%{name}” ve alt klasörlerinde aramak için bir ad yazın"
+  hu: "Név beírása a kereséshez itt és az almappákban: %{name}"
+  da: Skriv et navn for at søge i %{name} og undermapperne
+  el: Πληκτρολογήστε όνομα για αναζήτηση στον φάκελο %{name} και στους υποφακέλους του
+  sv: Skriv ett namn för att söka i %{name} och dess undermappar
 list.no_match:
   en: No matching items
   zh-TW: 沒有符合的項目
@@ -3659,6 +4865,12 @@ list.no_match:
   uk: Немає відповідних елементів
   sk: Žiadne zodpovedajúce položky
   cs: Žádné odpovídající položky
+  pt-PT: Nenhum item corresponde
+  tr: Eşleşen öğe yok
+  hu: Nincs egyező elem
+  da: Ingen matchende elementer
+  el: Δεν υπάρχουν στοιχεία που να αντιστοιχούν
+  sv: Inga matchande objekt
 # The folder searched couldn't be listed at all: gone, not connected, or refused.
 list.search_failed:
   en: "Couldn't search “%{name}”"
@@ -3678,6 +4890,12 @@ list.search_failed:
   uk: "Не вдалося виконати пошук у «%{name}»"
   sk: "Nepodarilo sa prehľadať „%{name}“"
   cs: "Nelze prohledat „%{name}“"
+  pt-PT: Não foi possível pesquisar em “%{name}”
+  tr: "“%{name}” içinde arama yapılamadı"
+  hu: "Nem sikerült a keresés itt: „%{name}”"
+  da: "Der kunne ikke søges i \"%{name}\""
+  el: Δεν ήταν δυνατή η αναζήτηση στο «%{name}»
+  sv: Det gick inte att söka i ”%{name}”
 list.search_failed_hint:
   en: "The folder was moved or deleted, its drive or server isn't connected, or you don't have access to it"
   zh-TW: "資料夾已移動或刪除、所在的磁碟機或伺服器沒有連線，或你沒有存取權限"
@@ -3696,6 +4914,12 @@ list.search_failed_hint:
   uk: "Папку переміщено або видалено, її диск чи сервер не підключено, або у вас немає до неї доступу"
   sk: "Priečinok bol presunutý alebo odstránený, jeho jednotka alebo server nie je pripojený, alebo k nemu nemáte prístup"
   cs: "Složka byla přesunuta nebo odstraněna, její jednotka nebo server není připojen, nebo k ní nemáte přístup"
+  pt-PT: A pasta foi movida ou eliminada, a respetiva unidade ou servidor não está ligado ou não tem acesso a ela
+  tr: Klasör taşınmış veya silinmiş, sürücüsü ya da sunucusu bağlı değil veya erişim izniniz yok
+  hu: A mappát áthelyezték vagy törölték, a meghajtója vagy kiszolgálója nincs csatlakoztatva, vagy Önnek nincs hozzáférése
+  da: Mappen er flyttet eller slettet, dens drev eller server er ikke forbundet, eller du har ikke adgang til den
+  el: Ο φάκελος μετακινήθηκε ή διαγράφηκε, η μονάδα του δεν είναι συνδεδεμένη ή ο διακομιστής του δεν είναι συνδεδεμένος ή δεν έχετε πρόσβαση σε αυτόν
+  sv: Mappen har flyttats eller tagits bort, dess enhet eller server är inte ansluten, eller så saknar du åtkomst
 list.similar:
   en: Similar results
   zh-TW: 相近結果
@@ -3714,6 +4938,12 @@ list.similar:
   uk: Схожі результати
   sk: Podobné výsledky
   cs: Podobné výsledky
+  pt-PT: Resultados semelhantes
+  tr: Benzer sonuçlar
+  hu: Hasonló eredmények
+  da: Lignende resultater
+  el: Παρόμοια αποτελέσματα
+  sv: Liknande resultat
 list.similar_only:
   en: No exact matches; showing similar results
   zh-TW: 沒有完全符合的項目，改為顯示相近結果
@@ -3732,6 +4962,12 @@ list.similar_only:
   uk: Точних збігів немає; показано схожі результати
   sk: Žiadne presné zhody; zobrazené sú podobné výsledky
   cs: Žádné přesné shody; zobrazeny podobné výsledky
+  pt-PT: Sem correspondências exatas; a mostrar resultados semelhantes
+  tr: Tam eşleşme yok; benzer sonuçlar gösteriliyor
+  hu: Nincs pontos találat; hasonló eredmények láthatók
+  da: Ingen nøjagtige match. Viser lignende resultater
+  el: Δεν υπάρχουν ακριβείς αντιστοιχίες. Εμφανίζονται παρόμοια αποτελέσματα
+  sv: Inga exakta träffar; visar liknande resultat
 list.searching:
   en: Searching…
   zh-TW: 搜尋中…
@@ -3750,6 +4986,12 @@ list.searching:
   uk: Пошук…
   sk: Vyhľadávanie…
   cs: Hledání…
+  pt-PT: A pesquisar…
+  tr: Aranıyor…
+  hu: Keresés…
+  da: Søger…
+  el: Αναζήτηση…
+  sv: Söker…
 list.searching_contents:
   en: Searching file contents…
   zh-TW: 正在搜尋檔案內容…
@@ -3768,6 +5010,12 @@ list.searching_contents:
   uk: Пошук у вмісті файлів…
   sk: Prehľadávanie obsahu súborov…
   cs: Hledání v obsahu souborů…
+  pt-PT: A pesquisar no conteúdo dos ficheiros…
+  tr: Dosya içerikleri aranıyor…
+  hu: Keresés a fájlok tartalmában…
+  da: Søger i filindhold…
+  el: Αναζήτηση στα περιεχόμενα των αρχείων…
+  sv: Söker i filernas innehåll…
 list.no_filter_match:
   en: No items match the filter
   zh-TW: 沒有符合篩選的項目
@@ -3786,6 +5034,12 @@ list.no_filter_match:
   uk: Жоден елемент не відповідає фільтру
   sk: Filtru nezodpovedá žiadna položka
   cs: Filtru neodpovídá žádná položka
+  pt-PT: Nenhum item corresponde ao filtro
+  tr: Filtreyle eşleşen öğe yok
+  hu: Egyetlen elem sem felel meg a szűrőnek
+  da: Ingen elementer matcher filteret
+  el: Κανένα στοιχείο δεν αντιστοιχεί στο φίλτρο
+  sv: Inga objekt matchar filtret
 list.no_filter_hint:
   en: Press Esc to clear the filter
   zh-TW: 按 Esc 清除篩選
@@ -3804,6 +5058,12 @@ list.no_filter_hint:
   uk: Натисніть Esc, щоб очистити фільтр
   sk: Filter vymažete stlačením klávesu Esc
   cs: Filtr vymažete stisknutím Esc
+  pt-PT: Prima Esc para limpar o filtro
+  tr: Filtreyi temizlemek için Esc tuşuna basın
+  hu: A szűrő törléséhez nyomja le az Esc billentyűt
+  da: Tryk på Esc for at rydde filteret
+  el: Πατήστε Esc για απαλοιφή του φίλτρου
+  sv: Tryck på Esc för att rensa filtret
 list.empty:
   en: This folder is empty
   zh-TW: 這個資料夾是空的
@@ -3822,6 +5082,12 @@ list.empty:
   uk: Ця папка порожня
   sk: Tento priečinok je prázdny
   cs: Tato složka je prázdná
+  pt-PT: Esta pasta está vazia
+  tr: Bu klasör boş
+  hu: Ez a mappa üres
+  da: Denne mappe er tom
+  el: Αυτός ο φάκελος είναι κενός
+  sv: Den här mappen är tom
 list.blank_disc:
   en: This disc is blank
   zh-TW: 這張光碟是空白的
@@ -3840,6 +5106,12 @@ list.blank_disc:
   uk: Цей диск порожній
   sk: Tento disk je prázdny
   cs: Tento disk je prázdný
+  pt-PT: Este disco está em branco
+  tr: Bu disk boş
+  hu: Ez a lemez üres
+  da: Denne disk er tom
+  el: Αυτός ο δίσκος είναι κενός
+  sv: Den här skivan är tom
 list.blank_disc_hint:
   en: Arke can't burn discs yet.
   zh-TW: Arke 還不能燒錄光碟。
@@ -3858,6 +5130,12 @@ list.blank_disc_hint:
   uk: Arke поки що не вміє записувати диски.
   sk: Arke zatiaľ nevie napaľovať disky.
   cs: Arke zatím neumí vypalovat disky.
+  pt-PT: O Arke ainda não consegue gravar discos.
+  tr: Arke henüz disk yazamıyor.
+  hu: Az Arke még nem tud lemezt írni.
+  da: Arke kan ikke brænde diske endnu.
+  el: Το Arke δεν μπορεί ακόμη να εγγράφει δίσκους.
+  sv: Arke kan inte bränna skivor än.
 list.burn_in_explorer:
   en: Burn with File Explorer
   zh-TW: 用檔案總管燒錄
@@ -3876,6 +5154,12 @@ list.burn_in_explorer:
   uk: Записати у Провіднику
   sk: Napáliť v Prieskumníkovi
   cs: Vypálit v Průzkumníku souborů
+  pt-PT: Gravar com o Explorador de Ficheiros
+  tr: Dosya Gezgini ile yaz
+  hu: Lemezre írás a Fájlkezelővel
+  da: Brænd med Stifinder
+  el: Εγγραφή με την Εξερεύνηση αρχείων
+  sv: Bränn med Utforskaren
 list.no_shares:
   en: No shared folders
   zh-TW: 沒有共用資料夾
@@ -3894,6 +5178,12 @@ list.no_shares:
   uk: Немає спільних папок
   sk: Žiadne zdieľané priečinky
   cs: Žádné sdílené složky
+  pt-PT: Sem pastas partilhadas
+  tr: Paylaşılan klasör yok
+  hu: Nincsenek megosztott mappák
+  da: Ingen delte mapper
+  el: Δεν υπάρχουν κοινόχρηστοι φάκελοι
+  sv: Inga delade mappar
 list.empty_archive:
   en: This archive is empty
   zh-TW: 這個壓縮檔是空的
@@ -3912,6 +5202,12 @@ list.empty_archive:
   uk: Цей архів порожній
   sk: Tento archív je prázdny
   cs: Tento archiv je prázdný
+  pt-PT: Este ficheiro comprimido está vazio
+  tr: Bu arşiv boş
+  hu: Ez az archívum üres
+  da: Dette arkiv er tomt
+  el: Αυτό το συμπιεσμένο αρχείο είναι κενό
+  sv: Det här arkivet är tomt
 list.archive_left_out:
   en: It only has links, or items whose names are unsafe to extract
   zh-TW: 裡面只有連結，或名稱解壓縮時不安全的項目
@@ -3930,6 +5226,12 @@ list.archive_left_out:
   uk: У ньому лише посилання або елементи, імена яких небезпечно видобувати
   sk: Obsahuje iba prepojenia alebo položky, ktorých názvy je nebezpečné extrahovať
   cs: Obsahuje pouze odkazy nebo položky, jejichž názvy není bezpečné extrahovat
+  pt-PT: Só contém ligações ou itens cujos nomes não são seguros para extrair
+  tr: İçinde yalnızca bağlantılar veya ayıklanması güvenli olmayan adlara sahip öğeler var
+  hu: Csak hivatkozásokat vagy olyan elemeket tartalmaz, amelyek neve miatt nem biztonságos a kibontás
+  da: Det indeholder kun links eller elementer med navne, der ikke er sikre at udpakke
+  el: Περιέχει μόνο συνδέσμους ή στοιχεία με ονόματα που δεν είναι ασφαλή για εξαγωγή
+  sv: Det innehåller bara länkar eller objekt med namn som inte är säkra att extrahera
 list.empty_hint:
   en: "Drag files here, or press %{shortcut} for a new folder"
   zh-TW: "把檔案拖進來，或按 %{shortcut} 新增資料夾"
@@ -3948,6 +5250,12 @@ list.empty_hint:
   uk: Перетягніть сюди файли або натисніть %{shortcut}, щоб створити папку
   sk: Presuňte sem súbory alebo stlačením %{shortcut} vytvorte nový priečinok
   cs: Přetáhněte sem soubory nebo stisknutím %{shortcut} vytvořte novou složku
+  pt-PT: Arraste ficheiros para aqui ou prima %{shortcut} para criar uma pasta
+  tr: Dosyaları buraya sürükleyin veya yeni klasör için %{shortcut} tuşlarına basın
+  hu: "Húzzon ide fájlokat, vagy nyomja le ezt új mappához: %{shortcut}"
+  da: Træk filer hertil, eller tryk på %{shortcut} for at få en ny mappe
+  el: Σύρετε αρχεία εδώ ή πατήστε %{shortcut} για νέο φάκελο
+  sv: Dra filer hit eller tryck på %{shortcut} för en ny mapp
 list.empty_drop:
   en: Drag files here
   zh-TW: 把檔案拖進來
@@ -3966,6 +5274,12 @@ list.empty_drop:
   uk: Перетягніть сюди файли
   sk: Presuňte sem súbory
   cs: Přetáhněte sem soubory
+  pt-PT: Arraste ficheiros para aqui
+  tr: Dosyaları buraya sürükleyin
+  hu: Húzzon ide fájlokat
+  da: Træk filer hertil
+  el: Σύρετε αρχεία εδώ
+  sv: Dra filer hit
 list.failed_title:
   en: "Couldn't open “%{name}”"
   zh-TW: 無法開啟「%{name}」
@@ -3984,6 +5298,12 @@ list.failed_title:
   uk: Не вдалося відкрити «%{name}»
   sk: Nepodarilo sa otvoriť „%{name}“
   cs: Nelze otevřít „%{name}“
+  pt-PT: Não foi possível abrir “%{name}”
+  tr: "“%{name}” açılamadı"
+  hu: "Nem sikerült megnyitni: „%{name}”"
+  da: "\"%{name}\" kunne ikke åbnes"
+  el: Δεν ήταν δυνατό το άνοιγμα του «%{name}»
+  sv: Det gick inte att öppna ”%{name}”
 # Under why a folder couldn't be opened, in a tab that came back with a search.
 list.search_waits:
   en: "The search for “%{query}” runs once the folder opens"
@@ -4003,6 +5323,12 @@ list.search_waits:
   uk: "Пошук «%{query}» почнеться, коли папка відкриється"
   sk: "Vyhľadávanie „%{query}“ sa spustí po otvorení priečinka"
   cs: "Hledání „%{query}“ se spustí po otevření složky"
+  pt-PT: A pesquisa por “%{query}” é feita quando a pasta abrir
+  tr: "“%{query}” araması klasör açılınca çalışır"
+  hu: "Keresés erre: „%{query}” – a mappa megnyílása után indul"
+  da: "Søgningen efter \"%{query}\" køres, når mappen åbnes"
+  el: Η αναζήτηση του «%{query}» θα εκτελεστεί μόλις ανοίξει ο φάκελος
+  sv: Sökningen efter ”%{query}” körs när mappen har öppnats
 list.failed_edit:
   en: Edit path
   zh-TW: 修改路徑
@@ -4021,6 +5347,12 @@ list.failed_edit:
   uk: Редагувати шлях
   sk: Upraviť cestu
   cs: Upravit cestu
+  pt-PT: Editar caminho
+  tr: Yolu düzenle
+  hu: Elérési út szerkesztése
+  da: Rediger sti
+  el: Επεξεργασία διαδρομής
+  sv: Redigera sökvägen
 # A folder whose permissions refuse the user: adds the user to them for good, after the system's
 # permission prompt, as File Explorer's Continue does (#1085). Also the error toast's button.
 list.get_access:
@@ -4041,6 +5373,12 @@ list.get_access:
   uk: Отримати постійний доступ…
   sk: Získať trvalý prístup…
   cs: Získat trvalý přístup…
+  pt-PT: Obter acesso permanente…
+  tr: Kalıcı erişim al…
+  hu: Állandó hozzáférés kérése…
+  da: Få permanent adgang…
+  el: Μόνιμη απόκτηση πρόσβασης…
+  sv: Få permanent åtkomst…
 list.access_title:
   en: "You need permission to open “%{name}”"
   zh-TW: 需要權限才能開啟「%{name}」
@@ -4059,6 +5397,12 @@ list.access_title:
   uk: Щоб відкрити «%{name}», потрібен дозвіл
   sk: Na otvorenie „%{name}“ potrebujete oprávnenie
   cs: K otevření „%{name}“ potřebujete oprávnění
+  pt-PT: Precisa de permissão para abrir “%{name}”
+  tr: "“%{name}” klasörünü açmak için izniniz olması gerekiyor"
+  hu: "Engedély szükséges a megnyitáshoz: „%{name}”"
+  da: "Du skal have tilladelse til at åbne \"%{name}\""
+  el: Χρειάζεστε δικαίωμα για να ανοίξετε το «%{name}»
+  sv: Du behöver behörighet för att öppna ”%{name}”
 list.access_continue:
   en: Continue
   zh-TW: 繼續
@@ -4077,6 +5421,12 @@ list.access_continue:
   uk: Продовжити
   sk: Pokračovať
   cs: Pokračovat
+  pt-PT: Continuar
+  tr: Devam
+  hu: Folytatás
+  da: Fortsæt
+  el: Συνέχεια
+  sv: Fortsätt
 list.access_body:
   en: "You don't have access to this folder yet. Continue to get access to it permanently; Windows asks for administrator approval first."
   zh-TW: 你目前沒有這個資料夾的存取權限。按「繼續」可以永久取得存取權，Windows 會先要求系統管理員確認。
@@ -4095,6 +5445,12 @@ list.access_body:
   uk: У вас поки що немає доступу до цієї папки. Натисніть «Продовжити», щоб отримати постійний доступ; спершу Windows попросить підтвердження адміністратора.
   sk: K tomuto priečinku zatiaľ nemáte prístup. Výberom možnosti Pokračovať ho získate natrvalo; Windows najprv požiada o schválenie správcom.
   cs: K této složce zatím nemáte přístup. Volbou Pokračovat k ní získáte trvalý přístup; Windows nejprve požádá o schválení správce.
+  pt-PT: Ainda não tem acesso a esta pasta. Continue para obter acesso permanente; primeiro, o Windows pede a aprovação de um administrador.
+  tr: Bu klasöre henüz erişiminiz yok. Kalıcı erişim almak için devam edin; Windows önce yönetici onayı ister.
+  hu: Még nincs hozzáférése ehhez a mappához. A Folytatás gombbal állandó hozzáférést kaphat; a Windows előbb rendszergazdai jóváhagyást kér.
+  da: Du har ikke adgang til denne mappe endnu. Fortsæt for at få permanent adgang til den. Windows beder først om administratorgodkendelse.
+  el: Δεν έχετε ακόμη πρόσβαση σε αυτόν τον φάκελο. Συνεχίστε για να αποκτήσετε μόνιμη πρόσβαση. Πρώτα τα Windows ζητούν έγκριση διαχειριστή.
+  sv: Du har inte åtkomst till den här mappen än. Fortsätt för att få permanent åtkomst; Windows begär först ett godkännande av en administratör.
 list.cannot_show:
   en: This location can't be shown
   zh-TW: 無法顯示這個位置
@@ -4113,6 +5469,12 @@ list.cannot_show:
   uk: Не вдалося показати це розташування
   sk: Toto umiestnenie sa nedá zobraziť
   cs: Toto umístění nelze zobrazit
+  pt-PT: Não é possível mostrar esta localização
+  tr: Bu konum gösterilemiyor
+  hu: Ez a hely nem jeleníthető meg
+  da: Denne placering kan ikke vises
+  el: Δεν είναι δυνατή η εμφάνιση αυτής της θέσης
+  sv: Den här platsen kan inte visas
 preview.encoding:
   en: Encoding
   zh-TW: 編碼
@@ -4131,6 +5493,12 @@ preview.encoding:
   uk: Кодування
   sk: Kódovanie
   cs: Kódování
+  pt-PT: Codificação
+  tr: Kodlama
+  hu: Kódolás
+  da: Kodning
+  el: Κωδικοποίηση
+  sv: Kodning
 preview.encoding_legacy:
   en: System default (ANSI)
   zh-TW: 系統預設（Big5 等）
@@ -4149,6 +5517,12 @@ preview.encoding_legacy:
   uk: Системна (ANSI)
   sk: Predvolené systémové (ANSI)
   cs: Výchozí v systému (ANSI)
+  pt-PT: Predefinição do sistema (ANSI)
+  tr: Sistem varsayılanı (ANSI)
+  hu: Rendszer alapértelmezése (ANSI)
+  da: Systemstandard (ANSI)
+  el: Προεπιλογή συστήματος (ANSI)
+  sv: Systemstandard (ANSI)
 preview.archive_summary:
   en: "%{files}, %{dirs} · %{size} unpacked"
   zh-TW: "%{files}、%{dirs} · 解開後 %{size}"
@@ -4167,6 +5541,12 @@ preview.archive_summary:
   uk: "%{files}, %{dirs} · розпаковано: %{size}"
   sk: "%{files}, %{dirs} · %{size} po rozbalení"
   cs: "%{files}, %{dirs} · %{size} po rozbalení"
+  pt-PT: "%{files}, %{dirs} · %{size} descomprimidos"
+  tr: "%{files}, %{dirs} · ayıklanınca %{size}"
+  hu: "%{files}, %{dirs} · %{size} kibontva"
+  da: "%{files}, %{dirs} · %{size} udpakket"
+  el: "%{files}, %{dirs} · %{size} αποσυμπιεσμένα"
+  sv: "%{files}, %{dirs} · %{size} uppackat"
 preview.archive_partial:
   en: " (first part only)"
   zh-TW: "（只讀取了開頭部分）"
@@ -4185,6 +5565,12 @@ preview.archive_partial:
   uk: " (лише початок)"
   sk: " (iba prvá časť)"
   cs: " (pouze první část)"
+  pt-PT: " (apenas a primeira parte)"
+  tr: " (yalnızca ilk bölüm)"
+  hu: " (csak az első rész)"
+  da: " (kun første del)"
+  el: " (μόνο το πρώτο τμήμα)"
+  sv: " (endast första delen)"
 preview.more_unknown:
   en: More items not shown
   zh-TW: 還有更多項目沒有列出
@@ -4203,6 +5589,12 @@ preview.more_unknown:
   uk: Інші елементи не показано
   sk: Ďalšie položky sa nezobrazujú
   cs: Další položky nejsou zobrazeny
+  pt-PT: Há mais itens não apresentados
+  tr: Diğer öğeler gösterilmiyor
+  hu: További elemek nem láthatók
+  da: Flere elementer vises ikke
+  el: Υπάρχουν και άλλα στοιχεία που δεν εμφανίζονται
+  sv: Fler objekt visas inte
 preview.taken:
   en: Taken
   zh-TW: 拍攝時間
@@ -4221,6 +5613,12 @@ preview.taken:
   uk: Дата зйомки
   sk: Zhotovené
   cs: Pořízeno
+  pt-PT: Tirada em
+  tr: Çekilme
+  hu: Készült
+  da: Taget
+  el: Τραβήχτηκε
+  sv: Tagen
 preview.camera:
   en: Camera
   zh-TW: 相機
@@ -4239,6 +5637,12 @@ preview.camera:
   uk: Камера
   sk: Fotoaparát
   cs: Fotoaparát
+  pt-PT: Câmara
+  tr: Kamera
+  hu: Fényképezőgép
+  da: Kamera
+  el: Κάμερα
+  sv: Kamera
 preview.lens:
   en: Lens
   zh-TW: 鏡頭
@@ -4257,6 +5661,12 @@ preview.lens:
   uk: Об’єктив
   sk: Objektív
   cs: Objektiv
+  pt-PT: Lente
+  tr: Lens
+  hu: Objektív
+  da: Objektiv
+  el: Φακός
+  sv: Objektiv
 preview.exposure:
   en: Exposure
   zh-TW: 曝光
@@ -4275,6 +5685,12 @@ preview.exposure:
   uk: Експозиція
   sk: Expozícia
   cs: Expozice
+  pt-PT: Exposição
+  tr: Pozlama
+  hu: Expozíció
+  da: Eksponering
+  el: Έκθεση
+  sv: Exponering
 preview.range:
   en: "%{from} – %{to}"
   zh-TW: "%{from} ～ %{to}"
@@ -4293,6 +5709,12 @@ preview.range:
   uk: "%{from} – %{to}"
   sk: "%{from} – %{to}"
   cs: "%{from} – %{to}"
+  pt-PT: "%{from} – %{to}"
+  tr: "%{from} – %{to}"
+  hu: "%{from} – %{to}"
+  da: "%{from} – %{to}"
+  el: "%{from} – %{to}"
+  sv: "%{from} – %{to}"
 preview.selected_one:
   en: "1 item selected"
   zh-TW: "已選取 %{count} 項"
@@ -4311,6 +5733,12 @@ preview.selected_one:
   uk: Вибрано 1 елемент
   sk: Vybratá 1 položka
   cs: Vybrána 1 položka
+  pt-PT: 1 item selecionado
+  tr: 1 öğe seçildi
+  hu: 1 elem kijelölve
+  da: 1 element markeret
+  el: Επιλέχθηκε 1 στοιχείο
+  sv: 1 objekt markerat
 preview.selected_other:
   en: "%{count} items selected"
   zh-TW: "已選取 %{count} 項"
@@ -4329,6 +5757,12 @@ preview.selected_other:
   uk: "Вибрано елементів: %{count}"
   sk: "Vybraté položky: %{count}"
   cs: "Vybrané položky: %{count}"
+  pt-PT: "%{count} itens selecionados"
+  tr: "%{count} öğe seçildi"
+  hu: "%{count} elem kijelölve"
+  da: "%{count} elementer markeret"
+  el: Επιλέχθηκαν %{count} στοιχεία
+  sv: "%{count} objekt markerade"
 preview.selected_parts:
   en: "%{files}, %{dirs}"
   zh-TW: "%{files}、%{dirs}"
@@ -4347,6 +5781,12 @@ preview.selected_parts:
   uk: "%{files}, %{dirs}"
   sk: "%{files}, %{dirs}"
   cs: "%{files}, %{dirs}"
+  pt-PT: "%{files}, %{dirs}"
+  tr: "%{files}, %{dirs}"
+  hu: "%{files}, %{dirs}"
+  da: "%{files}, %{dirs}"
+  el: "%{files}, %{dirs}"
+  sv: "%{files}, %{dirs}"
 preview.files_only_one:
   en: "1 file"
   zh-TW: "%{count} 個檔案"
@@ -4365,6 +5805,12 @@ preview.files_only_one:
   uk: 1 файл
   sk: 1 súbor
   cs: 1 soubor
+  pt-PT: 1 ficheiro
+  tr: 1 dosya
+  hu: 1 fájl
+  da: 1 fil
+  el: 1 αρχείο
+  sv: 1 fil
 preview.files_only_other:
   en: "%{count} files"
   zh-TW: "%{count} 個檔案"
@@ -4383,6 +5829,12 @@ preview.files_only_other:
   uk: "Файли: %{count}"
   sk: "Súbory: %{count}"
   cs: "Soubory: %{count}"
+  pt-PT: "%{count} ficheiros"
+  tr: "%{count} dosya"
+  hu: "%{count} fájl"
+  da: "%{count} filer"
+  el: "%{count} αρχεία"
+  sv: "%{count} filer"
 preview.dirs_only_one:
   en: "1 folder"
   zh-TW: "%{count} 個資料夾"
@@ -4401,6 +5853,12 @@ preview.dirs_only_one:
   uk: 1 папка
   sk: 1 priečinok
   cs: 1 složka
+  pt-PT: 1 pasta
+  tr: 1 klasör
+  hu: 1 mappa
+  da: 1 mappe
+  el: 1 φάκελος
+  sv: 1 mapp
 preview.dirs_only_other:
   en: "%{count} folders"
   zh-TW: "%{count} 個資料夾"
@@ -4419,6 +5877,12 @@ preview.dirs_only_other:
   uk: "Папки: %{count}"
   sk: "Priečinky: %{count}"
   cs: "Složky: %{count}"
+  pt-PT: "%{count} pastas"
+  tr: "%{count} klasör"
+  hu: "%{count} mappa"
+  da: "%{count} mapper"
+  el: "%{count} φάκελοι"
+  sv: "%{count} mappar"
 preview.total_size:
   en: Total size
   zh-TW: 總大小
@@ -4437,6 +5901,12 @@ preview.total_size:
   uk: Загальний розмір
   sk: Celková veľkosť
   cs: Celková velikost
+  pt-PT: Tamanho total
+  tr: Toplam boyut
+  hu: Teljes méret
+  da: Samlet størrelse
+  el: Συνολικό μέγεθος
+  sv: Total storlek
 preview.modified_range:
   en: Modified
   zh-TW: 修改日期
@@ -4455,6 +5925,12 @@ preview.modified_range:
   uk: Змінено
   sk: Upravené
   cs: Změněno
+  pt-PT: Modificado
+  tr: Değiştirilme
+  hu: Módosítva
+  da: Ændret
+  el: Τροποποίηση
+  sv: Ändrade
 preview.by_type:
   en: By type
   zh-TW: 類型
@@ -4473,6 +5949,12 @@ preview.by_type:
   uk: За типом
   sk: Podľa typu
   cs: Podle typu
+  pt-PT: Por tipo
+  tr: Türe göre
+  hu: Típus szerint
+  da: Efter type
+  el: Κατά τύπο
+  sv: Efter typ
 preview.other_types:
   en: "Other types: %{count}"
   zh-TW: 其他類型 %{count} 項
@@ -4491,6 +5973,12 @@ preview.other_types:
   uk: "Інші типи: %{count}"
   sk: "Iné typy: %{count}"
   cs: "Další typy: %{count}"
+  pt-PT: "Outros tipos: %{count}"
+  tr: "Diğer türler: %{count}"
+  hu: "Egyéb típusok: %{count}"
+  da: "Andre typer: %{count}"
+  el: "Άλλοι τύποι: %{count}"
+  sv: "Andra typer: %{count}"
 preview.more_items:
   en: "%{count} more"
   zh-TW: 還有 %{count} 項
@@ -4509,6 +5997,12 @@ preview.more_items:
   uk: "Ще: %{count}"
   sk: "Ďalšie: %{count}"
   cs: "Dalších: %{count}"
+  pt-PT: mais %{count}
+  tr: "%{count} öğe daha"
+  hu: további %{count}
+  da: "%{count} flere"
+  el: Ακόμη %{count}
+  sv: "%{count} till"
 search.index_network_total_one:
   en: "Network: 1 item"
   zh-TW: "網路位置 %{count} 項"
@@ -4527,6 +6021,12 @@ search.index_network_total_one:
   uk: "Мережа: 1 елемент"
   sk: "Sieť: 1 položka"
   cs: "Síť: 1 položka"
+  pt-PT: "Rede: 1 item"
+  tr: "Ağ: 1 öğe"
+  hu: "Hálózat: 1 elem"
+  da: "Netværk: 1 element"
+  el: "Δίκτυο: 1 στοιχείο"
+  sv: "Nätverk: 1 objekt"
 search.index_network_total_other:
   en: "Network: %{count} items"
   zh-TW: "網路位置 %{count} 項"
@@ -4545,6 +6045,12 @@ search.index_network_total_other:
   uk: "Мережа, елементи: %{count}"
   sk: "Sieť: položky: %{count}"
   cs: "Síť: položky: %{count}"
+  pt-PT: "Rede: %{count} itens"
+  tr: "Ağ: %{count} öğe"
+  hu: "Hálózat: %{count} elem"
+  da: "Netværk: %{count} elementer"
+  el: "Δίκτυο: %{count} στοιχεία"
+  sv: "Nätverk: %{count} objekt"
 search.index_network_items_one:
   en: "1 item indexed"
   zh-TW: "已建立索引 %{count} 項"
@@ -4563,6 +6069,12 @@ search.index_network_items_one:
   uk: Проіндексовано 1 елемент
   sk: Indexovaná 1 položka
   cs: Indexována 1 položka
+  pt-PT: 1 item indexado
+  tr: 1 öğe dizine eklendi
+  hu: 1 elem indexelve
+  da: 1 element indekseret
+  el: 1 στοιχείο στο ευρετήριο
+  sv: 1 objekt indexerat
 search.index_network_items_other:
   en: "%{count} items indexed"
   zh-TW: "已建立索引 %{count} 項"
@@ -4581,6 +6093,12 @@ search.index_network_items_other:
   uk: "Проіндексовано елементів: %{count}"
   sk: "Indexované položky: %{count}"
   cs: "Indexované položky: %{count}"
+  pt-PT: "%{count} itens indexados"
+  tr: "%{count} öğe dizine eklendi"
+  hu: "%{count} elem indexelve"
+  da: "%{count} elementer indekseret"
+  el: "%{count} στοιχεία στο ευρετήριο"
+  sv: "%{count} objekt indexerade"
 search.index_network_building:
   en: Indexing…
   zh-TW: 建立索引中…
@@ -4599,6 +6117,12 @@ search.index_network_building:
   uk: Індексування…
   sk: Indexovanie…
   cs: Indexování…
+  pt-PT: A indexar…
+  tr: Dizin oluşturuluyor…
+  hu: Indexelés…
+  da: Indekserer…
+  el: Δημιουργία ευρετηρίου…
+  sv: Indexerar…
 search.index_network_offline:
   en: " (%{count} offline, showing the last results)"
   zh-TW: "（%{count} 個無法連線，顯示上次的結果）"
@@ -4617,6 +6141,12 @@ search.index_network_offline:
   uk: " (недоступно: %{count}, показано останні результати)"
   sk: " (offline: %{count}, zobrazené posledné výsledky)"
   cs: " (offline: %{count}, zobrazeny poslední výsledky)"
+  pt-PT: " (%{count} offline, a mostrar os últimos resultados)"
+  tr: " (%{count} çevrimdışı, son sonuçlar gösteriliyor)"
+  hu: " (%{count} offline, a legutóbbi eredmények láthatók)"
+  da: " (%{count} offline, viser de seneste resultater)"
+  el: " (εκτός σύνδεσης: %{count}, εμφανίζονται τα τελευταία αποτελέσματα)"
+  sv: " (%{count} offline, visar de senaste resultaten)"
 search.index_network_unreachable:
   en: " (offline, showing the last results)"
   zh-TW: "（無法連線，顯示上次的結果）"
@@ -4635,6 +6165,12 @@ search.index_network_unreachable:
   uk: " (офлайн, показано останні результати)"
   sk: " (offline, zobrazené posledné výsledky)"
   cs: " (offline, zobrazeny poslední výsledky)"
+  pt-PT: " (offline, a mostrar os últimos resultados)"
+  tr: " (çevrimdışı, son sonuçlar gösteriliyor)"
+  hu: " (offline, a legutóbbi eredmények láthatók)"
+  da: " (offline, viser de seneste resultater)"
+  el: " (εκτός σύνδεσης, εμφανίζονται τα τελευταία αποτελέσματα)"
+  sv: " (offline, visar de senaste resultaten)"
 search.index_waiting:
   en: " · Low on resources, updating later"
   zh-TW: " · 系統資源不足，稍後再更新"
@@ -4653,6 +6189,12 @@ search.index_waiting:
   uk: " · Мало ресурсів, оновлення пізніше"
   sk: " · Nedostatok zdrojov, aktualizácia neskôr"
   cs: " · Nedostatek prostředků, aktualizace proběhne později"
+  pt-PT: " · Poucos recursos, a atualizar mais tarde"
+  tr: " · Kaynaklar az, daha sonra güncellenecek"
+  hu: " · Kevés az erőforrás, frissítés később"
+  da: " · Få ledige ressourcer, opdaterer senere"
+  el: " · Λίγοι πόροι, ενημέρωση αργότερα"
+  sv: " · Ont om resurser, uppdaterar senare"
 search.index_partial:
   en: " · Too many folders to follow them all; the rest updates daily"
   zh-TW: " · 資料夾太多，無法全部即時追蹤；其餘每天更新"
@@ -4671,6 +6213,12 @@ search.index_partial:
   uk: " · Забагато папок, щоб стежити за всіма; решта оновлюється щодня"
   sk: " · Príliš veľa priečinkov na sledovanie všetkých; zvyšok sa aktualizuje denne"
   cs: " · Příliš mnoho složek ke sledování všech; ostatní se aktualizují denně"
+  pt-PT: " · Demasiadas pastas para acompanhar todas; as restantes são atualizadas diariamente"
+  tr: " · Hepsi izlenemeyecek kadar çok klasör var; kalanlar günde bir güncellenir"
+  hu: " · Túl sok a mappa az összes követéséhez; a többi naponta frissül"
+  da: " · For mange mapper til at følge dem alle. Resten opdateres dagligt"
+  el: " · Πάρα πολλοί φάκελοι για να παρακολουθούνται όλοι. Οι υπόλοιποι ενημερώνονται καθημερινά"
+  sv: " · För många mappar för att bevaka alla; resten uppdateras dagligen"
 search.index_network_large:
   en: "Very large: consider adding only the folders you use"
   zh-TW: "項目很多，建議只加入常用的資料夾"
@@ -4689,6 +6237,12 @@ search.index_network_large:
   uk: "Дуже великий: додайте лише папки, якими користуєтеся"
   sk: "Veľmi veľké: zvážte pridanie iba priečinkov, ktoré používate"
   cs: "Velmi rozsáhlé: zvažte přidání pouze složek, které používáte"
+  pt-PT: "Muito grande: considere adicionar apenas as pastas que utiliza"
+  tr: "Çok büyük: yalnızca kullandığınız klasörleri eklemeyi düşünün"
+  hu: "Nagyon nagy: érdemes csak a használt mappákat felvenni"
+  da: "Meget stor: Overvej kun at tilføje de mapper, du bruger"
+  el: "Πολύ μεγάλο: προσθέστε ίσως μόνο τους φακέλους που χρησιμοποιείτε"
+  sv: "Mycket stor: överväg att bara lägga till de mappar du använder"
 search.index_network_dormant:
   en: last results; updates after you open it
   zh-TW: "上次的結果，開啟後才更新"
@@ -4707,6 +6261,12 @@ search.index_network_dormant:
   uk: останні результати; оновлюється після відкриття
   sk: posledné výsledky; aktualizuje sa po otvorení
   cs: poslední výsledky; aktualizace po otevření
+  pt-PT: últimos resultados; atualizados depois de a abrir
+  tr: son sonuçlar; siz açtıktan sonra güncellenir
+  hu: legutóbbi eredmények; megnyitás után frissül
+  da: seneste resultater. Opdateres, når du har åbnet den
+  el: τελευταία αποτελέσματα. Ενημερώνεται αφού το ανοίξετε
+  sv: senaste resultaten; uppdateras när du har öppnat den
 search.index_network_waiting:
   en: "Indexed after you open it once"
   zh-TW: "開啟過一次後才建立索引"
@@ -4725,6 +6285,12 @@ search.index_network_waiting:
   uk: Індексується після першого відкриття
   sk: Zaindexuje sa po jednorazovom otvorení
   cs: Indexováno po jednom otevření
+  pt-PT: Indexada depois de a abrir uma vez
+  tr: Bir kez açtığınızda dizine eklenir
+  hu: Indexelés az első megnyitás után
+  da: Indekseres, når du har åbnet den én gang
+  el: Μπαίνει στο ευρετήριο αφού το ανοίξετε μία φορά
+  sv: Indexeras när du har öppnat den en gång
 props.items_one:
   en: "%{count} item"
   zh-TW: "%{count} 個項目"
@@ -4743,6 +6309,12 @@ props.items_one:
   uk: "%{count} елемент"
   sk: "%{count} položka"
   cs: "%{count} položka"
+  pt-PT: "%{count} item"
+  tr: "%{count} öğe"
+  hu: "%{count} elem"
+  da: "%{count} element"
+  el: "%{count} στοιχείο"
+  sv: "%{count} objekt"
 props.items_other:
   en: "%{count} items"
   zh-TW: "%{count} 個項目"
@@ -4761,6 +6333,12 @@ props.items_other:
   uk: "Елементи: %{count}"
   sk: "Položky: %{count}"
   cs: "Položky: %{count}"
+  pt-PT: "%{count} itens"
+  tr: "%{count} öğe"
+  hu: "%{count} elem"
+  da: "%{count} elementer"
+  el: "%{count} στοιχεία"
+  sv: "%{count} objekt"
 props.n_files_one:
   en: "%{count} file"
   zh-TW: "%{count} 個檔案"
@@ -4779,6 +6357,12 @@ props.n_files_one:
   uk: "%{count} файл"
   sk: "%{count} súbor"
   cs: "%{count} soubor"
+  pt-PT: "%{count} ficheiro"
+  tr: "%{count} dosya"
+  hu: "%{count} fájl"
+  da: "%{count} fil"
+  el: "%{count} αρχείο"
+  sv: "%{count} fil"
 props.n_files_other:
   en: "%{count} files"
   zh-TW: "%{count} 個檔案"
@@ -4797,6 +6381,12 @@ props.n_files_other:
   uk: "Файли: %{count}"
   sk: "Súbory: %{count}"
   cs: "Soubory: %{count}"
+  pt-PT: "%{count} ficheiros"
+  tr: "%{count} dosya"
+  hu: "%{count} fájl"
+  da: "%{count} filer"
+  el: "%{count} αρχεία"
+  sv: "%{count} filer"
 props.n_folders_one:
   en: "%{count} folder"
   zh-TW: "%{count} 個資料夾"
@@ -4815,6 +6405,12 @@ props.n_folders_one:
   uk: "%{count} папка"
   sk: "%{count} priečinok"
   cs: "%{count} složka"
+  pt-PT: "%{count} pasta"
+  tr: "%{count} klasör"
+  hu: "%{count} mappa"
+  da: "%{count} mappe"
+  el: "%{count} φάκελος"
+  sv: "%{count} mapp"
 props.n_folders_other:
   en: "%{count} folders"
   zh-TW: "%{count} 個資料夾"
@@ -4833,6 +6429,12 @@ props.n_folders_other:
   uk: "Папки: %{count}"
   sk: "Priečinky: %{count}"
   cs: "Složky: %{count}"
+  pt-PT: "%{count} pastas"
+  tr: "%{count} klasör"
+  hu: "%{count} mappa"
+  da: "%{count} mapper"
+  el: "%{count} φάκελοι"
+  sv: "%{count} mappar"
 props.contains:
   en: "%{files}, %{folders}"
   zh-TW: "%{files}、%{folders}"
@@ -4851,6 +6453,12 @@ props.contains:
   uk: "%{files}, %{folders}"
   sk: "%{files}, %{folders}"
   cs: "%{files}, %{folders}"
+  pt-PT: "%{files}, %{folders}"
+  tr: "%{files}, %{folders}"
+  hu: "%{files}, %{folders}"
+  da: "%{files}, %{folders}"
+  el: "%{files}, %{folders}"
+  sv: "%{files}, %{folders}"
 props.contains_label:
   en: Contains
   zh-TW: 內含
@@ -4869,6 +6477,12 @@ props.contains_label:
   uk: Містить
   sk: Obsahuje
   cs: Obsahuje
+  pt-PT: Contém
+  tr: İçerik
+  hu: Tartalom
+  da: Indeholder
+  el: Περιέχει
+  sv: Innehåller
 props.unreadable_one:
   en: "%{count} item could not be read"
   zh-TW: "無法讀取 %{count} 個項目"
@@ -4887,6 +6501,12 @@ props.unreadable_one:
   uk: Не вдалося прочитати %{count} елемент
   sk: "%{count} položku sa nepodarilo prečítať"
   cs: "%{count} položku se nepodařilo přečíst"
+  pt-PT: Não foi possível ler %{count} item
+  tr: "%{count} öğe okunamadı"
+  hu: "%{count} elemet nem sikerült beolvasni"
+  da: "%{count} element kunne ikke læses"
+  el: Δεν ήταν δυνατή η ανάγνωση %{count} στοιχείου
+  sv: "%{count} objekt kunde inte läsas"
 props.unreadable_other:
   en: "%{count} items could not be read"
   zh-TW: "無法讀取 %{count} 個項目"
@@ -4905,6 +6525,12 @@ props.unreadable_other:
   uk: "Не вдалося прочитати елементів: %{count}"
   sk: "Nečitateľné položky: %{count}"
   cs: "Položky, které se nepodařilo přečíst: %{count}"
+  pt-PT: Não foi possível ler %{count} itens
+  tr: "%{count} öğe okunamadı"
+  hu: "%{count} elemet nem sikerült beolvasni"
+  da: "%{count} elementer kunne ikke læses"
+  el: Δεν ήταν δυνατή η ανάγνωση %{count} στοιχείων
+  sv: "%{count} objekt kunde inte läsas"
 props.bytes:
   en: "%{size} (%{bytes} bytes)"
   zh-TW: "%{size}（%{bytes} 位元組）"
@@ -4923,6 +6549,12 @@ props.bytes:
   uk: "%{size} (%{bytes} байт)"
   sk: "%{size} (%{bytes} bajtov)"
   cs: "%{size} (bajtů: %{bytes})"
+  pt-PT: "%{size} (%{bytes} bytes)"
+  tr: "%{size} (%{bytes} bayt)"
+  hu: "%{size} (%{bytes} bájt)"
+  da: "%{size} (%{bytes} byte)"
+  el: "%{size} (%{bytes} byte)"
+  sv: "%{size} (%{bytes} byte)"
 props.bytes_only:
   en: "%{bytes} bytes"
   zh-TW: "%{bytes} 位元組"
@@ -4941,6 +6573,12 @@ props.bytes_only:
   uk: "%{bytes} байт"
   sk: "%{bytes} bajtov"
   cs: "Bajtů: %{bytes}"
+  pt-PT: "%{bytes} bytes"
+  tr: "%{bytes} bayt"
+  hu: "%{bytes} bájt"
+  da: "%{bytes} byte"
+  el: "%{bytes} byte"
+  sv: "%{bytes} byte"
 props.at_least:
   en: "%{size}, at least"
   zh-TW: "%{size}，至少"
@@ -4959,6 +6597,12 @@ props.at_least:
   uk: "%{size}, щонайменше"
   sk: "%{size}, minimálne"
   cs: "%{size}, minimálně"
+  pt-PT: "%{size}, no mínimo"
+  tr: En az %{size}
+  hu: legalább %{size}
+  da: Mindst %{size}
+  el: "%{size}, τουλάχιστον"
+  sv: minst %{size}
 props.size_on_disk:
   en: Size on disk
   zh-TW: 磁碟大小
@@ -4977,6 +6621,12 @@ props.size_on_disk:
   uk: Розмір на диску
   sk: Veľkosť na disku
   cs: Velikost na disku
+  pt-PT: Tamanho no disco
+  tr: Diskte kapladığı alan
+  hu: Méret a lemezen
+  da: Størrelse på disken
+  el: Μέγεθος στον δίσκο
+  sv: Storlek på disk
 props.accessed:
   en: Date accessed
   zh-TW: 存取日期
@@ -4995,6 +6645,12 @@ props.accessed:
   uk: Дата доступу
   sk: Dátum prístupu
   cs: Datum přístupu
+  pt-PT: Data de acesso
+  tr: Erişim tarihi
+  hu: Utolsó hozzáférés
+  da: Dato for seneste adgang
+  el: Ημερομηνία πρόσβασης
+  sv: Senast använd
 props.calculating:
   en: Calculating…
   zh-TW: 計算中…
@@ -5013,6 +6669,12 @@ props.calculating:
   uk: Обчислення…
   sk: Výpočet…
   cs: Výpočet…
+  pt-PT: A calcular…
+  tr: Hesaplanıyor…
+  hu: Számítás…
+  da: Beregner…
+  el: Υπολογισμός…
+  sv: Beräknar…
 props.stop:
   en: Stop
   zh-TW: 停止
@@ -5031,6 +6693,12 @@ props.stop:
   uk: Зупинити
   sk: Zastaviť
   cs: Zastavit
+  pt-PT: Parar
+  tr: Durdur
+  hu: Leállítás
+  da: Stop
+  el: Διακοπή
+  sv: Stoppa
 props.read_only:
   en: Read-only
   zh-TW: 唯讀
@@ -5049,6 +6717,12 @@ props.read_only:
   uk: Лише для читання
   sk: Iba na čítanie
   cs: Jen pro čtení
+  pt-PT: Só de leitura
+  tr: Salt okunur
+  hu: Csak olvasható
+  da: Skrivebeskyttet
+  el: Μόνο για ανάγνωση
+  sv: Skrivskyddad
 props.hidden:
   en: Hidden
   zh-TW: 隱藏
@@ -5067,6 +6741,12 @@ props.hidden:
   uk: Прихований
   sk: Skrytý
   cs: Skrytý
+  pt-PT: Oculto
+  tr: Gizli
+  hu: Rejtett
+  da: Skjult
+  el: Κρυφό
+  sv: Dold
 props.attr_failed:
   en: "Could not change the attribute: %{error}"
   zh-TW: "無法變更屬性：%{error}"
@@ -5085,6 +6765,12 @@ props.attr_failed:
   uk: "Не вдалося змінити атрибут: %{error}"
   sk: "Atribút sa nepodarilo zmeniť: %{error}"
   cs: "Atribut se nepodařilo změnit: %{error}"
+  pt-PT: "Não foi possível alterar o atributo: %{error}"
+  tr: "Öznitelik değiştirilemedi: %{error}"
+  hu: "Nem sikerült módosítani az attribútumot: %{error}"
+  da: "Attributten kunne ikke ændres: %{error}"
+  el: "Δεν ήταν δυνατή η αλλαγή του χαρακτηριστικού: %{error}"
+  sv: "Det gick inte att ändra attributet: %{error}"
 props.rename_failed:
   en: "Could not rename: %{error}"
   zh-TW: "無法重新命名：%{error}"
@@ -5103,6 +6789,12 @@ props.rename_failed:
   uk: "Не вдалося перейменувати: %{error}"
   sk: "Premenovanie sa nepodarilo: %{error}"
   cs: "Přejmenování se nezdařilo: %{error}"
+  pt-PT: "Não foi possível mudar o nome: %{error}"
+  tr: "Yeniden adlandırılamadı: %{error}"
+  hu: "Az átnevezés nem sikerült: %{error}"
+  da: "Kunne ikke omdøbe: %{error}"
+  el: "Δεν ήταν δυνατή η μετονομασία: %{error}"
+  sv: "Det gick inte att byta namn: %{error}"
 props.opens_with:
   en: Opens with
   zh-TW: 開啟方式
@@ -5121,6 +6813,12 @@ props.opens_with:
   uk: Відкривається в
   sk: Otvára sa v programe
   cs: Otevírá se v programu
+  pt-PT: Abre com
+  tr: Birlikte aç
+  hu: Társított program
+  da: Åbnes med
+  el: Άνοιγμα με
+  sv: Öppnas med
 props.no_app:
   en: No program
   zh-TW: 沒有程式
@@ -5139,6 +6837,12 @@ props.no_app:
   uk: Немає застосунку
   sk: Žiadny program
   cs: Žádný program
+  pt-PT: Nenhum programa
+  tr: Program yok
+  hu: Nincs program
+  da: Intet program
+  el: Κανένα πρόγραμμα
+  sv: Inget program
 props.change:
   en: Change…
   zh-TW: 變更…
@@ -5157,6 +6861,12 @@ props.change:
   uk: Змінити…
   sk: Zmeniť…
   cs: Změnit…
+  pt-PT: Alterar…
+  tr: Değiştir…
+  hu: Módosítás…
+  da: Skift…
+  el: Αλλαγή…
+  sv: Ändra…
 props.network_sharing:
   en: Network sharing
   zh-TW: 網路共用
@@ -5175,6 +6885,12 @@ props.network_sharing:
   uk: Спільний доступ у мережі
   sk: Zdieľanie v sieti
   cs: Sdílení v síti
+  pt-PT: Partilha de rede
+  tr: Ağ paylaşımı
+  hu: Hálózati megosztás
+  da: Netværksdeling
+  el: Κοινή χρήση στο δίκτυο
+  sv: Nätverksdelning
 props.shared:
   en: Shared
   zh-TW: 已共用
@@ -5193,6 +6909,12 @@ props.shared:
   uk: Спільний доступ відкрито
   sk: Zdieľané
   cs: Sdíleno
+  pt-PT: Partilhada
+  tr: Paylaşılıyor
+  hu: Megosztva
+  da: Delt
+  el: Κοινόχρηστο
+  sv: Delad
 props.not_shared:
   en: Not shared
   zh-TW: 未共用
@@ -5211,6 +6933,12 @@ props.not_shared:
   uk: Немає спільного доступу
   sk: Nezdieľané
   cs: Nesdíleno
+  pt-PT: Não partilhada
+  tr: Paylaşılmıyor
+  hu: Nincs megosztva
+  da: Ikke delt
+  el: Μη κοινόχρηστο
+  sv: Inte delad
 props.share:
   en: Share…
   zh-TW: 共用…
@@ -5229,6 +6957,12 @@ props.share:
   uk: Надати доступ…
   sk: Zdieľať…
   cs: Sdílet…
+  pt-PT: Partilhar…
+  tr: Paylaş…
+  hu: Megosztás…
+  da: Del…
+  el: Κοινή χρήση…
+  sv: Dela…
 props.shortcut_target:
   en: Target
   zh-TW: 目標
@@ -5247,6 +6981,12 @@ props.shortcut_target:
   uk: Ціль
   sk: Cieľ
   cs: Cíl
+  pt-PT: Destino
+  tr: Hedef
+  hu: Cél
+  da: Destination
+  el: Προορισμός
+  sv: Mål
 props.used:
   en: Used
   zh-TW: 已使用
@@ -5265,6 +7005,12 @@ props.used:
   uk: Використано
   sk: Využité
   cs: Využito
+  pt-PT: Utilizado
+  tr: Kullanılan
+  hu: Felhasznált
+  da: Brugt
+  el: Σε χρήση
+  sv: Använt
 props.free:
   en: Free
   zh-TW: 可用
@@ -5283,6 +7029,12 @@ props.free:
   uk: Вільно
   sk: Voľné
   cs: Volné
+  pt-PT: Livre
+  tr: Boş
+  hu: Szabad
+  da: Ledig
+  el: Ελεύθερος
+  sv: Ledigt
 props.capacity:
   en: Capacity
   zh-TW: 容量
@@ -5301,6 +7053,12 @@ props.capacity:
   uk: Ємність
   sk: Kapacita
   cs: Kapacita
+  pt-PT: Capacidade
+  tr: Kapasite
+  hu: Kapacitás
+  da: Kapacitet
+  el: Χωρητικότητα
+  sv: Kapacitet
 props.file_system:
   en: File system
   zh-TW: 檔案系統
@@ -5319,6 +7077,12 @@ props.file_system:
   uk: Файлова система
   sk: Systém súborov
   cs: Systém souborů
+  pt-PT: Sistema de ficheiros
+  tr: Dosya sistemi
+  hu: Fájlrendszer
+  da: Filsystem
+  el: Σύστημα αρχείων
+  sv: Filsystem
 props.windows_properties:
   en: Windows properties…
   zh-TW: Windows 內容…
@@ -5337,6 +7101,12 @@ props.windows_properties:
   uk: Властивості Windows…
   sk: Vlastnosti systému Windows…
   cs: Vlastnosti systému Windows…
+  pt-PT: Propriedades do Windows…
+  tr: Windows özellikleri…
+  hu: Windows-tulajdonságok…
+  da: Egenskaber i Windows…
+  el: Ιδιότητες των Windows…
+  sv: Egenskaper i Windows…
 props.used_of:
   en: "%{used} used of %{total}"
   zh-TW: "已使用 %{used}，共 %{total}"
@@ -5355,6 +7125,12 @@ props.used_of:
   uk: Використано %{used} із %{total}
   sk: "Využité: %{used} z %{total}"
   cs: Využito %{used} z %{total}
+  pt-PT: "%{used} utilizados de %{total}"
+  tr: "%{total} alanın %{used} kadarı kullanılıyor"
+  hu: "%{used} foglalt, összesen %{total}"
+  da: "%{used} brugt af %{total}"
+  el: "%{used} σε χρήση από %{total}"
+  sv: "%{used} av %{total} används"
 props.taken:
   en: Date taken
   zh-TW: 拍攝日期
@@ -5373,6 +7149,12 @@ props.taken:
   uk: Дата зйомки
   sk: Dátum vytvorenia snímky
   cs: Datum pořízení
+  pt-PT: Data da fotografia
+  tr: Çekilme tarihi
+  hu: Felvétel dátuma
+  da: Optagelsesdato
+  el: Ημερομηνία λήψης
+  sv: Fotodatum
 props.act_open:
   en: Open
   zh-TW: 開啟
@@ -5391,6 +7173,12 @@ props.act_open:
   uk: Відкрити
   sk: Otvoriť
   cs: Otevřít
+  pt-PT: Abrir
+  tr: Aç
+  hu: Megnyitás
+  da: Åbn
+  el: Άνοιγμα
+  sv: Öppna
 props.act_open_with:
   en: Open with…
   zh-TW: 開啟方式…
@@ -5409,6 +7197,12 @@ props.act_open_with:
   uk: Відкрити за допомогою…
   sk: Otvoriť v programe…
   cs: Otevřít v programu…
+  pt-PT: Abrir com…
+  tr: Birlikte aç…
+  hu: Társítás…
+  da: Åbn med…
+  el: Άνοιγμα με…
+  sv: Öppna med…
 props.act_favorite:
   en: Add to favorites
   zh-TW: 加入最愛
@@ -5427,6 +7221,12 @@ props.act_favorite:
   uk: Додати до вибраного
   sk: Pridať do obľúbených
   cs: Přidat do oblíbených
+  pt-PT: Adicionar aos Favoritos
+  tr: Sık kullanılanlara ekle
+  hu: Hozzáadás a Kedvencekhez
+  da: Føj til Favoritter
+  el: Προσθήκη στα Αγαπημένα
+  sv: Lägg till i Favoriter
 props.act_unfavorite:
   en: Remove from favorites
   zh-TW: 從最愛移除
@@ -5445,6 +7245,12 @@ props.act_unfavorite:
   uk: Вилучити з вибраного
   sk: Odstrániť z obľúbených
   cs: Odebrat z oblíbených
+  pt-PT: Remover dos Favoritos
+  tr: Sık kullanılanlardan kaldır
+  hu: Eltávolítás a Kedvencekből
+  da: Fjern fra Favoritter
+  el: Κατάργηση από τα Αγαπημένα
+  sv: Ta bort från Favoriter
 props.act_show:
   en: Show in folder
   zh-TW: 在資料夾中顯示
@@ -5463,6 +7269,12 @@ props.act_show:
   uk: Показати в папці
   sk: Zobraziť v priečinku
   cs: Zobrazit ve složce
+  pt-PT: Mostrar na pasta
+  tr: Klasörde göster
+  hu: Megjelenítés a mappában
+  da: Vis i mappen
+  el: Εμφάνιση στον φάκελο
+  sv: Visa i mappen
 props.general:
   en: General
   zh-TW: 一般
@@ -5481,6 +7293,12 @@ props.general:
   uk: Основні
   sk: Všeobecné
   cs: Obecné
+  pt-PT: Geral
+  tr: Genel
+  hu: Általános
+  da: Generelt
+  el: Γενικά
+  sv: Allmänt
 props.times:
   en: Time
   zh-TW: 時間
@@ -5499,6 +7317,12 @@ props.times:
   uk: Час
   sk: Čas
   cs: Čas
+  pt-PT: Datas
+  tr: Zaman
+  hu: Idő
+  da: Tidspunkter
+  el: Ημερομηνίες
+  sv: Tid
 props.attributes:
   en: Attributes and security
   zh-TW: 屬性與安全性
@@ -5517,6 +7341,12 @@ props.attributes:
   uk: Атрибути та безпека
   sk: Atribúty a zabezpečenie
   cs: Atributy a zabezpečení
+  pt-PT: Atributos e segurança
+  tr: Öznitelikler ve güvenlik
+  hu: Attribútumok és biztonság
+  da: Attributter og sikkerhed
+  el: Χαρακτηριστικά και ασφάλεια
+  sv: Attribut och säkerhet
 props.apply_inside:
   en: Apply to items inside
   zh-TW: 套用到內含項目
@@ -5535,6 +7365,12 @@ props.apply_inside:
   uk: Застосувати до вкладених елементів
   sk: Použiť na položky vnútri
   cs: Použít na položky uvnitř
+  pt-PT: Aplicar aos itens contidos
+  tr: İçindeki öğelere de uygula
+  hu: Alkalmazás a benne lévő elemekre
+  da: Anvend på elementerne i mappen
+  el: Εφαρμογή στα στοιχεία που περιέχει
+  sv: Tillämpa på objekten i mappen
 props.downloaded:
   en: Downloaded from the internet
   zh-TW: 來自網際網路
@@ -5553,6 +7389,12 @@ props.downloaded:
   uk: Завантажено з інтернету
   sk: Stiahnuté z internetu
   cs: Staženo z internetu
+  pt-PT: Transferido da Internet
+  tr: İnternetten indirildi
+  hu: Az internetről letöltve
+  da: Downloadet fra internettet
+  el: Λήφθηκε από το Internet
+  sv: Hämtad från internet
 props.unblock:
   en: Unblock
   zh-TW: 解除封鎖
@@ -5571,6 +7413,12 @@ props.unblock:
   uk: Розблокувати
   sk: Odblokovať
   cs: Odblokovat
+  pt-PT: Desbloquear
+  tr: Engellemeyi kaldır
+  hu: Tiltás feloldása
+  da: Fjern blokering
+  el: Άρση αποκλεισμού
+  sv: Häv blockeringen
 props.hash_calculate:
   en: Calculate
   zh-TW: 計算
@@ -5589,6 +7437,12 @@ props.hash_calculate:
   uk: Обчислити
   sk: Vypočítať
   cs: Vypočítat
+  pt-PT: Calcular
+  tr: Hesapla
+  hu: Kiszámítás
+  da: Beregn
+  el: Υπολογισμός
+  sv: Beräkna
 props.hash_copy:
   en: Copy
   zh-TW: 複製
@@ -5607,6 +7461,12 @@ props.hash_copy:
   uk: Копіювати
   sk: Kopírovať
   cs: Kopírovat
+  pt-PT: Copiar
+  tr: Kopyala
+  hu: Másolás
+  da: Kopiér
+  el: Αντιγραφή
+  sv: Kopiera
 props.hashes:
   en: Checksums
   zh-TW: 雜湊值
@@ -5625,6 +7485,12 @@ props.hashes:
   uk: Контрольні суми
   sk: Kontrolné súčty
   cs: Kontrolní součty
+  pt-PT: Somas de verificação
+  tr: Sağlama toplamları
+  hu: Ellenőrzőösszegek
+  da: Kontrolsummer
+  el: Αθροίσματα ελέγχου
+  sv: Kontrollsummor
 props.hash_copy_all:
   en: Copy all
   zh-TW: 全部複製
@@ -5643,6 +7509,12 @@ props.hash_copy_all:
   uk: Копіювати все
   sk: Kopírovať všetko
   cs: Kopírovat vše
+  pt-PT: Copiar tudo
+  tr: Tümünü kopyala
+  hu: Összes másolása
+  da: Kopiér alle
+  el: Αντιγραφή όλων
+  sv: Kopiera alla
 # Several files' checksums, under their list: how many are worked out.
 props.hash_progress:
   en: "%{done} of %{total}"
@@ -5662,6 +7534,12 @@ props.hash_progress:
   uk: "%{done} із %{total}"
   sk: "%{done} z %{total}"
   cs: "%{done} z %{total}"
+  pt-PT: "%{done} de %{total}"
+  tr: "%{done} / %{total}"
+  hu: "%{done}/%{total}"
+  da: "%{done} af %{total}"
+  el: "%{done} από %{total}"
+  sv: "%{done} av %{total}"
 # In place of a checksum that waits for another one to be worked out first.
 props.hash_waiting:
   en: Waiting
@@ -5681,6 +7559,12 @@ props.hash_waiting:
   uk: Очікування
   sk: Čaká sa
   cs: Čeká se
+  pt-PT: A aguardar
+  tr: Bekliyor
+  hu: Várakozás
+  da: Venter
+  el: Σε αναμονή
+  sv: Väntar
 # Label of the box for the checksum the file should have.
 props.hash_compare:
   en: Compare
@@ -5700,6 +7584,12 @@ props.hash_compare:
   uk: Порівняти
   sk: Porovnať
   cs: Porovnat
+  pt-PT: Comparar
+  tr: Karşılaştır
+  hu: Összehasonlítás
+  da: Sammenlign
+  el: Σύγκριση
+  sv: Jämför
 # In that box while it is empty.
 props.hash_paste:
   en: Paste the value you were given
@@ -5719,6 +7609,12 @@ props.hash_paste:
   uk: Вставте отримане значення
   sk: Vložte hodnotu, ktorú ste dostali
   cs: Vložte hodnotu, kterou jste dostali
+  pt-PT: Cole o valor que lhe foi fornecido
+  tr: Size verilen değeri yapıştırın
+  hu: Illessze be a kapott értéket
+  da: Sæt den værdi ind, du har fået
+  el: Επικολλήστε την τιμή που σας δόθηκε
+  sv: Klistra in värdet du fick
 props.hash_same:
   en: It matches
   zh-TW: 相符
@@ -5737,6 +7633,12 @@ props.hash_same:
   uk: Збігається
   sk: Zhoduje sa
   cs: Shoduje se
+  pt-PT: Corresponde
+  tr: Eşleşiyor
+  hu: Egyezik
+  da: Værdien stemmer
+  el: Ταιριάζει
+  sv: Det stämmer
 props.hash_different:
   en: "It doesn't match: the file's contents are different"
   zh-TW: 不相符，檔案內容不一樣
@@ -5755,6 +7657,12 @@ props.hash_different:
   uk: "Не збігається: вміст файлу інший"
   sk: "Nezhoduje sa: obsah súboru je iný"
   cs: "Neshoduje se: obsah souboru je jiný"
+  pt-PT: "Não corresponde: o conteúdo do ficheiro é diferente"
+  tr: "Eşleşmiyor: dosyanın içeriği farklı"
+  hu: "Nem egyezik: a fájl tartalma eltér"
+  da: "Værdien stemmer ikke: Filens indhold er anderledes"
+  el: "Δεν ταιριάζει: τα περιεχόμενα του αρχείου διαφέρουν"
+  sv: "Det stämmer inte: filens innehåll är ett annat"
 # The text in the box is none of the checksums offered.
 props.hash_unknown:
   en: This is not a SHA-256, SHA-1, MD5 or CRC32 value
@@ -5774,6 +7682,12 @@ props.hash_unknown:
   uk: Це не значення SHA-256, SHA-1, MD5 або CRC32
   sk: Toto nie je hodnota SHA-256, SHA-1, MD5 ani CRC32
   cs: Toto není hodnota SHA-256, SHA-1, MD5 ani CRC32
+  pt-PT: Não é um valor SHA-256, SHA-1, MD5 ou CRC32
+  tr: Bu bir SHA-256, SHA-1, MD5 veya CRC32 değeri değil
+  hu: Ez nem SHA-256-, SHA-1-, MD5- vagy CRC32-érték
+  da: Dette er ikke en SHA-256-, SHA-1-, MD5- eller CRC32-værdi
+  el: Αυτή δεν είναι τιμή SHA-256, SHA-1, MD5 ή CRC32
+  sv: Det här är inget SHA-256-, SHA-1-, MD5- eller CRC32-värde
 # After the checksum of a file that another of the files selected has too: their contents are equal.
 props.hash_mark_same:
   en: Same
@@ -5793,6 +7707,12 @@ props.hash_mark_same:
   uk: Однакові
   sk: Rovnaké
   cs: Stejné
+  pt-PT: Igual
+  tr: Aynı
+  hu: Azonos
+  da: Ens
+  el: Ίδιο
+  sv: Samma
 props.cancel:
   en: Cancel
   zh-TW: 取消
@@ -5811,6 +7731,12 @@ props.cancel:
   uk: Скасувати
   sk: Zrušiť
   cs: Zrušit
+  pt-PT: Cancelar
+  tr: İptal
+  hu: Mégse
+  da: Annuller
+  el: Άκυρο
+  sv: Avbryt
 props.space:
   en: Where the space goes
   zh-TW: 空間用在哪裡
@@ -5829,6 +7755,12 @@ props.space:
   uk: Куди йде місце
   sk: Kam ide miesto
   cs: Kam mizí místo
+  pt-PT: Para onde vai o espaço
+  tr: Alan nereye gidiyor
+  hu: Mi foglalja a helyet
+  da: Hvad pladsen bruges til
+  el: Πού καταναλώνεται ο χώρος
+  sv: Vad som tar plats
 props.cat_code:
   en: Code and build
   zh-TW: 程式碼與建置
@@ -5847,6 +7779,12 @@ props.cat_code:
   uk: Код і збірка
   sk: Kód a zostavenie
   cs: Kód a sestavení
+  pt-PT: Código e compilação
+  tr: Kod ve derleme
+  hu: Kód és build
+  da: Kode og builds
+  el: Κώδικας και αρχεία build
+  sv: Kod och byggen
 props.cat_video:
   en: Video
   zh-TW: 影片
@@ -5865,6 +7803,12 @@ props.cat_video:
   uk: Відео
   sk: Videá
   cs: Videa
+  pt-PT: Vídeo
+  tr: Video
+  hu: Videók
+  da: Video
+  el: Βίντεο
+  sv: Video
 props.cat_images:
   en: Images
   zh-TW: 圖片
@@ -5883,6 +7827,12 @@ props.cat_images:
   uk: Зображення
   sk: Obrázky
   cs: Obrázky
+  pt-PT: Imagens
+  tr: Resimler
+  hu: Képek
+  da: Billeder
+  el: Εικόνες
+  sv: Bilder
 props.cat_documents:
   en: Documents
   zh-TW: 文件
@@ -5901,6 +7851,12 @@ props.cat_documents:
   uk: Документи
   sk: Dokumenty
   cs: Dokumenty
+  pt-PT: Documentos
+  tr: Belgeler
+  hu: Dokumentumok
+  da: Dokumenter
+  el: Έγγραφα
+  sv: Dokument
 props.cat_audio:
   en: Audio
   zh-TW: 音訊
@@ -5919,6 +7875,12 @@ props.cat_audio:
   uk: Аудіо
   sk: Zvuk
   cs: Zvuk
+  pt-PT: Áudio
+  tr: Ses
+  hu: Hangfájlok
+  da: Lyd
+  el: Ήχος
+  sv: Ljud
 props.cat_archives:
   en: Archives
   zh-TW: 壓縮檔
@@ -5937,6 +7899,12 @@ props.cat_archives:
   uk: Архіви
   sk: Archívy
   cs: Archivy
+  pt-PT: Ficheiros comprimidos
+  tr: Arşivler
+  hu: Archívumok
+  da: Arkiver
+  el: Συμπιεσμένα αρχεία
+  sv: Arkiv
 props.cat_other:
   en: Other
   zh-TW: 其他
@@ -5955,6 +7923,12 @@ props.cat_other:
   uk: Other
   sk: Iné
   cs: Ostatní
+  pt-PT: Outros
+  tr: Diğer
+  hu: Egyéb
+  da: Andet
+  el: Άλλα
+  sv: Övrigt
 props.close:
   en: Close
   zh-TW: 關閉
@@ -5973,6 +7947,12 @@ props.close:
   uk: Закрити
   sk: Zavrieť
   cs: Zavřít
+  pt-PT: Fechar
+  tr: Kapat
+  hu: Bezárás
+  da: Luk
+  el: Κλείσιμο
+  sv: Stäng
 # The two sides of a split window, each with its own row of tabs (screen readers).
 split.left_side:
   en: Left side
@@ -5992,6 +7972,12 @@ split.left_side:
   uk: Лівий бік
   sk: Ľavá strana
   cs: Levá strana
+  pt-PT: Lado esquerdo
+  tr: Sol taraf
+  hu: Bal oldal
+  da: Venstre side
+  el: Αριστερή πλευρά
+  sv: Vänster sida
 split.right_side:
   en: Right side
   zh-TW: 右側
@@ -6010,6 +7996,12 @@ split.right_side:
   uk: Правий бік
   sk: Pravá strana
   cs: Pravá strana
+  pt-PT: Lado direito
+  tr: Sağ taraf
+  hu: Jobb oldal
+  da: Højre side
+  el: Δεξιά πλευρά
+  sv: Höger sida
 # ─── Tab dragging
 split.drop_here:
   en: Drop to open “%{name}” side by side
@@ -6029,6 +8021,12 @@ split.drop_here:
   uk: Відпустіть, щоб відкрити «%{name}» поруч
   sk: Pustením otvoríte „%{name}“ vedľa seba
   cs: Uvolněním otevřete „%{name}“ vedle sebe
+  pt-PT: Largue para abrir “%{name}” lado a lado
+  tr: "“%{name}” öğesini yan yana açmak için bırakın"
+  hu: "Engedje el a megnyitáshoz egymás mellett: „%{name}”"
+  da: "Slip for at åbne \"%{name}\" side om side"
+  el: Αποθέστε για άνοιγμα του «%{name}» δίπλα δίπλα
+  sv: Släpp för att öppna ”%{name}” sida vid sida
 preview.dimensions:
   en: Dimensions
   zh-TW: 尺寸
@@ -6047,6 +8045,12 @@ preview.dimensions:
   uk: Розміри
   sk: Rozmery
   cs: Rozměry
+  pt-PT: Dimensões
+  tr: Boyutlar
+  hu: Méretek
+  da: Dimensioner
+  el: Διαστάσεις
+  sv: Dimensioner
 preview.duration:
   en: Length
   zh-TW: 長度
@@ -6065,6 +8069,12 @@ preview.duration:
   uk: Тривалість
   sk: Dĺžka
   cs: Délka
+  pt-PT: Duração
+  tr: Uzunluk
+  hu: Hossz
+  da: Længde
+  el: Διάρκεια
+  sv: Längd
 preview.bitrate:
   en: Bit rate
   zh-TW: 位元速率
@@ -6083,6 +8093,12 @@ preview.bitrate:
   uk: Бітрейт
   sk: Dátový tok
   cs: Přenosová rychlost
+  pt-PT: Taxa de bits
+  tr: Bit hızı
+  hu: Bitsebesség
+  da: Bithastighed
+  el: Ρυθμός bit
+  sv: Bithastighet
 preview.frame_rate:
   en: Frame rate
   zh-TW: 畫面播放速率
@@ -6101,6 +8117,12 @@ preview.frame_rate:
   uk: Частота кадрів
   sk: Snímková frekvencia
   cs: Snímková frekvence
+  pt-PT: Velocidade de fotogramas
+  tr: Kare hızı
+  hu: Képkockasebesség
+  da: Billedhastighed
+  el: Ρυθμός καρέ
+  sv: Bildfrekvens
 preview.program:
   en: Description
   zh-TW: 檔案描述
@@ -6119,6 +8141,12 @@ preview.program:
   uk: Опис
   sk: Popis
   cs: Popis
+  pt-PT: Descrição
+  tr: Açıklama
+  hu: Leírás
+  da: Beskrivelse
+  el: Περιγραφή
+  sv: Beskrivning
 preview.version:
   en: Version
   zh-TW: 版本
@@ -6137,6 +8165,12 @@ preview.version:
   uk: Версія
   sk: Verzia
   cs: Verze
+  pt-PT: Versão
+  tr: Sürüm
+  hu: Verzió
+  da: Version
+  el: Έκδοση
+  sv: Version
 preview.company:
   en: Company
   zh-TW: 公司
@@ -6155,6 +8189,12 @@ preview.company:
   uk: Компанія
   sk: Spoločnosť
   cs: Společnost
+  pt-PT: Empresa
+  tr: Şirket
+  hu: Vállalat
+  da: Firma
+  el: Εταιρεία
+  sv: Företag
 preview.nothing_selected:
   en: Select an item to preview it
   zh-TW: "選取要預覽的項目"
@@ -6173,6 +8213,12 @@ preview.nothing_selected:
   uk: Виберіть елемент, щоб переглянути його
   sk: Vyberte položku, aby sa zobrazila jej ukážka
   cs: Vyberte položku pro zobrazení náhledu
+  pt-PT: Selecione um item para o pré-visualizar
+  tr: Önizlemek için bir öğe seçin
+  hu: Az előnézethez jelöljön ki egy elemet
+  da: Vælg et element for at se det her
+  el: Επιλέξτε ένα στοιχείο για προεπισκόπηση
+  sv: Markera ett objekt för att förhandsgranska det
 preview.info:
   en: Info
   zh-TW: 資訊
@@ -6191,6 +8237,12 @@ preview.info:
   uk: Інформація
   sk: Informácie
   cs: Informace
+  pt-PT: Informações
+  tr: Bilgi
+  hu: Infó
+  da: Info
+  el: Πληροφορίες
+  sv: Info
 preview.hide_info:
   en: Hide details
   zh-TW: 隱藏詳細資料
@@ -6209,6 +8261,12 @@ preview.hide_info:
   uk: Сховати подробиці
   sk: Skryť podrobnosti
   cs: Skrýt podrobnosti
+  pt-PT: Ocultar detalhes
+  tr: Ayrıntıları gizle
+  hu: Részletek elrejtése
+  da: Skjul detaljer
+  el: Απόκρυψη λεπτομερειών
+  sv: Dölj information
 preview.show_info:
   en: Show details
   zh-TW: 顯示詳細資料
@@ -6227,6 +8285,12 @@ preview.show_info:
   uk: Показати подробиці
   sk: Zobraziť podrobnosti
   cs: Zobrazit podrobnosti
+  pt-PT: Mostrar detalhes
+  tr: Ayrıntıları göster
+  hu: Részletek megjelenítése
+  da: Vis detaljer
+  el: Εμφάνιση λεπτομερειών
+  sv: Visa information
 preview.md_link_tip:
   en: "%{url}\nCtrl+click to open"
   zh-TW: "%{url}\nCtrl+點擊開啟"
@@ -6245,6 +8309,12 @@ preview.md_link_tip:
   uk: "%{url}\nCtrl+клацання — відкрити"
   sk: "%{url}\nCtrl+kliknutie – otvoriť"
   cs: "%{url}\nCtrl+kliknutí pro otevření"
+  pt-PT: "%{url}\nCtrl+clique para abrir"
+  tr: "%{url}\nAçmak için Ctrl+tıklayın"
+  hu: "%{url}\nCtrl+kattintás a megnyitáshoz"
+  da: "%{url}\nCtrl+klik for at åbne"
+  el: "%{url}\nCtrl+κλικ για άνοιγμα"
+  sv: "%{url}\nCtrl+klicka för att öppna"
 preview.md_image:
   en: "[image]"
   zh-TW: "[圖片]"
@@ -6263,6 +8333,12 @@ preview.md_image:
   uk: "[зображення]"
   sk: "[obrázok]"
   cs: "[obrázek]"
+  pt-PT: "[imagem]"
+  tr: "[resim]"
+  hu: "[kép]"
+  da: "[billede]"
+  el: "[εικόνα]"
+  sv: "[bild]"
 preview.in_last_column:
   en: Previewed in the last column
   zh-TW: "預覽顯示在最後一欄"
@@ -6281,6 +8357,12 @@ preview.in_last_column:
   uk: Попередній перегляд — в останньому стовпці
   sk: Ukážka v poslednom stĺpci
   cs: Náhled v posledním sloupci
+  pt-PT: Pré-visualizado na última coluna
+  tr: Son sütunda önizleniyor
+  hu: Előnézet az utolsó oszlopban
+  da: Vises i den sidste kolonne
+  el: Προεπισκόπηση στην τελευταία στήλη
+  sv: Förhandsgranskas i den sista kolumnen
 preview.cloud:
   en: "Online-only file; it downloads when opened"
   zh-TW: "這個檔案只在雲端，開啟時會下載"
@@ -6299,6 +8381,12 @@ preview.cloud:
   uk: Файл лише в хмарі; завантажиться під час відкриття
   sk: Súbor len online; stiahne sa po otvorení
   cs: Soubor pouze online; po otevření se stáhne
+  pt-PT: Ficheiro apenas online; é transferido quando o abrir
+  tr: Yalnızca çevrimiçi dosya; açıldığında indirilir
+  hu: Csak online elérhető fájl; megnyitáskor töltődik le
+  da: Fil, der kun er online. Den downloades, når den åbnes
+  el: Αρχείο μόνο online. Γίνεται λήψη όταν ανοίγει
+  sv: Fil som bara finns online; den hämtas när den öppnas
 preview.locked:
   en: A password is needed to see this file
   zh-TW: 需要密碼才能看到這個檔案
@@ -6317,6 +8405,12 @@ preview.locked:
   uk: Щоб побачити цей файл, потрібен пароль
   sk: Na zobrazenie tohto súboru je potrebné heslo
   cs: K zobrazení tohoto souboru je potřeba heslo
+  pt-PT: É necessária uma palavra-passe para ver este ficheiro
+  tr: Bu dosyayı görmek için parola gerekiyor
+  hu: A fájl megtekintéséhez jelszó szükséges
+  da: Der kræves en adgangskode for at se denne fil
+  el: Απαιτείται κωδικός πρόσβασης για την προβολή αυτού του αρχείου
+  sv: Ett lösenord krävs för att se den här filen
 # ─── Whole-computer search (search box scope)
 search.index_enable_tip:
   en: "Index file names on local drives"
@@ -6336,6 +8430,12 @@ search.index_enable_tip:
   uk: Індексувати імена файлів на локальних дисках
   sk: Indexovať názvy súborov na lokálnych jednotkách
   cs: Indexovat názvy souborů na místních discích
+  pt-PT: Indexar nomes de ficheiros nas unidades locais
+  tr: Yerel sürücülerdeki dosya adlarının dizinini oluştur
+  hu: A helyi meghajtók fájlneveinek indexelése
+  da: Indekser filnavne på lokale drev
+  el: Δημιουργία ευρετηρίου ονομάτων αρχείων στις τοπικές μονάδες
+  sv: Indexera filnamn på lokala enheter
 search.index_building:
   en: Indexing… %{count} found
   zh-TW: 建立索引中… 已找到 %{count} 項
@@ -6354,6 +8454,12 @@ search.index_building:
   uk: "Індексування… знайдено: %{count}"
   sk: "Indexovanie… nájdené: %{count}"
   cs: "Indexování… nalezeno: %{count}"
+  pt-PT: A indexar… %{count} encontrados
+  tr: Dizin oluşturuluyor… %{count} bulundu
+  hu: Indexelés… %{count} elem megtalálva
+  da: Indekserer… %{count} fundet
+  el: Δημιουργία ευρετηρίου… βρέθηκαν %{count}
+  sv: Indexerar… %{count} hittade
 search.index_updating:
   en: "This PC: %{count} items · updating"
   zh-TW: 整台電腦 %{count} 項 · 更新中
@@ -6372,6 +8478,12 @@ search.index_updating:
   uk: "Цей ПК, елементи: %{count} · оновлення"
   sk: "Tento počítač: položky: %{count} · aktualizuje sa"
   cs: "Tento počítač: položky: %{count} · aktualizace"
+  pt-PT: "Este PC: %{count} itens · a atualizar"
+  tr: "Bu bilgisayar: %{count} öğe · güncelleniyor"
+  hu: "Ez a gép: %{count} elem · frissítés"
+  da: "Denne pc: %{count} elementer · opdaterer"
+  el: "Αυτός ο υπολογιστής: %{count} στοιχεία · ενημέρωση"
+  sv: "Den här datorn: %{count} objekt · uppdaterar"
 search.index_ready:
   en: "This PC: %{count} items"
   zh-TW: 整台電腦 %{count} 項
@@ -6390,6 +8502,12 @@ search.index_ready:
   uk: "Цей ПК, елементи: %{count}"
   sk: "Tento počítač: položky: %{count}"
   cs: "Tento počítač: položky: %{count}"
+  pt-PT: "Este PC: %{count} itens"
+  tr: "Bu bilgisayar: %{count} öğe"
+  hu: "Ez a gép: %{count} elem"
+  da: "Denne pc: %{count} elementer"
+  el: "Αυτός ο υπολογιστής: %{count} στοιχεία"
+  sv: "Den här datorn: %{count} objekt"
 search.syntax:
   en: "ext:pdf  size:>10mb  dm:today"
   zh-TW: "ext:pdf  size:>10mb  dm:今天"
@@ -6408,6 +8526,12 @@ search.syntax:
   uk: ext:pdf  size:>10mb  dm:сьогодні
   sk: ext:pdf  size:>10mb  dm:dnes
   cs: ext:pdf  size:>10mb  dm:dnes
+  pt-PT: ext:pdf  size:>10mb  dm:today
+  tr: ext:pdf  size:>10mb  dm:bugün
+  hu: ext:pdf  size:>10mb  dm:ma
+  da: ext:pdf  size:>10mb  dm:idag
+  el: ext:pdf  size:>10mb  dm:σήμερα
+  sv: ext:pdf  size:>10mb  dm:idag
 search.index_rebuild:
   en: "Rebuild the index now"
   zh-TW: "重新建立索引"
@@ -6426,6 +8550,12 @@ search.index_rebuild:
   uk: Перебудувати індекс зараз
   sk: Znova zostaviť index teraz
   cs: Znovu vytvořit index
+  pt-PT: Reconstruir o índice agora
+  tr: Dizini şimdi yeniden oluştur
+  hu: Index újraépítése most
+  da: Genopbyg indekset nu
+  el: Αναδόμηση ευρετηρίου τώρα
+  sv: Återskapa indexet nu
 search.index_rebuild_live:
   en: Rescan now
   zh-TW: "立即重新掃描"
@@ -6444,6 +8574,12 @@ search.index_rebuild_live:
   uk: Сканувати знову
   sk: Znova skenovať teraz
   cs: Prohledat znovu
+  pt-PT: Analisar novamente agora
+  tr: Şimdi yeniden tara
+  hu: Újbóli átvizsgálás most
+  da: Scan igen nu
+  el: Νέα σάρωση τώρα
+  sv: Genomsök igen nu
 search.index_live:
   en: "This PC: %{count} items · live"
   zh-TW: 整台電腦 %{count} 項 · 即時更新
@@ -6462,6 +8598,12 @@ search.index_live:
   uk: "Цей ПК, елементи: %{count} · наживо"
   sk: "Tento počítač: položky: %{count} · naživo"
   cs: "Tento počítač: položky: %{count} · živě"
+  pt-PT: "Este PC: %{count} itens · em tempo real"
+  tr: "Bu bilgisayar: %{count} öğe · canlı"
+  hu: "Ez a gép: %{count} elem · élő"
+  da: "Denne pc: %{count} elementer · live"
+  el: "Αυτός ο υπολογιστής: %{count} στοιχεία · ζωντανά"
+  sv: "Den här datorn: %{count} objekt · live"
 search.service_install:
   en: "Live updates: install a background service so changes made while Arke is closed are picked up too (needs administrator approval)"
   zh-TW: "即時更新：安裝背景服務，Arke 關閉期間的變更也能補上（需要系統管理員同意）"
@@ -6480,6 +8622,12 @@ search.service_install:
   uk: "Оновлення наживо: установіть фонову службу, щоб зміни, внесені, коли Arke закрито, теж враховувалися (потрібне підтвердження адміністратора)"
   sk: "Aktualizácie naživo: nainštalujte službu na pozadí, aby sa zachytili aj zmeny vykonané, keď je Arke zatvorený (vyžaduje schválenie správcom)"
   cs: "Živé aktualizace: nainstalujte službu na pozadí, aby se zachytily i změny provedené při zavřeném Arke (vyžaduje schválení správce)"
+  pt-PT: "Atualizações em tempo real: instale um serviço em segundo plano para detetar também as alterações feitas com o Arke fechado (requer aprovação de um administrador)"
+  tr: "Canlı güncellemeler: Arke kapalıyken yapılan değişiklikler de alınsın diye bir arka plan hizmeti yükleyin (yönetici onayı gerekir)"
+  hu: "Élő frissítés: háttérszolgáltatás telepítése, hogy az Arke bezárt állapotában történt változások is bekerüljenek (rendszergazdai jóváhagyás szükséges)"
+  da: "Liveopdatering: Installer en baggrundstjeneste, så ændringer, der sker, mens Arke er lukket, også kommer med (kræver administratorgodkendelse)"
+  el: "Ζωντανή ενημέρωση: εγκαταστήστε μια υπηρεσία παρασκηνίου ώστε να εντοπίζονται και οι αλλαγές που γίνονται όσο το Arke είναι κλειστό (απαιτεί έγκριση διαχειριστή)"
+  sv: "Liveuppdateringar: installera en bakgrundstjänst så att även ändringar som görs när Arke är stängt fångas upp (kräver godkännande av en administratör)"
 search.service_live:
   en: "Updating live. Click to remove the background service."
   zh-TW: "即時更新中。按一下移除背景服務。"
@@ -6498,6 +8646,12 @@ search.service_live:
   uk: Оновлення наживо. Клацніть, щоб вилучити фонову службу.
   sk: Aktualizuje sa naživo. Kliknutím odstránite službu na pozadí.
   cs: Aktualizace probíhají živě. Kliknutím odeberete službu na pozadí.
+  pt-PT: A atualizar em tempo real. Clique para remover o serviço em segundo plano.
+  tr: Canlı güncelleniyor. Arka plan hizmetini kaldırmak için tıklayın.
+  hu: Élő frissítés folyamatban. Kattintson a háttérszolgáltatás eltávolításához.
+  da: Opdaterer live. Klik for at fjerne baggrundstjenesten.
+  el: Ζωντανή ενημέρωση. Κάντε κλικ για κατάργηση της υπηρεσίας παρασκηνίου.
+  sv: Uppdateras live. Klicka för att ta bort bakgrundstjänsten.
 search.service_building:
   en: Building the index; live updates start when it's done. Click to remove the background service.
   zh-TW: 正在建立索引，建好後開始即時更新。按一下移除背景服務。
@@ -6516,6 +8670,12 @@ search.service_building:
   uk: Триває створення індексу; оновлення наживо почнуться після його завершення. Клацніть, щоб вилучити фонову службу.
   sk: Index sa vytvára; aktualizácie naživo sa spustia po dokončení. Kliknutím odstránite službu na pozadí.
   cs: Index se vytváří; živé aktualizace začnou po dokončení. Kliknutím odeberete službu na pozadí.
+  pt-PT: A criar o índice; as atualizações em tempo real começam quando terminar. Clique para remover o serviço em segundo plano.
+  tr: Dizin oluşturuluyor; bitince canlı güncellemeler başlar. Arka plan hizmetini kaldırmak için tıklayın.
+  hu: Az index épül; az élő frissítés az elkészülte után indul. Kattintson a háttérszolgáltatás eltávolításához.
+  da: Opbygger indekset. Liveopdatering starter, når det er færdigt. Klik for at fjerne baggrundstjenesten.
+  el: Δημιουργία ευρετηρίου. Η ζωντανή ενημέρωση ξεκινά όταν ολοκληρωθεί. Κάντε κλικ για κατάργηση της υπηρεσίας παρασκηνίου.
+  sv: Bygger indexet; liveuppdateringarna startar när det är klart. Klicka för att ta bort bakgrundstjänsten.
 search.service_offline:
   en: "The background service isn't connected; using normal updates for now. Click to remove it."
   zh-TW: "背景服務沒有連上，暫時用一般方式更新。按一下移除。"
@@ -6534,6 +8694,12 @@ search.service_offline:
   uk: Фонова служба не підключена; поки що використовується звичайне оновлення. Клацніть, щоб вилучити її.
   sk: Služba na pozadí nie je pripojená; zatiaľ sa používajú bežné aktualizácie. Kliknutím ju odstránite.
   cs: Služba na pozadí není připojena; zatím se používají běžné aktualizace. Kliknutím ji odeberete.
+  pt-PT: O serviço em segundo plano não está ligado; para já, são usadas as atualizações normais. Clique para o remover.
+  tr: Arka plan hizmeti bağlı değil; şimdilik normal güncellemeler kullanılıyor. Kaldırmak için tıklayın.
+  hu: A háttérszolgáltatás nincs csatlakoztatva; egyelőre normál frissítés működik. Kattintson az eltávolításához.
+  da: Baggrundstjenesten er ikke forbundet. Bruger almindelig opdatering indtil videre. Klik for at fjerne den.
+  el: Η υπηρεσία παρασκηνίου δεν είναι συνδεδεμένη. Προς το παρόν χρησιμοποιούνται κανονικές ενημερώσεις. Κάντε κλικ για κατάργησή της.
+  sv: Bakgrundstjänsten är inte ansluten; vanliga uppdateringar används så länge. Klicka för att ta bort den.
 search.service_busy:
   en: Waiting for administrator approval…
   zh-TW: 等待系統管理員同意…
@@ -6552,6 +8718,12 @@ search.service_busy:
   uk: Очікування підтвердження адміністратора…
   sk: Čaká sa na schválenie správcom…
   cs: Čekání na schválení správcem…
+  pt-PT: A aguardar a aprovação do administrador…
+  tr: Yönetici onayı bekleniyor…
+  hu: Várakozás rendszergazdai jóváhagyásra…
+  da: Venter på administratorgodkendelse…
+  el: Αναμονή για έγκριση διαχειριστή…
+  sv: Väntar på godkännande av en administratör…
 info.cached_refreshing:
   en: Showing last contents, refreshing…
   zh-TW: 先顯示上次的內容，更新中…
@@ -6570,6 +8742,12 @@ info.cached_refreshing:
   uk: Показано останній вміст, оновлення…
   sk: Zobrazuje sa posledný obsah, obnovuje sa…
   cs: Zobrazen poslední obsah, aktualizace…
+  pt-PT: A mostrar o último conteúdo, a atualizar…
+  tr: Son içerik gösteriliyor, yenileniyor…
+  hu: A legutóbbi tartalom látható, frissítés…
+  da: Viser det seneste indhold, opdaterer…
+  el: Εμφανίζονται τα τελευταία περιεχόμενα, ανανέωση…
+  sv: Visar senaste innehållet, uppdaterar…
 info.cached_offline:
   en: Showing last contents (server unreachable)
   zh-TW: "顯示的是上次的內容（無法連線到伺服器）"
@@ -6588,6 +8766,12 @@ info.cached_offline:
   uk: Показано останній вміст (сервер недоступний)
   sk: Zobrazuje sa posledný obsah (server je nedostupný)
   cs: Zobrazen poslední obsah (server je nedostupný)
+  pt-PT: A mostrar o último conteúdo (servidor inacessível)
+  tr: Son içerik gösteriliyor (sunucuya ulaşılamıyor)
+  hu: A legutóbbi tartalom látható (a kiszolgáló nem érhető el)
+  da: Viser det seneste indhold (serveren kan ikke nås)
+  el: Εμφανίζονται τα τελευταία περιεχόμενα (ο διακομιστής δεν είναι προσβάσιμος)
+  sv: Visar senaste innehållet (servern kan inte nås)
 compare.sync_tip:
   en: Synchronized browsing
   zh-TW: 同步瀏覽
@@ -6606,6 +8790,12 @@ compare.sync_tip:
   uk: Синхронний перегляд
   sk: Synchronizované prehliadanie
   cs: Synchronizované procházení
+  pt-PT: Navegação sincronizada
+  tr: Eşzamanlı gezinme
+  hu: Szinkronizált tallózás
+  da: Synkroniseret navigation
+  el: Συγχρονισμένη περιήγηση
+  sv: Synkroniserad bläddring
 compare.compare_tip:
   en: Compare folders
   zh-TW: 比較資料夾
@@ -6624,6 +8814,12 @@ compare.compare_tip:
   uk: Порівняти папки
   sk: Porovnať priečinky
   cs: Porovnat složky
+  pt-PT: Comparar pastas
+  tr: Klasörleri karşılaştır
+  hu: Mappák összehasonlítása
+  da: Sammenlign mapper
+  el: Σύγκριση φακέλων
+  sv: Jämför mappar
 compare.working:
   en: Comparing…
   zh-TW: 比較中…
@@ -6642,6 +8838,12 @@ compare.working:
   uk: Порівняння…
   sk: Porovnávanie…
   cs: Porovnávání…
+  pt-PT: A comparar…
+  tr: Karşılaştırılıyor…
+  hu: Összehasonlítás…
+  da: Sammenligner…
+  el: Σύγκριση…
+  sv: Jämför…
 compare.same:
   en: Same items
   zh-TW: 內容相同
@@ -6660,6 +8862,12 @@ compare.same:
   uk: Однакові елементи
   sk: Rovnaké položky
   cs: Stejné položky
+  pt-PT: Itens iguais
+  tr: Öğeler aynı
+  hu: Azonos elemek
+  da: Samme elementer
+  el: Ίδια στοιχεία
+  sv: Samma objekt
 compare.differ_one:
   en: 1 differs
   zh-TW: "%{count} 項不同"
@@ -6678,6 +8886,12 @@ compare.differ_one:
   uk: 1 відрізняється
   sk: 1 sa líši
   cs: 1 se liší
+  pt-PT: 1 diferente
+  tr: 1 farklı
+  hu: 1 eltér
+  da: 1 forskellig
+  el: 1 διαφέρει
+  sv: 1 skiljer sig
 compare.differ_other:
   en: "%{count} differ"
   zh-TW: "%{count} 項不同"
@@ -6696,6 +8910,12 @@ compare.differ_other:
   uk: "Відмінностей: %{count}"
   sk: "Líšia sa: %{count}"
   cs: "Liší se: %{count}"
+  pt-PT: "%{count} diferentes"
+  tr: "%{count} farklı"
+  hu: "%{count} eltér"
+  da: "%{count} forskellige"
+  el: "%{count} διαφέρουν"
+  sv: "%{count} skiljer sig"
 compare.select:
   en: Select
   zh-TW: 選取
@@ -6714,6 +8934,12 @@ compare.select:
   uk: Виділити
   sk: Vybrať
   cs: Vybrat
+  pt-PT: Selecionar
+  tr: Seç
+  hu: Kijelölés
+  da: Markér
+  el: Επιλογή
+  sv: Markera
 compare.select_tip:
   en: Select the differences in both panes
   zh-TW: 在兩個窗格選取不同的項目
@@ -6732,6 +8958,12 @@ compare.select_tip:
   uk: Виділити відмінності в обох панелях
   sk: Vybrať rozdiely v oboch paneloch
   cs: Vybrat rozdíly v obou panelech
+  pt-PT: Selecionar as diferenças nos dois painéis
+  tr: İki bölmedeki farkları seç
+  hu: Az eltérések kijelölése mindkét panelen
+  da: Markér forskellene i begge ruder
+  el: Επιλογή των διαφορών και στα δύο τμήματα
+  sv: Markera skillnaderna i båda rutorna
 compare.only_here:
   en: Only here
   zh-TW: 僅此側
@@ -6750,6 +8982,12 @@ compare.only_here:
   uk: Лише тут
   sk: Iba tu
   cs: Pouze zde
+  pt-PT: Só aqui
+  tr: Yalnızca burada
+  hu: Csak itt
+  da: Kun her
+  el: Μόνο εδώ
+  sv: Bara här
 compare.newer:
   en: Newer
   zh-TW: 較新
@@ -6768,6 +9006,12 @@ compare.newer:
   uk: Новіші
   sk: Novšie
   cs: Novější
+  pt-PT: Mais recente
+  tr: Daha yeni
+  hu: Újabb
+  da: Nyere
+  el: Νεότερο
+  sv: Nyare
 compare.older:
   en: Older
   zh-TW: 較舊
@@ -6786,6 +9030,12 @@ compare.older:
   uk: Старіші
   sk: Staršie
   cs: Starší
+  pt-PT: Mais antigo
+  tr: Daha eski
+  hu: Régebbi
+  da: Ældre
+  el: Παλαιότερο
+  sv: Äldre
 compare.differs:
   en: Differs
   zh-TW: 不同
@@ -6804,6 +9054,12 @@ compare.differs:
   uk: Відрізняється
   sk: Líši sa
   cs: Liší se
+  pt-PT: Diferente
+  tr: Farklı
+  hu: Eltér
+  da: Forskellig
+  el: Διαφέρει
+  sv: Skiljer sig
 # ─── PDF preview
 preview.pdf_unreadable:
   en: "This PDF can't be previewed (it may be protected or damaged)"
@@ -6823,6 +9079,12 @@ preview.pdf_unreadable:
   uk: Цей PDF не можна переглянути (він може бути захищений або пошкоджений)
   sk: Ukážku tohto súboru PDF nie je možné zobraziť (môže byť chránený alebo poškodený)
   cs: Náhled tohoto PDF nelze zobrazit (může být chráněné nebo poškozené)
+  pt-PT: Não é possível pré-visualizar este PDF (pode estar protegido ou danificado)
+  tr: Bu PDF önizlenemiyor (korumalı veya bozuk olabilir)
+  hu: Ennek a PDF-nek nem készíthető előnézete (lehet, hogy védett vagy sérült)
+  da: Denne PDF-fil kan ikke vises (den kan være beskyttet eller beskadiget)
+  el: Δεν είναι δυνατή η προεπισκόπηση αυτού του PDF (ίσως είναι προστατευμένο ή κατεστραμμένο)
+  sv: Det går inte att förhandsgranska den här PDF-filen (den kan vara skyddad eller skadad)
 preview.pdf_failed:
   en: "Windows can't show this PDF (it may be too big for it)"
   zh-TW: "Windows 顯示不了這個 PDF（可能是檔案太大）"
@@ -6841,6 +9103,12 @@ preview.pdf_failed:
   uk: "Windows не може показати цей PDF (можливо, він завеликий)"
   sk: "Windows nedokáže zobraziť tento súbor PDF (možno je príliš veľký)"
   cs: "Windows nedokáže zobrazit toto PDF (možná je příliš velké)"
+  pt-PT: O Windows não consegue mostrar este PDF (pode ser demasiado grande)
+  tr: "Windows bu PDF'yi gösteremiyor (bunun için fazla büyük olabilir)"
+  hu: A Windows nem tudja megjeleníteni ezt a PDF-et (lehet, hogy túl nagy)
+  da: Windows kan ikke vise denne PDF-fil (den kan være for stor)
+  el: Τα Windows δεν μπορούν να εμφανίσουν αυτό το PDF (ίσως είναι πολύ μεγάλο)
+  sv: Windows kan inte visa den här PDF-filen (den kan vara för stor)
 preview.pdf_missing:
   en: "This PC's Windows has no PDF preview component"
   zh-TW: "這台電腦的 Windows 沒有 PDF 預覽元件"
@@ -6859,6 +9127,12 @@ preview.pdf_missing:
   uk: У Windows на цьому ПК немає компонента попереднього перегляду PDF
   sk: Windows v tomto počítači nemá súčasť na ukážku súborov PDF
   cs: Windows v tomto počítači nemá komponentu pro náhled PDF
+  pt-PT: O Windows deste PC não tem o componente de pré-visualização de PDF
+  tr: "Bu bilgisayardaki Windows'ta PDF önizleme bileşeni yok"
+  hu: Ezen a gépen a Windows nem tartalmaz PDF-előnézeti összetevőt
+  da: Windows på denne pc mangler komponenten til forhåndsvisning af PDF
+  el: Τα Windows σε αυτόν τον υπολογιστή δεν έχουν στοιχείο προεπισκόπησης PDF
+  sv: Windows på den här datorn saknar komponenten för PDF-förhandsgranskning
 preview.pages:
   en: Pages
   zh-TW: 頁數
@@ -6877,6 +9151,12 @@ preview.pages:
   uk: Сторінки
   sk: Stránky
   cs: Stránky
+  pt-PT: Páginas
+  tr: Sayfalar
+  hu: Oldalak
+  da: Sider
+  el: Σελίδες
+  sv: Sidor
 preview.gzip_name:
   en: Contains
   zh-TW: 內含檔案
@@ -6895,6 +9175,12 @@ preview.gzip_name:
   uk: Вміст
   sk: Obsahuje
   cs: Obsahuje
+  pt-PT: Contém
+  tr: İçerik
+  hu: Tartalma
+  da: Indeholder
+  el: Περιέχει
+  sv: Innehåller
 preview.gzip_size:
   en: Original size
   zh-TW: 原始大小
@@ -6913,6 +9199,12 @@ preview.gzip_size:
   uk: Початковий розмір
   sk: Pôvodná veľkosť
   cs: Původní velikost
+  pt-PT: Tamanho original
+  tr: Özgün boyut
+  hu: Eredeti méret
+  da: Oprindelig størrelse
+  el: Αρχικό μέγεθος
+  sv: Ursprunglig storlek
 preview.page_of:
   en: "Page %{page} of %{pages}"
   zh-TW: "第 %{page} 頁，共 %{pages} 頁"
@@ -6931,6 +9223,12 @@ preview.page_of:
   uk: Сторінка %{page} із %{pages}
   sk: Strana %{page} z %{pages}
   cs: Stránka %{page} z %{pages}
+  pt-PT: Página %{page} de %{pages}
+  tr: Sayfa %{page} / %{pages}
+  hu: "%{page}. oldal, összesen %{pages}"
+  da: Side %{page} af %{pages}
+  el: Σελίδα %{page} από %{pages}
+  sv: Sida %{page} av %{pages}
 preview.prev_page:
   en: Previous page
   zh-TW: 上一頁
@@ -6949,6 +9247,12 @@ preview.prev_page:
   uk: Попередня сторінка
   sk: Predchádzajúca strana
   cs: Předchozí stránka
+  pt-PT: Página anterior
+  tr: Önceki sayfa
+  hu: Előző oldal
+  da: Forrige side
+  el: Προηγούμενη σελίδα
+  sv: Föregående sida
 preview.next_page:
   en: Next page
   zh-TW: 下一頁
@@ -6967,6 +9271,12 @@ preview.next_page:
   uk: Наступна сторінка
   sk: Nasledujúca strana
   cs: Další stránka
+  pt-PT: Página seguinte
+  tr: Sonraki sayfa
+  hu: Következő oldal
+  da: Næste side
+  el: Επόμενη σελίδα
+  sv: Nästa sida
 # ─── Office preview (.docx, .xlsx, .pptx)
 preview.office_unreadable:
   en: "Can't preview this file"
@@ -6986,6 +9296,12 @@ preview.office_unreadable:
   uk: Не вдається переглянути цей файл
   sk: Ukážku tohto súboru nie je možné zobraziť
   cs: Náhled tohoto souboru nelze zobrazit
+  pt-PT: Não é possível pré-visualizar este ficheiro
+  tr: Bu dosya önizlenemiyor
+  hu: Nem készíthető előnézet ehhez a fájlhoz
+  da: Denne fil kan ikke forhåndsvises
+  el: Δεν είναι δυνατή η προεπισκόπηση αυτού του αρχείου
+  sv: Det går inte att förhandsgranska den här filen
 preview.office_protected:
   en: This file is password-protected
   zh-TW: 這個檔案受密碼保護
@@ -7004,6 +9320,12 @@ preview.office_protected:
   uk: Цей файл захищено паролем
   sk: Tento súbor je chránený heslom
   cs: Tento soubor je chráněn heslem
+  pt-PT: Este ficheiro está protegido por palavra-passe
+  tr: Bu dosya parola korumalı
+  hu: A fájl jelszóval védett
+  da: Denne fil er beskyttet med adgangskode
+  el: Αυτό το αρχείο προστατεύεται με κωδικό πρόσβασης
+  sv: Den här filen är lösenordsskyddad
 preview.office_too_large:
   en: Too large to preview
   zh-TW: 檔案太大，無法預覽
@@ -7022,6 +9344,12 @@ preview.office_too_large:
   uk: Завеликий для перегляду
   sk: Príliš veľký na ukážku
   cs: Příliš velký pro náhled
+  pt-PT: Demasiado grande para pré-visualizar
+  tr: Önizlemek için fazla büyük
+  hu: Túl nagy az előnézethez
+  da: For stor til forhåndsvisning
+  el: Πολύ μεγάλο για προεπισκόπηση
+  sv: För stor för att förhandsgranskas
 preview.office_truncated:
   en: Preview truncated
   zh-TW: 預覽內容已截斷
@@ -7040,6 +9368,12 @@ preview.office_truncated:
   uk: Попередній перегляд обрізано
   sk: Ukážka je skrátená
   cs: Náhled byl zkrácen
+  pt-PT: Pré-visualização truncada
+  tr: Önizleme kısaltıldı
+  hu: Az előnézet csonkolva
+  da: Forhåndsvisningen er afkortet
+  el: Η προεπισκόπηση περικόπηκε
+  sv: Förhandsgranskningen är avkortad
 preview.office_image:
   en: Image
   zh-TW: 圖片
@@ -7058,6 +9392,12 @@ preview.office_image:
   uk: Зображення
   sk: Obrázok
   cs: Obrázek
+  pt-PT: Imagem
+  tr: Resim
+  hu: Kép
+  da: Billede
+  el: Εικόνα
+  sv: Bild
 preview.sheet_empty:
   en: This sheet is empty
   zh-TW: 這個工作表是空的
@@ -7076,6 +9416,12 @@ preview.sheet_empty:
   uk: Цей аркуш порожній
   sk: Tento hárok je prázdny
   cs: Tento list je prázdný
+  pt-PT: Esta folha está vazia
+  tr: Bu sayfa boş
+  hu: Ez a munkalap üres
+  da: Dette ark er tomt
+  el: Αυτό το φύλλο είναι κενό
+  sv: Det här bladet är tomt
 preview.sheets:
   en: Sheets
   zh-TW: 工作表
@@ -7094,6 +9440,12 @@ preview.sheets:
   uk: Аркуші
   sk: Hárky
   cs: Listy
+  pt-PT: Folhas
+  tr: Sayfalar
+  hu: Munkalapok
+  da: Ark
+  el: Φύλλα
+  sv: Blad
 preview.slides:
   en: Slides
   zh-TW: 投影片
@@ -7112,6 +9464,12 @@ preview.slides:
   uk: Слайди
   sk: Snímky
   cs: Snímky
+  pt-PT: Diapositivos
+  tr: Slaytlar
+  hu: Diák
+  da: Dias
+  el: Διαφάνειες
+  sv: Bilder
 preview.slide_of:
   en: "Slide %{page} of %{pages}"
   zh-TW: "第 %{page} 張投影片，共 %{pages} 張"
@@ -7130,6 +9488,12 @@ preview.slide_of:
   uk: Слайд %{page} із %{pages}
   sk: Snímka %{page} z %{pages}
   cs: Snímek %{page} z %{pages}
+  pt-PT: Diapositivo %{page} de %{pages}
+  tr: Slayt %{page} / %{pages}
+  hu: "%{page}. dia, összesen %{pages}"
+  da: Dias %{page} af %{pages}
+  el: Διαφάνεια %{page} από %{pages}
+  sv: Bild %{page} av %{pages}
 preview.prev_slide:
   en: Previous slide
   zh-TW: 上一張投影片
@@ -7148,6 +9512,12 @@ preview.prev_slide:
   uk: Попередній слайд
   sk: Predchádzajúca snímka
   cs: Předchozí snímek
+  pt-PT: Diapositivo anterior
+  tr: Önceki slayt
+  hu: Előző dia
+  da: Forrige dias
+  el: Προηγούμενη διαφάνεια
+  sv: Föregående bild
 preview.next_slide:
   en: Next slide
   zh-TW: 下一張投影片
@@ -7166,6 +9536,12 @@ preview.next_slide:
   uk: Наступний слайд
   sk: Nasledujúca snímka
   cs: Další snímek
+  pt-PT: Diapositivo seguinte
+  tr: Sonraki slayt
+  hu: Következő dia
+  da: Næste dias
+  el: Επόμενη διαφάνεια
+  sv: Nästa bild
 preview.slide_n:
   en: "Slide %{n}"
   zh-TW: "第 %{n} 張投影片"
@@ -7184,6 +9560,12 @@ preview.slide_n:
   uk: Слайд %{n}
   sk: Snímka %{n}
   cs: Snímek %{n}
+  pt-PT: Diapositivo %{n}
+  tr: Slayt %{n}
+  hu: "%{n}. dia"
+  da: Dias %{n}
+  el: Διαφάνεια %{n}
+  sv: Bild %{n}
 preview.slide_no_text:
   en: No text on this slide
   zh-TW: 這張投影片沒有文字
@@ -7202,6 +9584,12 @@ preview.slide_no_text:
   uk: На цьому слайді немає тексту
   sk: Na tejto snímke nie je žiadny text
   cs: Na tomto snímku není žádný text
+  pt-PT: Este diapositivo não tem texto
+  tr: Bu slaytta metin yok
+  hu: Nincs szöveg ezen a dián
+  da: Ingen tekst på dette dias
+  el: Δεν υπάρχει κείμενο σε αυτή τη διαφάνεια
+  sv: Ingen text på den här bilden
 preview.ql_key_move:
   en: Previous / next
   zh-TW: 上一個／下一個
@@ -7220,6 +9608,12 @@ preview.ql_key_move:
   uk: Попередній / наступний
   sk: Predchádzajúca / nasledujúca
   cs: Předchozí / další
+  pt-PT: Anterior / seguinte
+  tr: Önceki / sonraki
+  hu: Előző / következő
+  da: Forrige / næste
+  el: Προηγούμενο / επόμενο
+  sv: Föregående / nästa
 preview.ql_key_pages:
   en: Pages
   zh-TW: 翻頁
@@ -7238,6 +9632,12 @@ preview.ql_key_pages:
   uk: Сторінки
   sk: Strany
   cs: Stránky
+  pt-PT: Páginas
+  tr: Sayfalar
+  hu: Oldalak
+  da: Sider
+  el: Σελίδες
+  sv: Sidor
 preview.ql_key_play:
   en: Play / pause
   zh-TW: 播放／暫停
@@ -7256,6 +9656,12 @@ preview.ql_key_play:
   uk: Відтворити / призупинити
   sk: Prehrať / pozastaviť
   cs: Přehrát / pozastavit
+  pt-PT: Reproduzir / colocar em pausa
+  tr: Oynat / duraklat
+  hu: Lejátszás / szünet
+  da: Afspil / pause
+  el: Αναπαραγωγή / παύση
+  sv: Spela upp / pausa
 preview.ql_key_seek:
   en: Back / forward 5 s
   zh-TW: 倒轉／快轉 5 秒
@@ -7274,6 +9680,12 @@ preview.ql_key_seek:
   uk: Назад / вперед на 5 с
   sk: Späť / dopredu o 5 s
   cs: Zpět / vpřed o 5 s
+  pt-PT: Recuar / avançar 5 s
+  tr: 5 sn geri / ileri
+  hu: 5 mp vissza / előre
+  da: 5 s tilbage / frem
+  el: Πίσω / εμπρός 5 δευτ.
+  sv: Bakåt / framåt 5 s
 preview.ql_key_fullscreen:
   en: Full screen
   zh-TW: 全螢幕
@@ -7292,6 +9704,12 @@ preview.ql_key_fullscreen:
   uk: На весь екран
   sk: Celá obrazovka
   cs: Celá obrazovka
+  pt-PT: Ecrã inteiro
+  tr: Tam ekran
+  hu: Teljes képernyő
+  da: Fuld skærm
+  el: Πλήρης οθόνη
+  sv: Helskärm
 preview.video_fullscreen:
   en: Full screen
   zh-TW: 全螢幕
@@ -7310,6 +9728,12 @@ preview.video_fullscreen:
   uk: На весь екран
   sk: Celá obrazovka
   cs: Celá obrazovka
+  pt-PT: Ecrã inteiro
+  tr: Tam ekran
+  hu: Teljes képernyő
+  da: Fuld skærm
+  el: Πλήρης οθόνη
+  sv: Helskärm
 preview.video_exit_fullscreen:
   en: Exit full screen
   zh-TW: 結束全螢幕
@@ -7328,6 +9752,12 @@ preview.video_exit_fullscreen:
   uk: Вийти з повноекранного режиму
   sk: Ukončiť celú obrazovku
   cs: Ukončit celou obrazovku
+  pt-PT: Sair do ecrã inteiro
+  tr: Tam ekrandan çık
+  hu: Kilépés a teljes képernyőből
+  da: Afslut fuld skærm
+  el: Έξοδος από πλήρη οθόνη
+  sv: Avsluta helskärm
 preview.video_play:
   en: Play
   zh-TW: 播放
@@ -7346,6 +9776,12 @@ preview.video_play:
   uk: Відтворити
   sk: Prehrať
   cs: Přehrát
+  pt-PT: Reproduzir
+  tr: Oynat
+  hu: Lejátszás
+  da: Afspil
+  el: Αναπαραγωγή
+  sv: Spela upp
 preview.video_pause:
   en: Pause
   zh-TW: 暫停
@@ -7364,6 +9800,12 @@ preview.video_pause:
   uk: Pause
   sk: Pozastaviť
   cs: Pozastavit
+  pt-PT: Colocar em pausa
+  tr: Duraklat
+  hu: Szünet
+  da: Pause
+  el: Παύση
+  sv: Pausa
 preview.video_mute:
   en: Mute
   zh-TW: 靜音
@@ -7382,6 +9824,12 @@ preview.video_mute:
   uk: Вимкнути звук
   sk: Stlmiť
   cs: Ztlumit
+  pt-PT: Desativar som
+  tr: Sesi kapat
+  hu: Némítás
+  da: Slå lyden fra
+  el: Σίγαση
+  sv: Stäng av ljudet
 preview.video_unmute:
   en: Unmute
   zh-TW: 取消靜音
@@ -7400,6 +9848,12 @@ preview.video_unmute:
   uk: Увімкнути звук
   sk: Zrušiť stlmenie
   cs: Zrušit ztlumení
+  pt-PT: Ativar som
+  tr: Sesi aç
+  hu: Némítás feloldása
+  da: Slå lyden til
+  el: Αναίρεση σίγασης
+  sv: Slå på ljudet
 preview.video_cant_play:
   en: This video can't be played here.
   zh-TW: 這部影片無法在這裡播放。
@@ -7418,6 +9872,12 @@ preview.video_cant_play:
   uk: Це відео не можна відтворити тут.
   sk: Toto video sa tu nedá prehrať.
   cs: Toto video zde nelze přehrát.
+  pt-PT: Não é possível reproduzir este vídeo aqui.
+  tr: Bu video burada oynatılamıyor.
+  hu: Ez a videó itt nem játszható le.
+  da: Denne video kan ikke afspilles her.
+  el: Δεν είναι δυνατή η αναπαραγωγή αυτού του βίντεο εδώ.
+  sv: Det går inte att spela upp den här videon här.
 preview.no_preview:
   en: No preview available
   zh-TW: 無法預覽
@@ -7436,6 +9896,12 @@ preview.no_preview:
   uk: Попередній перегляд недоступний
   sk: Ukážka nie je k dispozícii
   cs: Náhled není k dispozici
+  pt-PT: Não há pré-visualização disponível
+  tr: Önizleme yok
+  hu: Nincs elérhető előnézet
+  da: Ingen forhåndsvisning
+  el: Δεν υπάρχει διαθέσιμη προεπισκόπηση
+  sv: Ingen förhandsgranskning tillgänglig
 preview.position:
   en: "%{index} of %{total}"
   zh-TW: "%{index} / %{total}"
@@ -7454,6 +9920,12 @@ preview.position:
   uk: "%{index} із %{total}"
   sk: "%{index} z %{total}"
   cs: "%{index} z %{total}"
+  pt-PT: "%{index} de %{total}"
+  tr: "%{index} / %{total}"
+  hu: "%{index}/%{total}"
+  da: "%{index} af %{total}"
+  el: "%{index} από %{total}"
+  sv: "%{index} av %{total}"
 preview.prev_item:
   en: Previous item
   zh-TW: 上一個項目
@@ -7472,6 +9944,12 @@ preview.prev_item:
   uk: Попередній елемент
   sk: Predchádzajúca položka
   cs: Předchozí položka
+  pt-PT: Item anterior
+  tr: Önceki öğe
+  hu: Előző elem
+  da: Forrige element
+  el: Προηγούμενο στοιχείο
+  sv: Föregående objekt
 preview.next_item:
   en: Next item
   zh-TW: 下一個項目
@@ -7490,6 +9968,12 @@ preview.next_item:
   uk: Наступний елемент
   sk: Nasledujúca položka
   cs: Další položka
+  pt-PT: Item seguinte
+  tr: Sonraki öğe
+  hu: Következő elem
+  da: Næste element
+  el: Επόμενο στοιχείο
+  sv: Nästa objekt
 preview.zoom_fit:
   en: Fit
   zh-TW: 符合視窗
@@ -7508,6 +9992,12 @@ preview.zoom_fit:
   uk: Вмістити
   sk: Prispôsobiť
   cs: Přizpůsobit
+  pt-PT: Ajustar
+  tr: Sığdır
+  hu: Illesztés
+  da: Tilpas
+  el: Προσαρμογή
+  sv: Anpassa
 preview.zoom_tip:
   en: Switch between fit and actual size (the wheel zooms too)
   zh-TW: 在符合視窗與實際大小間切換（也可用滾輪縮放）
@@ -7526,6 +10016,12 @@ preview.zoom_tip:
   uk: Перемикання між вписуванням у вікно та фактичним розміром (масштабувати можна й коліщатком)
   sk: Prepnúť medzi prispôsobením a skutočnou veľkosťou (približuje aj koliesko myši)
   cs: Přepnout mezi přizpůsobením a skutečnou velikostí (zvětšovat lze i kolečkem)
+  pt-PT: Alternar entre ajustado e tamanho real (a roda também amplia e reduz)
+  tr: Sığdırma ile gerçek boyut arasında geçiş yap (tekerlek de yakınlaştırır)
+  hu: Váltás az illesztés és a tényleges méret között (a görgő is nagyít)
+  da: Skift mellem tilpasset og faktisk størrelse (hjulet zoomer også)
+  el: Εναλλαγή μεταξύ προσαρμογής και πραγματικού μεγέθους (ζουμ και με τη ροδέλα)
+  sv: Växla mellan anpassad och faktisk storlek (hjulet zoomar också)
 preview.doc_zoom_tip:
   en: Back to 100% (Ctrl+wheel or Ctrl+= and Ctrl+- zoom)
   zh-TW: 回到 100%（以 Ctrl+滾輪或 Ctrl+= 與 Ctrl+- 縮放）
@@ -7544,6 +10040,12 @@ preview.doc_zoom_tip:
   uk: "Повернути 100% (масштабування: Ctrl+коліщатко або Ctrl+= і Ctrl+-)"
   sk: Späť na 100 % (približuje Ctrl+koliesko alebo Ctrl+= a Ctrl+-)
   cs: Zpět na 100 % (Ctrl+kolečko nebo Ctrl+= a Ctrl+- mění zvětšení)
+  pt-PT: Voltar a 100% (Ctrl+roda ou Ctrl+= e Ctrl+- para ampliar e reduzir)
+  tr: "%100 boyuta dön (Ctrl+tekerlek veya Ctrl+= ve Ctrl+- yakınlaştırır)"
+  hu: "Vissza 100%-ra (nagyítás: Ctrl+görgő vagy Ctrl+= és Ctrl+-)"
+  da: Tilbage til 100 % (Ctrl+hjul eller Ctrl+= og Ctrl+- zoomer)
+  el: Επιστροφή στο 100% (ζουμ με Ctrl+ροδέλα ή Ctrl+= και Ctrl+-)
+  sv: Tillbaka till 100 % (zooma med Ctrl+hjulet eller Ctrl+= och Ctrl+-)
 preview.pages_n_one:
   en: "1 page"
   zh-TW: "%{count} 頁"
@@ -7562,6 +10064,12 @@ preview.pages_n_one:
   uk: 1 сторінка
   sk: 1 strana
   cs: 1 stránka
+  pt-PT: 1 página
+  tr: 1 sayfa
+  hu: 1 oldal
+  da: 1 side
+  el: 1 σελίδα
+  sv: 1 sida
 preview.pages_n_other:
   en: "%{count} pages"
   zh-TW: "%{count} 頁"
@@ -7580,6 +10088,12 @@ preview.pages_n_other:
   uk: "Сторінки: %{count}"
   sk: "Strany: %{count}"
   cs: "Stránky: %{count}"
+  pt-PT: "%{count} páginas"
+  tr: "%{count} sayfa"
+  hu: "%{count} oldal"
+  da: "%{count} sider"
+  el: "%{count} σελίδες"
+  sv: "%{count} sidor"
 preview.slides_n_one:
   en: "1 slide"
   zh-TW: "%{count} 張投影片"
@@ -7598,6 +10112,12 @@ preview.slides_n_one:
   uk: 1 слайд
   sk: 1 snímka
   cs: 1 snímek
+  pt-PT: 1 diapositivo
+  tr: 1 slayt
+  hu: 1 dia
+  da: 1 dias
+  el: 1 διαφάνεια
+  sv: 1 bild
 preview.slides_n_other:
   en: "%{count} slides"
   zh-TW: "%{count} 張投影片"
@@ -7616,6 +10136,12 @@ preview.slides_n_other:
   uk: "Слайди: %{count}"
   sk: "Snímky: %{count}"
   cs: "Snímky: %{count}"
+  pt-PT: "%{count} diapositivos"
+  tr: "%{count} slayt"
+  hu: "%{count} dia"
+  da: "%{count} dias"
+  el: "%{count} διαφάνειες"
+  sv: "%{count} bilder"
 preview.sheets_n_one:
   en: "1 sheet"
   zh-TW: "%{count} 個工作表"
@@ -7634,6 +10160,12 @@ preview.sheets_n_one:
   uk: 1 аркуш
   sk: 1 hárok
   cs: 1 list
+  pt-PT: 1 folha
+  tr: 1 sayfa
+  hu: 1 munkalap
+  da: 1 ark
+  el: 1 φύλλο
+  sv: 1 blad
 preview.sheets_n_other:
   en: "%{count} sheets"
   zh-TW: "%{count} 個工作表"
@@ -7652,6 +10184,12 @@ preview.sheets_n_other:
   uk: "Аркуші: %{count}"
   sk: "Hárky: %{count}"
   cs: "Listy: %{count}"
+  pt-PT: "%{count} folhas"
+  tr: "%{count} sayfa"
+  hu: "%{count} munkalap"
+  da: "%{count} ark"
+  el: "%{count} φύλλα"
+  sv: "%{count} blad"
 tabs.drop_window_here:
   en: Drop to open “%{name}” in a new window
   zh-TW: "放開即可用新視窗開啟「%{name}」"
@@ -7670,6 +10208,12 @@ tabs.drop_window_here:
   uk: Відпустіть, щоб відкрити «%{name}» у новому вікні
   sk: Pustením otvoríte „%{name}“ v novom okne
   cs: Uvolněním otevřete „%{name}“ v novém okně
+  pt-PT: Largue para abrir “%{name}” numa nova janela
+  tr: "“%{name}” öğesini yeni pencerede açmak için bırakın"
+  hu: "Engedje el a megnyitáshoz új ablakban: „%{name}”"
+  da: "Slip for at åbne \"%{name}\" i et nyt vindue"
+  el: Αποθέστε για άνοιγμα του «%{name}» σε νέο παράθυρο
+  sv: Släpp för att öppna ”%{name}” i ett nytt fönster
 tabs.drop_new_window:
   en: Release to open in a new window
   zh-TW: 放開以在新視窗開啟
@@ -7688,6 +10232,12 @@ tabs.drop_new_window:
   uk: Відпустіть, щоб відкрити в новому вікні
   sk: Uvoľnením otvoríte v novom okne
   cs: Uvolněním otevřete v novém okně
+  pt-PT: Largue para abrir numa nova janela
+  tr: Yeni pencerede açmak için bırakın
+  hu: Engedje el az új ablakban való megnyitáshoz
+  da: Slip for at åbne i et nyt vindue
+  el: Αφήστε για άνοιγμα σε νέο παράθυρο
+  sv: Släpp för att öppna i ett nytt fönster
 tabs.drop_into_window:
   en: Release to move to this window
   zh-TW: 放開以移到這個視窗
@@ -7706,6 +10256,12 @@ tabs.drop_into_window:
   uk: Відпустіть, щоб перемістити в це вікно
   sk: Uvoľnením presuniete do tohto okna
   cs: Uvolněním přesunete do tohoto okna
+  pt-PT: Largue para mover para esta janela
+  tr: Bu pencereye taşımak için bırakın
+  hu: Engedje el az ebbe az ablakba való áthelyezéshez
+  da: Slip for at flytte til dette vindue
+  el: Αφήστε για μετακίνηση σε αυτό το παράθυρο
+  sv: Släpp för att flytta till det här fönstret
 tabs.all:
   en: All tabs
   zh-TW: 所有分頁
@@ -7724,3 +10280,9 @@ tabs.all:
   uk: Усі вкладки
   sk: Všetky karty
   cs: Všechny karty
+  pt-PT: Todos os separadores
+  tr: Tüm sekmeler
+  hu: Minden lap
+  da: Alle faner
+  el: Όλες οι καρτέλες
+  sv: Alla flikar

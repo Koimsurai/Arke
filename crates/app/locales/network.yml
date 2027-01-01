@@ -22,6 +22,12 @@ net.login_title:
   uk: Вхід до спільної папки
   sk: Prihlásenie k zdieľanému priečinku
   cs: Přihlášení ke sdílené složce
+  pt-PT: Iniciar sessão na pasta partilhada
+  tr: Paylaşılan klasörde oturum açın
+  hu: Bejelentkezés a megosztott mappába
+  da: Log på den delte mappe
+  el: Σύνδεση στον κοινόχρηστο φάκελο
+  sv: Logga in på den delade mappen
 net.login_intro:
   en: "Enter the user name and password for %{name}"
   zh-TW: "輸入 %{name} 的使用者名稱與密碼"
@@ -40,6 +46,12 @@ net.login_intro:
   uk: Введіть ім’я користувача та пароль для %{name}
   sk: "Zadajte používateľské meno a heslo pre: %{name}"
   cs: "Zadejte uživatelské jméno a heslo pro: %{name}"
+  pt-PT: Introduza o nome de utilizador e a palavra-passe de %{name}
+  tr: "%{name} için kullanıcı adı ve parolayı girin"
+  hu: "Adja meg a felhasználónevet és a jelszót ehhez: %{name}"
+  da: Angiv brugernavn og adgangskode til %{name}
+  el: Εισαγάγετε όνομα χρήστη και κωδικό πρόσβασης για %{name}
+  sv: Ange användarnamn och lösenord för %{name}
 net.login_ok:
   en: Sign in
   zh-TW: 登入
@@ -58,6 +70,12 @@ net.login_ok:
   uk: Увійти
   sk: Prihlásiť sa
   cs: Přihlásit se
+  pt-PT: Iniciar sessão
+  tr: Oturum aç
+  hu: Bejelentkezés
+  da: Log på
+  el: Σύνδεση
+  sv: Logga in
 net.map_intro:
   en: "Add a shared folder, with its own drive letter or without one"
   zh-TW: "新增共用資料夾，可指派磁碟機代號，也可以不指派"
@@ -76,6 +94,12 @@ net.map_intro:
   uk: Додайте спільну папку з окремою літерою диска або без неї
   sk: Pridajte zdieľaný priečinok s vlastným písmenom jednotky alebo bez neho
   cs: Přidejte sdílenou složku s vlastním písmenem jednotky nebo bez něj
+  pt-PT: Adicione uma pasta partilhada, com ou sem letra de unidade própria
+  tr: Sürücü harfiyle veya harfsiz bir paylaşılan klasör ekleyin
+  hu: Megosztott mappa hozzáadása saját meghajtóbetűjellel vagy anélkül
+  da: Tilføj en delt mappe med eller uden eget drevbogstav
+  el: Προσθήκη κοινόχρηστου φακέλου, με ή χωρίς δικό του γράμμα μονάδας
+  sv: Lägg till en delad mapp, med eller utan egen enhetsbeteckning
 net.no_letter:
   en: None
   zh-TW: 不指派
@@ -94,6 +118,12 @@ net.no_letter:
   uk: Немає
   sk: Žiadne
   cs: Žádné
+  pt-PT: Nenhuma
+  tr: Yok
+  hu: Nincs
+  da: Intet
+  el: Κανένα
+  sv: Ingen
 # A shared folder kept as a network location, named like File Explorer names it (#1291).
 net.location_name:
   en: "%{share} on %{server}"
@@ -113,6 +143,12 @@ net.location_name:
   uk: "%{share} на %{server}"
   sk: "%{share} na %{server}"
   cs: "%{share} na %{server}"
+  pt-PT: "%{share} em %{server}"
+  tr: "%{server} üzerindeki %{share}"
+  hu: "%{share} (%{server})"
+  da: "%{share} på %{server}"
+  el: "%{share} στον διακομιστή %{server}"
+  sv: "%{share} på %{server}"
 net.map_ok:
   en: Connect
   zh-TW: 連線
@@ -131,6 +167,12 @@ net.map_ok:
   uk: Підключитися
   sk: Pripojiť
   cs: Připojit
+  pt-PT: Ligar
+  tr: Bağlan
+  hu: Csatlakozás
+  da: Opret forbindelse
+  el: Σύνδεση
+  sv: Anslut
 net.folder:
   en: Folder
   zh-TW: 資料夾
@@ -149,6 +191,12 @@ net.folder:
   uk: Папка
   sk: Priečinok
   cs: Složka
+  pt-PT: Pasta
+  tr: Klasör
+  hu: Mappa
+  da: Mappe
+  el: Φάκελος
+  sv: Mapp
 net.protocol:
   en: Connection type
   zh-TW: 連線類型
@@ -167,6 +215,12 @@ net.protocol:
   uk: Тип підключення
   sk: Typ pripojenia
   cs: Typ připojení
+  pt-PT: Tipo de ligação
+  tr: Bağlantı türü
+  hu: Kapcsolat típusa
+  da: Forbindelsestype
+  el: Τύπος σύνδεσης
+  sv: Anslutningstyp
 net.letter:
   en: Drive letter
   zh-TW: 磁碟機代號
@@ -185,6 +239,12 @@ net.letter:
   uk: Літера диска
   sk: Písmeno jednotky
   cs: Písmeno jednotky
+  pt-PT: Letra da unidade
+  tr: Sürücü harfi
+  hu: Meghajtó betűjele
+  da: Drevbogstav
+  el: Γράμμα μονάδας
+  sv: Enhetsbeteckning
 net.user:
   en: User name
   zh-TW: 使用者名稱
@@ -203,6 +263,12 @@ net.user:
   uk: Ім’я користувача
   sk: Používateľské meno
   cs: Uživatelské jméno
+  pt-PT: Nome de utilizador
+  tr: Kullanıcı adı
+  hu: Felhasználónév
+  da: Brugernavn
+  el: Όνομα χρήστη
+  sv: Användarnamn
 net.user_optional:
   en: User name (leave empty to use your Windows account)
   zh-TW: "使用者名稱（使用目前的 Windows 帳戶則留空）"
@@ -221,6 +287,12 @@ net.user_optional:
   uk: Ім’я користувача (залиште порожнім, щоб використати обліковий запис Windows)
   sk: Používateľské meno (ak ho nevyplníte, použije sa účet Windows)
   cs: Uživatelské jméno (nechte prázdné pro použití účtu Windows)
+  pt-PT: Nome de utilizador (deixe vazio para utilizar a sua conta do Windows)
+  tr: Kullanıcı adı (Windows hesabınızı kullanmak için boş bırakın)
+  hu: Felhasználónév (hagyja üresen a Windows-fiók használatához)
+  da: Brugernavn (lad feltet være tomt for at bruge din Windows-konto)
+  el: Όνομα χρήστη (αφήστε το κενό για τον λογαριασμό σας των Windows)
+  sv: Användarnamn (lämna tomt för att använda ditt Windows-konto)
 net.user_hint:
   en: 'name, or DOMAIN\name'
   zh-TW: '名稱，或 網域\名稱'
@@ -239,6 +311,12 @@ net.user_hint:
   uk: "ім’я або ДОМЕН\\ім’я"
   sk: "meno alebo DOMÉNA\\meno"
   cs: "jméno nebo DOMÉNA\\jméno"
+  pt-PT: "nome ou DOMÍNIO\\nome"
+  tr: "ad veya ETKİALANI\\ad"
+  hu: "név vagy TARTOMÁNY\\név"
+  da: "navn eller DOMÆNE\\navn"
+  el: "όνομα ή ΤΟΜΕΑΣ\\όνομα"
+  sv: "namn eller DOMÄN\\namn"
 net.password:
   en: Password
   zh-TW: 密碼
@@ -257,6 +335,12 @@ net.password:
   uk: Пароль
   sk: Heslo
   cs: Heslo
+  pt-PT: Palavra-passe
+  tr: Parola
+  hu: Jelszó
+  da: Adgangskode
+  el: Κωδικός πρόσβασης
+  sv: Lösenord
 net.remember:
   en: "Remember my credentials (kept by Windows)"
   zh-TW: "記住我的認證（由 Windows 保存）"
@@ -275,6 +359,12 @@ net.remember:
   uk: Запам’ятати мої облікові дані (зберігає Windows)
   sk: Zapamätať moje poverenia (uchováva ich Windows)
   cs: Zapamatovat si moje přihlašovací údaje (uchovává je Windows)
+  pt-PT: Memorizar as minhas credenciais (guardadas pelo Windows)
+  tr: Kimlik bilgilerimi anımsa (Windows saklar)
+  hu: Hitelesítő adatok megjegyzése (a Windows tárolja)
+  da: Husk mine legitimationsoplysninger (gemmes af Windows)
+  el: Απομνημόνευση διαπιστευτηρίων (τα φυλάσσουν τα Windows)
+  sv: Kom ihåg mina inloggningsuppgifter (sparas av Windows)
 net.need_folder:
   en: 'Enter a shared folder, like \\server\share'
   zh-TW: "請輸入共用資料夾，例如 \\\\server\\share"
@@ -293,6 +383,12 @@ net.need_folder:
   uk: "Введіть спільну папку, наприклад \\\\server\\share"
   sk: "Zadajte zdieľaný priečinok, napr. \\\\server\\zdieľanie"
   cs: "Zadejte sdílenou složku, např. \\\\server\\sdílení"
+  pt-PT: "Introduza uma pasta partilhada, como \\\\servidor\\partilha"
+  tr: "\\\\sunucu\\paylaşım gibi bir paylaşılan klasör girin"
+  hu: "Adjon meg egy megosztott mappát, például: \\\\server\\share"
+  da: "Angiv en delt mappe, f.eks. \\\\server\\share"
+  el: "Εισαγάγετε κοινόχρηστο φάκελο, όπως \\\\server\\share"
+  sv: "Ange en delad mapp, till exempel \\\\server\\resurs"
 net.need_user:
   en: Enter a user name
   zh-TW: "請輸入使用者名稱"
@@ -311,6 +407,12 @@ net.need_user:
   uk: Введіть ім’я користувача
   sk: Zadajte používateľské meno
   cs: Zadejte uživatelské jméno
+  pt-PT: Introduza um nome de utilizador
+  tr: Bir kullanıcı adı girin
+  hu: Adjon meg egy felhasználónevet
+  da: Angiv et brugernavn
+  el: Εισαγάγετε όνομα χρήστη
+  sv: Ange ett användarnamn
 net.failed:
   en: Couldn't connect
   zh-TW: 連線失敗
@@ -329,6 +431,12 @@ net.failed:
   uk: Не вдалося підключитися
   sk: Nepodarilo sa pripojiť
   cs: Připojení se nezdařilo
+  pt-PT: Não foi possível ligar
+  tr: Bağlanılamadı
+  hu: Nem sikerült csatlakozni
+  da: Kunne ikke oprette forbindelse
+  el: Δεν ήταν δυνατή η σύνδεση
+  sv: Det gick inte att ansluta
 net.connecting:
   en: Connecting…
   zh-TW: 連線中…
@@ -347,6 +455,12 @@ net.connecting:
   uk: Підключення…
   sk: Pripája sa…
   cs: Připojování…
+  pt-PT: A ligar…
+  tr: Bağlanılıyor…
+  hu: Csatlakozás…
+  da: Opretter forbindelse…
+  el: Σύνδεση…
+  sv: Ansluter…
 net.use_system:
   en: Use the Windows dialog…
   zh-TW: "改用 Windows 對話方塊…"
@@ -365,6 +479,12 @@ net.use_system:
   uk: Використати діалогове вікно Windows…
   sk: Použiť dialógové okno Windows…
   cs: Použít dialogové okno Windows…
+  pt-PT: Utilizar a caixa de diálogo do Windows…
+  tr: Windows iletişim kutusunu kullan…
+  hu: A Windows párbeszédpanel használata…
+  da: Brug Windows-dialogboksen…
+  el: Χρήση του παραθύρου των Windows…
+  sv: Använd dialogrutan i Windows…
 net.bad_login:
   en: The user name or password is wrong
   zh-TW: "使用者名稱或密碼不正確"
@@ -383,6 +503,12 @@ net.bad_login:
   uk: Неправильне ім’я користувача або пароль
   sk: Používateľské meno alebo heslo je nesprávne
   cs: Uživatelské jméno nebo heslo je nesprávné
+  pt-PT: O nome de utilizador ou a palavra-passe estão incorretos
+  tr: Kullanıcı adı veya parola yanlış
+  hu: Hibás a felhasználónév vagy a jelszó
+  da: Brugernavnet eller adgangskoden er forkert
+  el: Το όνομα χρήστη ή ο κωδικός πρόσβασης είναι λάθος
+  sv: Användarnamnet eller lösenordet är fel
 net.conflict:
   en: This server is already connected with another account. Disconnect that first.
   zh-TW: "已經用另一個帳戶連線到這台伺服器，請先中斷該連線再試一次"
@@ -401,6 +527,12 @@ net.conflict:
   uk: Цей сервер уже підключено з іншим обліковим записом. Спершу відключіть його.
   sk: Tento server je už pripojený s iným účtom. Najprv ho odpojte.
   cs: K tomuto serveru je již připojeno jiné konto. Nejprve se od něj odpojte.
+  pt-PT: Já existe uma ligação a este servidor com outra conta. Desligue-a primeiro.
+  tr: Bu sunucuya zaten başka bir hesapla bağlanılmış. Önce o bağlantıyı kesin.
+  hu: Ez a kiszolgáló már csatlakoztatva van egy másik fiókkal. Először válassza le azt.
+  da: Der er allerede forbindelse til serveren med en anden konto. Afbryd den forbindelse først.
+  el: Υπάρχει ήδη σύνδεση σε αυτόν τον διακομιστή με άλλον λογαριασμό. Αποσυνδέστε την πρώτα.
+  sv: Servern är redan ansluten med ett annat konto. Koppla från den anslutningen först.
 net.not_found:
   en: That shared folder can't be found
   zh-TW: 找不到這個共用資料夾
@@ -419,6 +551,12 @@ net.not_found:
   uk: Не вдалося знайти цю спільну папку
   sk: Tento zdieľaný priečinok sa nenašiel
   cs: Tuto sdílenou složku se nepodařilo najít
+  pt-PT: Não foi possível encontrar essa pasta partilhada
+  tr: Bu paylaşılan klasör bulunamıyor
+  hu: Ez a megosztott mappa nem található
+  da: Den delte mappe blev ikke fundet
+  el: Δεν είναι δυνατή η εύρεση αυτού του κοινόχρηστου φακέλου
+  sv: Det går inte att hitta den delade mappen
 net.letter_used:
   en: That drive letter is already in use
   zh-TW: "這個磁碟機代號已在使用中"
@@ -437,6 +575,12 @@ net.letter_used:
   uk: Ця літера диска вже використовується
   sk: Toto písmeno jednotky sa už používa
   cs: Toto písmeno jednotky se již používá
+  pt-PT: Essa letra de unidade já está a ser utilizada
+  tr: Bu sürücü harfi zaten kullanılıyor
+  hu: Ez a meghajtóbetűjel már használatban van
+  da: Drevbogstavet er allerede i brug
+  el: Αυτό το γράμμα μονάδας χρησιμοποιείται ήδη
+  sv: Enhetsbeteckningen används redan
 net.disconnect_failed:
   en: "Couldn't disconnect %{name}: %{error}"
   zh-TW: "無法中斷 %{name} 的連線：%{error}"
@@ -455,6 +599,12 @@ net.disconnect_failed:
   uk: "Не вдалося відключити %{name}: %{error}"
   sk: "Nepodarilo sa odpojiť %{name}: %{error}"
   cs: "Odpojení se nezdařilo: %{name}: %{error}"
+  pt-PT: "Não foi possível desligar %{name}: %{error}"
+  tr: "%{name} bağlantısı kesilemedi: %{error}"
+  hu: "Nem sikerült a leválasztás (%{name}): %{error}"
+  da: "Forbindelsen til %{name} kunne ikke afbrydes: %{error}"
+  el: "Δεν ήταν δυνατή η αποσύνδεση του %{name}: %{error}"
+  sv: "Det gick inte att koppla från %{name}: %{error}"
 net.add_title:
   en: Add network location
   zh-TW: 新增網路位置
@@ -473,6 +623,12 @@ net.add_title:
   uk: Додати мережеве розташування
   sk: Pridať sieťové umiestnenie
   cs: Přidat síťové umístění
+  pt-PT: Adicionar localização de rede
+  tr: Ağ konumu ekle
+  hu: Hálózati hely hozzáadása
+  da: Tilføj netværksplacering
+  el: Προσθήκη θέσης δικτύου
+  sv: Lägg till nätverksplats
 net.proto_smb:
   en: Shared folder
   zh-TW: 共用資料夾
@@ -491,6 +647,12 @@ net.proto_smb:
   uk: Спільна папка
   sk: Zdieľaný priečinok
   cs: Sdílená složka
+  pt-PT: Pasta partilhada
+  tr: Paylaşılan klasör
+  hu: Megosztott mappa
+  da: Delt mappe
+  el: Κοινόχρηστος φάκελος
+  sv: Delad mapp
 net.smb_unsupported:
   en: "Arke can't open SMB shares on this system yet. A share your system has mounted shows up under Network."
   zh-TW: "Arke 目前還不能在這個系統上開啟 SMB 共用。系統已掛載的共用會顯示在「網路」下。"
@@ -509,6 +671,12 @@ net.smb_unsupported:
   uk: "Arke поки не може відкривати ресурси SMB у цій системі. Ресурс, змонтований системою, з’явиться в розділі «Мережа»."
   sk: Arke zatiaľ nevie otvárať zdieľania SMB v tomto systéme. Zdieľanie pripojené systémom sa zobrazí v časti Sieť.
   cs: Arke zatím neumí v tomto systému otevírat sdílení SMB. Sdílení připojené systémem se zobrazí v části Síť.
+  pt-PT: O Arke ainda não consegue abrir partilhas SMB neste sistema. Uma partilha montada pelo sistema aparece em “Rede”.
+  tr: Arke bu sistemde henüz SMB paylaşımlarını açamıyor. Sisteminizin bağladığı bir paylaşım Ağ altında görünür.
+  hu: Az Arke ezen a rendszeren még nem tud SMB-megosztást megnyitni. A rendszer által csatlakoztatott megosztás a Hálózat alatt jelenik meg.
+  da: Arke kan endnu ikke åbne SMB-shares på dette system. Et share, som systemet har monteret, vises under Netværk.
+  el: Το Arke δεν μπορεί ακόμη να ανοίξει κοινόχρηστους φακέλους SMB σε αυτό το σύστημα. Ένας κοινόχρηστος φάκελος που έχει προσαρτήσει το σύστημά σας εμφανίζεται στην ενότητα «Δίκτυο».
+  sv: Arke kan inte öppna SMB-resurser på det här systemet än. En resurs som systemet har monterat visas under Nätverk.
 net.proto_sftp:
   en: SFTP
   zh-TW: SFTP
@@ -527,6 +695,12 @@ net.proto_sftp:
   uk: SFTP
   sk: SFTP
   cs: SFTP
+  pt-PT: SFTP
+  tr: SFTP
+  hu: SFTP
+  da: SFTP
+  el: SFTP
+  sv: SFTP
 net.proto_dav:
   en: WebDAV
   zh-TW: WebDAV
@@ -545,6 +719,12 @@ net.proto_dav:
   uk: WebDAV
   sk: WebDAV
   cs: WebDAV
+  pt-PT: WebDAV
+  tr: WebDAV
+  hu: WebDAV
+  da: WebDAV
+  el: WebDAV
+  sv: WebDAV
 net.proto_ftp:
   en: FTP
   zh-TW: FTP
@@ -563,6 +743,12 @@ net.proto_ftp:
   uk: FTP
   sk: FTP
   cs: FTP
+  pt-PT: FTP
+  tr: FTP
+  hu: FTP
+  da: FTP
+  el: FTP
+  sv: FTP
 net.ftp_intro:
   en: Browse a server over FTP
   zh-TW: 透過 FTP 瀏覽伺服器
@@ -581,6 +767,12 @@ net.ftp_intro:
   uk: Перегляд сервера через FTP
   sk: Prehliadať server cez FTP
   cs: Procházet server přes FTP
+  pt-PT: Navegue num servidor através de FTP
+  tr: FTP üzerinden bir sunucuya göz atın
+  hu: Kiszolgáló tallózása FTP-n keresztül
+  da: Gennemse en server via FTP
+  el: Περιήγηση σε διακομιστή μέσω FTP
+  sv: Bläddra på en server via FTP
 net.sftp_intro:
   en: Browse a server over SSH
   zh-TW: 透過 SSH 瀏覽伺服器
@@ -599,6 +791,12 @@ net.sftp_intro:
   uk: Перегляд сервера через SSH
   sk: Prehliadať server cez SSH
   cs: Procházet server přes SSH
+  pt-PT: Navegue num servidor através de SSH
+  tr: SSH üzerinden bir sunucuya göz atın
+  hu: Kiszolgáló tallózása SSH-n keresztül
+  da: Gennemse en server via SSH
+  el: Περιήγηση σε διακομιστή μέσω SSH
+  sv: Bläddra på en server via SSH
 net.dav_intro:
   en: "Browse a WebDAV server over https (Nextcloud, NAS, ...)"
   zh-TW: "透過 https 瀏覽 WebDAV 伺服器（Nextcloud、NAS 等）"
@@ -617,6 +815,12 @@ net.dav_intro:
   uk: Перегляд сервера WebDAV через https (Nextcloud, NAS, ...)
   sk: Prehliadať server WebDAV cez https (Nextcloud, NAS atď.)
   cs: Procházet server WebDAV přes https (Nextcloud, NAS apod.)
+  pt-PT: Navegue num servidor WebDAV através de https (Nextcloud, NAS, ...)
+  tr: https üzerinden bir WebDAV sunucusuna göz atın (Nextcloud, NAS, ...)
+  hu: WebDAV-kiszolgáló tallózása https-en keresztül (Nextcloud, NAS, ...)
+  da: Gennemse en WebDAV-server via https (Nextcloud, NAS, ...)
+  el: Περιήγηση σε διακομιστή WebDAV μέσω https (Nextcloud, NAS, ...)
+  sv: Bläddra på en WebDAV-server via https (Nextcloud, NAS, ...)
 net.remote_login_title:
   en: Sign in to the server
   zh-TW: 登入伺服器
@@ -635,6 +839,12 @@ net.remote_login_title:
   uk: Вхід на сервер
   sk: Prihlásenie k serveru
   cs: Přihlášení k serveru
+  pt-PT: Iniciar sessão no servidor
+  tr: Sunucuda oturum açın
+  hu: Bejelentkezés a kiszolgálóra
+  da: Log på serveren
+  el: Σύνδεση στον διακομιστή
+  sv: Logga in på servern
 net.host:
   en: Server
   zh-TW: 伺服器
@@ -653,6 +863,12 @@ net.host:
   uk: Сервер
   sk: Server
   cs: Server
+  pt-PT: Servidor
+  tr: Sunucu
+  hu: Kiszolgáló
+  da: Server
+  el: Διακομιστής
+  sv: Server
 net.host_hint:
   en: "nas.local, or a full URL"
   zh-TW: "nas.local，或完整網址"
@@ -671,6 +887,12 @@ net.host_hint:
   uk: nas.local або повна адреса
   sk: nas.local alebo úplná adresa URL
   cs: nas.local nebo úplná adresa URL
+  pt-PT: nas.local ou um URL completo
+  tr: nas.local veya tam URL
+  hu: nas.local vagy teljes URL
+  da: nas.local eller en fuld URL-adresse
+  el: nas.local ή πλήρης διεύθυνση URL
+  sv: nas.local eller en fullständig URL
 net.port:
   en: Port
   zh-TW: 連接埠
@@ -689,6 +911,12 @@ net.port:
   uk: Порт
   sk: Port
   cs: Port
+  pt-PT: Porta
+  tr: Bağlantı noktası
+  hu: Port
+  da: Port
+  el: Θύρα
+  sv: Port
 net.remote_path:
   en: Folder on the server (optional)
   zh-TW: 伺服器上的資料夾（選填）
@@ -707,6 +935,12 @@ net.remote_path:
   uk: Папка на сервері (необов’язково)
   sk: Priečinok na serveri (voliteľné)
   cs: Složka na serveru (volitelné)
+  pt-PT: Pasta no servidor (opcional)
+  tr: Sunucudaki klasör (isteğe bağlı)
+  hu: Mappa a kiszolgálón (nem kötelező)
+  da: Mappe på serveren (valgfrit)
+  el: Φάκελος στον διακομιστή (προαιρετικό)
+  sv: Mapp på servern (valfritt)
 net.user_dav:
   en: User name (optional)
   zh-TW: 使用者名稱（選填）
@@ -725,6 +959,12 @@ net.user_dav:
   uk: Ім’я користувача (необов’язково)
   sk: Používateľské meno (voliteľné)
   cs: Uživatelské jméno (volitelné)
+  pt-PT: Nome de utilizador (opcional)
+  tr: Kullanıcı adı (isteğe bağlı)
+  hu: Felhasználónév (nem kötelező)
+  da: Brugernavn (valgfrit)
+  el: Όνομα χρήστη (προαιρετικό)
+  sv: Användarnamn (valfritt)
 net.sign_in_with:
   en: Sign in with
   zh-TW: 登入方式
@@ -743,6 +983,12 @@ net.sign_in_with:
   uk: Спосіб входу
   sk: Prihlásiť sa pomocou
   cs: Přihlásit pomocí
+  pt-PT: Iniciar sessão com
+  tr: Oturum açma yöntemi
+  hu: Bejelentkezés módja
+  da: Log på med
+  el: Σύνδεση με
+  sv: Logga in med
 net.key_file:
   en: Key file
   zh-TW: 金鑰檔
@@ -761,6 +1007,12 @@ net.key_file:
   uk: Файл ключа
   sk: Súbor kľúča
   cs: Soubor klíče
+  pt-PT: Ficheiro de chave
+  tr: Anahtar dosyası
+  hu: Kulcsfájl
+  da: Nøglefil
+  el: Αρχείο κλειδιού
+  sv: Nyckelfil
 net.passphrase:
   en: Key passphrase (if it has one)
   zh-TW: 金鑰密碼（如果有）
@@ -779,6 +1031,12 @@ net.passphrase:
   uk: Парольна фраза ключа (якщо є)
   sk: Prístupová fráza kľúča (ak ju má)
   cs: Heslo klíče (pokud je má)
+  pt-PT: Frase de acesso da chave (se tiver)
+  tr: Anahtar parolası (varsa)
+  hu: Kulcs jelmondata (ha van)
+  da: Nøglens adgangsfrase (hvis den har en)
+  el: Φράση πρόσβασης κλειδιού (αν υπάρχει)
+  sv: Nyckelns lösenfras (om den har en)
 net.password_or_agent:
   en: Password (leave empty to use your SSH agent)
   zh-TW: 密碼（留空則使用 SSH 代理程式）
@@ -797,6 +1055,12 @@ net.password_or_agent:
   uk: Пароль (залиште порожнім, щоб використати агент SSH)
   sk: Heslo (ak ho nevyplníte, použije sa agent SSH)
   cs: Heslo (nechte prázdné pro použití agenta SSH)
+  pt-PT: Palavra-passe (deixe vazio para utilizar o seu agente SSH)
+  tr: "Parola (SSH agent'ınızı kullanmak için boş bırakın)"
+  hu: Jelszó (hagyja üresen az SSH-ügynök használatához)
+  da: Adgangskode (lad feltet være tomt for at bruge din SSH-agent)
+  el: Κωδικός πρόσβασης (κενό για χρήση του SSH agent)
+  sv: Lösenord (lämna tomt för att använda din SSH-agent)
 net.need_host:
   en: Enter a server name or address
   zh-TW: 請輸入伺服器名稱或位址
@@ -815,6 +1079,12 @@ net.need_host:
   uk: Введіть ім’я або адресу сервера
   sk: Zadajte názov alebo adresu servera
   cs: Zadejte název nebo adresu serveru
+  pt-PT: Introduza o nome ou o endereço de um servidor
+  tr: Bir sunucu adı veya adresi girin
+  hu: Adjon meg egy kiszolgálónevet vagy -címet
+  da: Angiv et servernavn eller en adresse
+  el: Εισαγάγετε όνομα ή διεύθυνση διακομιστή
+  sv: Ange ett servernamn eller en adress
 net.bad_address:
   en: Check the server name and port
   zh-TW: 請檢查伺服器名稱和連接埠
@@ -833,6 +1103,12 @@ net.bad_address:
   uk: Перевірте ім’я сервера та порт
   sk: Skontrolujte názov servera a port
   cs: Zkontrolujte název serveru a port
+  pt-PT: Verifique o nome do servidor e a porta
+  tr: Sunucu adını ve bağlantı noktasını kontrol edin
+  hu: Ellenőrizze a kiszolgálónevet és a portot
+  da: Kontrollér servernavnet og porten
+  el: Ελέγξτε το όνομα του διακομιστή και τη θύρα
+  sv: Kontrollera servernamnet och porten
 net.need_key:
   en: Enter the path of your private key file
   zh-TW: 請輸入私密金鑰檔的路徑
@@ -851,6 +1127,12 @@ net.need_key:
   uk: Введіть шлях до файлу приватного ключа
   sk: Zadajte cestu k súboru súkromného kľúča
   cs: Zadejte cestu k souboru soukromého klíče
+  pt-PT: Introduza o caminho do ficheiro da sua chave privada
+  tr: Özel anahtar dosyanızın yolunu girin
+  hu: Adja meg a titkos kulcsfájl elérési útját
+  da: Angiv stien til din private nøglefil
+  el: Εισαγάγετε τη διαδρομή του αρχείου του ιδιωτικού κλειδιού σας
+  sv: Ange sökvägen till din privata nyckelfil
 net.not_remembered:
   en: "Connected, but Windows did not save the credentials (error %{code})"
   zh-TW: "已連線，但 Windows 沒有儲存認證（錯誤 %{code}）"
@@ -869,6 +1151,12 @@ net.not_remembered:
   uk: Підключено, але Windows не зберегла облікові дані (помилка %{code})
   sk: Pripojené, ale Windows neuložil poverenia (chyba %{code})
   cs: Připojeno, ale Windows neuložil přihlašovací údaje (chyba %{code})
+  pt-PT: Ligado, mas o Windows não guardou as credenciais (erro %{code})
+  tr: Bağlanıldı, ancak Windows kimlik bilgilerini kaydetmedi (hata %{code})
+  hu: "Csatlakozva, de a Windows nem mentette a hitelesítő adatokat (hiba: %{code})"
+  da: Der er forbindelse, men Windows gemte ikke legitimationsoplysningerne (fejl %{code})
+  el: Έγινε σύνδεση, αλλά τα Windows δεν αποθήκευσαν τα διαπιστευτήρια (σφάλμα %{code})
+  sv: Ansluten, men Windows sparade inte inloggningsuppgifterna (fel %{code})
 net.key_pick_title:
   en: Choose your private key file
   zh-TW: 選擇私密金鑰檔
@@ -887,6 +1175,12 @@ net.key_pick_title:
   uk: Виберіть файл приватного ключа
   sk: Vyberte súbor súkromného kľúča
   cs: Vyberte soubor soukromého klíče
+  pt-PT: Escolha o ficheiro da sua chave privada
+  tr: Özel anahtar dosyanızı seçin
+  hu: Válassza ki a titkos kulcsfájlt
+  da: Vælg din private nøglefil
+  el: Επιλέξτε το αρχείο του ιδιωτικού κλειδιού σας
+  sv: Välj din privata nyckelfil
 net.key_pick_filter:
   en: All files
   zh-TW: 所有檔案
@@ -905,6 +1199,12 @@ net.key_pick_filter:
   uk: Усі файли
   sk: Všetky súbory
   cs: Všechny soubory
+  pt-PT: Todos os ficheiros
+  tr: Tüm dosyalar
+  hu: Minden fájl
+  da: Alle filer
+  el: Όλα τα αρχεία
+  sv: Alla filer
 net.key_new_title:
   en: First connection to this server
   zh-TW: 第一次連線到這台伺服器
@@ -923,6 +1223,12 @@ net.key_new_title:
   uk: Перше підключення до цього сервера
   sk: Prvé pripojenie k tomuto serveru
   cs: První připojení k tomuto serveru
+  pt-PT: Primeira ligação a este servidor
+  tr: Bu sunucuya ilk bağlantı
+  hu: Első csatlakozás ehhez a kiszolgálóhoz
+  da: Første forbindelse til denne server
+  el: Πρώτη σύνδεση σε αυτόν τον διακομιστή
+  sv: Första anslutningen till den här servern
 net.key_new_body:
   en: "Make sure the fingerprint below matches the server's (ask its admin if unsure)."
   zh-TW: 請確認下方的指紋與伺服器的一致（不確定就問管理員）。
@@ -941,6 +1247,12 @@ net.key_new_body:
   uk: Переконайтеся, що наведений нижче відбиток збігається з відбитком сервера (якщо не впевнені, запитайте адміністратора).
   sk: Uistite sa, že odtlačok nižšie zodpovedá odtlačku servera (ak si nie ste istí, opýtajte sa jeho správcu).
   cs: Ujistěte se, že níže uvedený otisk odpovídá otisku serveru (v případě pochybností se zeptejte jeho správce).
+  pt-PT: Confirme que a impressão digital abaixo corresponde à do servidor (em caso de dúvida, pergunte ao administrador).
+  tr: Aşağıdaki parmak izinin sunucununkiyle eşleştiğinden emin olun (emin değilseniz yöneticisine sorun).
+  hu: Győződjön meg arról, hogy az alábbi ujjlenyomat egyezik a kiszolgálóéval (ha bizonytalan, kérdezze meg a rendszergazdáját).
+  da: Kontrollér, at fingeraftrykket herunder svarer til serverens (spørg administratoren, hvis du er i tvivl).
+  el: Βεβαιωθείτε ότι το δακτυλικό αποτύπωμα παρακάτω ταιριάζει με του διακομιστή (αν έχετε αμφιβολίες, ρωτήστε τον διαχειριστή του).
+  sv: Kontrollera att fingeravtrycket nedan stämmer med serverns (fråga administratören om du är osäker).
 net.key_trust:
   en: Trust and connect
   zh-TW: 信任並連線
@@ -959,6 +1271,12 @@ net.key_trust:
   uk: Довіряти й підключитися
   sk: Dôverovať a pripojiť
   cs: Důvěřovat a připojit
+  pt-PT: Confiar e ligar
+  tr: Güven ve bağlan
+  hu: Megbízás és csatlakozás
+  da: Godkend og opret forbindelse
+  el: Εμπιστοσύνη και σύνδεση
+  sv: Lita på och anslut
 net.key_changed_title:
   en: "Warning: the server's key has changed"
   zh-TW: 警告：伺服器的金鑰變了
@@ -977,6 +1295,12 @@ net.key_changed_title:
   uk: "Попередження: ключ сервера змінився"
   sk: "Upozornenie: kľúč servera sa zmenil"
   cs: "Upozornění: klíč serveru se změnil"
+  pt-PT: "Aviso: a chave do servidor mudou"
+  tr: "Uyarı: sunucunun anahtarı değişti"
+  hu: "Figyelem: a kiszolgáló kulcsa megváltozott"
+  da: "Advarsel: Serverens nøgle har ændret sig"
+  el: "Προειδοποίηση: το κλειδί του διακομιστή άλλαξε"
+  sv: "Varning: serverns nyckel har ändrats"
 net.key_changed_body:
   en: "%{host} no longer has the key Arke saw before. Someone may be intercepting the connection. Only continue if you know the server was reinstalled or its key replaced."
   zh-TW: "%{host} 的金鑰和 Arke 先前看到的不同，可能有人在攔截連線。只有確定伺服器重灌或換過金鑰時才繼續。"
@@ -995,6 +1319,12 @@ net.key_changed_body:
   uk: Сервер %{host} більше не має ключа, який Arke бачив раніше. Підключення могли перехопити. Продовжуйте, лише якщо знаєте, що сервер перевстановлено або його ключ замінено.
   sk: Server %{host} už nemá kľúč, ktorý Arke videl predtým. Niekto môže zachytávať pripojenie. Pokračujte, iba ak viete, že server bol nainštalovaný znova alebo mu bol vymenený kľúč.
   cs: Server %{host} už nemá klíč, který Arke viděl dříve. Připojení může někdo odposlouchávat. Pokračujte, pouze pokud víte, že byl server přeinstalován nebo že byl jeho klíč vyměněn.
+  pt-PT: "%{host} já não tem a chave que o Arke viu antes. Alguém pode estar a intercetar a ligação. Continue apenas se souber que o servidor foi reinstalado ou que a chave foi substituída."
+  tr: "%{host} artık Arke'nin daha önce gördüğü anahtara sahip değil. Biri bağlantıya müdahale ediyor olabilir. Yalnızca sunucunun yeniden kurulduğunu veya anahtarının değiştirildiğini biliyorsanız devam edin."
+  hu: "%{host} kulcsa már nem az, amelyet az Arke korábban látott. Lehet, hogy valaki elfogja a kapcsolatot. Csak akkor folytassa, ha tudja, hogy a kiszolgálót újratelepítették, vagy a kulcsát lecserélték."
+  da: "%{host} har ikke længere den nøgle, Arke så før. Nogen kan være ved at opsnappe forbindelsen. Fortsæt kun, hvis du ved, at serveren er geninstalleret, eller at dens nøgle er udskiftet."
+  el: Το %{host} δεν έχει πια το κλειδί που είχε δει το Arke. Ίσως κάποιος υποκλέπτει τη σύνδεση. Συνεχίστε μόνο αν ξέρετε ότι ο διακομιστής επανεγκαταστάθηκε ή το κλειδί του αντικαταστάθηκε.
+  sv: "%{host} har inte längre den nyckel som Arke har sett tidigare. Någon kan avlyssna anslutningen. Fortsätt bara om du vet att servern har installerats om eller fått en ny nyckel."
 net.key_replace:
   en: Replace key and connect
   zh-TW: 取代金鑰並連線
@@ -1013,6 +1343,12 @@ net.key_replace:
   uk: Замінити ключ і підключитися
   sk: Nahradiť kľúč a pripojiť
   cs: Nahradit klíč a připojit
+  pt-PT: Substituir a chave e ligar
+  tr: Anahtarı değiştir ve bağlan
+  hu: Kulcs cseréje és csatlakozás
+  da: Erstat nøglen, og opret forbindelse
+  el: Αντικατάσταση κλειδιού και σύνδεση
+  sv: Byt ut nyckeln och anslut
 net.insecure_title:
   en: This connection is not encrypted
   zh-TW: 這個連線沒有加密
@@ -1031,6 +1367,12 @@ net.insecure_title:
   uk: Це підключення не зашифроване
   sk: Toto pripojenie nie je šifrované
   cs: Toto připojení není šifrované
+  pt-PT: Esta ligação não está encriptada
+  tr: Bu bağlantı şifrelenmemiş
+  hu: A kapcsolat nincs titkosítva
+  da: Forbindelsen er ikke krypteret
+  el: Αυτή η σύνδεση δεν είναι κρυπτογραφημένη
+  sv: Anslutningen är inte krypterad
 net.insecure_body:
   en: "The password would be sent as plain text. Anyone on the network could read it. Allow this only for a server on a network you trust."
   zh-TW: 密碼會以明文傳送，同一個網路上的人都有可能看到。只在你信任的網路上的伺服器才允許。
@@ -1049,6 +1391,12 @@ net.insecure_body:
   uk: Пароль буде надіслано відкритим текстом. Його може прочитати будь-хто в мережі. Дозволяйте це лише для сервера в мережі, якій ви довіряєте.
   sk: Heslo by sa odoslalo ako obyčajný text. Mohol by ho prečítať ktokoľvek v sieti. Povoľte to iba pre server v dôveryhodnej sieti.
   cs: Heslo by bylo odesláno jako prostý text. Mohl by si ho přečíst kdokoli v síti. Povolte to pouze pro server v důvěryhodné síti.
+  pt-PT: A palavra-passe seria enviada em texto simples. Qualquer pessoa na rede a poderia ler. Permita isto apenas para um servidor numa rede da sua confiança.
+  tr: Parola düz metin olarak gönderilir. Ağdaki herkes okuyabilir. Buna yalnızca güvendiğiniz bir ağdaki sunucu için izin verin.
+  hu: A jelszó titkosítatlan szövegként menne át. A hálózaton bárki elolvashatná. Csak megbízható hálózaton lévő kiszolgálónál engedélyezze.
+  da: Adgangskoden vil blive sendt som klartekst. Alle på netværket kan læse den. Tillad kun dette for en server på et netværk, du har tillid til.
+  el: Ο κωδικός πρόσβασης θα σταλεί ως απλό κείμενο. Οποιοσδήποτε στο δίκτυο θα μπορούσε να τον διαβάσει. Επιτρέψτε το μόνο για διακομιστή σε δίκτυο που εμπιστεύεστε.
+  sv: Lösenordet skulle skickas i klartext. Vem som helst i nätverket kan läsa det. Tillåt detta bara för en server i ett nätverk du litar på.
 net.insecure_ftp_body:
   en: "The password and the files would be sent as plain text. Anyone on the network could read them. Allow this only for a server on a network you trust."
   zh-TW: 密碼和檔案會以明文傳送，同一個網路上的人都有可能看到。只在你信任的網路上的伺服器才允許。
@@ -1067,6 +1415,12 @@ net.insecure_ftp_body:
   uk: Пароль і файли буде надіслано відкритим текстом. Їх може прочитати будь-хто в мережі. Дозволяйте це лише для сервера в мережі, якій ви довіряєте.
   sk: Heslo a súbory by sa odoslali ako obyčajný text. Mohol by ich prečítať ktokoľvek v sieti. Povoľte to iba pre server v dôveryhodnej sieti.
   cs: Heslo i soubory by byly odeslány jako prostý text. Mohl by si je přečíst kdokoli v síti. Povolte to pouze pro server v důvěryhodné síti.
+  pt-PT: A palavra-passe e os ficheiros seriam enviados em texto simples. Qualquer pessoa na rede os poderia ler. Permita isto apenas para um servidor numa rede da sua confiança.
+  tr: Parola ve dosyalar düz metin olarak gönderilir. Ağdaki herkes okuyabilir. Buna yalnızca güvendiğiniz bir ağdaki sunucu için izin verin.
+  hu: A jelszó és a fájlok titkosítatlanul mennének át. A hálózaton bárki elolvashatná őket. Csak megbízható hálózaton lévő kiszolgálónál engedélyezze.
+  da: Adgangskoden og filerne vil blive sendt som klartekst. Alle på netværket kan læse dem. Tillad kun dette for en server på et netværk, du har tillid til.
+  el: Ο κωδικός πρόσβασης και τα αρχεία θα σταλούν ως απλό κείμενο. Οποιοσδήποτε στο δίκτυο θα μπορούσε να τα διαβάσει. Επιτρέψτε το μόνο για διακομιστή σε δίκτυο που εμπιστεύεστε.
+  sv: Lösenordet och filerna skulle skickas i klartext. Vem som helst i nätverket kan läsa dem. Tillåt detta bara för en server i ett nätverk du litar på.
 redirect.title:
   en: "Get it from another server?"
   zh-TW: "要從另一台伺服器取得嗎？"
@@ -1085,6 +1439,12 @@ redirect.title:
   uk: Отримати з іншого сервера?
   sk: Získať z iného servera?
   cs: Získat z jiného serveru?
+  pt-PT: Obter de outro servidor?
+  tr: Başka bir sunucudan alınsın mı?
+  hu: Lekéri egy másik kiszolgálóról?
+  da: Skal den hentes fra en anden server?
+  el: Λήψη από άλλον διακομιστή;
+  sv: Hämta från en annan server?
 redirect.body:
   en: "The server sends “%{name}” on to %{host}. Arke goes there without your user name and password, and won't ask again for this location."
   zh-TW: "伺服器把「%{name}」轉到 %{host}。前往時不會帶上你的帳號密碼，這個位置之後不會再問。"
@@ -1103,6 +1463,12 @@ redirect.body:
   uk: Сервер перенаправляє «%{name}» на %{host}. Arke перейде туди без вашого імені користувача й пароля й не питатиме про це розташування знову.
   sk: Server presmeruje „%{name}“ na %{host}. Arke tam prejde bez vášho používateľského mena a hesla a už sa na toto umiestnenie nespýta.
   cs: Server přesměrovává „%{name}“ na %{host}. Arke tam přejde bez vašeho uživatelského jména a hesla a pro toto umístění se již nezeptá.
+  pt-PT: O servidor reencaminha “%{name}” para %{host}. O Arke acede lá sem o seu nome de utilizador e palavra-passe e não volta a perguntar para esta localização.
+  tr: Sunucu “%{name}” isteğini %{host} adresine yönlendiriyor. Arke oraya kullanıcı adınız ve parolanız olmadan gider ve bu konum için bir daha sormaz.
+  hu: "A kiszolgáló a kért elemet („%{name}”) ide irányítja tovább: %{host}. Az Arke a felhasználóneve és jelszava nélkül kapcsolódik oda, és ennél a helynél nem kérdez rá újra."
+  da: "Serveren sender \"%{name}\" videre til %{host}. Arke henter den der uden dit brugernavn og din adgangskode og spørger ikke igen for denne placering."
+  el: Ο διακομιστής παραπέμπει το «%{name}» στο %{host}. Το Arke πηγαίνει εκεί χωρίς το όνομα χρήστη και τον κωδικό πρόσβασής σας και δεν θα ξαναρωτήσει για αυτήν τη θέση.
+  sv: Servern skickar ”%{name}” vidare till %{host}. Arke går dit utan ditt användarnamn och lösenord och frågar inte igen för den här platsen.
 redirect.sign_in_body:
   en: "This location sends Arke on to %{host}. Arke goes there without your user name and password, and won't ask again for this location."
   zh-TW: "這個位置把 Arke 轉到 %{host}。前往時不會帶上你的帳號密碼，這個位置之後不會再問。"
@@ -1121,6 +1487,12 @@ redirect.sign_in_body:
   uk: Це розташування перенаправляє Arke на %{host}. Arke перейде туди без вашого імені користувача й пароля й не питатиме про це розташування знову.
   sk: Toto umiestnenie presmeruje Arke na %{host}. Arke tam prejde bez vášho používateľského mena a hesla a už sa na toto umiestnenie nespýta.
   cs: Toto umístění přesměrovává Arke na %{host}. Arke tam přejde bez vašeho uživatelského jména a hesla a pro toto umístění se již nezeptá.
+  pt-PT: Esta localização reencaminha o Arke para %{host}. O Arke acede lá sem o seu nome de utilizador e palavra-passe e não volta a perguntar para esta localização.
+  tr: "Bu konum Arke'yi %{host} adresine yönlendiriyor. Arke oraya kullanıcı adınız ve parolanız olmadan gider ve bu konum için bir daha sormaz."
+  hu: "Ez a hely ide irányítja tovább az Arke programot: %{host}. Az Arke a felhasználóneve és jelszava nélkül kapcsolódik oda, és ennél a helynél nem kérdez rá újra."
+  da: Denne placering sender Arke videre til %{host}. Arke går derhen uden dit brugernavn og din adgangskode og spørger ikke igen for denne placering.
+  el: Αυτή η θέση ανακατευθύνει το Arke στο %{host}. Το Arke πηγαίνει εκεί χωρίς το όνομα χρήστη και τον κωδικό πρόσβασής σας και δεν θα ξαναρωτήσει για αυτήν τη θέση.
+  sv: Den här platsen skickar Arke vidare till %{host}. Arke går dit utan ditt användarnamn och lösenord och frågar inte igen för den här platsen.
 redirect.go:
   en: "Go there"
   zh-TW: "前往"
@@ -1139,6 +1511,12 @@ redirect.go:
   uk: Перейти
   sk: Prejsť tam
   cs: Přejít tam
+  pt-PT: Ir para lá
+  tr: Oraya git
+  hu: Tovább oda
+  da: Gå derhen
+  el: Μετάβαση εκεί
+  sv: Gå dit
 net.old_key_title:
   en: This server proves who it is in an outdated way
   zh-TW: 這台伺服器用過時的方式證明身分
@@ -1157,6 +1535,12 @@ net.old_key_title:
   uk: Цей сервер підтверджує себе застарілим способом
   sk: Tento server preukazuje svoju totožnosť zastaraným spôsobom
   cs: Tento server prokazuje svou totožnost zastaralým způsobem
+  pt-PT: Este servidor identifica-se de uma forma desatualizada
+  tr: Bu sunucu kimliğini eski bir yöntemle kanıtlıyor
+  hu: A kiszolgáló elavult módon igazolja magát
+  da: Denne server legitimerer sig på en forældet måde
+  el: Αυτός ο διακομιστής αποδεικνύει την ταυτότητά του με παρωχημένο τρόπο
+  sv: Servern styrker sin identitet på ett föråldrat sätt
 net.old_key_body:
   en: "It only signs with SHA-1 (ssh-rsa), which can be forged, so another computer could pass itself off as this server. Allow this only for a server on a network you trust."
   zh-TW: 它只支援 SHA-1（ssh-rsa）簽章，這種簽章可能被偽造，別的電腦有機會冒充這台伺服器。只在你信任的網路上的伺服器才允許。
@@ -1175,6 +1559,12 @@ net.old_key_body:
   uk: "Він підписує лише за допомогою SHA-1 (ssh-rsa). Такий підпис можна підробити, тож інший комп'ютер зможе видати себе за цей сервер. Дозволяйте це лише для сервера в мережі, якій довіряєте."
   sk: "Podpisuje len pomocou SHA-1 (ssh-rsa), čo sa dá sfalšovať, takže iný počítač by sa mohol vydávať za tento server. Povoľte to len pre server v sieti, ktorej dôverujete."
   cs: "Podepisuje jen pomocí SHA-1 (ssh-rsa), což lze zfalšovat, takže jiný počítač by se mohl vydávat za tento server. Povolte to jen pro server v síti, které důvěřujete."
+  pt-PT: Só assina com SHA-1 (ssh-rsa), que pode ser falsificado, pelo que outro computador se poderia fazer passar por este servidor. Permita isto apenas para um servidor numa rede da sua confiança.
+  tr: Yalnızca SHA-1 (ssh-rsa) ile imzalıyor; bu imza taklit edilebildiğinden başka bir bilgisayar kendini bu sunucu gibi gösterebilir. Buna yalnızca güvendiğiniz bir ağdaki sunucu için izin verin.
+  hu: Csak SHA-1-gyel (ssh-rsa) ír alá, ami hamisítható, így egy másik számítógép kiadhatja magát ennek a kiszolgálónak. Csak megbízható hálózaton lévő kiszolgálónál engedélyezze.
+  da: Den signerer kun med SHA-1 (ssh-rsa), som kan forfalskes, så en anden computer kan udgive sig for at være denne server. Tillad kun dette for en server på et netværk, du har tillid til.
+  el: Υπογράφει μόνο με SHA-1 (ssh-rsa), το οποίο μπορεί να πλαστογραφηθεί, οπότε άλλος υπολογιστής θα μπορούσε να παριστάνει αυτόν τον διακομιστή. Επιτρέψτε το μόνο για διακομιστή σε δίκτυο που εμπιστεύεστε.
+  sv: Den signerar bara med SHA-1 (ssh-rsa), som kan förfalskas, så en annan dator kan utge sig för att vara den här servern. Tillåt detta bara för en server i ett nätverk du litar på.
 net.insecure_allow:
   en: Allow for this location
   zh-TW: 允許這個位置
@@ -1193,3 +1583,9 @@ net.insecure_allow:
   uk: Дозволити для цього розташування
   sk: Povoliť pre toto umiestnenie
   cs: Povolit pro toto umístění
+  pt-PT: Permitir para esta localização
+  tr: Bu konum için izin ver
+  hu: Engedélyezés ennél a helynél
+  da: Tillad for denne placering
+  el: Να επιτρέπεται για αυτήν τη θέση
+  sv: Tillåt för den här platsen

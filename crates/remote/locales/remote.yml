@@ -17,6 +17,12 @@ remote.no_host:
   uk: Не вдалося знайти сервер %{host}
   sk: Server %{host} sa nenašiel
   cs: Server %{host} nelze najít
+  pt-PT: Não foi possível encontrar o servidor %{host}
+  tr: "%{host} sunucusu bulunamıyor"
+  hu: "Nem található a kiszolgáló: %{host}"
+  da: Serveren %{host} blev ikke fundet
+  el: Δεν βρέθηκε ο διακομιστής %{host}
+  sv: Det går inte att hitta servern %{host}
 remote.unreachable:
   en: "Can't connect to %{host}; check the address and port"
   zh-TW: "無法連線到 %{host}，請檢查位址和連接埠"
@@ -35,6 +41,12 @@ remote.unreachable:
   uk: Не вдалося підключитися до %{host}; перевірте адресу й порт
   sk: K %{host} sa nepodarilo pripojiť; skontrolujte adresu a port
   cs: K serveru %{host} se nelze připojit; zkontrolujte adresu a port
+  pt-PT: Não é possível ligar a %{host}; verifique o endereço e a porta
+  tr: "%{host} sunucusuna bağlanılamıyor; adresi ve bağlantı noktasını kontrol edin"
+  hu: "Nem lehet csatlakozni ide: %{host}; ellenőrizze a címet és a portot"
+  da: Kan ikke oprette forbindelse til %{host}. Kontrollér adressen og porten
+  el: Δεν ήταν δυνατή η σύνδεση στο %{host}. Ελέγξτε τη διεύθυνση και τη θύρα
+  sv: Det går inte att ansluta till %{host}; kontrollera adressen och porten
 remote.elsewhere:
   en: "The server sends this on to another server, %{host}"
   zh-TW: "伺服器把這個轉到另一台伺服器 %{host}"
@@ -53,6 +65,12 @@ remote.elsewhere:
   uk: Сервер перенаправляє це на інший сервер, %{host}
   sk: Server to presmeruje na iný server, %{host}
   cs: Server to přesměrovává na jiný server, %{host}
+  pt-PT: O servidor reencaminha isto para outro servidor, %{host}
+  tr: "Sunucu bunu başka bir sunucuya yönlendiriyor: %{host}"
+  hu: "A kiszolgáló egy másik kiszolgálóra irányítja tovább: %{host}"
+  da: Serveren sender dette videre til en anden server, %{host}
+  el: Ο διακομιστής το παραπέμπει σε άλλον διακομιστή, %{host}
+  sv: Servern skickar vidare till en annan server, %{host}
 remote.timeout:
   en: "The server isn't responding"
   zh-TW: "伺服器沒有回應"
@@ -71,6 +89,12 @@ remote.timeout:
   uk: Сервер не відповідає
   sk: Server neodpovedá
   cs: Server neodpovídá
+  pt-PT: O servidor não está a responder
+  tr: Sunucu yanıt vermiyor
+  hu: A kiszolgáló nem válaszol
+  da: Serveren svarer ikke
+  el: Ο διακομιστής δεν αποκρίνεται
+  sv: Servern svarar inte
 remote.lost:
   en: The connection to the server was lost
   zh-TW: 與伺服器的連線中斷了
@@ -89,6 +113,12 @@ remote.lost:
   uk: Підключення до сервера втрачено
   sk: Pripojenie k serveru sa stratilo
   cs: Připojení k serveru bylo ztraceno
+  pt-PT: Perdeu-se a ligação ao servidor
+  tr: Sunucu bağlantısı koptu
+  hu: Megszakadt a kapcsolat a kiszolgálóval
+  da: Forbindelsen til serveren blev afbrudt
+  el: Η σύνδεση με τον διακομιστή χάθηκε
+  sv: Anslutningen till servern bröts
 remote.needs_login:
   en: You need to sign in to this server
   zh-TW: 需要登入這台伺服器
@@ -107,6 +137,12 @@ remote.needs_login:
   uk: Потрібно увійти на цей сервер
   sk: K tomuto serveru sa musíte prihlásiť
   cs: K tomuto serveru se musíte přihlásit
+  pt-PT: Tem de iniciar sessão neste servidor
+  tr: Bu sunucuda oturum açmanız gerekiyor
+  hu: Be kell jelentkeznie erre a kiszolgálóra
+  da: Du skal logge på denne server
+  el: Πρέπει να συνδεθείτε σε αυτόν τον διακομιστή
+  sv: Du måste logga in på den här servern
 remote.no_agent_key:
   en: No SSH agent key is available. Start your SSH agent and add a key, enter a password, or choose a key file
   zh-TW: 沒有可用的 SSH 代理程式金鑰。請啟動 SSH 代理程式並加入金鑰、輸入密碼，或選擇金鑰檔
@@ -125,6 +161,12 @@ remote.no_agent_key:
   uk: Немає доступного ключа агента SSH. Запустіть агент SSH і додайте ключ, введіть пароль або виберіть файл ключа
   sk: Nie je dostupný žiadny kľúč agenta SSH. Spustite agenta SSH a pridajte kľúč, zadajte heslo alebo vyberte súbor kľúča
   cs: Není k dispozici žádný klíč agenta SSH. Spusťte agenta SSH a přidejte klíč, zadejte heslo nebo vyberte soubor klíče
+  pt-PT: Não há nenhuma chave do agente SSH disponível. Inicie o agente SSH e adicione uma chave, introduza uma palavra-passe ou escolha um ficheiro de chave
+  tr: "Kullanılabilir SSH agent anahtarı yok. SSH agent'ınızı başlatıp bir anahtar ekleyin, parola girin veya bir anahtar dosyası seçin"
+  hu: Nincs elérhető SSH-ügynökkulcs. Indítsa el az SSH-ügynököt és adjon hozzá egy kulcsot, adjon meg jelszót, vagy válasszon kulcsfájlt
+  da: Der er ingen tilgængelig nøgle i SSH-agenten. Start din SSH-agent, og tilføj en nøgle, angiv en adgangskode, eller vælg en nøglefil
+  el: Δεν υπάρχει διαθέσιμο κλειδί SSH agent. Εκκινήστε τον SSH agent και προσθέστε κλειδί, εισαγάγετε κωδικό πρόσβασης ή επιλέξτε αρχείο κλειδιού
+  sv: Det finns ingen SSH-agentnyckel. Starta din SSH-agent och lägg till en nyckel, ange ett lösenord eller välj en nyckelfil
 remote.agent_refused:
   en: The server accepted none of your SSH agent's keys. Enter a password or choose a key file
   zh-TW: 伺服器不接受 SSH 代理程式中的任何金鑰。請輸入密碼或選擇金鑰檔
@@ -143,6 +185,12 @@ remote.agent_refused:
   uk: Сервер не прийняв жодного з ключів вашого агента SSH. Введіть пароль або виберіть файл ключа
   sk: Server neprijal žiadny z kľúčov vášho agenta SSH. Zadajte heslo alebo vyberte súbor kľúča
   cs: Server nepřijal žádný z klíčů vašeho agenta SSH. Zadejte heslo nebo vyberte soubor klíče
+  pt-PT: O servidor não aceitou nenhuma das chaves do seu agente SSH. Introduza uma palavra-passe ou escolha um ficheiro de chave
+  tr: "Sunucu SSH agent'ınızdaki anahtarların hiçbirini kabul etmedi. Parola girin veya bir anahtar dosyası seçin"
+  hu: A kiszolgáló az SSH-ügynök egyik kulcsát sem fogadta el. Adjon meg jelszót, vagy válasszon kulcsfájlt
+  da: Serveren accepterede ingen af nøglerne i din SSH-agent. Angiv en adgangskode, eller vælg en nøglefil
+  el: Ο διακομιστής δεν δέχτηκε κανένα από τα κλειδιά του SSH agent σας. Εισαγάγετε κωδικό πρόσβασης ή επιλέξτε αρχείο κλειδιού
+  sv: Servern godtog ingen av nycklarna i din SSH-agent. Ange ett lösenord eller välj en nyckelfil
 remote.login_failed:
   en: The user name or password is incorrect
   zh-TW: 使用者名稱或密碼不正確
@@ -161,6 +209,12 @@ remote.login_failed:
   uk: Неправильне ім’я користувача або пароль
   sk: Používateľské meno alebo heslo je nesprávne
   cs: Uživatelské jméno nebo heslo je nesprávné
+  pt-PT: O nome de utilizador ou a palavra-passe estão incorretos
+  tr: Kullanıcı adı veya parola yanlış
+  hu: Hibás a felhasználónév vagy a jelszó
+  da: Brugernavnet eller adgangskoden er forkert
+  el: Το όνομα χρήστη ή ο κωδικός πρόσβασης είναι λάθος
+  sv: Fel användarnamn eller lösenord
 remote.host_unknown:
   en: "First connection to this server. Check that its key fingerprint is %{fingerprint}"
   zh-TW: "第一次連線到這台伺服器，請確認它的金鑰指紋是 %{fingerprint}"
@@ -179,6 +233,12 @@ remote.host_unknown:
   uk: Перше підключення до цього сервера. Переконайтеся, що відбиток його ключа — %{fingerprint}
   sk: Prvé pripojenie k tomuto serveru. Skontrolujte, či odtlačok jeho kľúča je %{fingerprint}
   cs: První připojení k tomuto serveru. Ověřte, že otisk jeho klíče je %{fingerprint}
+  pt-PT: Primeira ligação a este servidor. Verifique se a impressão digital da chave é %{fingerprint}
+  tr: Bu sunucuya ilk bağlantı. Anahtar parmak izinin %{fingerprint} olduğunu doğrulayın
+  hu: "Első csatlakozás ehhez a kiszolgálóhoz. Ellenőrizze, hogy a kulcsának ujjlenyomata ez-e: %{fingerprint}"
+  da: Første forbindelse til denne server. Kontrollér, at fingeraftrykket for dens nøgle er %{fingerprint}
+  el: Πρώτη σύνδεση σε αυτόν τον διακομιστή. Ελέγξτε ότι το δακτυλικό αποτύπωμα του κλειδιού του είναι %{fingerprint}
+  sv: Första anslutningen till den här servern. Kontrollera att nyckelns fingeravtryck är %{fingerprint}
 remote.host_changed:
   en: "The key of %{host} has changed. Someone may be intercepting the connection; Arke did not connect"
   zh-TW: "%{host} 的金鑰變了，可能有人在攔截連線，Arke 沒有連線"
@@ -197,6 +257,12 @@ remote.host_changed:
   uk: Ключ %{host} змінився. Підключення могли перехопити; Arke не підключився
   sk: Kľúč servera %{host} sa zmenil. Niekto môže zachytávať pripojenie; Arke sa nepripojil
   cs: Klíč serveru %{host} se změnil. Připojení může někdo odposlouchávat; Arke se nepřipojil
+  pt-PT: A chave de %{host} mudou. Alguém pode estar a intercetar a ligação; o Arke não estabeleceu a ligação
+  tr: "%{host} sunucusunun anahtarı değişti. Biri bağlantıya müdahale ediyor olabilir; Arke bağlanmadı"
+  hu: "Megváltozott a kulcsa: %{host}. Lehet, hogy valaki elfogja a kapcsolatot; az Arke nem csatlakozott"
+  da: Nøglen for %{host} har ændret sig. Nogen kan være ved at opsnappe forbindelsen. Arke oprettede ikke forbindelse
+  el: Το κλειδί του %{host} άλλαξε. Ίσως κάποιος υποκλέπτει τη σύνδεση. Το Arke δεν συνδέθηκε
+  sv: Nyckeln för %{host} har ändrats. Någon kan avlyssna anslutningen; Arke anslöt inte
 remote.old_host_key:
   en: "This server only signs with SHA-1, which is outdated; sign in to allow it"
   zh-TW: "這台伺服器只支援過時的 SHA-1 簽章，登入時可選擇允許"
@@ -215,6 +281,12 @@ remote.old_host_key:
   uk: "Цей сервер підписує лише застарілим SHA-1; увійдіть, щоб дозволити це"
   sk: "Tento server podpisuje len zastaraným SHA-1; prihláste sa, aby ste to povolili"
   cs: "Tento server podepisuje jen zastaralým SHA-1; chcete-li to povolit, přihlaste se"
+  pt-PT: Este servidor só assina com SHA-1, que está desatualizado; inicie sessão para o permitir
+  tr: Bu sunucu yalnızca eski SHA-1 ile imzalıyor; izin vermek için oturum açın
+  hu: Ez a kiszolgáló csak az elavult SHA-1-gyel ír alá; az engedélyezéshez jelentkezzen be
+  da: Denne server signerer kun med SHA-1, som er forældet. Log på for at tillade det
+  el: Αυτός ο διακομιστής υπογράφει μόνο με το παρωχημένο SHA-1. Συνδεθείτε για να το επιτρέψετε
+  sv: Servern signerar bara med SHA-1, som är föråldrat; logga in för att tillåta det
 remote.insecure:
   en: "This connection would not be encrypted; sign in to allow it"
   zh-TW: "這個連線不會加密，登入時可選擇允許"
@@ -233,6 +305,12 @@ remote.insecure:
   uk: Це підключення не буде зашифроване; увійдіть, щоб дозволити його
   sk: Toto pripojenie by nebolo šifrované; prihláste sa, aby ste ho povolili
   cs: Toto připojení by nebylo šifrované; chcete-li to povolit, přihlaste se
+  pt-PT: Esta ligação não seria encriptada; inicie sessão para a permitir
+  tr: Bu bağlantı şifrelenmeyecek; izin vermek için oturum açın
+  hu: Ez a kapcsolat nem lenne titkosítva; az engedélyezéshez jelentkezzen be
+  da: Denne forbindelse ville ikke være krypteret. Log på for at tillade det
+  el: Αυτή η σύνδεση δεν θα είναι κρυπτογραφημένη. Συνδεθείτε για να την επιτρέψετε
+  sv: Anslutningen skulle inte vara krypterad; logga in för att tillåta det
 remote.bad_key:
   en: "Can't use the key file: %{reason}"
   zh-TW: "無法使用金鑰檔：%{reason}"
@@ -251,6 +329,12 @@ remote.bad_key:
   uk: "Не вдалося використати файл ключа: %{reason}"
   sk: "Súbor kľúča sa nedá použiť: %{reason}"
   cs: "Soubor klíče nelze použít: %{reason}"
+  pt-PT: "Não é possível utilizar o ficheiro de chave: %{reason}"
+  tr: "Anahtar dosyası kullanılamıyor: %{reason}"
+  hu: "A kulcsfájl nem használható: %{reason}"
+  da: "Nøglefilen kan ikke bruges: %{reason}"
+  el: "Δεν είναι δυνατή η χρήση του αρχείου κλειδιού: %{reason}"
+  sv: "Det går inte att använda nyckelfilen: %{reason}"
 remote.not_found:
   en: The item was not found on the server
   zh-TW: 伺服器上找不到這個項目
@@ -269,6 +353,12 @@ remote.not_found:
   uk: Елемент не знайдено на сервері
   sk: Položka sa na serveri nenašla
   cs: Položka nebyla na serveru nalezena
+  pt-PT: O item não foi encontrado no servidor
+  tr: Öğe sunucuda bulunamadı
+  hu: Az elem nem található a kiszolgálón
+  da: Elementet blev ikke fundet på serveren
+  el: Το στοιχείο δεν βρέθηκε στον διακομιστή
+  sv: Objektet hittades inte på servern
 remote.denied:
   en: The server denied access
   zh-TW: 伺服器拒絕存取
@@ -287,6 +377,12 @@ remote.denied:
   uk: Сервер відмовив у доступі
   sk: Server odmietol prístup
   cs: Server odepřel přístup
+  pt-PT: O servidor negou o acesso
+  tr: Sunucu erişimi reddetti
+  hu: A kiszolgáló megtagadta a hozzáférést
+  da: Serveren nægtede adgang
+  el: Ο διακομιστής αρνήθηκε την πρόσβαση
+  sv: Servern nekade åtkomst
 remote.exists:
   en: An item with that name already exists
   zh-TW: 已有同名的項目
@@ -305,6 +401,12 @@ remote.exists:
   uk: Елемент з таким іменем уже існує
   sk: Položka s týmto názvom už existuje
   cs: Položka s tímto názvem již existuje
+  pt-PT: Já existe um item com esse nome
+  tr: Bu adda bir öğe zaten var
+  hu: Már van ilyen nevű elem
+  da: Der findes allerede et element med det navn
+  el: Υπάρχει ήδη στοιχείο με αυτό το όνομα
+  sv: Det finns redan ett objekt med det namnet
 remote.too_large:
   en: Too large to preview from the server
   zh-TW: 檔案太大，無法從伺服器預覽
@@ -323,6 +425,12 @@ remote.too_large:
   uk: Завеликий для перегляду із сервера
   sk: Príliš veľký na ukážku zo servera
   cs: Příliš velké pro náhled ze serveru
+  pt-PT: Demasiado grande para pré-visualizar a partir do servidor
+  tr: Sunucudan önizlemek için fazla büyük
+  hu: Túl nagy a kiszolgálóról való előnézethez
+  da: For stor til at forhåndsvise fra serveren
+  el: Πολύ μεγάλο για προεπισκόπηση από τον διακομιστή
+  sv: För stor för att förhandsgranskas från servern
 remote.cancelled:
   en: Cancelled
   zh-TW: 已取消
@@ -341,6 +449,12 @@ remote.cancelled:
   uk: Скасовано
   sk: Zrušené
   cs: Zrušeno
+  pt-PT: Cancelado
+  tr: İptal edildi
+  hu: Megszakítva
+  da: Annulleret
+  el: Ακυρώθηκε
+  sv: Avbrutet
 remote.server:
   en: "The server reported an error: %{reason}"
   zh-TW: "伺服器回報錯誤：%{reason}"
@@ -359,6 +473,12 @@ remote.server:
   uk: "Сервер повідомив про помилку: %{reason}"
   sk: "Server ohlásil chybu: %{reason}"
   cs: "Server ohlásil chybu: %{reason}"
+  pt-PT: "O servidor comunicou um erro: %{reason}"
+  tr: "Sunucu bir hata bildirdi: %{reason}"
+  hu: "A kiszolgáló hibát jelzett: %{reason}"
+  da: "Serveren meldte en fejl: %{reason}"
+  el: "Ο διακομιστής ανέφερε σφάλμα: %{reason}"
+  sv: "Servern rapporterade ett fel: %{reason}"
 remote.cert:
   en: "The server's certificate isn't trusted"
   zh-TW: 伺服器的憑證不受信任
@@ -377,6 +497,12 @@ remote.cert:
   uk: Сертифікат сервера не є довіреним
   sk: Certifikátu servera sa nedôveruje
   cs: Certifikát serveru není důvěryhodný
+  pt-PT: O certificado do servidor não é fidedigno
+  tr: Sunucunun sertifikasına güvenilmiyor
+  hu: A kiszolgáló tanúsítványa nem megbízható
+  da: Der er ikke tillid til serverens certifikat
+  el: Το πιστοποιητικό του διακομιστή δεν είναι αξιόπιστο
+  sv: Serverns certifikat är inte betrott
 remote.read_only:
   en: The device doesn't allow this change
   zh-TW: 裝置不允許這項變更
@@ -395,6 +521,12 @@ remote.read_only:
   uk: Пристрій не дозволяє цю зміну
   sk: Zariadenie túto zmenu nepovoľuje
   cs: Zařízení tuto změnu nepovoluje
+  pt-PT: O dispositivo não permite esta alteração
+  tr: Cihaz bu değişikliğe izin vermiyor
+  hu: Az eszköz nem engedi ezt a módosítást
+  da: Enheden tillader ikke denne ændring
+  el: Η συσκευή δεν επιτρέπει αυτήν την αλλαγή
+  sv: Enheten tillåter inte den här ändringen
 remote.unsupported:
   en: The device can't do this itself
   zh-TW: 裝置本身無法執行這項操作
@@ -413,6 +545,12 @@ remote.unsupported:
   uk: Пристрій не може виконати це самостійно
   sk: Zariadenie to samo nedokáže
   cs: Zařízení to samo nedokáže
+  pt-PT: O dispositivo não consegue fazer isto sozinho
+  tr: Cihaz bunu kendisi yapamıyor
+  hu: Az eszköz ezt maga nem tudja elvégezni
+  da: Enheden kan ikke selv gøre dette
+  el: Η συσκευή δεν μπορεί να το κάνει μόνη της
+  sv: Enheten kan inte göra det här själv
 remote.no_space:
   en: There isn't enough free space on the device
   zh-TW: 裝置上的可用空間不足
@@ -431,6 +569,12 @@ remote.no_space:
   uk: На пристрої недостатньо вільного місця
   sk: V zariadení nie je dostatok voľného miesta
   cs: Na zařízení není dostatek volného místa
+  pt-PT: Não há espaço livre suficiente no dispositivo
+  tr: Cihazda yeterli boş alan yok
+  hu: Nincs elég szabad hely az eszközön
+  da: Der er ikke nok ledig plads på enheden
+  el: Δεν υπάρχει αρκετός ελεύθερος χώρος στη συσκευή
+  sv: Det finns inte tillräckligt med ledigt utrymme på enheten
 remote.incomplete:
   en: The copy came out incomplete and was removed. The original is unchanged
   zh-TW: 複本不完整，已刪除。原始檔案沒有變動
@@ -449,6 +593,12 @@ remote.incomplete:
   uk: Копія вийшла неповною й була видалена. Оригінал не змінено
   sk: Kópia vyšla neúplná a bola odstránená. Originál zostal nezmenený
   cs: Kopie byla neúplná a byla odstraněna. Originál zůstal beze změny
+  pt-PT: A cópia ficou incompleta e foi removida. O original não foi alterado
+  tr: Kopya eksik çıktı ve kaldırıldı. Özgün öğe değişmedi
+  hu: A másolat hiányos lett, ezért törlődött. Az eredeti változatlan
+  da: Kopien blev ufuldstændig og er fjernet. Originalen er uændret
+  el: Το αντίγραφο βγήκε ελλιπές και καταργήθηκε. Το πρωτότυπο δεν άλλαξε
+  sv: Kopian blev ofullständig och togs bort. Originalet är oförändrat
 remote.left_behind:
   en: "“%{name}” may be incomplete on the device and couldn't be removed. Delete it there"
   zh-TW: "裝置上的「%{name}」可能不完整，且無法刪除。請在裝置上刪除它"
@@ -467,6 +617,12 @@ remote.left_behind:
   uk: "«%{name}» на пристрої може бути неповним, і його не вдалося видалити. Видаліть його там"
   sk: "„%{name}“ môže byť v zariadení neúplný a nepodarilo sa ho odstrániť. Odstráňte ho tam"
   cs: Položka „%{name}“ může být na zařízení neúplná a nepodařilo se ji odstranit. Odstraňte ji tam
+  pt-PT: "“%{name}” pode estar incompleto no dispositivo e não foi possível removê-lo. Elimine-o lá"
+  tr: "“%{name}” cihazda eksik kalmış olabilir ve kaldırılamadı. Onu cihazdan silin"
+  hu: "Lehet, hogy hiányos az eszközön, és nem sikerült eltávolítani: „%{name}”. Törölje ott"
+  da: "\"%{name}\" kan være ufuldstændig på enheden og kunne ikke fjernes. Slet den dér"
+  el: Το «%{name}» ίσως είναι ελλιπές στη συσκευή και δεν ήταν δυνατή η κατάργησή του. Διαγράψτε το εκεί
+  sv: "”%{name}” kan vara ofullständig på enheten och gick inte att ta bort. Ta bort den där"
 remote.locked:
   en: The phone denied access. Unlock it and choose File transfer on it
   zh-TW: 手機拒絕存取。請解鎖手機，並在手機上選擇「檔案傳輸」
@@ -485,6 +641,12 @@ remote.locked:
   uk: Телефон відмовив у доступі. Розблокуйте його й виберіть на ньому «Передавання файлів»
   sk: Telefón odmietol prístup. Odomknite ho a vyberte na ňom Prenos súborov
   cs: Telefon odepřel přístup. Odemkněte jej a vyberte na něm Přenos souborů
+  pt-PT: O telemóvel recusou o acesso. Desbloqueie-o e escolha nele Transferência de ficheiros
+  tr: "Telefon erişimi reddetti. Kilidini açıp telefonda Dosya aktarımı'nı seçin"
+  hu: A telefon megtagadta a hozzáférést. Oldja fel, és válassza rajta a Fájlátvitel lehetőséget
+  da: Telefonen nægtede adgang. Lås den op, og vælg Filoverførsel på den
+  el: Το τηλέφωνο αρνήθηκε την πρόσβαση. Ξεκλειδώστε το και επιλέξτε σε αυτό «Μεταφορά αρχείων»
+  sv: Telefonen nekade åtkomst. Lås upp den och välj Filöverföring på den
 remote.device_gone:
   en: The device was disconnected
   zh-TW: 裝置已中斷連線
@@ -503,6 +665,12 @@ remote.device_gone:
   uk: Пристрій відключено
   sk: Zariadenie bolo odpojené
   cs: Zařízení bylo odpojeno
+  pt-PT: O dispositivo foi desligado
+  tr: Cihazın bağlantısı kesildi
+  hu: Az eszközt leválasztották
+  da: Enhedens forbindelse blev afbrudt
+  el: Η συσκευή αποσυνδέθηκε
+  sv: Enheten kopplades från
 remote.device_silent:
   en: The device isn't answering. Unlock it, then unplug it and plug it in again
   zh-TW: 裝置沒有回應。請解鎖裝置，拔掉傳輸線後再重新插上
@@ -521,6 +689,12 @@ remote.device_silent:
   uk: Пристрій не відповідає. Розблокуйте його, потім від’єднайте й під’єднайте знову
   sk: Zariadenie neodpovedá. Odomknite ho, potom ho odpojte a znova pripojte
   cs: Zařízení neodpovídá. Odemkněte je, poté odpojte a znovu připojte
+  pt-PT: O dispositivo não está a responder. Desbloqueie-o, desligue o cabo e volte a ligá-lo
+  tr: Cihaz yanıt vermiyor. Kilidini açın, sonra kablosunu çıkarıp yeniden takın
+  hu: Az eszköz nem válaszol. Oldja fel, majd húzza ki és dugja vissza
+  da: Enheden svarer ikke. Lås den op, tag kablet ud, og sæt det i igen
+  el: Η συσκευή δεν ανταποκρίνεται. Ξεκλειδώστε την, αποσυνδέστε την και συνδέστε την ξανά
+  sv: Enheten svarar inte. Lås upp den, koppla sedan ur den och anslut den igen
 remote.phone:
   en: "Phone"
   zh-TW: "手機"
@@ -539,3 +713,9 @@ remote.phone:
   uk: "Телефон"
   sk: "Telefón"
   cs: "Telefon"
+  pt-PT: Telemóvel
+  tr: Telefon
+  hu: Telefon
+  da: Telefon
+  el: Τηλέφωνο
+  sv: Telefon

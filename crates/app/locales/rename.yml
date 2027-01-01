@@ -21,6 +21,12 @@ rename_many.mode_name:
   uk: Нова назва
   sk: Nový názov
   cs: Nový název
+  pt-PT: Novo nome
+  tr: Yeni ad
+  hu: Új név
+  da: Nyt navn
+  el: Νέο όνομα
+  sv: Nytt namn
 rename_many.mode_replace:
   en: Replace text
   zh-TW: 取代文字
@@ -39,6 +45,12 @@ rename_many.mode_replace:
   uk: Замінити
   sk: Nahradiť text
   cs: Nahradit text
+  pt-PT: Substituir texto
+  tr: Metin değiştir
+  hu: Szöveg cseréje
+  da: Erstat tekst
+  el: Αντικατάσταση
+  sv: Ersätt text
 rename_many.mode_add:
   en: Add text
   zh-TW: 加上文字
@@ -57,6 +69,12 @@ rename_many.mode_add:
   uk: Додати
   sk: Pridať text
   cs: Přidat text
+  pt-PT: Adicionar texto
+  tr: Metin ekle
+  hu: Szöveg hozzáadása
+  da: Tilføj tekst
+  el: Προσθήκη
+  sv: Lägg till text
 rename_many.mode_case:
   en: Letter case
   zh-TW: 大小寫
@@ -75,6 +93,12 @@ rename_many.mode_case:
   uk: Регістр
   sk: Veľkosť písmen
   cs: Velikost písmen
+  pt-PT: Maiúsculas/minúsculas
+  tr: Büyük/küçük harf
+  hu: Kis- és nagybetűk
+  da: Store/små bogstaver
+  el: Πεζά/κεφαλαία
+  sv: Versaler och gemener
 rename_many.used:
   en: Recent
   zh-TW: 最近用過
@@ -93,6 +117,12 @@ rename_many.used:
   uk: Нещодавні
   sk: Nedávne
   cs: Nedávné
+  pt-PT: Recentes
+  tr: Son kullanılanlar
+  hu: Legutóbbiak
+  da: Seneste
+  el: Πρόσφατα
+  sv: Senaste
 rename_many.taken_out:
   en: "%{text} → removed"
   zh-TW: "%{text} → 刪掉"
@@ -111,6 +141,12 @@ rename_many.taken_out:
   uk: "%{text} → прибрати"
   sk: "%{text} → odstránené"
   cs: "%{text} → odstraněno"
+  pt-PT: "%{text} → removido"
+  tr: "%{text} → kaldırıldı"
+  hu: "%{text} → eltávolítva"
+  da: "%{text} → fjernet"
+  el: "%{text} → αφαιρέθηκε"
+  sv: "%{text} → borttaget"
 
 # ─── The boxes
 rename_many.name:
@@ -131,6 +167,12 @@ rename_many.name:
   uk: Назва
   sk: Názov
   cs: Název
+  pt-PT: Nome
+  tr: Ad
+  hu: Név
+  da: Navn
+  el: Όνομα
+  sv: Namn
 rename_many.extension:
   en: Extension
   zh-TW: 副檔名
@@ -149,6 +191,12 @@ rename_many.extension:
   uk: Розширення
   sk: Prípona
   cs: Přípona
+  pt-PT: Extensão
+  tr: Uzantı
+  hu: Kiterjesztés
+  da: Filtypenavn
+  el: Επέκταση
+  sv: Filnamnstillägg
 rename_many.numbers_from:
   en: Number from
   zh-TW: 編號從
@@ -167,6 +215,12 @@ rename_many.numbers_from:
   uk: Номери з
   sk: Číslovať od
   cs: Číslovat od
+  pt-PT: Numerar a partir de
+  tr: Başlangıç numarası
+  hu: Sorszámozás ettől
+  da: Nummerér fra
+  el: Αρίθμηση από
+  sv: Numrera från
 rename_many.no_numbers:
   en: No numbers
   zh-TW: 不編號
@@ -185,6 +239,12 @@ rename_many.no_numbers:
   uk: Без номерів
   sk: Bez čísel
   cs: Bez čísel
+  pt-PT: Sem números
+  tr: Numarasız
+  hu: Nincs sorszám
+  da: Ingen numre
+  el: Χωρίς αριθμούς
+  sv: Ingen numrering
 rename_many.find:
   en: Text to find
   zh-TW: 要找的字
@@ -203,6 +263,12 @@ rename_many.find:
   uk: Що знайти
   sk: Hľadaný text
   cs: Hledaný text
+  pt-PT: Texto a localizar
+  tr: Aranacak metin
+  hu: Keresett szöveg
+  da: Tekst, der søges efter
+  el: Κείμενο για εύρεση
+  sv: Text att söka efter
 rename_many.to:
   en: Replace with
   zh-TW: 換成
@@ -221,6 +287,12 @@ rename_many.to:
   uk: Замінити на
   sk: Nahradiť čím
   cs: Nahradit čím
+  pt-PT: Substituir por
+  tr: Yerine yazılacak
+  hu: Csere erre
+  da: Erstat med
+  el: Αντικατάσταση με
+  sv: Ersätt med
 rename_many.before:
   en: Add in front
   zh-TW: 加在前面
@@ -239,6 +311,12 @@ rename_many.before:
   uk: Додати на початок
   sk: Pridať dopredu
   cs: Přidat dopředu
+  pt-PT: Adicionar no início
+  tr: Başa ekle
+  hu: Hozzáadás elé
+  da: Tilføj foran
+  el: Προσθήκη μπροστά
+  sv: Lägg till framför
 rename_many.after:
   en: Add at the end
   zh-TW: 加在後面
@@ -257,6 +335,12 @@ rename_many.after:
   uk: Додати в кінець
   sk: Pridať dozadu
   cs: Přidat dozadu
+  pt-PT: Adicionar no fim
+  tr: Sona ekle
+  hu: Hozzáadás mögé
+  da: Tilføj til sidst
+  el: Προσθήκη στο τέλος
+  sv: Lägg till i slutet
 rename_many.match_case:
   en: Match case
   zh-TW: 大小寫須相符
@@ -275,6 +359,12 @@ rename_many.match_case:
   uk: Враховувати регістр
   sk: Rozlišovať veľkosť písmen
   cs: Rozlišovat velikost písmen
+  pt-PT: Diferenciar maiúsculas de minúsculas
+  tr: Büyük/küçük harf eşleştir
+  hu: Kis- és nagybetű megkülönböztetése
+  da: Forskel på store/små bogstaver
+  el: Διάκριση πεζών-κεφαλαίων
+  sv: Matcha skiftläge
 rename_many.regex:
   en: Regular expression
   zh-TW: 規則運算式
@@ -293,6 +383,12 @@ rename_many.regex:
   uk: Регулярний вираз
   sk: Regulárny výraz
   cs: Regulární výraz
+  pt-PT: Expressão regular
+  tr: Normal ifade
+  hu: Reguláris kifejezés
+  da: Regulært udtryk
+  el: Κανονική έκφραση
+  sv: Reguljärt uttryck
 rename_many.bad_pattern:
   en: The regular expression isn’t complete
   zh-TW: 規則運算式還不完整
@@ -311,6 +407,12 @@ rename_many.bad_pattern:
   uk: Регулярний вираз не завершено
   sk: Regulárny výraz nie je úplný
   cs: Regulární výraz není úplný
+  pt-PT: A expressão regular não está completa
+  tr: Normal ifade tamamlanmamış
+  hu: A reguláris kifejezés hiányos
+  da: Det regulære udtryk er ikke komplet
+  el: Η κανονική έκφραση δεν είναι ολοκληρωμένη
+  sv: Det reguljära uttrycket är inte komplett
 rename_many.pasted_one:
   en: "%{count} name pasted"
   zh-TW: 已貼上 %{count} 個名字
@@ -329,6 +431,12 @@ rename_many.pasted_one:
   uk: "Вставлено назв: %{count}"
   sk: "Vložené názvy: %{count}"
   cs: "Vložené názvy: %{count}"
+  pt-PT: "%{count} nome colado"
+  tr: "%{count} ad yapıştırıldı"
+  hu: "%{count} név beillesztve"
+  da: "%{count} navn sat ind"
+  el: Επικολλήθηκε %{count} όνομα
+  sv: "%{count} namn inklistrat"
 rename_many.pasted_other:
   en: "%{count} names pasted"
   zh-TW: 已貼上 %{count} 個名字
@@ -347,6 +455,12 @@ rename_many.pasted_other:
   uk: "Вставлено назв: %{count}"
   sk: "Vložené názvy: %{count}"
   cs: "Vložené názvy: %{count}"
+  pt-PT: "%{count} nomes colados"
+  tr: "%{count} ad yapıştırıldı"
+  hu: "%{count} név beillesztve"
+  da: "%{count} navne sat ind"
+  el: Επικολλήθηκαν %{count} ονόματα
+  sv: "%{count} namn inklistrade"
 
 # ─── What can be put in ("Date modified" is `col.modified`)
 rename_many.insert:
@@ -367,6 +481,12 @@ rename_many.insert:
   uk: Вставити
   sk: Vložiť
   cs: Vložit
+  pt-PT: Inserir
+  tr: Ekle
+  hu: Beszúrás
+  da: Indsæt
+  el: Εισαγωγή
+  sv: Infoga
 rename_many.taken:
   en: Date taken
   zh-TW: 拍攝日期
@@ -385,6 +505,12 @@ rename_many.taken:
   uk: Дата зйомки
   sk: Dátum snímky
   cs: Datum pořízení
+  pt-PT: Data da fotografia
+  tr: Çekilme tarihi
+  hu: Felvétel dátuma
+  da: Optagelsesdato
+  el: Ημερομηνία λήψης
+  sv: Fotodatum
 rename_many.folder:
   en: Folder name
   zh-TW: 資料夾名稱
@@ -403,6 +529,12 @@ rename_many.folder:
   uk: Назва папки
   sk: Názov priečinka
   cs: Název složky
+  pt-PT: Nome da pasta
+  tr: Klasör adı
+  hu: Mappanév
+  da: Mappenavn
+  el: Όνομα φακέλου
+  sv: Mappnamn
 rename_many.original:
   en: Original name
   zh-TW: 原檔名
@@ -421,6 +553,12 @@ rename_many.original:
   uk: Попередня назва
   sk: Pôvodný názov
   cs: Původní název
+  pt-PT: Nome original
+  tr: Özgün ad
+  hu: Eredeti név
+  da: Oprindeligt navn
+  el: Αρχικό όνομα
+  sv: Ursprungligt namn
 rename_many.none:
   en: None
   zh-TW: 沒有
@@ -439,6 +577,12 @@ rename_many.none:
   uk: Немає
   sk: Žiadny
   cs: Žádné
+  pt-PT: Não há
+  tr: Yok
+  hu: Nincs
+  da: Intet
+  el: Κανένα
+  sv: Inget
 rename_many.reading:
   en: Reading…
   zh-TW: 讀取中…
@@ -457,6 +601,12 @@ rename_many.reading:
   uk: Читання…
   sk: Číta sa…
   cs: Čte se…
+  pt-PT: A ler…
+  tr: Okunuyor…
+  hu: Beolvasás…
+  da: Læser…
+  el: Ανάγνωση…
+  sv: Läser in…
 
 # ─── The case of letters
 rename_many.stem_keep:
@@ -477,6 +627,12 @@ rename_many.stem_keep:
   uk: Назва без змін
   sk: Názov bez zmeny
   cs: Název beze změny
+  pt-PT: Manter o nome como está
+  tr: Ad olduğu gibi kalsın
+  hu: A név marad
+  da: Behold navnet, som det er
+  el: Το όνομα ως έχει
+  sv: Behåll namnet som det är
 rename_many.stem_lower:
   en: Name in lowercase
   zh-TW: 名稱全部小寫
@@ -495,6 +651,12 @@ rename_many.stem_lower:
   uk: Назва малими літерами
   sk: Názov malými písmenami
   cs: Název malými písmeny
+  pt-PT: Nome em minúsculas
+  tr: Ad küçük harfle
+  hu: Név kisbetűvel
+  da: Navn med små bogstaver
+  el: Όνομα με πεζά
+  sv: Namn med gemener
 rename_many.stem_upper:
   en: Name in uppercase
   zh-TW: 名稱全部大寫
@@ -513,6 +675,12 @@ rename_many.stem_upper:
   uk: Назва великими літерами
   sk: Názov veľkými písmenami
   cs: Název velkými písmeny
+  pt-PT: Nome em maiúsculas
+  tr: Ad büyük harfle
+  hu: Név nagybetűvel
+  da: Navn med store bogstaver
+  el: Όνομα με κεφαλαία
+  sv: Namn med versaler
 rename_many.stem_words:
   en: Capitalize each word
   zh-TW: 每個字首大寫
@@ -531,6 +699,12 @@ rename_many.stem_words:
   uk: Кожне слово з великої літери
   sk: Každé slovo veľkým písmenom
   cs: Každé slovo velkým písmenem
+  pt-PT: Iniciar cada palavra com maiúscula
+  tr: Her Sözcüğün İlk Harfi Büyük
+  hu: Minden szó nagy kezdőbetűvel
+  da: Stort begyndelsesbogstav i hvert ord
+  el: Κεφαλαίο το αρχικό κάθε λέξης
+  sv: Stor begynnelsebokstav i varje ord
 rename_many.ext_keep:
   en: Keep the extension as it is
   zh-TW: 副檔名不變
@@ -549,6 +723,12 @@ rename_many.ext_keep:
   uk: Розширення без змін
   sk: Prípona bez zmeny
   cs: Přípona beze změny
+  pt-PT: Manter a extensão como está
+  tr: Uzantı olduğu gibi kalsın
+  hu: A kiterjesztés marad
+  da: Behold filtypenavnet, som det er
+  el: Η επέκταση ως έχει
+  sv: Behåll filnamnstillägget som det är
 rename_many.ext_lower:
   en: Extension in lowercase
   zh-TW: 副檔名全部小寫
@@ -567,6 +747,12 @@ rename_many.ext_lower:
   uk: Розширення малими літерами
   sk: Prípona malými písmenami
   cs: Přípona malými písmeny
+  pt-PT: Extensão em minúsculas
+  tr: Uzantı küçük harfle
+  hu: Kiterjesztés kisbetűvel
+  da: Filtypenavn med små bogstaver
+  el: Επέκταση με πεζά
+  sv: Filnamnstillägg med gemener
 rename_many.ext_upper:
   en: Extension in uppercase
   zh-TW: 副檔名全部大寫
@@ -585,6 +771,12 @@ rename_many.ext_upper:
   uk: Розширення великими літерами
   sk: Prípona veľkými písmenami
   cs: Přípona velkými písmeny
+  pt-PT: Extensão em maiúsculas
+  tr: Uzantı büyük harfle
+  hu: Kiterjesztés nagybetűvel
+  da: Filtypenavn med store bogstaver
+  el: Επέκταση με κεφαλαία
+  sv: Filnamnstillägg med versaler
 
 # ─── The names, and what becomes of them
 rename_many.new_names:
@@ -605,6 +797,12 @@ rename_many.new_names:
   uk: Нові назви
   sk: Nové názvy
   cs: Nové názvy
+  pt-PT: Novos nomes
+  tr: Yeni adlar
+  hu: Új nevek
+  da: Nye navne
+  el: Νέα ονόματα
+  sv: Nya namn
 rename_many.new_name:
   en: New name
   zh-TW: 新名稱
@@ -623,6 +821,12 @@ rename_many.new_name:
   uk: Нова назва
   sk: Nový názov
   cs: Nový název
+  pt-PT: Novo nome
+  tr: Yeni ad
+  hu: Új név
+  da: Nyt navn
+  el: Νέο όνομα
+  sv: Nytt namn
 rename_many.same:
   en: Unchanged
   zh-TW: 不變
@@ -641,6 +845,12 @@ rename_many.same:
   uk: Без змін
   sk: Bez zmeny
   cs: Beze změny
+  pt-PT: Sem alteração
+  tr: Değişmedi
+  hu: Változatlan
+  da: Uændret
+  el: Αμετάβλητο
+  sv: Oförändrat
 rename_many.numbered:
   en: Same name, number added
   zh-TW: 同名，加了編號
@@ -659,6 +869,12 @@ rename_many.numbered:
   uk: Назва зайнята, додано номер
   sk: Rovnaký názov, pridané číslo
   cs: Stejný název, přidáno číslo
+  pt-PT: Nome repetido, numerado
+  tr: Ad aynı, numara eklendi
+  hu: Azonos név, sorszámmal
+  da: Samme navn, nummer tilføjet
+  el: Ίδιο όνομα, με αριθμό
+  sv: Samma namn, nummer tillagt
 rename_many.no_taken:
   en: No date taken
   zh-TW: 沒有拍攝日期
@@ -677,6 +893,12 @@ rename_many.no_taken:
   uk: Немає дати зйомки
   sk: Bez dátumu snímky
   cs: Bez data pořízení
+  pt-PT: Sem data da fotografia
+  tr: Çekilme tarihi yok
+  hu: Nincs felvételi dátum
+  da: Ingen optagelsesdato
+  el: Χωρίς ημερομηνία λήψης
+  sv: Inget fotodatum
 rename_many.no_modified:
   en: No date modified
   zh-TW: 沒有修改日期
@@ -695,6 +917,12 @@ rename_many.no_modified:
   uk: Немає дати змінення
   sk: Bez dátumu úpravy
   cs: Bez data změny
+  pt-PT: Sem data de modificação
+  tr: Değiştirme tarihi yok
+  hu: Nincs módosítási dátum
+  da: Ingen ændringsdato
+  el: Χωρίς ημερομηνία τροποποίησης
+  sv: Inget ändringsdatum
 rename_many.no_folder:
   en: No folder name
   zh-TW: 沒有資料夾名稱
@@ -713,6 +941,12 @@ rename_many.no_folder:
   uk: Немає назви папки
   sk: Bez názvu priečinka
   cs: Bez názvu složky
+  pt-PT: Sem nome de pasta
+  tr: Klasör adı yok
+  hu: Nincs mappanév
+  da: Intet mappenavn
+  el: Χωρίς όνομα φακέλου
+  sv: Inget mappnamn
 rename_many.reading_taken:
   en: Reading the date taken…
   zh-TW: 讀取拍攝日期中…
@@ -731,6 +965,12 @@ rename_many.reading_taken:
   uk: Читання дати зйомки…
   sk: Číta sa dátum snímky…
   cs: Čte se datum pořízení…
+  pt-PT: A ler a data da fotografia…
+  tr: Çekilme tarihi okunuyor…
+  hu: Felvételi dátum beolvasása…
+  da: Læser optagelsesdatoen…
+  el: Ανάγνωση της ημερομηνίας λήψης…
+  sv: Läser fotodatum…
 
 # ─── Below the names
 rename_many.left_one:
@@ -751,6 +991,12 @@ rename_many.left_one:
   uk: "Без змін: %{count}"
   sk: "Bez zmeny: %{count}"
   cs: "Beze změny: %{count}"
+  pt-PT: "%{count} sem alteração"
+  tr: "%{count} öğe değişmedi"
+  hu: "%{count} változatlan"
+  da: "%{count} uændret"
+  el: "%{count} αμετάβλητο"
+  sv: "%{count} oförändrat"
 rename_many.left_other:
   en: "%{count} unchanged"
   zh-TW: "%{count} 個不變"
@@ -769,6 +1015,12 @@ rename_many.left_other:
   uk: "Без змін: %{count}"
   sk: "Bez zmeny: %{count}"
   cs: "Beze změny: %{count}"
+  pt-PT: "%{count} sem alteração"
+  tr: "%{count} öğe değişmedi"
+  hu: "%{count} változatlan"
+  da: "%{count} uændrede"
+  el: "%{count} αμετάβλητα"
+  sv: "%{count} oförändrade"
 rename_many.were_numbered_one:
   en: "%{count} with the same name, number added"
   zh-TW: "%{count} 個同名，加了編號"
@@ -787,6 +1039,12 @@ rename_many.were_numbered_one:
   uk: "Назва зайнята, додано номер: %{count}"
   sk: "Rovnaký názov, pridané číslo: %{count}"
   cs: "Stejný název, přidáno číslo: %{count}"
+  pt-PT: "%{count} com nome repetido, numerado"
+  tr: "%{count} öğenin adı aynı, numara eklendi"
+  hu: "%{count} azonos nevű, sorszámmal"
+  da: "%{count} med samme navn, nummer tilføjet"
+  el: "%{count} με το ίδιο όνομα, προστέθηκε αριθμός"
+  sv: "%{count} med samma namn, nummer tillagt"
 rename_many.were_numbered_other:
   en: "%{count} with the same name, numbers added"
   zh-TW: "%{count} 個同名，加了編號"
@@ -805,6 +1063,12 @@ rename_many.were_numbered_other:
   uk: "Назва зайнята, додано номер: %{count}"
   sk: "Rovnaký názov, pridané číslo: %{count}"
   cs: "Stejný název, přidáno číslo: %{count}"
+  pt-PT: "%{count} com nome repetido, numerados"
+  tr: "%{count} öğenin adı aynı, numara eklendi"
+  hu: "%{count} azonos nevű, sorszámokkal"
+  da: "%{count} med samme navn, numre tilføjet"
+  el: "%{count} με το ίδιο όνομα, προστέθηκαν αριθμοί"
+  sv: "%{count} med samma namn, nummer tillagda"
 rename_many.go_one:
   en: Rename %{count}
   zh-TW: 改名 %{count} 個
@@ -823,6 +1087,12 @@ rename_many.go_one:
   uk: "Перейменувати: %{count}"
   sk: "Premenovať: %{count}"
   cs: "Přejmenovat: %{count}"
+  pt-PT: Mudar o nome (%{count})
+  tr: "%{count} öğeyi yeniden adlandır"
+  hu: "Átnevezés: %{count}"
+  da: Omdøb %{count}
+  el: Μετονομασία %{count}
+  sv: Byt namn på %{count}
 rename_many.go_other:
   en: Rename %{count}
   zh-TW: 改名 %{count} 個
@@ -841,3 +1111,9 @@ rename_many.go_other:
   uk: "Перейменувати: %{count}"
   sk: "Premenovať: %{count}"
   cs: "Přejmenovat: %{count}"
+  pt-PT: Mudar o nome (%{count})
+  tr: "%{count} öğeyi yeniden adlandır"
+  hu: "Átnevezés: %{count}"
+  da: Omdøb %{count}
+  el: Μετονομασία %{count}
+  sv: Byt namn på %{count}

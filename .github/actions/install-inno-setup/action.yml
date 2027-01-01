@@ -30,7 +30,7 @@ runs:
         if (-not (Test-Path $iscc)) { throw "$iscc not found" }
         "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-    # Chinese and Vietnamese are unofficial translations that Inno Setup's own installer leaves
+    # Chinese, Greek and Vietnamese are unofficial translations that Inno Setup's own installer leaves
     # out, so installer/arke.iss would drop them without a word (#2301). They come from the
     # source tag that matches the installed version, each checked against its SHA-256. Update
     # the tag and the hashes together with the version above.
@@ -43,7 +43,8 @@ runs:
         $langs = @{
           'ChineseSimplified.isl'  = '7d544b9bb1d142cfa11f2e5d3cc8abe2e55f8e066c5124e3772675aa236e1278'
           'ChineseTraditional.isl' = 'ab22b0ebf82969d1c9a7208e0e9f60e5119c0c95b9dacc00eb8e5582c7d3c604'
-          'Vietnamese.isl'         = '826bc509b612d96ccfec89b81956640a3b56b547d194404e5ff95ae1a85babf0'
+          'Greek.isl'              = '39c11b8056209edee6baf8f2e9c72ba5dede63e631391b1d73f7acdd56a899b4'
+          'Vietnamese.isl'       = '826bc509b612d96ccfec89b81956640a3b56b547d194404e5ff95ae1a85babf0'
         }
         $dir = Join-Path (Split-Path $env:ISCC -Parent) 'Languages'
         foreach ($name in $langs.Keys) {

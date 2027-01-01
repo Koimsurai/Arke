@@ -63,6 +63,8 @@ use windows::core::{
     BOOL, GUID, HRESULT, IUnknown, Interface, Owned, PCSTR, PCWSTR, Ref, implement,
 };
 
+use crate::types::WindowRef;
+
 /// The shell property a column sorts by, as the neighboring files query understands it.
 /// `Extension` and `Type` both use the type text (Explorer's Type column): the query rejects
 /// `System.FileExtension`, and Photos then gets no neighbors at all.
@@ -172,14 +174,15 @@ pub(crate) enum Class {
 }
 
 /// Opens `file` with the `verb` (`None`: the default one) of `class`, not with the type's default
-/// program, handing over `site` ([`site`]) when there is one. No message box on a failure. The
-/// class must have a program of its own for the verb: for one that has none, the shell runs a
-/// script itself (`open_with.rs`). A background thread with COM initialized (STA).
+/// program, from the window `owner`, handing over `site` ([`site`]) when there is one. No message
+/// box on a failure. The class must have a program of its own for the verb: for one that has none,
+/// the shell runs a script itself (`open_with.rs`). A background thread with COM initialized (STA).
 pub(crate) fn open_as_class(
     file: &Path,
     class: &Class,
     verb: Option<&str>,
     site: Option<&IServiceProvider>,
+    owner: Option<WindowRef>,
 ) -> windows::core::Result<()> {
     let (class, key) = match class {
         Class::Type(name) => (Some(wide(name)), None),
@@ -215,6 +218,7 @@ pub(crate) fn open_as_class(
             | class.as_ref().map_or(0, |_| SEE_MASK_CLASSNAME)
             | key.as_ref().map_or(0, |_| SEE_MASK_CLASSKEY)
             | site.map_or(0, |_| SEE_MASK_FLAG_HINST_IS_SITE),
+        hwnd: super::owner_window(owner),
         lpVerb: verb.as_ref().map_or(PCWSTR::null(), |v| PCWSTR(v.as_ptr())),
         lpClass: class
             .as_ref()

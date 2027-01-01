@@ -951,10 +951,10 @@ fn browse_buttons_apply_the_chosen_file(cx: &mut TestAppContext) {
     let (_ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\o");
     cx.dispatch_action(crate::workspace::OpenSettings);
     cx.run_until_parked();
-    // Browse on the card shown, with `pick` chosen in the dialog (`None`: Cancel).
-    let browse = |cx: &mut VisualTestContext, pick: Option<&str>| {
+    // The button read as `button`, with `pick` chosen in the dialog (`None`: Cancel).
+    let press = |cx: &mut VisualTestContext, button: &str, pick: Option<&str>| {
         shell.picks.lock().push(pick.map(PathBuf::from));
-        press_as(cx, "Button", &t!("settings.browse"));
+        press_as(cx, "Button", button);
         let deadline = Instant::now() + Duration::from_secs(20);
         while !shell.picks.lock().is_empty() {
             assert!(Instant::now() < deadline, "file dialog never ran");
@@ -966,6 +966,7 @@ fn browse_buttons_apply_the_chosen_file(cx: &mut TestAppContext) {
             std::thread::sleep(Duration::from_millis(5));
         }
     };
+    let browse = |cx: &mut VisualTestContext, pick| press(cx, &t!("settings.browse"), pick);
 
     settings_category(cx, &t!("settings.appearance"));
     expand_card(cx, &t!("settings.background"));
@@ -984,7 +985,9 @@ fn browse_buttons_apply_the_chosen_file(cx: &mut TestAppContext) {
     assert!(request.patterns.contains("*.png"), "{request:?}");
 
     settings_category(cx, &t!("settings.context_menu"));
-    browse(cx, Some(r"C:\tools\editor.exe"));
+    // Read with the title of its row.
+    let button = format!("{}, {}", t!("openwith.add"), t!("settings.browse"));
+    press(cx, &button, Some(r"C:\tools\editor.exe"));
     assert_eq!(
         settings(cx).open_with_extra,
         vec![PathBuf::from(r"C:\tools\editor.exe")]

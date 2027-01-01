@@ -73,6 +73,7 @@ pub(crate) struct KnownPins {
     verbs: std::collections::BTreeMap<String, String>,
     types: std::collections::BTreeMap<String, Vec<String>>,
     seen: std::collections::BTreeMap<String, Vec<String>>,
+    names: std::collections::BTreeMap<String, String>,
 }
 
 /// Drop target for a dragged pin: an index in the tiles, among the listed favorites that are in no
@@ -1425,6 +1426,9 @@ pub(crate) struct Settings {
     /// Pinned commands, by pin key: the canonical verb of the row that was pinned. Two programs
     /// may name a command alike; this tells them apart when the menu's order changes (#2445).
     pub(crate) menu_pin_verbs: std::collections::BTreeMap<String, String>,
+    /// What pinned registry commands are called for other items than the one they were pinned on
+    /// (`explorer/menu/pin_names.rs`): the pin key, by the other name (#3410).
+    pub(crate) menu_pin_names: std::collections::BTreeMap<String, String>,
     /// Packaged apps' pinned commands (`command:{CLSID}` owners): the item kinds they are for,
     /// from the app's manifest and the menus they were seen in (`item_kind` in
     /// `platform/src/windows/menu_parts.rs`).
@@ -1660,6 +1664,7 @@ impl Default for Settings {
             commands: Vec::new(),
             menu_pin_owners: std::collections::BTreeMap::new(),
             menu_pin_verbs: std::collections::BTreeMap::new(),
+            menu_pin_names: std::collections::BTreeMap::new(),
             menu_pin_types: std::collections::BTreeMap::new(),
             menu_pin_seen: std::collections::BTreeMap::new(),
             pin_hint_seen: false,
@@ -1846,6 +1851,7 @@ impl Settings {
             verbs: self.menu_pin_verbs.clone(),
             types: self.menu_pin_types.clone(),
             seen: self.menu_pin_seen.clone(),
+            names: self.menu_pin_names.clone(),
         }
     }
 
@@ -1854,12 +1860,14 @@ impl Settings {
         self.menu_pin_verbs = known.verbs;
         self.menu_pin_types = known.types;
         self.menu_pin_seen = known.seen;
+        self.menu_pin_names = known.names;
     }
 
     /// Forgets what was learned of the command `key`, unpinned from the menu.
     pub(crate) fn forget_pin(&mut self, key: &str) {
         self.menu_pin_seen.remove(key);
         self.menu_pin_verbs.remove(key);
+        self.menu_pin_names.retain(|_, of| of != key);
         if let Some(owner) = self.menu_pin_owners.remove(key)
             && !self.menu_pin_owners.values().any(|o| *o == owner)
         {

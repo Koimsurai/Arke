@@ -28,7 +28,6 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use arke_core::at::Folder;
@@ -245,8 +244,7 @@ impl Walk<'_> {
     /// Whether the operation was cancelled; the walk then ends. A paused one waits here first, so
     /// nothing more is listed or removed until it is resumed.
     fn cancelled(&self) -> bool {
-        self.progress.wait_if_paused();
-        let cancelled = self.progress.cancel.load(Ordering::Relaxed);
+        let cancelled = !self.progress.goes_on();
         if cancelled {
             self.queue.lock().cancelled = true;
         }

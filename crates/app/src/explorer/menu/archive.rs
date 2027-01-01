@@ -728,10 +728,17 @@ impl Explorer {
                         usize::try_from(s.skipped_unsafe).unwrap_or(usize::MAX)
                     ));
                 }
+                if s.skipped_nameless > 0 {
+                    msg.push_str(&tn!(
+                        "extract.skipped_nameless",
+                        usize::try_from(s.skipped_nameless).unwrap_or(usize::MAX)
+                    ));
+                }
                 // A clean, complete run is in the operation center only (#266). In the archive,
                 // where the new folder doesn't show, it is said.
                 let inside = self.current_path().is_some_and(in_archive);
-                if s.cancelled || s.skipped_existing > 0 || s.skipped_unsafe > 0 || inside {
+                let skipped = s.skipped_existing + s.skipped_unsafe + s.skipped_nameless;
+                if s.cancelled || skipped > 0 || inside {
                     self.notice.text = Some(msg);
                 }
                 if let Some(folder) = folder.filter(|_| !inside) {

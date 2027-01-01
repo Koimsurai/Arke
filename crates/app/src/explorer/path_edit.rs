@@ -334,10 +334,11 @@ impl Explorer {
         };
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
+        let owner = self.owner;
         spawn_thread("open-namespace", move || {
             if shell.is_namespace_path(&typed) {
                 hand_to_explorer(shell.as_ref(), &typed, &tx);
-            } else if let Err(e) = shell.run_in(&typed, &dir) {
+            } else if let Err(e) = shell.run_in(&typed, &dir, owner) {
                 let program = typed
                     .split_whitespace()
                     .next()
@@ -360,8 +361,9 @@ impl Explorer {
         };
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
+        let owner = self.owner;
         spawn_thread("run-command", move || {
-            if let Err(e) = shell.run_in(&command, &dir) {
+            if let Err(e) = shell.run_in(&command, &dir, owner) {
                 let program = command
                     .split_whitespace()
                     .next()

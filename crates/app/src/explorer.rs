@@ -163,7 +163,7 @@ pub(crate) use menu::{
     MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight, MenuUp,
 };
 // The access keys of those menus, drawn and told as the file list's menu does.
-pub(crate) use menu::{Cues, access_key_text, access_text, assign_access};
+pub(crate) use menu::{Cues, access_key_text, access_text, assign_access, row_label};
 // The menus of folders and files outside the file list and of a page's items, and the submenus of
 // the window's own menus, which are the file list's menu's.
 pub(crate) use menu::{
@@ -1245,8 +1245,9 @@ pub(crate) struct Explorer {
     /// Details view tree: expanded folders and their listings (`explorer/tree.rs`).
     tree: tree::Tree,
     pub(crate) media: Entity<MediaStore>,
-    /// Parent window (HWND) for file operation dialogs.
-    owner: Option<WindowRef>,
+    /// The window this pane is in, for what the system shows over it (a file operation's
+    /// questions) or starts from it (the program a file opens with, #3453).
+    pub(crate) owner: Option<WindowRef>,
     pub(crate) renaming: Option<ops::Renaming>,
     /// A rename sent and not finished yet, and whether the item was opened meanwhile
     /// (`ops/rename.rs`).
@@ -1379,6 +1380,9 @@ pub(crate) struct Explorer {
     pub(crate) showing_cached: bool,
     /// Changes on every navigation; auto-retry only reopens if the user hasn't gone elsewhere.
     retry_token: u64,
+    /// The folder this pane left as its drive was being removed, to go back to should the drive
+    /// stay; `None` once the pane went elsewhere ([`Self::leave_drive`]).
+    left_on_drive: Option<PathBuf>,
     /// Folders this pane reached through a folder shortcut. They are listed as they are, even when
     /// they look like a folder shortcut themselves: a share whose root holds a `desktop.ini` and
     /// `target.lnk` pointing back at it was opened over and over (#1007).
@@ -1786,6 +1790,7 @@ impl Explorer {
             failed_keys: std::array::from_fn(|_| cx.focus_handle()),
             showing_cached: false,
             retry_token: 0,
+            left_on_drive: None,
             shortcut_targets: Vec::new(),
             shortcut_origins: Vec::new(),
             last_timing: None,

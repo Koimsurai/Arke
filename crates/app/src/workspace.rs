@@ -42,6 +42,7 @@ mod grain;
 mod highlights_page;
 mod home_page;
 mod kept_search;
+mod left_drive;
 mod look;
 mod menu_editor;
 pub(crate) mod menuprefs;
@@ -89,6 +90,9 @@ pub(crate) use follow_rename::{
     Renames, folder_gone_everywhere, follow_own_renames, follow_rename_everywhere,
 };
 pub(crate) use home_page::home_on;
+pub(crate) use left_drive::{
+    drive_gone_everywhere, drive_stays_everywhere, leave_drive_everywhere,
+};
 pub(crate) use look::{apply_theme, chosen_accent};
 #[cfg(any(windows, test))]
 pub(crate) use pages::set_full_path_titles;
@@ -98,8 +102,8 @@ pub(crate) use report_page::{ReportDraft, ReportNote};
 pub(crate) use settings_panel::SettingsPanel;
 pub(crate) use settings_panel::{OpenSettings, flyout_switch};
 pub(crate) use sidebar::{
-    DraggedPin, favorite_folders, folder_of, leave_drive_everywhere, place_icon, recent_label,
-    reload_places_everywhere, reload_remote_everywhere, root_icon,
+    DraggedPin, favorite_folders, folder_of, place_icon, recent_label, reload_places_everywhere,
+    reload_remote_everywhere, root_icon,
 };
 pub(crate) use tabmove::MovedTab;
 pub(crate) use tooltips::{

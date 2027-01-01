@@ -574,7 +574,12 @@ impl Shell for SystemShell {
         mounts::mount_of(&all, &real).is_some_and(|m| !m.is_network())
     }
 
-    fn open(&self, path: &Path, _sort: Option<arke_core::SortSpec>) -> Result<(), ShellError> {
+    fn open(
+        &self,
+        path: &Path,
+        _sort: Option<arke_core::SortSpec>,
+        _owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),
             "open must not run on the UI thread"
@@ -612,6 +617,7 @@ impl Shell for SystemShell {
         &self,
         paths: &[PathBuf],
         _sort: Option<arke_core::SortSpec>,
+        _owner: Option<WindowRef>,
     ) -> Vec<(PathBuf, ShellError)> {
         let db = MimeDb::system();
         let mut by_type: HashMap<String, Option<DesktopEntry>> = HashMap::new();
@@ -679,6 +685,7 @@ impl Shell for SystemShell {
         path: &Path,
         id: &str,
         _sort: Option<arke_core::SortSpec>,
+        _owner: Option<WindowRef>,
     ) -> Result<bool, ShellError> {
         let Some(entry) = apps::find(id) else {
             return Ok(false);
@@ -695,7 +702,12 @@ impl Shell for SystemShell {
         Ok(())
     }
 
-    fn run_with_files(&self, program: &Path, files: &[PathBuf]) -> Result<(), ShellError> {
+    fn run_with_files(
+        &self,
+        program: &Path,
+        files: &[PathBuf],
+        _owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
         // A desktop entry dropped on: its app opens them.
         if program.extension().is_some_and(|e| e == "desktop") {
             let text = std::fs::read_to_string(program)?;
@@ -1121,7 +1133,12 @@ impl Shell for SystemShell {
 
     /// In the user's terminal, in `dir`: the path bar's `htop`, `bash`, `code .`. A GUI program
     /// started this way gets a terminal around it that closes with it.
-    fn run_in(&self, command_line: &str, dir: &Path) -> Result<(), ShellError> {
+    fn run_in(
+        &self,
+        command_line: &str,
+        dir: &Path,
+        _owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),
             "run_in must not run on the UI thread"
@@ -1164,6 +1181,7 @@ impl Shell for SystemShell {
         program: &Path,
         args: &std::ffi::OsStr,
         dir: &Path,
+        _owner: Option<WindowRef>,
     ) -> Result<(), ShellError> {
         let name = program.to_string_lossy();
         let found = apps::find_program(&name).ok_or_else(|| {

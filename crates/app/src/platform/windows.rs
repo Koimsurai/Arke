@@ -52,8 +52,8 @@ pub(crate) use arke_platform::windows::{
     animations_enabled, background_work_ok, connection_metered, dos_device, double_click_time,
     file_in_use, fixed_drive_roots, full_path_titles, is_network_path, is_within_reach,
     listed_drives, lower_io_priority, mouse_hover_time, move_cursor_to, network_drive_roots,
-    os_str_to_wide, os_string_from_wide, raw_command_line, read_reg_dword, read_reg_string,
-    reg_subkeys, run_elevated, set_dark_frame, shortcut_naming, shutting_down,
+    os_str_to_wide, os_string_from_wide, owner_window, raw_command_line, read_reg_dword,
+    read_reg_string, reg_subkeys, run_elevated, set_dark_frame, shortcut_naming, shutting_down,
     snap_to_default_button, supports_mica, system_accent, system_display_locale, system_text_size,
     text_locale, too_old_for_windows, ui_locale, user_locale_name, webdav_transport,
     wheel_lines_per_notch, windows_front_to_back, windows_version,
@@ -640,7 +640,8 @@ pub(crate) fn paste_clipboard_object(
 }
 
 /// Has a virtual machine's tools bring over the files the clipboard lists (`listed`, not there
-/// yet) for a paste into `dest` (#678): only the shell's own copy makes VMware's do it, so the
+/// yet, or there from an earlier copy) for a paste into `dest` (#678, #3399): only the shell's own
+/// copy makes VMware's do it, so the
 /// clipboard goes to `dest`'s drop target in the menu host
 /// ([`crate::shell_host::bring_over_clipboard`]), which gives that copy up once they are there.
 /// Meanwhile what has come so far is shown as bytes (no total is known before), and a cancel
@@ -658,7 +659,6 @@ pub(crate) fn bring_over_files(
         &std::env::temp_dir(),
         &std::env::var("USERNAME").unwrap_or_default(),
     );
-    let before = staging.as_deref().map_or(0, bytes_under);
     let (tx, rx) = flume::bounded(1);
     let folder = dest.to_path_buf();
     std::thread::Builder::new()
@@ -666,6 +666,8 @@ pub(crate) fn bring_over_files(
         .spawn(move || {
             let _ = tx.send(crate::shell_host::bring_over_clipboard(&folder));
         })?;
+    // Counted while the shell looks the clipboard over, before it copies: nothing waits for it.
+    let before = staging.as_deref().map_or(0, bytes_under);
     loop {
         match rx.recv_timeout(std::time::Duration::from_millis(250)) {
             Ok(brought) => {
@@ -688,11 +690,14 @@ pub(crate) fn bring_over_files(
 /// The folder VMware's tools bring files over into, to count what has come (#678). They list
 /// `<that folder>\<a batch of their own>\<name>` inside a virtual machine; on the host they list
 /// only the names, and the folder is `%TEMP%\vmware-<user>\VMwareDnD` (`temp`, `user`), as inside.
-/// What comes goes into a new batch either way. `None` when there is nothing to go by.
+/// What comes goes into a new batch either way. `None` when there is nothing to go by: another
+/// program's file right in the temp folder or a folder of it says nothing, and all that is in
+/// `temp` isn't counted for it.
 fn vmware_staging(listed: &[PathBuf], temp: &Path, user: &str) -> Option<PathBuf> {
     let first = listed.first()?;
     if first.is_absolute() {
-        return first.parent()?.parent().map(Path::to_path_buf);
+        let folder = first.parent()?.parent()?;
+        return (!arke_core::path::is_within(temp, folder)).then(|| folder.to_path_buf());
     }
     (!user.is_empty()).then(|| temp.join(format!("vmware-{user}")).join("VMwareDnD"))
 }
@@ -1350,7 +1355,12 @@ impl Shell for WinShell {
         clippy::too_many_lines,
         reason = "one ShellExecuteEx call and what it is handed, step by step, timed"
     )]
-    fn open(&self, path: &Path, sort: Option<arke_core::SortSpec>) -> Result<(), ShellError> {
+    fn open(
+        &self,
+        path: &Path,
+        sort: Option<arke_core::SortSpec>,
+        owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),
             "open must not run on the UI thread"
@@ -1413,6 +1423,7 @@ impl Shell for WinShell {
                 } else {
                     0
                 },
+            hwnd: owner_window(owner),
             lpClass: class
                 .as_ref()
                 .map_or(PCWSTR::null(), |c| PCWSTR(c.as_ptr())),
@@ -1513,6 +1524,7 @@ impl Shell for WinShell {
         &self,
         paths: &[PathBuf],
         sort: Option<arke_core::SortSpec>,
+        owner: Option<WindowRef>,
     ) -> Vec<(PathBuf, ShellError)> {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),
@@ -1529,12 +1541,12 @@ impl Shell for WinShell {
         let mut failed = Vec::new();
         for group in groups {
             if let [single] = group.as_slice() {
-                if let Err(error) = self.open(single, sort) {
+                if let Err(error) = self.open(single, sort, owner) {
                     failed.push((single.clone(), error));
                 }
                 continue;
             }
-            let group = open_group(&group);
+            let group = open_group(&group, owner);
             // Files from several folders that couldn't go together: each folder's files in one
             // call, as before #1979, so they never fare worse than they did.
             let folders = crate::shell::open_groups(group, |p| p.parent().map(Path::to_path_buf));
@@ -1542,14 +1554,14 @@ impl Shell for WinShell {
             let several = folders.len() > 1;
             for part in folders {
                 let part = if several && part.len() > 1 {
-                    open_group(&part)
+                    open_group(&part, owner)
                 } else {
                     &part
                 };
                 // No default verb for all of them (or the Shell refused): one by one, as
                 // before, so each gets its own error or "Open with" prompt.
                 for path in part {
-                    if let Err(error) = self.open(path, sort) {
+                    if let Err(error) = self.open(path, sort, owner) {
                         failed.push((path.clone(), error));
                     }
                 }
@@ -1891,6 +1903,10 @@ impl Shell for WinShell {
     fn clipboard_files(&self) -> Result<Option<(ClipboardFiles, u32)>, ShellError> {
         debug_assert!(!arke_core::fs::is_ui_thread());
         fileops::clipboard_files().map_err(ShellError::from)
+    }
+
+    fn clipboard_files_may_come_later(&self) -> bool {
+        fileops::clipboard_files_may_come_later()
     }
 
     fn clipboard_virtual_files(
@@ -2369,7 +2385,7 @@ impl Shell for WinShell {
             .filter(char::is_ascii_alphabetic)
             .ok_or(ShellError::Unsupported)?;
         let drive = u32::from(letter.to_ascii_uppercase()) - u32::from('A');
-        let owner = windows::Win32::Foundation::HWND(owner.map_or(0, WindowRef::raw) as *mut _);
+        let owner = owner_window(owner);
         // SAFETY: shows Windows' modal Format dialog for the drive; owner is Arke's window or null.
         let code = unsafe { SHFormatDrive(owner, drive, SHFMT_ID_DEFAULT, SHFMT_OPT_NONE) };
         format_drive_result(code)
@@ -2579,13 +2595,14 @@ impl Shell for WinShell {
         path: &Path,
         id: &str,
         sort: Option<arke_core::SortSpec>,
+        owner: Option<WindowRef>,
     ) -> Result<bool, ShellError> {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),
             "open_with_type_app must not run on the UI thread"
         );
         note_archive_opened(path);
-        crate::shell_host::open_with_invoke(path, id, sort)
+        crate::shell_host::open_with_invoke(path, id, sort, owner)
     }
 
     fn set_default_app(&self, path: &Path, owner: Option<WindowRef>) -> Result<(), ShellError> {
@@ -2635,7 +2652,12 @@ impl Shell for WinShell {
         Ok(())
     }
 
-    fn run_in(&self, command_line: &str, dir: &Path) -> Result<(), ShellError> {
+    fn run_in(
+        &self,
+        command_line: &str,
+        dir: &Path,
+        owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),
             "run_in must not run on the UI thread"
@@ -2658,7 +2680,7 @@ impl Shell for WinShell {
         if terminal && start_terminal(&args, Some(dir)).is_ok() {
             return Ok(());
         }
-        shell_execute(program, &args, dir)
+        shell_execute(program, &args, dir, owner)
     }
 
     fn run_program(&self, program: &Path, args: &std::ffi::OsStr) -> Result<(), ShellError> {
@@ -2678,16 +2700,22 @@ impl Shell for WinShell {
         program: &Path,
         args: &std::ffi::OsStr,
         dir: &Path,
+        owner: Option<WindowRef>,
     ) -> Result<(), ShellError> {
-        run_command::run(program, args, dir).map_err(ShellError::from)
+        run_command::run(program, args, dir, owner).map_err(ShellError::from)
     }
 
-    fn run_with_files(&self, program: &Path, files: &[PathBuf]) -> Result<(), ShellError> {
+    fn run_with_files(
+        &self,
+        program: &Path,
+        files: &[PathBuf],
+        owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),
             "run_with_files must not run on the UI thread"
         );
-        program_drop::run_with_files(program, files).map_err(ShellError::from)
+        program_drop::run_with_files(program, files, owner).map_err(ShellError::from)
     }
 
     fn write_pipe(&self, pipe: &str, line: &str) -> Result<(), ShellError> {
@@ -4074,8 +4102,8 @@ fn records_as_recent(path: &Path) -> bool {
 /// Hands `files` to their program together (`open_together`) and lists those that went in Recent
 /// items as `open` does. The ones left to open another way: all of them, with nothing started,
 /// when they couldn't go together.
-fn open_group(files: &[PathBuf]) -> &[PathBuf] {
-    let opened = match open_together::open_together(files) {
+fn open_group(files: &[PathBuf], owner: Option<WindowRef>) -> &[PathBuf] {
+    let opened = match open_together::open_together(files, owner) {
         Ok(opened) => opened,
         Err(error) => {
             log::debug!("could not open {} files together: {error:?}", files.len());
@@ -4223,7 +4251,12 @@ fn set_default_app_dialog(
 }
 
 /// Starts `program` in `dir` via ShellExecuteEx, which resolves PATH and app execution aliases.
-fn shell_execute(program: &str, args: &str, dir: &Path) -> Result<(), ShellError> {
+fn shell_execute(
+    program: &str,
+    args: &str,
+    dir: &Path,
+    owner: Option<WindowRef>,
+) -> Result<(), ShellError> {
     let file = wide(program);
     let params = wide(args);
     let directory = wide(dir.as_os_str());
@@ -4231,6 +4264,7 @@ fn shell_execute(program: &str, args: &str, dir: &Path) -> Result<(), ShellError
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
         // No Windows error dialog for a missing program; Arke reports it itself.
         fMask: SEE_MASK_NOASYNC | windows::Win32::UI::Shell::SEE_MASK_FLAG_NO_UI,
+        hwnd: owner_window(owner),
         lpFile: PCWSTR(file.as_ptr()),
         lpParameters: PCWSTR(params.as_ptr()),
         lpDirectory: PCWSTR(directory.as_ptr()),
@@ -5206,6 +5240,11 @@ mod vmware_staging_tests {
         );
         assert_eq!(vmware_staging(&host, temp, ""), None, "no user to go by");
         assert_eq!(vmware_staging(&[], temp, "felix"), None);
+        // Another program's files (#3399): the temp folder itself is never counted.
+        for other in ["shot.png", r"tool\shot.png"] {
+            let listed = [temp.join(other)];
+            assert_eq!(vmware_staging(&listed, temp, "felix"), None, "{other}");
+        }
     }
 
     /// What has come is counted in every batch folder below, and a folder not there yet counts

@@ -1899,6 +1899,10 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "the drives as last read, to see whether one came or went; never drawn",
     ),
     (
+        "workspace/left_drive.rs Ejecting",
+        "the drives Arke is ejecting, whose tabs wait for the end of it; nothing draws from it",
+    ),
+    (
         "quick_access.rs DefaultFolders",
         "set as the places are read and read by the Favorites heading's menu as it opens",
     ),

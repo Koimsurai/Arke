@@ -3369,6 +3369,54 @@ extract.skipped_unsafe_other:
   da: ", sprang %{count} usikre eller ikke-understøttede elementer over"
   el: ", παραλείφθηκαν %{count} μη ασφαλή ή μη υποστηριζόμενα στοιχεία"
   sv: ", hoppade över %{count} osäkra objekt eller objekt utan stöd"
+extract.skipped_nameless_one:
+  en: ", skipped 1 item whose name couldn't be read"
+  zh-TW: "，略過 %{count} 個讀不到名稱的項目"
+  zh-CN: "，跳过 %{count} 个无法读取名称的项目"
+  de: ", 1 Element übersprungen, dessen Name nicht lesbar ist"
+  es: ", 1 elemento omitido porque no se pudo leer su nombre"
+  pt-BR: ", 1 item ignorado porque não foi possível ler o nome"
+  ja: "、名前を読み取れない 1 個の項目をスキップしました"
+  ru: ", пропущен 1 элемент: не удалось прочитать имя"
+  fr: ", 1 élément au nom illisible ignoré"
+  ko: ", 이름을 읽을 수 없는 항목 1개를 건너뛰었습니다"
+  th: ", ข้าม 1 รายการที่อ่านชื่อไม่ได้"
+  vi: ", đã bỏ qua %{count} mục không đọc được tên"
+  it: ", saltato 1 elemento con nome illeggibile"
+  pl: ", pominięto 1 element, którego nazwy nie udało się odczytać"
+  uk: ", пропущено 1 елемент: не вдалося прочитати назву"
+  sk: ", preskočená 1 položka, ktorej názov sa nedal prečítať"
+  cs: ", přeskočena 1 položka, jejíž název nešlo přečíst"
+  pt-PT: ", 1 item ignorado porque não foi possível ler o nome"
+  tr: ", adı okunamayan 1 öğe atlandı"
+  hu: ", 1 olvashatatlan nevű elem kihagyva"
+  da: ", sprang 1 element over, hvis navn ikke kunne læses"
+  el: ", παραλείφθηκε 1 στοιχείο του οποίου το όνομα δεν ήταν δυνατό να διαβαστεί"
+  sv: ", hoppade över 1 objekt vars namn inte gick att läsa"
+extract.skipped_nameless_other:
+  en: ", skipped %{count} items whose names couldn't be read"
+  zh-TW: "，略過 %{count} 個讀不到名稱的項目"
+  zh-CN: "，跳过 %{count} 个无法读取名称的项目"
+  de: ", %{count} Elemente übersprungen, deren Namen nicht lesbar sind"
+  es: ", %{count} elementos omitidos porque no se pudieron leer sus nombres"
+  pt-BR: ", %{count} itens ignorados porque não foi possível ler os nomes"
+  ja: "、名前を読み取れない %{count} 個の項目をスキップしました"
+  ru: ", пропущено элементов, имена которых не удалось прочитать: %{count}"
+  fr: ", %{count} éléments aux noms illisibles ignorés"
+  ko: ", 이름을 읽을 수 없는 항목 %{count}개를 건너뛰었습니다"
+  th: ", ข้าม %{count} รายการที่อ่านชื่อไม่ได้"
+  vi: ", đã bỏ qua %{count} mục không đọc được tên"
+  it: ", saltati %{count} elementi con nomi illeggibili"
+  pl: ", pominięte elementy, których nazw nie udało się odczytać: %{count}"
+  uk: ", пропущено елементів, назви яких не вдалося прочитати: %{count}"
+  sk: ", preskočené položky, ktorých názvy sa nedali prečítať: %{count}"
+  cs: ", přeskočené položky, jejichž názvy nešlo přečíst: %{count}"
+  pt-PT: ", %{count} itens ignorados porque não foi possível ler os nomes"
+  tr: ", adı okunamayan %{count} öğe atlandı"
+  hu: ", %{count} olvashatatlan nevű elem kihagyva"
+  da: ", sprang %{count} elementer over, hvis navne ikke kunne læses"
+  el: ", παραλείφθηκαν %{count} στοιχεία των οποίων τα ονόματα δεν ήταν δυνατό να διαβαστούν"
+  sv: ", hoppade över %{count} objekt vars namn inte gick att läsa"
 # ─── Clipboard and file operations
 clip.failed:
   en: "Couldn't put the files on the clipboard: %{error}"
@@ -4092,6 +4140,30 @@ op.copy:
   da: Kopiering
   el: Αντιγραφή
   sv: Kopiering
+op.make_room:
+  en: Make room in the Recycle Bin
+  zh-TW: 騰出資源回收筒空間
+  zh-CN: 腾出回收站空间
+  de: Platz im Papierkorb schaffen
+  es: Hacer espacio en la Papelera de reciclaje
+  pt-BR: Abrir espaço na Lixeira
+  ja: ごみ箱の空きを作る
+  ru: "Освободить место в корзине"
+  fr: "Libérer de l’espace dans la Corbeille"
+  ko: "휴지통 공간 확보"
+  th: "เพิ่มพื้นที่ว่างในถังรีไซเคิล"
+  vi: Giải phóng chỗ trong Thùng rác
+  it: Libera spazio nel Cestino
+  pl: Zwolnij miejsce w Koszu
+  uk: Звільнити місце в кошику
+  sk: Uvoľniť miesto v Koši
+  cs: Uvolnit místo v Koši
+  pt-PT: Libertar espaço na Reciclagem
+  tr: "Geri Dönüşüm Kutusu'nda yer aç"
+  hu: Hely felszabadítása a Lomtárban
+  da: Frigørelse af plads i Papirkurven
+  el: Απελευθέρωση χώρου στον Κάδο
+  sv: Frigör plats i Papperskorgen
 op.move:
   en: Move
   zh-TW: 移動
@@ -6594,6 +6666,30 @@ ops.state_finishing:
   da: Afslutter…
   el: Ολοκλήρωση…
   sv: Slutför…
+ops.state_making_room:
+  en: "Deleting the oldest items…"
+  zh-TW: "正在刪除最舊的項目…"
+  zh-CN: "正在删除最旧的项目…"
+  de: Die ältesten Elemente werden gelöscht…
+  es: Eliminando los elementos más antiguos…
+  pt-BR: Excluindo os itens mais antigos…
+  ja: 最も古い項目を削除しています…
+  ru: "Удаление самых старых элементов…"
+  fr: "Suppression des éléments les plus anciens…"
+  ko: "가장 오래된 항목을 삭제하는 중…"
+  th: "กำลังลบรายการที่เก่าที่สุด…"
+  vi: Đang xóa các mục cũ nhất…
+  it: Eliminazione degli elementi più vecchi…
+  pl: Usuwanie najstarszych elementów…
+  uk: Видалення найстаріших елементів…
+  sk: Odstraňujú sa najstaršie položky…
+  cs: Odstraňují se nejstarší položky…
+  pt-PT: A eliminar os itens mais antigos…
+  tr: En eski öğeler siliniyor…
+  hu: A legrégebbi elemek törlése…
+  da: Sletter de ældste elementer…
+  el: Διαγραφή των παλαιότερων στοιχείων…
+  sv: Tar bort de äldsta objekten…
 ops.state_verifying:
   en: "Verifying…"
   zh-TW: "正在驗證…"

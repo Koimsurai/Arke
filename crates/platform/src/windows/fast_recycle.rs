@@ -58,8 +58,9 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::windows::bin_evict::{Evicted, Evictor, delete_for_good};
-use crate::windows::bin_usage::{Stamp, Usage, tracker};
+use crate::types::OpOutcome;
+use crate::windows::bin_evict::{End, Evicted, Evictor, Fate, delete_for_good};
+use crate::windows::bin_usage::{Claim, Stamp, Usage, tracker};
 use crate::windows::elevation::{trusted_owner, user_sid};
 
 /// How long a delete waits for its drive's bin to be counted the first time
@@ -248,8 +249,8 @@ impl Outcome {
 /// (#379). It is only asked while this version of Windows hasn't been seen counting an item moved
 /// to a bin ([`Counted`]). The bytes in the bin are then kept up to date locally.
 ///
-/// When the bin is full, the item goes in first and older items are then deleted for good until
-/// it fits, oldest first and never items of this batch, as Windows does ([`crate::windows::bin_evict`]).
+/// When the bin is full, the items go in first and older ones are then deleted for good until they
+/// fit, oldest first and never items of this batch, as Windows does ([`crate::windows::bin_evict`]).
 ///
 /// What is left per item is creating its `$I` record and the rename; real-time antivirus sets
 /// their cost (0.2 ms each with Defender, about 2 ms with another product, measured). Items go
@@ -356,8 +357,7 @@ struct Drive {
     _hold: fs::File,
     /// The bin's maximum size, MB.
     max_mb: u32,
-    /// Bytes in the bin: what its records held at the start, plus what this batch added, minus
-    /// what it deleted to make room.
+    /// Bytes in the bin: what its records held at the start, plus what this batch added.
     used: u64,
     /// Items Windows counted at the start, while this version of Windows hasn't been seen
     /// counting an item moved to a bin ([`Counted`]).
@@ -376,8 +376,6 @@ struct Drive {
     /// Whether `used` was checked against the bin's folder ([`Self::check_used`]): `None` not
     /// yet, `Some(false)` it couldn't be, and no room is made.
     used_checked: Option<bool>,
-    /// What that deleted, logged once at the end.
-    evicted: Evicted,
 }
 
 impl Batch {
@@ -576,18 +574,16 @@ impl Batch {
         }
     }
 
-    /// Tells Explorer windows and the desktop icon what changed. Call once, after the last item.
-    pub(crate) fn finish(self) {
+    /// Tells Explorer windows and the desktop icon what changed, and leaves making room in the
+    /// bins the batch took over their maximum to be done apart ([`Drive::make_room`]). Call once,
+    /// after the last item.
+    pub(crate) fn finish(mut self) {
         if self.cloud > 0 {
             log::info!(
                 "fast recycle: {} items of a sync client left to Windows, which deletes them \
                  without downloading",
                 self.cloud
             );
-        }
-        let now = now_filetime();
-        for drive in self.drives.values().flatten() {
-            drive.evicted.log(&drive.bin, now);
         }
         if self.steps.items > 0 {
             let line = self.steps.line();
@@ -608,6 +604,15 @@ impl Batch {
             .map(|d| d.bin.as_path())
             .collect();
         notify(&self.moved, &bins);
+        let progress = self.progress.take().unwrap_or_default();
+        if progress.cancel.load(Ordering::Relaxed) {
+            return;
+        }
+        for mut drive in std::mem::take(&mut self.drives).into_values().flatten() {
+            if let Some(claim) = drive.claim_room() {
+                progress.leave(Box::new(move |progress| drive.make_room(claim, progress)));
+            }
+        }
     }
 }
 
@@ -694,7 +699,6 @@ impl Drive {
             engine_bytes: 0,
             evictor: None,
             used_checked: None,
-            evicted: Evicted::default(),
         })
     }
 
@@ -734,14 +738,14 @@ impl Drive {
         if self.used_checked != Some(true) {
             return false;
         }
-        let bin = &self.bin;
+        let (bin, mine) = (&self.bin, &self.mine);
         self.evictor
-            .get_or_insert_with(|| Evictor::new(tracker().candidates(bin)))
-            .can_free(need, &self.mine)
+            .get_or_insert_with(|| Evictor::new(tracker().candidates(bin), mine))
+            .can_free(need)
     }
 
-    /// The item [`place`] moved here (`size` bytes) is in the bin: counted, and if that took the
-    /// bin over its maximum, older items are deleted for good until it fits.
+    /// The item [`place`] moved here (`size` bytes) is in the bin: counted. If that took the bin
+    /// over its maximum, room is made once the batch is over ([`Self::make_room`]).
     fn add(&mut self, placed: &Placed, size: u64) {
         let name = placed
             .info
@@ -756,18 +760,72 @@ impl Drive {
         self.used = self.used.saturating_add(size);
         self.mine_bytes = self.mine_bytes.saturating_add(size);
         self.mine.insert(name);
-        let need = self.used.saturating_sub(max_bytes(self.max_mb));
-        // Room is made only from a total checked against the bin's folder (#1163).
-        if need == 0 || self.used_checked != Some(true) {
-            return;
+    }
+
+    /// How many bytes the bin is over its maximum now.
+    fn over(&self) -> u64 {
+        let total = tracker().total(&self.bin);
+        total.map_or(0, |total| total.saturating_sub(max_bytes(self.max_mb)))
+    }
+
+    /// The batch is over: what it is to make room with, if it took the bin over its maximum.
+    /// `None` also while another delete is at it in this bin, which makes this one's room too.
+    fn claim_room(&mut self) -> Option<Claim> {
+        // The watcher looks at the items from now on: one of them put back is room too.
+        tracker().settled(&self.bin, &std::mem::take(&mut self.writing));
+        // Made only once the bin was full, from a total checked against its folder (#1163).
+        if self.evictor.is_none() || self.over() == 0 {
+            return None;
         }
-        let bin = &self.bin;
-        let evicted = self
-            .evictor
-            .get_or_insert_with(|| Evictor::new(tracker().candidates(bin)))
-            .evict(need, &self.mine, |c| delete_for_good(bin, c));
-        self.used = self.used.saturating_sub(evicted.bytes);
-        self.evicted.absorb(evicted);
+        let claim = tracker().claim(&self.bin);
+        if claim.is_none() {
+            log::info!(
+                "recycle bin {}: another delete is making room",
+                self.bin.display()
+            );
+        }
+        claim
+    }
+
+    /// Deletes older items for good until the bin is within its maximum. An old folder of many
+    /// files takes minutes, so the delete this makes room for doesn't wait for it (#3535).
+    fn make_room(
+        mut self,
+        claim: Claim,
+        progress: &std::sync::Arc<crate::types::OpProgress>,
+    ) -> OpOutcome {
+        let Some(mut evictor) = self.evictor.take() else {
+            return OpOutcome::Done;
+        };
+        let started = std::time::Instant::now();
+        let mut evicted = Evicted::default();
+        let mut claim = Some(claim);
+        while let Some(at_it) = claim.take() {
+            evicted.absorb(evictor.evict(
+                || self.over(),
+                |c| {
+                    let fate = delete_for_good(&self.bin, c, progress);
+                    if fate == Fate::Deleted {
+                        progress.done.fetch_add(1, Ordering::Relaxed);
+                    }
+                    fate
+                },
+            ));
+            drop(at_it);
+            // Again when another delete found this one at it, just as it ended.
+            if evicted.end == End::Fits && self.over() > 0 {
+                claim = tracker().claim(&self.bin);
+            }
+        }
+        evicted.log(&self.bin, now_filetime(), started.elapsed());
+        if !evicted.items.is_empty() {
+            notify_bins(&[self.bin.as_path()]);
+        }
+        if evicted.end == End::Stopped {
+            OpOutcome::Cancelled
+        } else {
+            OpOutcome::Done
+        }
     }
 }
 

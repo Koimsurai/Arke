@@ -38,12 +38,12 @@ GPU-gerendert, in Rust geschrieben, eine kleine exe.</p>
 
 Nicht sicher, welche Version? Die meisten PCs sind x64. Erforderlich ist Windows 10 Version 1809, Windows Server 2019 oder neuer.
 
-[Alle Releases](https://github.com/Koimsurai/Arke/releases) · [Scoop](#installation) · [Linux-Vorschau](#linux-vorschau)
+[Alle Releases](https://github.com/Koimsurai/Arke/releases) · [winget](#installation) · [Scoop](#installation) · [Linux-Vorschau](#linux-vorschau)
 
 </div>
 
 > [!IMPORTANT]
-> Arke wird nur hier auf [GitHub Releases](https://github.com/Koimsurai/Arke/releases) und über den [Scoop-Bucket](https://github.com/Koimsurai/scoop-bucket) veröffentlicht, mit einem Spiegel auf [SourceForge](https://sourceforge.net/projects/arke/). [arke.page](https://arke.page/de) ist die offizielle Website, und ihre Download-Schaltflächen führen zu denselben GitHub-Releases. Andere Websites werden nicht von mir betrieben, und ihre Dateien stimmen nicht mit den offiziellen Releases überein; `arke-explorer.com` und `github.com/arke-file-explorer` [verbreiten Schadsoftware](https://github.com/Koimsurai/Arke/issues/1034). Zu jedem Release gibt es SHA-256-Prüfsummen zum Abgleichen, und Arke verlangt beim ersten Start nie Administratorrechte.
+> Arke wird nur hier auf [GitHub Releases](https://github.com/Koimsurai/Arke/releases), über winget (`Koimsurai.Arke`) und über den [Scoop-Bucket](https://github.com/Koimsurai/scoop-bucket) veröffentlicht, mit einem Spiegel auf [SourceForge](https://sourceforge.net/projects/arke/). [arke.page](https://arke.page/de) ist die offizielle Website, und ihre Download-Schaltflächen führen zu denselben GitHub-Releases. Andere Websites werden nicht von mir betrieben, und ihre Dateien stimmen nicht mit den offiziellen Releases überein; `arke-explorer.com` und `github.com/arke-file-explorer` [verbreiten Schadsoftware](https://github.com/Koimsurai/Arke/issues/1034). Zu jedem Release gibt es SHA-256-Prüfsummen zum Abgleichen, und Arke verlangt beim ersten Start nie Administratorrechte.
 
 <table align="center">
   <tr>
@@ -159,6 +159,12 @@ Beide Downloads sind dasselbe Arke, mit denselben Funktionen und Updates:
 - **Portabel**: eine einzelne exe, die aus jedem Ordner läuft. Einstellungen › Info und Updates ›
   **Arke von diesem PC entfernen** entfernt sie.
 
+Mit winget, das denselben Installer ausführt (danach aktualisiert sich Arke selbst):
+
+```bash
+winget install Koimsurai.Arke
+```
+
 Mit [Scoop](https://scoop.sh), das es danach auch aktuell hält:
 
 ```bash
@@ -173,7 +179,7 @@ codesigniert, daher fragt SmartScreen beim ersten Mal möglicherweise nach einer
 
 ### Linux-Vorschau
 
-Arke läuft auch unter Linux, vorerst als Vorschau, die mit den Release Candidates erscheint: X11 und
+Arke läuft auch unter Linux. Das ist noch eine Vorschau, sie erscheint mit jeder Version: X11 und
 Wayland, x86_64 und ARM64. Dieser Befehl installiert es ohne root in Ihrem Home-Verzeichnis:
 
 ```bash

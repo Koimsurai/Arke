@@ -439,6 +439,7 @@ impl Explorer {
             }
             menu.pin_rows = super::submenus::PinRows::new(plan);
             menu.pin_verbs.clone_from(&settings.menu_pin_verbs);
+            menu.pin_names = super::pin_names::PinNames::of(settings);
         }
         // The items of "More options" in the main menu, asked for as the menu opens whatever the
         // prefetch setting says: there is no submenu to open them from. Empty rows hold their

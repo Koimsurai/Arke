@@ -865,7 +865,7 @@ pub fn drive_dialog(owner: Option<WindowRef>, map: bool) -> Result<bool, NetErro
     if !mpr() {
         return Err(no_mpr());
     }
-    let owner = owner.map_or_else(HWND::default, |h| HWND(h.raw() as *mut _));
+    let owner = super::owner_window(owner);
     let result = if map {
         // SAFETY: owner is the Arke window or null; the call returns once the dialog closes.
         unsafe { WNetConnectionDialog(owner, RESOURCETYPE_DISK.0) }

@@ -61,6 +61,7 @@ mod lazy;
 mod new_types;
 mod open_with;
 mod parts;
+mod pin_names;
 mod put_in;
 mod recall;
 mod render;
@@ -87,7 +88,7 @@ pub(crate) use warmed::learn_warmed_menu;
 use render::footer_start;
 pub(crate) use render::{
     access_key_text, access_text, action_label, action_name, action_room, icon_row_holds, pin_look,
-    submenu_chevron, widest,
+    row_label, submenu_chevron, widest,
 };
 pub(crate) use sample::sample as menu_sample;
 pub(crate) use sample::{
@@ -895,6 +896,8 @@ pub(crate) struct ContextMenu {
     pinned_keys: Vec<String>,
     /// Which of two commands of one name each pin is on (`Settings::menu_pin_verbs`).
     pin_verbs: std::collections::BTreeMap<String, String>,
+    /// What else the pinned commands are called (`pin_names.rs`).
+    pin_names: pin_names::PinNames,
     /// Expanded for the first time: a strip at the top says the items can be pinned, and the
     /// first pin flashes.
     pin_tip: bool,
@@ -1107,6 +1110,7 @@ impl ContextMenu {
             loading_rows: 1,
             pinned_keys: Vec::new(),
             pin_verbs: std::collections::BTreeMap::new(),
+            pin_names: pin_names::PinNames::default(),
             pin_tip: false,
             pin_flash: false,
             pin_hint: false,

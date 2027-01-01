@@ -867,7 +867,18 @@ pub struct OpProgress {
     pub log: crate::op_summary::OpLog,
     /// When [`Self::request_cancel`] was first called: the log says how long stopping took.
     cancelled_at: std::sync::OnceLock<std::time::Instant>,
+    /// The operation this is a part of ([`Self::part_of`]).
+    whole: Option<Arc<Self>>,
+    /// Who runs what the operation leaves to do ([`Self::hand_afterwork_to`]).
+    afterwork: std::sync::OnceLock<TakeAfterwork>,
 }
+
+/// What an operation leaves to do once it is over, which nobody has to wait for: making room in a
+/// full Recycle Bin (#3535). It runs on a background thread with a progress of its own, and says
+/// whether that was cancelled.
+pub type Afterwork = Box<dyn FnOnce(&Arc<OpProgress>) -> OpOutcome + Send>;
+
+type TakeAfterwork = Box<dyn Fn(Afterwork) + Send + Sync>;
 
 /// What the progress bar shows, read at one moment: how much of how much is done, and in which
 /// unit. The one place that turns the counters into a fraction.
@@ -899,6 +910,40 @@ impl Work {
 }
 
 impl OpProgress {
+    /// The progress of a part of `whole` whose items aren't the operation's own: it counts for
+    /// itself, and pausing or cancelling `whole` reaches it ([`Self::goes_on`]).
+    pub fn part_of(whole: &Arc<Self>) -> Self {
+        Self {
+            whole: Some(Arc::clone(whole)),
+            ..Self::default()
+        }
+    }
+
+    /// Waits while the operation, or the one it is a part of, is paused; `false` once either is
+    /// cancelled. Background thread.
+    pub fn goes_on(&self) -> bool {
+        self.wait_if_paused();
+        !self.cancel.load(std::sync::atomic::Ordering::Relaxed)
+            && self.whole.as_ref().is_none_or(|whole| whole.goes_on())
+    }
+
+    /// What the operation leaves to do is given to `take`, which has it run apart from it. Said
+    /// before the operation starts.
+    pub fn hand_afterwork_to(&self, take: impl Fn(Afterwork) + Send + Sync + 'static) {
+        let _ = self.afterwork.set(Box::new(take));
+    }
+
+    /// Leaves `work` to whoever takes it, or runs it here, as a part of the operation, when nobody
+    /// does (in the process that runs it as administrator).
+    pub fn leave(self: &Arc<Self>, work: Afterwork) {
+        match self.afterwork.get() {
+            Some(take) => take(work),
+            None => {
+                work(&Arc::new(Self::part_of(self)));
+            }
+        }
+    }
+
     /// What the bar shows now; the one way to read the work counters.
     pub fn work(&self) -> Work {
         use std::sync::atomic::Ordering;
@@ -1408,6 +1453,57 @@ mod tests {
         assert!(progress.work().in_bytes);
         progress.reset_work();
         assert_eq!(progress.work(), Work::default());
+    }
+
+    /// A part counts for itself, waits while the operation is paused, and ends with it.
+    #[test]
+    fn a_part_is_paused_and_cancelled_with_the_operation() {
+        let whole = Arc::new(OpProgress::default());
+        let part = OpProgress::part_of(&whole);
+        assert!(part.goes_on());
+        part.add_work_done(3);
+        assert_eq!(whole.work(), Work::default());
+        whole.pause.set(true);
+        std::thread::scope(|scope| {
+            let waiting = scope.spawn(|| part.goes_on());
+            whole.request_cancel();
+            assert!(!waiting.join().unwrap(), "cancelled while it waited");
+        });
+        assert!(!part.goes_on());
+    }
+
+    /// What an operation leaves to do goes to whoever takes it, and isn't dropped without one.
+    #[test]
+    fn afterwork_runs_apart_or_else_at_once() {
+        use std::sync::atomic::Ordering;
+        let ran = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let work = || -> Afterwork {
+            let ran = Arc::clone(&ran);
+            Box::new(move |progress| {
+                ran.fetch_add(1, Ordering::Relaxed);
+                progress.done.fetch_add(1, Ordering::Relaxed);
+                if progress.goes_on() {
+                    OpOutcome::Done
+                } else {
+                    OpOutcome::Cancelled
+                }
+            })
+        };
+        let alone = Arc::new(OpProgress::default());
+        alone.leave(work());
+        assert_eq!(ran.load(Ordering::Relaxed), 1, "at once");
+        assert_eq!(alone.done.load(Ordering::Relaxed), 0, "not its own items");
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        let handed = Arc::new(OpProgress::default());
+        let tx = parking_lot::Mutex::new(tx);
+        handed.hand_afterwork_to(move |work| tx.lock().send(work).unwrap());
+        handed.leave(work());
+        assert_eq!(ran.load(Ordering::Relaxed), 1, "up to who took it");
+        handed.request_cancel();
+        let other = Arc::new(OpProgress::default());
+        assert_eq!(rx.try_recv().unwrap()(&other), OpOutcome::Done);
+        assert_eq!(other.done.load(Ordering::Relaxed), 1);
     }
 
     /// A total found as the work goes only grows, and the fraction never passes 1, also while a

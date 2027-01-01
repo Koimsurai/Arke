@@ -123,6 +123,7 @@ api! {
         = "archive_read_has_encrypted_entries";
     entry_pathname_w: fn(*mut RawEntry) -> *const u16 = "archive_entry_pathname_w";
     entry_pathname: fn(*mut RawEntry) -> *const c_char = "archive_entry_pathname";
+    entry_pathname_utf8: fn(*mut RawEntry) -> *const c_char = "archive_entry_pathname_utf8";
     entry_size: fn(*mut RawEntry) -> i64 = "archive_entry_size";
     entry_filetype: fn(*mut RawEntry) -> u16 = "archive_entry_filetype";
     entry_hardlink: fn(*mut RawEntry) -> *const c_char = "archive_entry_hardlink";
@@ -224,7 +225,7 @@ enum EntryType {
 
 /// One entry's header, copied out before the next `next_header` invalidates it.
 struct Header {
-    /// UTF-8 when libarchive had a Unicode name, otherwise its ANSI bytes.
+    /// UTF-8 when libarchive had a Unicode name, otherwise its ANSI bytes; empty when it gives none.
     name: Vec<u8>,
     size: u64,
     kind: EntryType,
@@ -413,7 +414,13 @@ impl<'a> Reader<'a> {
             // No Unicode form: libarchive's bytes are in the ANSI code page, which
             // safe_relative_path decodes with the legacy decoder.
             // SAFETY: as above.
-            let narrow = unsafe { (api.entry_pathname)(entry) };
+            let mut narrow = unsafe { (api.entry_pathname)(entry) };
+            if narrow.is_null() {
+                // The libarchive of Windows 10 (3.5) turns a RAR5's UTF-8 name into neither of
+                // them unless it is plain ASCII, and has it as it is in the archive (#3515).
+                // SAFETY: as above.
+                narrow = unsafe { (api.entry_pathname_utf8)(entry) };
+            }
             if narrow.is_null() {
                 Vec::new()
             } else {
@@ -654,6 +661,15 @@ pub(super) fn extract(
                         tick: &tick,
                     });
                 }
+                continue;
+            }
+            Place::Unsafe if header.name.is_empty() => {
+                log::warn!(
+                    "{}: no name for entry {index} ({:?})",
+                    kind.label(),
+                    header.kind
+                );
+                summary.skipped_nameless += 1;
                 continue;
             }
             Place::Unsafe => {

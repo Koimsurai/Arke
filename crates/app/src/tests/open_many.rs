@@ -234,3 +234,35 @@ fn one_file_still_opens_on_its_own(cx: &mut TestAppContext) {
     assert_eq!(shell.opened.lock().len(), 1);
     assert!(shell.opened_batches.lock().is_empty());
 }
+
+/// #3453: what a pane opens or starts is handed over with the window the pane is in, which
+/// decides the screen the program opens on. Without it, that was always the main one.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn what_is_opened_is_opened_from_this_window(cx: &mut TestAppContext) {
+    let (fs, shell) = three_videos();
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\v");
+    wait_until(cx, &view, "load", loaded(r"C:\v"));
+    let window = Some(WindowRef::from_raw(7));
+    view.update(cx, |v, _| v.owner = window);
+    let mut started = 0;
+    let mut from_here = |cx: &mut VisualTestContext, what: &str| {
+        started += 1;
+        wait_shell_in(cx, what, || shell.started_from.lock().len() == started);
+        assert_eq!(shell.started_from.lock().last(), Some(&window), "{what}");
+    };
+
+    cx.simulate_keystrokes("down enter");
+    from_here(cx, "one file");
+    select_three(&view, cx);
+    cx.simulate_keystrokes("enter");
+    from_here(cx, "several files");
+    cx.dispatch_action(FocusPathBar);
+    cx.simulate_input("code .");
+    cx.simulate_keystrokes("enter");
+    from_here(cx, "a command typed in the path bar");
+    view.update(cx, |v, cx| {
+        v.run_with_dropped(r"C:\t\p.exe".into(), vec![r"C:\v\a.mp4".into()], cx);
+    });
+    from_here(cx, "a program files are dropped on");
+}

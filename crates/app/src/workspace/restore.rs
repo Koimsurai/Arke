@@ -453,12 +453,7 @@ impl Workspace {
     }
 }
 
-/// Whether another Arke window is open besides this one. Menus open in windows of their own
-/// (`popup.rs`), so not every window counts.
+/// Whether another Arke window is open besides this one.
 fn other_explorer_windows(cx: &App) -> bool {
-    cx.windows()
-        .iter()
-        .filter(|w| w.downcast::<Workspace>().is_some())
-        .count()
-        > 1
+    crate::app_windows::explorer_windows(cx).nth(1).is_some()
 }

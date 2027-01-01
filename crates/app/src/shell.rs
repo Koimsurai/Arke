@@ -19,6 +19,7 @@ use arke_core::pdf_text::TextPiece;
 pub(crate) use crate::platform::menu_handler;
 pub(crate) use menu_handler::{
     COMMAND_OWNER, HandlerKind, MenuHandler, SEND_TO, VERB_OWNER, item_kind_known, kind_matches,
+    own_verb,
 };
 
 // What platform calls fail with (`platform/error.rs`); [`ShellError`] has the text for it.
@@ -1374,7 +1375,14 @@ pub(crate) trait Shell: Send + Sync + 'static {
     /// Opens a file with its default program. Background thread (runs shell extensions and other third-party code).
     /// `sort` is the order of the folder view it is opened from: viewers that step through the folder (Photos'
     /// previous and next) follow it, as when opened from File Explorer. `None` outside a folder view.
-    fn open(&self, path: &Path, sort: Option<arke_core::SortSpec>) -> Result<(), ShellError>;
+    /// `owner` is the window it is opened from: the program starts on the same screen (#3453), and what Windows has
+    /// to say about it is shown over that window. The same goes for the other calls here that start a program.
+    fn open(
+        &self,
+        path: &Path,
+        sort: Option<arke_core::SortSpec>,
+        owner: Option<WindowRef>,
+    ) -> Result<(), ShellError>;
     /// Opens several files with their default programs, handing the files that share a program to
     /// it in one call, as File Explorer does for Enter on a selection (#747): a player gets them
     /// as one playlist in one window instead of one window each. Returns the files that failed,
@@ -1383,10 +1391,11 @@ pub(crate) trait Shell: Send + Sync + 'static {
         &self,
         paths: &[PathBuf],
         sort: Option<arke_core::SortSpec>,
+        owner: Option<WindowRef>,
     ) -> Vec<(PathBuf, ShellError)> {
         paths
             .iter()
-            .filter_map(|path| Some((path.clone(), self.open(path, sort).err()?)))
+            .filter_map(|path| Some((path.clone(), self.open(path, sort, owner).err()?)))
             .collect()
     }
     /// Whether the system opens `path`, a file, with this Arke: its type's default program is
@@ -1657,6 +1666,12 @@ pub(crate) trait Shell: Send + Sync + 'static {
     fn set_clipboard_files(&self, files: &ClipboardFiles) -> Result<u32, ShellError>;
     /// Reads files from the clipboard with the sequence number at read time; `None` if there are no files. Background thread.
     fn clipboard_files(&self) -> Result<Option<(ClipboardFiles, u32)>, ShellError>;
+    /// Whether the files the clipboard lists may only be brought over once they are pasted, as a
+    /// virtual machine's are: then a file listed that is there may be the one of an earlier copy
+    /// (#3399). Checks formats only.
+    fn clipboard_files_may_come_later(&self) -> bool {
+        false
+    }
     /// Reads virtual files from the clipboard (Remote Desktop, Outlook attachments, files in a zip
     /// folder), which have no `CF_HDROP` list on disk (#221); `None` if there are none. The
     /// thread must be set up for it (`platform::sys::clipboard_thread`) for as long as the result
@@ -2305,8 +2320,9 @@ pub(crate) trait Shell: Send + Sync + 'static {
         path: &Path,
         id: &str,
         sort: Option<arke_core::SortSpec>,
+        owner: Option<WindowRef>,
     ) -> Result<bool, ShellError> {
-        let _ = (path, id, sort);
+        let _ = (path, id, sort, owner);
         Err(ShellError::Unsupported)
     }
     /// Windows' "How do you want to open .xxx files from now on?" chooser, as File Explorer's
@@ -2327,8 +2343,13 @@ pub(crate) trait Shell: Send + Sync + 'static {
     }
     /// Runs a command line in `dir` (typing `cmd`, `powershell`, `bash`, `wt`, `code .` in the path bar, like Explorer's
     /// address bar). The first word is the program (resolved via PATH and App Paths), the rest are arguments. Background thread.
-    fn run_in(&self, command_line: &str, dir: &Path) -> Result<(), ShellError> {
-        let _ = (command_line, dir);
+    fn run_in(
+        &self,
+        command_line: &str,
+        dir: &Path,
+        owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
+        let _ = (command_line, dir, owner);
         Err(ShellError::Unsupported)
     }
     /// Starts `program` with `args` as its command line, as is (`external.rs` quotes the paths in
@@ -2345,15 +2366,21 @@ pub(crate) trait Shell: Send + Sync + 'static {
         program: &Path,
         args: &std::ffi::OsStr,
         dir: &Path,
+        owner: Option<WindowRef>,
     ) -> Result<(), ShellError> {
-        let _ = (program, args, dir);
+        let _ = (program, args, dir, owner);
         Err(ShellError::Unsupported)
     }
     /// Starts `program` (a program, a batch script or a shortcut to one) with `files` as its
     /// arguments, as File Explorer does for files dropped on it (#458). Returns once it has
     /// started. Background thread.
-    fn run_with_files(&self, program: &Path, files: &[PathBuf]) -> Result<(), ShellError> {
-        let _ = (program, files);
+    fn run_with_files(
+        &self,
+        program: &Path,
+        files: &[PathBuf],
+        owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
+        let _ = (program, files, owner);
         Err(ShellError::Unsupported)
     }
     /// Writes one line to the named pipe `pipe` (`\\.\pipe\...`) and closes it, for the external

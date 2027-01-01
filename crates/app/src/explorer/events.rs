@@ -975,7 +975,7 @@ impl Explorer {
         let lnk = path.join("target.lnk");
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
-        let token = self.retry_token;
+        let (token, owner) = (self.retry_token, self.owner);
         spawn_thread("folder-shortcut", move || {
             if let Some((target, _)) = shell.shortcut_target(&lnk) {
                 let _ = tx.send(AppEvent::ShortcutTarget {
@@ -983,7 +983,7 @@ impl Explorer {
                     target,
                     token,
                 });
-            } else if let Err(error) = shell.open(&lnk, None) {
+            } else if let Err(error) = shell.open(&lnk, None, owner) {
                 let _ = tx.send(AppEvent::OpenFailed { path: lnk, error });
             }
         });

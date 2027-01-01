@@ -746,6 +746,8 @@ pub struct ExtractSummary {
     pub skipped_existing: u64,
     /// Skipped as unsafe path or unsupported type (links etc.).
     pub skipped_unsafe: u64,
+    /// Skipped because their names couldn't be read.
+    pub skipped_nameless: u64,
     /// Stopped by `cancel`; files extracted before that are kept.
     pub cancelled: bool,
 }
@@ -753,7 +755,7 @@ pub struct ExtractSummary {
 impl ExtractSummary {
     /// How many entries of the archive this is about.
     const fn met(&self) -> u64 {
-        self.files + self.dirs + self.skipped_existing + self.skipped_unsafe
+        self.files + self.dirs + self.skipped_existing + self.skipped_unsafe + self.skipped_nameless
     }
 }
 

@@ -59,13 +59,14 @@ pub fn site_of(path: &Path) -> Site {
 }
 
 /// `path` in the one spelling of its kind, for comparing it: `Path::join` adds the system's
-/// separator to a URL. Paths on the disk come back unchanged, but for the `\` one on a drive may
-/// miss ([`rooted`](crate::path::rooted)).
+/// separator to a URL. One on the disk comes back as Windows writes it: with `\` for `/`, and with
+/// the one after its drive. Every path from outside (another program, the command line, what was
+/// saved) goes through here before it is used.
 pub fn canonical(path: PathBuf) -> PathBuf {
     match site_of(&path) {
         Site::Server(url) => url.to_path(),
         Site::Archive(place) => place.to_path(),
-        Site::Disk => crate::path::rooted(path),
+        Site::Disk => crate::path::rooted(crate::path::backslashed(path)),
         Site::Unknown => path,
     }
 }
@@ -143,8 +144,32 @@ mod tests {
             ("F:agent", r"F:\agent"),
             (r"f:agent\sub", r"f:\agent\sub"),
             (r"F:\agent", r"F:\agent"),
-            ("F:/agent", "F:/agent"),
+            ("F:/agent", r"F:\agent"),
             (r"\\?\F:\agent", r"\\?\F:\agent"),
+        ] {
+            assert_eq!(
+                canonical(PathBuf::from(given)).to_str(),
+                Some(place),
+                "{given}"
+            );
+        }
+    }
+
+    /// #3485: the shell and the file operations refuse a path with `/` in it, which other programs
+    /// write. Elsewhere than on a disk `/` is the separator.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn a_path_on_the_disk_is_written_with_backslashes() {
+        for (given, place) in [
+            ("D:/a b/c.txt", r"D:\a b\c.txt"),
+            (r"D:\a/b\c", r"D:\a\b\c"),
+            ("D:/", r"D:\"),
+            ("D:a/b", r"D:\a\b"),
+            ("//nas/share/a", r"\\nas\share\a"),
+            ("sub/a", r"sub\a"),
+            (r"\\?\D:\a/b", r"\\?\D:\a\b"),
+            ("sftp://u@h/a/b", "sftp://u@h/a/b"),
+            ("archive://C:/a/p.zip!/b", "archive://C:/a/p.zip!/b"),
         ] {
             assert_eq!(
                 canonical(PathBuf::from(given)).to_str(),

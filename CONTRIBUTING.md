@@ -178,7 +178,15 @@ git push origin v0.2.0         # the release workflow tests, builds and publishe
 
 The release workflow fails if the tag isn't the version xtask would publish (the `Cargo.toml`
 version for stable, the next version plus `-rc.N` for an RC). Tests and the build run with a
-read-only token; only the final job, which uploads what was built, can write to the repo.
+read-only token; only the publish jobs, which upload what was built, can write to the repo. The
+Windows files are published first and never wait for Linux, whose files are added to the release
+once their install tests pass ([what to do when they don't](packaging/linux/README.md#releases)).
+
+After a stable release, the `winget` workflow opens the pull request with the new version at
+[winget-pkgs](https://github.com/microsoft/winget-pkgs), from the maintainer's fork. It needs a
+classic token with only `public_repo` as the secret `WINGET_TOKEN` of the environment `winget`. When
+it fails (the token has expired, for one), the run says why; run it again by hand for the tag, with
+"Only show what would be sent" off. For a version winget already has, that only checks the token.
 
 `cargo xtask build <nightly|rc|stable>` packages locally into `dist/` (`arke-<version>.exe` for
 x64 and `arke-<version>-arm64.exe`, each with a `.sha256` used by the updater, release notes and

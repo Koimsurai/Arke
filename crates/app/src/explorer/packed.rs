@@ -28,18 +28,19 @@ impl Explorer {
     /// Opens the files `paths`, which are in archives, with their programs. Arke goes into the
     /// archives among them as it does outside of one (`enter.rs`).
     pub(super) fn open_packed(&self, paths: Vec<PathBuf>, cx: &mut App) {
+        let owner = self.owner;
         self.with_copies(
             paths,
             true,
-            |shell, copies| {
+            move |shell, copies| {
                 // As for any file: what opens with Arke itself isn't handed over (#913).
                 if copies.iter().any(|copy| shell.opens_with_arke(copy)) {
                     return Err(ShellError::OpensWithArke);
                 }
                 match copies {
-                    [copy] => shell.open(copy, None),
+                    [copy] => shell.open(copy, None, owner),
                     copies => {
-                        let failed = shell.open_many(copies, None).into_iter().next();
+                        let failed = shell.open_many(copies, None, owner).into_iter().next();
                         failed.map_or(Ok(()), |(_, error)| Err(error))
                     }
                 }

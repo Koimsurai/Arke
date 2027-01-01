@@ -296,8 +296,8 @@ jobs:
           tool: zizmor
       - name: zizmor
         run: zizmor .github/workflows/
-      - name: issue script tests
-        run: node --test .github/comment-guard.test.mjs .github/close-stale.test.mjs .github/top-requests.test.mjs
+      - name: script tests
+        run: node --test .github/comment-guard.test.mjs .github/close-stale.test.mjs .github/top-requests.test.mjs .github/winget.test.mjs
 
   # Dependabot's grouped update titles run past the 72-character limit.
   commits:

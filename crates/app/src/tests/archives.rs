@@ -1543,15 +1543,15 @@ fn the_system_is_never_told_a_place_in_an_archive() {
             paths: items.to_vec(),
             cut: false,
         };
-        refused("open", system.open(item, None));
+        refused("open", system.open(item, None, None));
         refused("clipboard", system.set_clipboard_files(&files).map(drop));
         refused("share", system.share(items.to_vec(), "", None));
         refused("reveal", system.reveal_in_explorer(item, true));
         refused("terminal", system.open_terminal(folder));
-        refused("command", system.run_in("dir", folder));
+        refused("command", system.run_in("dir", folder, None));
         refused("menu", system.shell_menu(&items, false, false).map(drop));
-        refused("run", system.run_with_files(&on_disk[0], &items));
-        refused("run in it", system.run_with_files(item, &on_disk));
+        refused("run", system.run_with_files(&on_disk[0], &items, None));
+        refused("run in it", system.run_with_files(item, &on_disk, None));
         refused("choose", system.choose_app(item, None));
         refused("default", system.set_default_app(item, None));
         refused("sheet", system.show_properties(&items, None));
@@ -1565,7 +1565,7 @@ fn the_system_is_never_told_a_place_in_an_archive() {
             "restore",
             system.recycle_restore_to(&[], folder, None).map(drop),
         );
-        let failed = system.open_many(&items, None);
+        let failed = system.open_many(&items, None, None);
         assert_eq!(failed.len(), 1, "{root}: open_many");
 
         assert!(system.file_icon(item, 32).is_none());

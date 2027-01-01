@@ -349,7 +349,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - Big folders go to the Recycle Bin at once on local drives, since Windows doesn't check every file
   first. Restore works as usual, and anything Arke can't vouch for (network drives, OneDrive, files
   in use, policies) is left to Windows. It can be turned off in Settings. Loose files take a few
-  milliseconds each, still two to six times faster than Windows.
+  milliseconds each, still two to six times faster than Windows. A full Recycle Bin makes room by
+  deleting its oldest items for good, as Windows does: a job of its own, which the delete doesn't
+  wait for and which can be paused and cancelled.
 - When some of what you delete doesn't fit the Recycle Bin, Arke asks before anything moves: delete
   all of it, only what fits, or nothing. Where a sync folder (a phone's, for one) lets nothing go to
   the Recycle Bin, it asks whether to delete permanently.
@@ -613,8 +615,8 @@ Settings › General. Dates and numbers follow Windows' regional format.
 
 ## Linux (preview)
 
-Arke also runs on Linux, as a preview that comes with the release candidates for now: X11 and
-Wayland, x86_64 and ARM64. `install.sh` installs it in your home folder without root and keeps it up
+Arke also runs on Linux. It is still a preview, and comes with every release: X11 and Wayland,
+x86_64 and ARM64. `install.sh` installs it in your home folder without root and keeps it up
 to date; `.deb`, `.rpm` and Arch packages install it for the whole system and leave updates to the
 package manager ([packages and distributions](../packaging/linux/README.md)). Not everything on this
 page is there yet: what works so far is tracked in

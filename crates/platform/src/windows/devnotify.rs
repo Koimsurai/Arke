@@ -12,8 +12,8 @@
 //! window first: it closes its own handle and every watcher on the drive
 //! (`arke_core::watches::release_volume`, which waits until the handles are gone) before
 //! answering, and tells the UI to move tabs on that drive to the home folder like Arke's own
-//! eject does. If the removal or lock is cancelled, everything is reopened and rescanned. Some
-//! drives send none of this, or only that they are dismounted: the app looks for those itself
+//! eject does. If the removal or lock is cancelled, everything is reopened and rescanned, and the
+//! UI is told to move those tabs back. Some drives send none of this, or only that they are dismounted: the app looks for those itself
 //! (`crates/app/src/drive_check.rs`, #1782).
 //!
 //! The same window is registered for the shell's folder rename notices (`SHCNE_RENAMEFOLDER`), so
@@ -135,6 +135,8 @@ pub(crate) enum Step {
     LeaveTabs,
     /// Reopen the notification handle and the watchers.
     Rearm,
+    /// Move the tabs that left the volume back to it.
+    ReturnTabs,
     /// Unregister and forget the volume.
     Forget,
 }
@@ -142,7 +144,7 @@ pub(crate) enum Step {
 /// The state machine behind the window procedure, kept pure so it can be tested.
 pub(crate) const fn next(state: VolState, event: DevEvent) -> (VolState, &'static [Step]) {
     use DevEvent as E;
-    use Step::{Forget, LeaveTabs, Rearm, Release};
+    use Step::{Forget, LeaveTabs, Rearm, Release, ReturnTabs};
     use VolState as S;
     match (state, event) {
         (S::Gone, _) => (S::Gone, &[]),
@@ -152,9 +154,12 @@ pub(crate) const fn next(state: VolState, event: DevEvent) -> (VolState, &'stati
         (S::Open, E::Lock) => (S::Locked, &[Release]),
         (S::Open, E::Dismount) => (S::Dismounted, &[Release, LeaveTabs]),
         (S::Locked, E::Dismount) => (S::Dismounted, &[LeaveTabs]),
-        (S::Locked, E::LockFailed | E::Unlock)
-        | (S::Removing, E::QueryRemoveFailed)
-        | (S::Dismounted, E::Mount | E::DismountFailed) => (S::Open, &[Rearm]),
+        (S::Locked, E::LockFailed | E::Unlock) | (S::Dismounted, E::Mount) => (S::Open, &[Rearm]),
+        // Nothing happened to the volume. (One that was dismounted and is mounted again may be
+        // another by now.)
+        (S::Removing, E::QueryRemoveFailed) | (S::Dismounted, E::DismountFailed) => {
+            (S::Open, &[Rearm, ReturnTabs])
+        }
         (state, _) => (state, &[]),
     }
 }
@@ -328,6 +333,9 @@ impl Watcher {
                     volume.notify = None;
                     let opened = arke_core::watches::rearm_volume(&root(letter));
                     log::info!("{letter}: reopened {opened} watchers");
+                }
+                Step::ReturnTabs => {
+                    let _ = self.events.send(DriveEvent::Stays(root(letter)));
                 }
                 Step::Forget => {}
             }
@@ -795,11 +803,19 @@ mod tests {
     }
 
     #[test]
-    fn a_cancelled_removal_rearms() {
-        assert_eq!(
-            run(&[E::QueryRemove, E::QueryRemoveFailed]),
-            (S::Open, vec![Step::Release, Step::LeaveTabs, Step::Rearm])
-        );
+    fn a_cancelled_removal_rearms_and_returns_the_tabs() {
+        for cancelled in [
+            [E::QueryRemove, E::QueryRemoveFailed],
+            [E::Dismount, E::DismountFailed],
+        ] {
+            let steps = vec![
+                Step::Release,
+                Step::LeaveTabs,
+                Step::Rearm,
+                Step::ReturnTabs,
+            ];
+            assert_eq!(run(&cancelled), (S::Open, steps), "{cancelled:?}");
+        }
     }
 
     #[test]
@@ -830,10 +846,6 @@ mod tests {
         assert_eq!(
             run(&[E::Dismount, E::Mount]),
             (S::Open, vec![Step::Release, Step::LeaveTabs, Step::Rearm])
-        );
-        assert_eq!(
-            run(&[E::Dismount, E::DismountFailed]).1.last(),
-            Some(&Step::Rearm)
         );
     }
 

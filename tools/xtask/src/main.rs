@@ -1085,15 +1085,37 @@ fn make_latest_copies(packaged: &[PathBuf], version: &str) -> Result<Vec<PathBuf
 /// The release page: the download table, then the notes. Arke's own notes file stays the list.
 /// The Linux row is there when the release has Linux files.
 fn release_page(repo: &str, version: &str, packaged: &[PathBuf], notes: &str) -> String {
-    let linux = packaged
+    let table = download_table(repo, version, has_linux(packaged));
+    format!("{table}\n\n{notes}")
+}
+
+/// Whether the Linux files are among those to publish.
+fn has_linux(packaged: &[PathBuf]) -> bool {
+    packaged
         .iter()
-        .any(|f| f.to_string_lossy().ends_with(LINUX_FILES[0]));
-    format!("{}\n\n{notes}", download_table(repo, version, linux))
+        .any(|f| f.to_string_lossy().ends_with(LINUX_FILES[0]))
+}
+
+/// The page of a release that was out before its Linux files, with their row in its table; `None`
+/// when it needs no change. The rest of the page stays as it is by now (virustotal.yml adds to
+/// it). Arke's updater needs the row too: from the releases feed, it takes a tarball only when the
+/// page links it.
+fn page_with_linux(repo: &str, version: &str, page: &str) -> Result<Option<String>> {
+    let page = page.replace("\r\n", "\n");
+    let table = download_table(repo, version, true);
+    if page.contains(&table) {
+        return Ok(None);
+    }
+    let (above, below) = page
+        .split_once(&download_table(repo, version, false))
+        .context("the release page has no download table: add the Linux row by hand")?;
+    Ok(Some(format!("{above}{table}{below}")))
 }
 
 /// The table that opens the release page: the installer and the portable exe for each
 /// architecture, linked to this release's files (`repo` is `owner/name`); with `linux`, a row
-/// with the Linux tarball and packages too (x86_64 under x64, aarch64 under ARM64).
+/// with the Linux tarball and packages too (x86_64 under x64, aarch64 under ARM64), and a line
+/// that Linux is a preview.
 fn download_table(repo: &str, version: &str, linux: bool) -> String {
     let link = |file: &str, label: &str| {
         format!("[{label}](https://github.com/{repo}/releases/download/v{version}/{file})")
@@ -1127,7 +1149,11 @@ fn download_table(repo: &str, version: &str, linux: bool) -> String {
                 links.join(" · ")
             })
             .collect();
-        let _ = write!(table, "\n| **Linux** | {} |", cells.join(" | "));
+        let _ = write!(
+            table,
+            "\n| **Linux** | {} |\n\nLinux is still a [preview](https://github.com/{repo}#linux-preview).",
+            cells.join(" | ")
+        );
     }
     table
 }
@@ -1477,8 +1503,8 @@ fn prebuilt_linux(dist: &Path, version: &str) -> Result<Vec<PathBuf>> {
             }
         }
     }
-    // In every release, Linux files or not: `releases/latest/download/install.sh` must work while
-    // the stable releases are for Windows alone (it then installs the newest RC).
+    // In every release, Linux files or not: `releases/latest/download/install.sh` must work before
+    // the latest one has them, too (it then installs the newest release that does).
     let script = dist.join(INSTALL_SCRIPT);
     if found.is_empty() {
         let own = root().join("packaging").join("linux").join(INSTALL_SCRIPT);
@@ -1492,8 +1518,10 @@ fn prebuilt_linux(dist: &Path, version: &str) -> Result<Vec<PathBuf>> {
 }
 
 /// The files of `uploads` a release doesn't have yet, given the assets it has (GitHub's JSON):
-/// what is left when an earlier try stopped halfway. One that is there with other bytes is an
-/// error, not replaced: someone may have it already. A signature may differ and still be good.
+/// what is left when an earlier try stopped halfway, or the Linux files of one that is out. One
+/// that is there with other bytes is an error, not replaced: someone may have it already. A
+/// signature may differ and still be good. The checksums and signatures come first, so a file
+/// that shows up in a release that is out can be checked at once.
 fn missing_uploads(
     uploads: Vec<(PathBuf, String)>,
     assets: &serde_json::Value,
@@ -1526,6 +1554,7 @@ fn missing_uploads(
             "the release has another {name} already"
         );
     }
+    missing.sort_by_key(|(_, name)| !(name.ends_with(".sha256") || name.ends_with(".minisig")));
     Ok(missing)
 }
 
@@ -1537,7 +1566,9 @@ fn missing_uploads(
 ///
 /// The release is a draft until every file is up, so a step that fails leaves nothing half
 /// published (0.13.0 was out without its fixed-name files, and the README's links were dead).
-/// Run again, it goes on with the files the release doesn't have.
+/// Run again, it goes on with the files the release doesn't have. That is also how the Linux files
+/// get there: release.yml publishes the Windows ones without waiting for them, and runs this again
+/// once they are built and tried, which adds them to the page as well ([`page_with_linux`]).
 #[expect(clippy::too_many_lines, reason = "one release, step by step")]
 fn cmd_publish(args: &[String]) -> Result<()> {
     let repo = releases_repo();
@@ -1689,11 +1720,14 @@ fn cmd_publish(args: &[String]) -> Result<()> {
         ensure!(uploaded, "uploading {name} failed: {answer}");
         println!("uploaded {name}");
     }
-    let published = api(
-        "PATCH",
-        &format!("releases/{id}"),
-        Some(&serde_json::json!({ "draft": false })),
-    )?;
+    let mut change = serde_json::json!({ "draft": false });
+    if has_linux(&packaged) {
+        let page = release["body"].as_str().unwrap_or_default();
+        if let Some(page) = page_with_linux(&repo, &version, page)? {
+            change["body"] = page.into();
+        }
+    }
+    let published = api("PATCH", &format!("releases/{id}"), Some(&change))?;
     ensure!(
         published["draft"] == false,
         "publishing the release failed: {published}"
@@ -1892,7 +1926,11 @@ mod tests {
                 .collect())
         };
         assert_eq!(names(&assets).unwrap(), ["b.exe", "c.exe"]);
-        assert_eq!(names(&serde_json::json!([])).unwrap().len(), 4);
+        // What a file is checked with goes up before the file.
+        assert_eq!(
+            names(&serde_json::json!([])).unwrap(),
+            ["a.exe.minisig", "a.exe", "b.exe", "c.exe"]
+        );
         assets[0]["digest"] = "sha256:other".into();
         assert!(names(&assets).unwrap_err().to_string().contains("a.exe"));
     }
@@ -1968,6 +2006,35 @@ mod tests {
                  [Arch]({base}/arke-0.12.0-linux-aarch64.pkg.tar.zst) |"
             )
         );
+        assert_eq!(
+            table.lines().last().unwrap(),
+            "Linux is still a [preview](https://github.com/Koimsurai/Arke#linux-preview)."
+        );
+    }
+
+    /// The Linux files come after the release is out: their row goes into its page, once, and what
+    /// the page got in between stays.
+    #[test]
+    fn the_linux_row_goes_into_a_page_that_is_out() {
+        let page = |files: &[&str], notes: &str| {
+            let files: Vec<PathBuf> = files.iter().map(PathBuf::from).collect();
+            release_page("o/r", "0.12.0", &files, notes)
+        };
+        let add = |page: &str| page_with_linux("o/r", "0.12.0", page);
+        let notes = "### Fixes\n\n- One\n\nVirusTotal scans of this release:\n[a](b)";
+        let windows = page(&["arke-0.12.0.exe"], notes);
+        let both = page(
+            &["arke-0.12.0.exe", "arke-0.12.0-linux-x86_64.tar.gz"],
+            notes,
+        );
+        assert_ne!(windows, both);
+        assert_eq!(add(&windows).unwrap().as_deref(), Some(both.as_str()));
+        assert_eq!(
+            add(&windows.replace('\n', "\r\n")).unwrap().as_deref(),
+            Some(both.as_str())
+        );
+        assert_eq!(add(&both).unwrap(), None);
+        assert!(add("written by hand").is_err());
     }
 
     #[test]

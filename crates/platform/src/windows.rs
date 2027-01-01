@@ -90,6 +90,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::wide;
+use windows::Win32::Foundation::HWND;
 use windows::Win32::Globalization::{
     GetUserDefaultLocaleName, GetUserDefaultUILanguage, LCIDToLocaleName,
 };
@@ -111,6 +112,12 @@ use crate::types::WindowRef;
 const DRIVE_FIXED: u32 = 3;
 /// `GetDriveTypeW`: a network drive that is connected.
 const DRIVE_REMOTE: u32 = 4;
+
+/// The window `owner` for a Windows call that takes one, or no window. A program started for one
+/// opens on that window's screen: without it, Windows puts it on the main screen (#3453).
+pub fn owner_window(owner: Option<WindowRef>) -> HWND {
+    owner.map_or_else(HWND::default, |window| HWND(window.raw() as *mut _))
+}
 
 /// Lowers this thread's I/O, CPU and memory priority so index builds don't compete for the disk.
 pub fn lower_io_priority() {

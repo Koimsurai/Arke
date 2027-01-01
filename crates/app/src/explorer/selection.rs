@@ -782,6 +782,7 @@ impl Explorer {
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
         let archive = as_folder(&path);
+        let owner = self.owner;
         spawn_thread("shell-open", move || {
             if let Some(folder) = archive
                 && opens_here(&*shell, &path)
@@ -807,7 +808,7 @@ impl Explorer {
                 let _ = tx.send(AppEvent::OpenFailed { path, error });
                 return;
             }
-            match shell.open(&path, sort) {
+            match shell.open(&path, sort, owner) {
                 Ok(()) => say_copies_stay_copies(&path, &tx),
                 Err(error) => {
                     let _ = tx.send(AppEvent::OpenFailed { path, error });
@@ -865,7 +866,7 @@ impl Explorer {
         }
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
-        let sort = self.sort;
+        let (sort, owner) = (self.sort, self.owner);
         spawn_thread("shell-open", move || {
             // Archives Arke goes into, each in a tab.
             let (folders, files): (Vec<PathBuf>, Vec<PathBuf>) = files
@@ -886,7 +887,7 @@ impl Explorer {
             if files.is_empty() {
                 return;
             }
-            let failed = shell.open_many(&files, Some(sort));
+            let failed = shell.open_many(&files, Some(sort), owner);
             for path in &files {
                 if failed.iter().all(|(not, _)| not != path) {
                     say_copies_stay_copies(path, &tx);

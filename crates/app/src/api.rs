@@ -308,7 +308,9 @@ fn parse_search(object: &Map<String, Value>) -> Result<Request, ApiError> {
     };
     let folder = match object.get("path") {
         None | Some(Value::Null) => None,
-        Some(Value::String(path)) if !path.trim().is_empty() => Some(PathBuf::from(path)),
+        Some(Value::String(path)) if !path.trim().is_empty() => {
+            Some(arke_core::site::canonical(PathBuf::from(path)))
+        }
         Some(Value::String(_)) => return Err(bad("\"path\" is empty")),
         Some(_) => return Err(bad("\"path\" is not a string")),
     };
@@ -366,7 +368,9 @@ fn parse_rename_text(object: &Map<String, Value>) -> Result<Request, ApiError> {
 
 fn parse_open(object: &Map<String, Value>) -> Result<Request, ApiError> {
     let path = match object.get("path") {
-        Some(Value::String(path)) if !path.trim().is_empty() => PathBuf::from(path),
+        Some(Value::String(path)) if !path.trim().is_empty() => {
+            arke_core::site::canonical(PathBuf::from(path))
+        }
         Some(Value::String(_)) => return Err(bad("\"path\" is empty")),
         None => return Err(bad("\"path\" is missing")),
         Some(_) => return Err(bad("\"path\" is not a string")),
@@ -1986,6 +1990,30 @@ mod tests {
         };
         assert_eq!(search.folder, Some(path));
         assert_eq!(absolute(whole_computer("x", 1)), whole_computer("x", 1));
+    }
+
+    /// #3485: a program that writes `D:/a` had that handed on as it is, and renaming there failed.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn paths_are_taken_with_either_slash() {
+        let read = |json: &str| match parse(json.as_bytes()) {
+            Ok(
+                Request::Open { path, .. }
+                | Request::Search(Search {
+                    folder: Some(path), ..
+                }),
+            ) => path.to_string_lossy().into_owned(),
+            other => panic!("{other:?}"),
+        };
+        for (given, place) in [
+            ("D:/Work/a b", r"D:\Work\a b"),
+            ("sftp://u@h/a/b", "sftp://u@h/a/b"),
+        ] {
+            let open = format!(r#"{{"v":1,"cmd":"open","path":"{given}"}}"#);
+            assert_eq!(read(&open), place);
+            let search = format!(r#"{{"v":1,"cmd":"search","query":"x","path":"{given}"}}"#);
+            assert_eq!(read(&search), place);
+        }
     }
 
     fn whole_computer(query: &str, limit: usize) -> Request {

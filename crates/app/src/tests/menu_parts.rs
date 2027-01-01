@@ -1843,6 +1843,121 @@ fn a_command_left_out_here_is_not_drawn_ahead(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
+/// The command `verb` of a program, called `label`, as the registry and the whole menu have it.
+fn offer_verb(shell: &FakeShell, verb: &str, label: &str) {
+    let item = |id| ShellMenuEntry::Item {
+        access: None,
+        id,
+        verb: Some(verb.into()),
+        label: label.into(),
+        enabled: true,
+        checked: false,
+        default: false,
+        icon: None,
+    };
+    let handler = MenuHandler {
+        key: "*".into(),
+        clsid: String::new(),
+        name: verb.into(),
+        kind: HandlerKind::Verb { extended: false },
+        parent: None,
+    };
+    *shell.extra_menu.lock() = vec![item(22)];
+    *shell.extensions.lock() = vec![(handler, vec![item(1)])];
+}
+
+/// #3410: a program's command that is called something else on folders than on files, both one
+/// verb in the registry, is pinned on both when it is pinned on one. It says there what the
+/// program calls it there, from the moment the next menu opens, and its pin takes it away again.
+#[gpui::test]
+fn a_pinned_command_with_another_name_on_folders_shows_there(cx: &mut TestAppContext) {
+    const ON_FILES: &str = "Open with Viewer";
+    const ON_FOLDERS: &str = "Open in Viewer";
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![dir("sub"), file("a.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\p");
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    let whole_is_in = |v: &Explorer| {
+        let menu = v.context_menu.open.as_ref();
+        menu.is_some_and(|m| m.shell_state().1.is_some())
+    };
+    pin(cx, &[ON_FILES]);
+    offer_verb(&shell, "viewer", ON_FILES);
+    right_click(&view, cx, Some(1));
+    wait_for(cx, "owner", |cx| {
+        owners(cx).get(ON_FILES).is_some_and(|o| o == "verb:viewer")
+    });
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+
+    // The first menu of a folder.
+    offer_verb(&shell, "viewer", ON_FOLDERS);
+    right_click(&view, cx, Some(0));
+    wait_until(cx, &view, "the whole menu is in", whole_is_in);
+    let rows = rows_above_more_options(&view, cx);
+    assert!(rows.contains(&ON_FOLDERS.to_owned()), "{rows:?}");
+    assert!(!rows.contains(&ON_FILES.to_owned()), "{rows:?}");
+    wait_for(cx, "noted", |cx| {
+        pin_seen(cx)
+            .get(ON_FILES)
+            .is_some_and(|kinds| kinds.iter().any(|kind| kind == "Directory"))
+    });
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+
+    // The next one has it before anything is read, by its name there.
+    let (whole, parts) = hold_both(&shell);
+    right_click(&view, cx, Some(0));
+    let rows = rows_above_more_options(&view, cx);
+    assert!(rows.contains(&ON_FOLDERS.to_owned()), "{rows:?}");
+    assert!(!rows.contains(&ON_FILES.to_owned()), "{rows:?}");
+    *shell.part_gate.lock() = None;
+    for _ in 0..4 {
+        let _ = parts.send(());
+    }
+    answer_whole(&shell, &whole, &view, cx);
+    assert_eq!(rows_above_more_options(&view, cx), rows, "nothing moved");
+
+    // Unpinned on a folder, it is unpinned on files, and nothing is kept of it.
+    view.update(cx, |v, cx| {
+        v.toggle_row_pin(ON_FILES, Some("viewer"), cx);
+    });
+    assert!(!rows_above_more_options(&view, cx).contains(&ON_FOLDERS.to_owned()));
+    let settings = settings(cx);
+    assert!(settings.menu_pinned.is_empty());
+    assert!(settings.menu_pin_names.is_empty());
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+}
+
+/// A verb of Windows' own is another program's command for another type of file: the one pinned is
+/// not taken for it.
+#[gpui::test]
+fn a_pinned_command_is_not_another_programs_edit(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![file("a.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\p");
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    pin(cx, &["Edit with Painter"]);
+    set_owner(cx, "Edit with Painter", "verb:edit");
+    offer_verb(&shell, "edit", "Edit with Writer");
+    right_click(&view, cx, Some(0));
+    wait_until(cx, &view, "the whole menu is in", |v| {
+        let menu = v.context_menu.open.as_ref();
+        menu.is_some_and(|m| m.shell_state().1.is_some())
+    });
+    let rows = rows_above_more_options(&view, cx);
+    assert!(
+        !rows.iter().any(|row| row.starts_with("Edit with")),
+        "{rows:?}"
+    );
+    assert!(settings(cx).menu_pin_names.is_empty());
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+}
+
 /// #344: "Pin to Start" only works when File Explorer itself runs it; from Arke Windows answers
 /// "access denied". Its row adds the item to the Start menu's list of apps instead (#1050), and
 /// says where it went; Windows' own command isn't run.

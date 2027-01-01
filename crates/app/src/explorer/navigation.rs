@@ -351,6 +351,7 @@ impl Explorer {
             self.error_action = None;
             self.notice.text = None;
             self.renaming = None;
+            self.left_on_drive = None;
             self.awaited.forget();
             // Filter and search belong to the old folder, and so does a folder comparison. The
             // shelf's list gives way too, to a move the tab can't refuse.
@@ -765,12 +766,57 @@ impl Explorer {
         }
     }
 
-    /// The drive this pane was on is gone: opens `home` with nothing of the old folder left, no
-    /// way back to it in the history.
-    pub(crate) fn leave_removed_drive(&mut self, home: PathBuf, cx: &mut Context<Self>) {
-        self.navigate_unlocked(home, NavKind::New, cx);
+    /// The drive this pane is on is being removed: goes to `home`, a pinned tab too, as nothing may
+    /// keep the drive busy. Under a page (`covered`) nothing of the old folder is left, no way back
+    /// to it in the history. Until the pane goes elsewhere it knows the folder it left
+    /// ([`Self::left_on_drive`]).
+    pub(crate) fn leave_drive(&mut self, home: PathBuf, covered: bool, cx: &mut Context<Self>) {
+        let left = self.display_path().map(Path::to_path_buf);
+        self.move_by_drive(home, NavKind::New, covered, cx);
+        self.left_on_drive = left;
+    }
+
+    /// The folder [`Self::leave_drive`] took this pane from, while it is still where it was put.
+    pub(crate) fn left_on_drive(&self) -> Option<&Path> {
+        self.left_on_drive.as_deref()
+    }
+
+    pub(crate) const fn take_left_on_drive(&mut self) -> Option<PathBuf> {
+        self.left_on_drive.take()
+    }
+
+    /// The drive stays after all: back to `folder`, which [`Self::leave_drive`] left, as Back does
+    /// where the history has that step.
+    pub(crate) fn return_to_drive(
+        &mut self,
+        folder: PathBuf,
+        covered: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let back = self
+            .history
+            .back_target()
+            .and_then(Location::as_folder)
+            .is_some_and(|last| same_folder(last, &folder));
+        let kind = if back && !covered {
+            NavKind::Back
+        } else {
+            NavKind::New
+        };
+        self.move_by_drive(folder, kind, covered, cx);
+    }
+
+    /// A move the user didn't ask for. Under a page it starts the history over, and the page stays.
+    fn move_by_drive(
+        &mut self,
+        path: PathBuf,
+        kind: NavKind,
+        covered: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.navigate_unlocked(path, kind, cx);
         if let Some(pending) = self.pending.as_mut() {
-            pending.fresh = true;
+            pending.fresh = covered;
         }
     }
 
@@ -860,6 +906,7 @@ impl Explorer {
         self.page = Some(page);
         // Coming back is to the folder.
         self.rename_page = None;
+        self.left_on_drive = None;
         if start {
             self.history = History::default();
             return false;

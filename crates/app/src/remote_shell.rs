@@ -1793,7 +1793,12 @@ impl Shell for RemoteShell {
         }
         spaces
     }
-    fn open(&self, path: &Path, sort: Option<arke_core::SortSpec>) -> Result<(), ShellError> {
+    fn open(
+        &self,
+        path: &Path,
+        sort: Option<arke_core::SortSpec>,
+        owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
         if let Some(url) = remote(path) {
             // A phone's file isn't sent back: many can't take one in the place of another.
             let local = if url.scheme.is_mtp() {
@@ -1807,15 +1812,16 @@ impl Shell for RemoteShell {
                 other => ShellError::from(std::io::Error::from(other)),
             })?;
             // A downloaded copy has no folder to step through.
-            return self.inner.open(&local, None);
+            return self.inner.open(&local, None, owner);
         }
         let sort = sort.filter(|_| !in_archive(path));
-        self.inner.open(&self.local(path, true)?, sort)
+        self.inner.open(&self.local(path, true)?, sort, owner)
     }
     fn open_many(
         &self,
         paths: &[PathBuf],
         sort: Option<arke_core::SortSpec>,
+        owner: Option<WindowRef>,
     ) -> Vec<(PathBuf, ShellError)> {
         // Remote files are downloaded and opened one by one. (Those in archives were unpacked all
         // at once before: `local_copies`.)
@@ -1824,12 +1830,12 @@ impl Shell for RemoteShell {
         let mut failed = if local.is_empty() {
             Vec::new()
         } else {
-            self.inner.open_many(&local, sort)
+            self.inner.open_many(&local, sort, owner)
         };
         failed.extend(
             elsewhere
                 .into_iter()
-                .filter_map(|path| self.open(&path, sort).err().map(|e| (path, e))),
+                .filter_map(|path| self.open(&path, sort, owner).err().map(|e| (path, e))),
         );
         failed
     }
@@ -2165,6 +2171,9 @@ impl Shell for RemoteShell {
     }
     fn clipboard_is_remote(&self, seq: u32) -> bool {
         self.inner.clipboard_is_remote(seq)
+    }
+    fn clipboard_files_may_come_later(&self) -> bool {
+        self.inner.clipboard_files_may_come_later()
     }
     fn clipboard_virtual_files(&self) -> Result<Option<crate::platform::VirtualDrop>, ShellError> {
         self.inner.clipboard_virtual_files()
@@ -2625,9 +2634,10 @@ impl Shell for RemoteShell {
         path: &Path,
         id: &str,
         sort: Option<arke_core::SortSpec>,
+        owner: Option<WindowRef>,
     ) -> Result<bool, ShellError> {
         on_disk(path)?;
-        self.inner.open_with_type_app(path, id, sort)
+        self.inner.open_with_type_app(path, id, sort, owner)
     }
     fn set_default_app(&self, path: &Path, owner: Option<WindowRef>) -> Result<(), ShellError> {
         on_disk(path)?;
@@ -2640,9 +2650,14 @@ impl Shell for RemoteShell {
         on_disk(dir)?;
         self.inner.open_terminal(dir)
     }
-    fn run_in(&self, command_line: &str, dir: &Path) -> Result<(), ShellError> {
+    fn run_in(
+        &self,
+        command_line: &str,
+        dir: &Path,
+        owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
         on_disk(dir)?;
-        self.inner.run_in(command_line, dir)
+        self.inner.run_in(command_line, dir, owner)
     }
     fn run_program(&self, program: &Path, args: &std::ffi::OsStr) -> Result<(), ShellError> {
         self.inner.run_program(program, args)
@@ -2652,14 +2667,20 @@ impl Shell for RemoteShell {
         program: &Path,
         args: &std::ffi::OsStr,
         dir: &Path,
+        owner: Option<WindowRef>,
     ) -> Result<(), ShellError> {
         on_disk(dir)?;
-        self.inner.run_command(program, args, dir)
+        self.inner.run_command(program, args, dir, owner)
     }
-    fn run_with_files(&self, program: &Path, files: &[PathBuf]) -> Result<(), ShellError> {
+    fn run_with_files(
+        &self,
+        program: &Path,
+        files: &[PathBuf],
+        owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
         on_disk(program)?;
         let files = self.locals(files, true, &OpProgress::default())?;
-        self.inner.run_with_files(program, &files)
+        self.inner.run_with_files(program, &files, owner)
     }
     fn write_pipe(&self, pipe: &str, line: &str) -> Result<(), ShellError> {
         self.inner.write_pipe(pipe, line)

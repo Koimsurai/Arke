@@ -25,7 +25,8 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::{
     Cues, MenuCommand, MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight,
-    MenuUp, access_key_text, access_text, assign_access, fixed_by_path, glyph_for, submenu_chevron,
+    MenuUp, access_key_text, access_text, assign_access, fixed_by_path, glyph_for, row_label,
+    submenu_chevron,
 };
 use crate::keynav::step_around;
 use crate::settings::{FAVORITES_MAX, Settings, SettingsStore};
@@ -1625,10 +1626,12 @@ impl Workspace {
                     .when(deletes(&action), |d| d.text_color(theme::danger()))
                     .child(mark)
                     .child(
-                        div()
-                            .when(history.is_some(), gpui::Styled::flex_none)
-                            .when(history.is_none(), |d| d.flex_1().min_w_0().truncate())
-                            .child(access_text(label.clone(), access, menu.cues)),
+                        (if history.is_some() {
+                            div().flex_none()
+                        } else {
+                            row_label()
+                        })
+                        .child(access_text(label.clone(), access, menu.cues)),
                     )
                     .when_some(detail, |d, detail| {
                         d.child(

@@ -20,7 +20,9 @@
 //! every program (`double_ctrl.rs`); it is one hook on one thread for both (`Runner`), there while
 //! either needs it. A Windows key counts as held when Windows says so, or when the hook itself saw
 //! it go down a moment ago with no other key since: on one PC the hook got the Windows key and File Explorer opened, yet no Win+E
-//! was recognized (`win_seen`). It remembers only when a key last reached it, when a Windows key
+//! was recognized (`win_seen`). A Windows key that a hook after Arke's kept for itself doesn't
+//! count: a remote desktop takes the keys for the other computer that way, and the E that follows
+//! goes there too (`passed_on`, #1954). It remembers only when a key last reached it, when a Windows key
 //! was pressed, and when an E right after one went on to Windows, with Shift, Ctrl or Alt or
 //! without, for one log line when File Explorer opens anyway (`Seen`), and what became of the last
 //! Win+E it took, for one line with each (`Took`). When Arke
@@ -218,15 +220,15 @@ pub(crate) enum Verdict {
 
 /// Follows the Windows keys as the hook sees them, for a PC where Windows doesn't say they are
 /// held (#34): whether one counts as held for this event. `at` is when one went down (`now` is the
-/// tick count), 0 when none is. Strict on purpose, since a release can go unseen (Win+L, a program
-/// above Arke's level coming up) and an E typed later must stay a letter: it counts only for
-/// [`WIN_SEEN_MS`], and any other key pressed ends it. A held Windows key repeats, which renews it.
+/// tick count, [`passed_on`] sets it), 0 when none is. Strict on purpose, since a release can go
+/// unseen (Win+L, a program above Arke's level coming up) and an E typed later must stay a letter:
+/// it counts only for [`WIN_SEEN_MS`], and any other key pressed ends it. A held Windows key
+/// repeats, which renews it.
 pub(crate) fn win_seen(vk: u16, down: bool, at: &mut u32, now: u32) -> bool {
     match (vk, down) {
-        (VK_LWIN | VK_RWIN, true) => *at = now.max(1),
         (VK_LWIN | VK_RWIN, false) => *at = 0,
         // `VK_MASK` is Arke's own, pressed with a Win+E it took.
-        (VK_E | VK_MASK, _) | (_, false) => {}
+        (VK_LWIN | VK_RWIN | VK_E | VK_MASK, _) | (_, false) => {}
         (_, true) => *at = 0,
     }
     let held = *at != 0 && now.max(1).wrapping_sub(*at) <= WIN_SEEN_MS;
@@ -235,6 +237,22 @@ pub(crate) fn win_seen(vk: u16, down: bool, at: &mut u32, now: u32) -> bool {
         *at = now.max(1);
     }
     held
+}
+
+/// Once the hooks after Arke's have had a key event the hook got at `now`: a Windows key that went
+/// down counts as seen from then on ([`win_seen`]), unless one of them `kept` it. Windows never got
+/// that one, so what is typed with it is that program's: a remote desktop sends both the Windows
+/// key and the E to the other computer (#1954). One that keeps the key only to send it on changed
+/// sends it as a key event of its own, which comes through here too, possibly before the one it
+/// kept is done: that is why a kept key leaves `at` alone.
+pub(crate) fn passed_on(vk: u16, down: bool, kept: bool, at: &mut u32, now: u32) {
+    if is_win(vk) && down && !kept {
+        *at = now.max(1);
+    }
+}
+
+fn is_win(vk: u16) -> bool {
+    vk == VK_LWIN || vk == VK_RWIN
 }
 
 /// Decides one key event. `held` answers whether a key was down before this event, `win_seen`
@@ -442,6 +460,9 @@ struct Seen {
     /// That release came with no press seen before it: Windows gave the press to a program above
     /// Arke's level, or a keyboard hook before Arke's kept it (#1915).
     win_up_unseen: AtomicBool,
+    /// The Windows key pressed last never got to Windows: a keyboard hook after Arke's kept it
+    /// ([`passed_on`]).
+    win_kept: AtomicBool,
     /// An E with a Windows key held, or within [`WIN_SEEN_MS`] of one being pressed, left to
     /// Windows.
     passed: AtomicU32,
@@ -455,6 +476,7 @@ static SEEN: Seen = Seen {
     win_up: AtomicU32::new(0),
     win_down: AtomicBool::new(false),
     win_up_unseen: AtomicBool::new(false),
+    win_kept: AtomicBool::new(false),
     passed: AtomicU32::new(0),
     passed_with: AtomicU32::new(0),
 };
@@ -470,6 +492,9 @@ pub(crate) enum Opened {
     AfterTaken(u32),
     /// After a Win+E with Shift, Ctrl or Alt held, which the hook leaves to Windows.
     LeftToWindows,
+    /// After a Windows key that a keyboard hook after Arke's kept, with whatever was typed with it
+    /// ([`passed_on`]).
+    WinKept,
     /// The hook saw a Windows key pressed but no E with it.
     NoE,
     /// No Windows key reached the hook.
@@ -495,6 +520,9 @@ impl Opened {
             Self::LeftToWindows => {
                 "after a Win+E the hook left to Windows (Shift, Ctrl or Alt held)".to_owned()
             }
+            Self::WinKept => "a keyboard hook after Arke's kept the Windows key, as a remote \
+                 desktop does: a Win+E with it is left to that program"
+                .to_owned(),
             Self::NoE => "the hook saw a Windows key pressed but no E after it: a keyboard hook \
                  before Arke's kept the E, or Windows went past the hooks"
                 .to_owned(),
@@ -522,6 +550,7 @@ impl Seen {
         }
         self.win_down.store(false, Ordering::Relaxed);
         self.win_up_unseen.store(false, Ordering::Relaxed);
+        self.win_kept.store(false, Ordering::Relaxed);
     }
 
     /// Notes one key event the hook got at `now`.
@@ -543,7 +572,9 @@ impl Seen {
             return;
         }
         let win = self.win.load(Ordering::Relaxed);
-        let after_win = win != 0 && now.wrapping_sub(win) <= WIN_SEEN_MS;
+        let after_win = win != 0
+            && now.wrapping_sub(win) <= WIN_SEEN_MS
+            && !self.win_kept.load(Ordering::Relaxed);
         if vk == VK_E && verdict == Verdict::Pass && (after_win || held(VK_LWIN) || held(VK_RWIN)) {
             let with = [(VK_SHIFT, 1), (VK_CONTROL, 2), (VK_MENU, 4)]
                 .into_iter()
@@ -571,7 +602,11 @@ impl Seen {
             return Opened::LeftToWindows;
         }
         if recent(self.win.load(Ordering::Relaxed)) {
-            return Opened::NoE;
+            return if self.win_kept.load(Ordering::Relaxed) {
+                Opened::WinKept
+            } else {
+                Opened::NoE
+            };
         }
         Opened::NoKey { above }
     }
@@ -1096,7 +1131,6 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
             time: info.time,
             injected: info.flags.0 & LLKHF_INJECTED.0 != 0,
         };
-        super::double_ctrl::note(event, now);
         let Step {
             verdict,
             late,
@@ -1105,6 +1139,11 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
         // Only how late, never which key: the thread reinstalls the hook after this returns.
         if let Some(delay) = late {
             LATE_BY.fetch_max(delay, Ordering::SeqCst);
+        }
+        let win_down = event.down && is_win(event.vk);
+        if win_down {
+            // Until the later hooks have let it go on, here or as a key event of their own.
+            SEEN.win_kept.store(true, Ordering::Relaxed);
         }
         if verdict == Verdict::Open {
             if by_seen {
@@ -1133,7 +1172,21 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
         if let Some(took) = late_by(now, done) {
             SLOW_BY.fetch_max(took, Ordering::SeqCst);
         }
-        let how = Took::bits(event, verdict, later != LRESULT(0));
+        let kept = later != LRESULT(0);
+        // A Ctrl that a remote desktop keeps for the other computer is pressed there (#1954).
+        if !kept {
+            super::double_ctrl::note(event, now);
+        }
+        if win_down {
+            // Read again: a hook that sends the key on itself came through here meanwhile.
+            let mut at = WIN_AT.load(Ordering::SeqCst);
+            passed_on(event.vk, event.down, kept, &mut at, now);
+            WIN_AT.store(at, Ordering::SeqCst);
+            if !kept {
+                SEEN.win_kept.store(false, Ordering::Relaxed);
+            }
+        }
+        let how = Took::bits(event, verdict, kept);
         TOOK.how.fetch_or(how, Ordering::Relaxed);
         if verdict == Verdict::Open {
             TOOK.ms.store(done.wrapping_sub(now), Ordering::Relaxed);
@@ -1270,7 +1323,9 @@ mod tests {
             .iter()
             .map(|&(now, vk, down)| {
                 let seen = win_seen(vk, down, &mut at, now);
-                decide(vk, down, |k| held.contains(&k), seen, &mut taken)
+                let verdict = decide(vk, down, |k| held.contains(&k), seen, &mut taken);
+                passed_on(vk, down, false, &mut at, now);
+                verdict
             })
             .collect()
     }
@@ -1392,6 +1447,8 @@ mod tests {
     struct Keyboard {
         press: Press,
         held: Vec<u16>,
+        /// A hook after Arke's keeps every key from Windows, as a remote desktop in front does.
+        remote: bool,
     }
 
     impl Keyboard {
@@ -1410,7 +1467,9 @@ mod tests {
 
         fn event(&mut self, event: KeyEvent, now: u32) -> Step {
             let got = step(&mut self.press, event, now, |vk| self.held.contains(&vk));
-            if got.verdict == Verdict::Pass {
+            let at = &mut self.press.win_at;
+            passed_on(event.vk, event.down, self.remote, at, now);
+            if got.verdict == Verdict::Pass && !self.remote {
                 self.held.retain(|&vk| vk != event.vk);
                 if event.down {
                     self.held.push(event.vk);
@@ -1472,6 +1531,49 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// #1954: a remote desktop in front keeps every key for the other computer, its hook after
+    /// Arke's. Win+E is typed there: Arke leaves all of it alone, however long it is held. With the
+    /// remote desktop no longer in front, Win+E is this PC's again.
+    #[test]
+    fn a_win_e_typed_into_a_remote_desktop_is_left_to_it() {
+        let mut keyboard = Keyboard {
+            remote: true,
+            ..Keyboard::default()
+        };
+        let typed = [
+            (VK_LWIN, true),
+            (VK_LWIN, true),
+            (VK_E, true),
+            (VK_E, true),
+            (VK_E, false),
+            (VK_LWIN, false),
+        ];
+        for (at, (vk, down)) in (50_000..).step_by(100).zip(typed) {
+            let got = keyboard.key(vk, down, at, 0);
+            assert_eq!(got.verdict, Verdict::Pass, "{vk:#x} at {at}");
+        }
+        assert_eq!(keyboard.press, Press::default(), "nothing is left of it");
+
+        keyboard.remote = false;
+        keyboard.key(VK_LWIN, true, 60_000, 0);
+        assert_eq!(keyboard.key(VK_E, true, 60_100, 0).verdict, Verdict::Open);
+    }
+
+    /// A program that keeps the Windows key only to send it on as its own (a key remapper) sends
+    /// it while Arke's hook still waits for the one it keeps: the one sent on counts, also where
+    /// Windows doesn't say that it is held (#34).
+    #[test]
+    fn a_windows_key_kept_and_sent_on_still_makes_win_e() {
+        let mut at = 0;
+        assert!(!win_seen(VK_LWIN, true, &mut at, 5_000));
+        // Sent on from within the later hook, and let go on.
+        assert!(!win_seen(VK_LWIN, true, &mut at, 5_000));
+        passed_on(VK_LWIN, true, false, &mut at, 5_000);
+        // The one pressed is kept.
+        passed_on(VK_LWIN, true, true, &mut at, 5_000);
+        assert!(win_seen(VK_E, true, &mut at, 5_100));
     }
 
     /// A Win+E that reached the hook late, or that it answered late, is still taken as a whole; it
@@ -1600,7 +1702,9 @@ mod tests {
             .map(|&(now, vk, down, injected)| {
                 let seen = win_seen(vk, down, &mut at, now);
                 let verdict = decide(vk, down, |_| false, seen, &mut taken);
-                answer(verdict, || launcher.key(vk, down, injected))
+                let answered = answer(verdict, || launcher.key(vk, down, injected));
+                passed_on(vk, down, false, &mut at, now);
+                answered
             })
             .collect();
         (answers, launcher.opened)
@@ -1647,6 +1751,7 @@ mod tests {
             win_up: AtomicU32::new(0),
             win_down: AtomicBool::new(false),
             win_up_unseen: AtomicBool::new(false),
+            win_kept: AtomicBool::new(false),
             passed: AtomicU32::new(0),
             passed_with: AtomicU32::new(0),
         }
@@ -1716,6 +1821,11 @@ mod tests {
             Opened::NoKey { above: false },
             "too long ago to explain it"
         );
+        // A Windows key another program's hook kept, with an E (#1954).
+        seen.note(VK_LWIN, true, Verdict::Pass, |_| false, 32_000);
+        seen.win_kept.store(true, Ordering::Relaxed);
+        seen.note(VK_E, true, Verdict::Pass, |_| false, 32_100);
+        assert_eq!(seen.why_opened(32_200, 0, false), Opened::WinKept);
         // Win+Shift+E, which the hook leaves to Windows.
         let seen = self::seen();
         seen.note(VK_LWIN, true, Verdict::Pass, |_| false, 40_000);

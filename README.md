@@ -38,12 +38,12 @@ GPU-rendered, written in Rust, one small exe.</p>
 
 Not sure which one? Most PCs are x64. Needs Windows 10 version 1809, Windows Server 2019 or later.
 
-[All releases](https://github.com/Koimsurai/Arke/releases) · [Scoop](#install) · [Linux preview](#linux-preview)
+[All releases](https://github.com/Koimsurai/Arke/releases) · [winget](#install) · [Scoop](#install) · [Linux preview](#linux-preview)
 
 </div>
 
 > [!IMPORTANT]
-> Arke is published only here on [GitHub Releases](https://github.com/Koimsurai/Arke/releases) and through the [Scoop bucket](https://github.com/Koimsurai/scoop-bucket), with a mirror on [SourceForge](https://sourceforge.net/projects/arke/). [arke.page](https://arke.page) is the official website, and its download buttons lead to those same GitHub releases. Other sites aren't run by me, and their files don't match the official releases; `arke-explorer.com` and `github.com/arke-file-explorer` [serve malware](https://github.com/Koimsurai/Arke/issues/1034). Every release lists SHA-256 checksums to check against, and Arke never asks for administrator rights when it first starts.
+> Arke is published only here on [GitHub Releases](https://github.com/Koimsurai/Arke/releases), through winget (`Koimsurai.Arke`) and through the [Scoop bucket](https://github.com/Koimsurai/scoop-bucket), with a mirror on [SourceForge](https://sourceforge.net/projects/arke/). [arke.page](https://arke.page) is the official website, and its download buttons lead to those same GitHub releases. Other sites aren't run by me, and their files don't match the official releases; `arke-explorer.com` and `github.com/arke-file-explorer` [serve malware](https://github.com/Koimsurai/Arke/issues/1034). Every release lists SHA-256 checksums to check against, and Arke never asks for administrator rights when it first starts.
 
 <table align="center">
   <tr>
@@ -153,6 +153,12 @@ Both downloads are the same Arke, with the same features and updates:
 - **Portable**: a single exe that runs from any folder. Settings › About and updates › **Remove Arke
   from this PC** removes it.
 
+With winget, which runs the same installer (Arke then updates itself):
+
+```bash
+winget install Koimsurai.Arke
+```
+
 With [Scoop](https://scoop.sh), which then keeps it up to date:
 
 ```bash
@@ -166,8 +172,8 @@ key. The exes aren't code-signed for Windows, so SmartScreen may ask for confirm
 
 ### Linux preview
 
-Arke runs on Linux too, as a preview that comes with the release candidates for now: X11 and Wayland,
-x86_64 and ARM64. This installs it in your home folder, without root:
+Arke runs on Linux too. It is still a preview, and comes with every release: X11 and Wayland, x86_64
+and ARM64. This installs it in your home folder, without root:
 
 ```bash
 curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh

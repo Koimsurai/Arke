@@ -143,10 +143,10 @@ impl SessionState {
     }
 
     /// Recent folders an earlier version kept without the `\` after their drive (`F:agent`) get it
-    /// (#3314). The tabs' folders do as they open.
+    /// (#3314), and those it kept with `/` (#3485). The tabs' folders do as they open.
     fn root_recent(&mut self) {
         for path in &mut self.recent {
-            *path = arke_core::path::rooted(std::mem::take(path));
+            *path = arke_core::site::canonical(std::mem::take(path));
         }
         keep_once(&mut self.recent);
     }

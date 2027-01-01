@@ -16,8 +16,9 @@
 
 use gpui::{AnyWindowHandle, App, Global, WindowId};
 
+use crate::app_windows::explorer_windows;
 use crate::settings::{Session, SessionTab, SessionWindow, SettingsStore, WindowPlace};
-use crate::workspace::{LastActiveWindow, Workspace};
+use crate::workspace::LastActiveWindow;
 
 /// An open window's part of the session.
 #[derive(Clone, PartialEq)]
@@ -148,11 +149,7 @@ pub(crate) fn keep_all(cx: &mut App) {
 }
 
 fn closed(cx: &mut App, window: WindowId) {
-    let others = cx
-        .windows()
-        .iter()
-        .any(|w| w.downcast::<Workspace>().is_some());
-    if others {
+    if explorer_windows(cx).next().is_some() {
         change(cx, |open| {
             let Some(ix) = open.windows.iter().position(|w| w.id == window) else {
                 return;

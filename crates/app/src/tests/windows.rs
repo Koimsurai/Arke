@@ -1457,6 +1457,59 @@ fn pinned_tabs_come_back_when_last_tabs_is_off(cx: &mut TestAppContext) {
     });
 }
 
+/// The last Arke window is closed while a Properties window is still open, and another is opened:
+/// the tabs of the last session come back as with nothing open, and stay in the saved one. The
+/// Properties window counted as a window the session was already in, so a window opened on a folder
+/// had that folder alone, and was saved over the others.
+#[gpui::test]
+fn the_last_tabs_come_back_while_a_properties_window_is_open(cx: &mut TestAppContext) {
+    let fs = fake_fs();
+    no_window_yet(cx);
+    let services = services(&fs);
+    let shell = Arc::new(FakeShell::default());
+    let (_props, _) = properties_window::props(cx, &fs, &shell, &[(r"C:\a", true)]);
+    let [a, b, c, d] = [r"C:\a", r"C:\b", r"C:\c", r"C:\d"].map(|path| Some(p(path)));
+    let cases = [
+        (
+            StartLocation::LastSession,
+            None,
+            vec![a.clone(), b.clone(), c.clone()],
+        ),
+        (
+            StartLocation::LastSession,
+            Some(r"C:\d"),
+            vec![a.clone(), b, c.clone(), d.clone()],
+        ),
+        (StartLocation::Home, Some(r"C:\d"), vec![a.clone(), d]),
+        (StartLocation::LastFolder, None, vec![a, c]),
+    ];
+    for (start, asked, tabs) in cases {
+        last_session(cx, |s| {
+            s.recent = vec![p(r"C:\c")];
+            s.session_windows = vec![saved_window_with_pins(
+                &[r"C:\a", r"C:\b", r"C:\c"],
+                &[r"C:\a"],
+            )];
+        });
+        settings(cx, |s| s.start_location = start);
+        let opened = cx.update(|cx| {
+            crate::app_windows::open_explorer(cx, &services, asked.map(p), None, Instant::now())
+        });
+        assert!(opened);
+        settle(cx);
+        let windows = workspaces(cx);
+        assert_eq!(windows.len(), 1);
+        assert_eq!(tabs_of(windows[0], cx), tabs, "{start:?} {asked:?}");
+        let first_pinned = cx.update(|cx| pinned_tabs(windows[0].read(cx).unwrap(), cx)[0]);
+        assert!(first_pinned, "{start:?} {asked:?}");
+        window_close(cx);
+        assert_eq!(cx.windows().len(), 1, "the Properties window stays");
+        let saved = saved_windows(cx);
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].session.tabs.len(), tabs.len(), "saved as it was");
+    }
+}
+
 /// Opened on a folder (Win+E with Arke as the default, "Open in Arke"), the pinned tabs come back
 /// in front of it too, and the folder asked for is the active tab (#298).
 #[gpui::test]

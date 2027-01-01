@@ -2085,7 +2085,7 @@ fn shown_row(
             .a11y_on_expand(move |want, window, cx| show(&expand, want, window, cx))
         })
         .child(emptied(div().flex_none(), away).child(mark(row.glyph, row.image.clone())))
-        .child(emptied(div(), away).flex_1().min_w_0().truncate().child(
+        .child(emptied(crate::explorer::row_label(), away).child(
             crate::explorer::access_text(row.label.clone(), row.access, Cues::opened(false, false)),
         ));
     let Some(owner) = owner else {

@@ -50,13 +50,13 @@ use windows::core::{GUID, Interface, PCWSTR};
 // the app reaches it through here.
 pub(crate) use arke_platform::windows::{
     animations_enabled, background_work_ok, connection_metered, dos_device, double_click_time,
-    file_in_use, fixed_drive_roots, is_network_path, is_within_reach, listed_drives,
-    lower_io_priority, mouse_hover_time, move_cursor_to, network_drive_roots, os_str_to_wide,
-    os_string_from_wide, raw_command_line, read_reg_dword, read_reg_string, reg_subkeys,
-    run_elevated, set_dark_frame, shortcut_naming, shutting_down, snap_to_default_button,
-    supports_mica, system_accent, system_display_locale, system_text_size, text_locale,
-    too_old_for_windows, ui_locale, user_locale_name, webdav_transport, wheel_lines_per_notch,
-    windows_front_to_back, windows_version,
+    file_in_use, fixed_drive_roots, full_path_titles, is_network_path, is_within_reach,
+    listed_drives, lower_io_priority, mouse_hover_time, move_cursor_to, network_drive_roots,
+    os_str_to_wide, os_string_from_wide, raw_command_line, read_reg_dword, read_reg_string,
+    reg_subkeys, run_elevated, set_dark_frame, shortcut_naming, shutting_down,
+    snap_to_default_button, supports_mica, system_accent, system_display_locale, system_text_size,
+    text_locale, too_old_for_windows, ui_locale, user_locale_name, webdav_transport,
+    wheel_lines_per_notch, windows_front_to_back, windows_version,
 };
 /// Whether [`run_elevated`] failed because the approval prompt was answered with "No" or closed.
 pub(crate) fn elevation_declined(err: &arke_platform::windows::ElevateError) -> bool {
@@ -793,15 +793,16 @@ pub(crate) fn release_minimized_surface(window: WindowRef) -> bool {
     gpui_windows::release_minimized_surface(window.raw())
 }
 
-/// Re-reads the Windows settings the widgets follow: "Animation effects", "Always show
-/// scrollbars" and the text size. Tests keep the defaults of the last two (dynamic, 100%), and
-/// Windows 11's font.
+/// Re-reads the Windows settings Arke follows: "Animation effects", "Always show scrollbars", the
+/// text size and File Explorer's full path in the title. Tests keep the defaults of all but the
+/// first (dynamic, 100%, the name alone), and Windows 11's font.
 pub(crate) fn refresh_ui_settings() {
     crate::motion::set_system_setting(animations_enabled());
     if !cfg!(test) {
         crate::scrollbar::set_system_setting(always_show_scrollbars());
         crate::theme::set_system_text_size(system_text_size());
         crate::theme::set_system_fonts(windows10_ui_font(), None);
+        crate::workspace::set_full_path_titles(full_path_titles());
     }
 }
 

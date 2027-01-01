@@ -929,6 +929,24 @@ pub fn read_reg_dword(
     .then_some(data)
 }
 
+/// Whether "Display the full path in the title bar" is on in File Explorer's options. Reads one
+/// registry value; fine on the UI thread.
+pub fn full_path_titles() -> bool {
+    use windows::Win32::UI::Shell::{CABINETSTATE, ReadCabinetState};
+    /// `fFullPathTitle`, the first of the flags in the structure's bit field.
+    const FULL_PATH_TITLE: i32 = 1;
+    let mut state = CABINETSTATE::default();
+    let size = std::mem::size_of::<CABINETSTATE>();
+    let Ok(length) = i32::try_from(size) else {
+        return false;
+    };
+    // SAFETY: a structure of the length given, which the call fills.
+    let read = unsafe { ReadCabinetState(&raw mut state, length) };
+    // The fields lie unaligned in a packed structure on some targets: a copy is read.
+    let flags = state._bitfield;
+    read.as_bool() && flags & FULL_PATH_TITLE != 0
+}
+
 /// A `REG_BINARY` value, or `None`.
 fn read_reg_binary(
     root: windows::Win32::System::Registry::HKEY,

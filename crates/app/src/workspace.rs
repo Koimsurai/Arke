@@ -90,6 +90,8 @@ pub(crate) use follow_rename::{
 };
 pub(crate) use home_page::home_on;
 pub(crate) use look::{apply_theme, chosen_accent};
+#[cfg(any(windows, test))]
+pub(crate) use pages::set_full_path_titles;
 pub(crate) use report_page::{ReportDraft, ReportNote};
 // Tests read the Settings page's own state.
 #[cfg(test)]

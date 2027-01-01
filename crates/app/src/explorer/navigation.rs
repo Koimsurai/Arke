@@ -118,6 +118,17 @@ impl Explorer {
         }
     }
 
+    /// [`Self::tab_title`] with the folder's whole path for its name, as the path bar gives it to
+    /// be edited. What has no path, and search results, are called what they are.
+    pub(crate) fn full_title(&self) -> SharedString {
+        match self.display_path() {
+            Some(path) if !self.shows_shelf() && self.search_place().is_none() => {
+                arke_core::path::shown_text(path).into()
+            }
+            _ => self.tab_title(),
+        }
+    }
+
     /// The folder's name for its tab: the folder name (`C:\` for drive roots, the share name for
     /// `\server\share`), the name given to a mapped drive or network place, or a known folder's
     /// own name wherever it was moved to (#1820). The shelf's list is named after the shelf.

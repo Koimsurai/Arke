@@ -3522,6 +3522,45 @@ fn window_title_follows_the_active_tab(cx: &mut TestAppContext) {
     assert_eq!(cx.window_title().as_deref(), Some("alpha - Arke"));
 }
 
+/// With File Explorer's "Display the full path in the title bar" on, the window is named after the
+/// folder's whole path, as its windows are (#2202). The tab keeps the folder's name, and pages and
+/// search results are called what they are.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_window_title_has_the_whole_path_where_explorers_has(cx: &mut TestAppContext) {
+    use arke_core::takeover::Target;
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\docs\alpha", 1);
+    fs.insert_many(r"C:\", 1);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\docs\alpha");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "alpha", loaded(r"C:\docs\alpha"));
+    let title = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        cx.window_title().unwrap_or_default()
+    };
+    assert_eq!(title(cx), "alpha - Arke");
+    crate::workspace::set_full_path_titles(true);
+    assert_eq!(title(cx), r"C:\docs\alpha - Arke");
+    assert_eq!(view.update(cx, |v, _| v.tab_title()), "alpha");
+
+    cx.simulate_keystrokes("ctrl-shift-f");
+    cx.simulate_input("file");
+    assert_eq!(
+        title(cx),
+        format!("{} - Arke", t!("search.results_in", place = "alpha"))
+    );
+    view.update(cx, |v, cx| v.navigate(p(r"C:\"), NavKind::New, cx));
+    wait_until(cx, &view, "the drive", loaded(r"C:\"));
+    assert_eq!(title(cx), r"C:\ - Arke");
+    ws.update_in(cx, |ws, window, cx| {
+        ws.open_external(Target::RecycleBin, Vec::new(), window, cx);
+    });
+    assert_eq!(title(cx), format!("{} - Arke", t!("recycle.title")));
+    crate::workspace::set_full_path_titles(false);
+}
+
 /// In a split tab the title follows the pane in use; a page names the window after the page.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]

@@ -83,7 +83,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   path bar's lists, the shelf and the name conflict dialog. Desktop, Downloads and the other user folders
   keep their names and icons in the list, path bar and tabs wherever they were moved to. A folder
   renamed through its desktop.ini (read-only or system folders only, as in File Explorer) has that
-  name in the tab and path bar once it is open, not only in the list.
+  name in the tab and path bar once it is open, not only in the list. The window is named after the
+  tab shown, with the folder's whole path when File Explorer's "Display the full path in the title
+  bar" is on.
   Middle-click or Ctrl+click a folder in the sidebar, on Home or in the address bar to open it in a
   new tab (Ctrl+double-click in the file list); Ctrl+middle-click opens it and switches to it, and
   Ctrl+Shift+middle-click opens it in a new window. A

@@ -6,6 +6,7 @@
 //! as in Files. A page survives tab switches and closes only when its tab navigates away or is closed.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::prelude::*;
 use gpui::{App, Context, EntityId, Window, div};
@@ -14,6 +15,17 @@ use super::Workspace;
 use crate::assets::Icon;
 use crate::explorer::PageClosed;
 use crate::theme;
+
+/// Whether a window is named after its folder's whole path, as File Explorer's windows are with
+/// "Display the full path in the title bar" in its options on (#2202).
+static FULL_PATHS: AtomicBool = AtomicBool::new(false);
+
+/// Sets it, from the system's setting: as Arke starts and when a window is activated, which draws
+/// it again.
+#[cfg(any(windows, test))]
+pub(crate) fn set_full_path_titles(on: bool) {
+    FULL_PATHS.store(on, Ordering::Relaxed);
+}
 
 /// The owning tab: its list view (which side in dual pane) and the folder it was on when the page opened.
 #[derive(Clone, Debug)]
@@ -610,7 +622,12 @@ impl Workspace {
         }
         let explorer = view.read(cx);
         if explorer.display_path().is_some() || explorer.shows_shelf() {
-            format!("{} - Arke", explorer.tab_title())
+            let title = if FULL_PATHS.load(Ordering::Relaxed) {
+                explorer.full_title()
+            } else {
+                explorer.tab_title()
+            };
+            format!("{title} - Arke")
         } else {
             "Arke".into()
         }

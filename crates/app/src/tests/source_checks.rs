@@ -1737,6 +1737,11 @@ const SHARED_STATE: &[(&str, &str)] = &[
          video)",
     ),
     (
+        "workspace/pages.rs FULL_PATHS",
+        "how File Explorer titles its windows; read when a window is activated, which draws it \
+         again",
+    ),
+    (
         "workspace/requests.rs EARLY_MARKS",
         "order of tabs opened early; never drawn",
     ),

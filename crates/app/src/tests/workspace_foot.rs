@@ -206,6 +206,63 @@ fn an_older_workspace_stays_as_it_was_saved(cx: &mut TestAppContext) {
     assert!(!labels.contains(&update), "it keeps up itself: {labels:?}");
 }
 
+/// Leaving a workspace that stays as it was saved closes the tabs opened beside its own, which is
+/// said, with Undo: back to the workspace, with every tab there was, a pinned one too, which isn't
+/// kept as an unsaved one then. Without tabs that are lost nothing is said.
+#[gpui::test]
+fn tabs_closed_on_leaving_a_workspace_are_told_and_come_back(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx, TabLayout::Vertical);
+    save_as(cx, "Old");
+    stop_following(cx, "Old");
+    save_as(cx, "New");
+    click(cx, &icon("Old"));
+    assert!(!drawn(cx, "toast-notice-action-0"), "New keeps its tabs");
+    open(&ws, cx, r"C:\y");
+    open(&ws, cx, r"C:\x");
+    open(&ws, cx, r"C:\z");
+    ws.update_in(cx, |ws, window, cx| {
+        ws.toggle_pin(3, cx);
+        ws.activate(2, window, cx);
+    });
+    refresh(cx);
+    let before = (tabs(&ws, cx), ws.update(cx, |ws, _| ws.active));
+    assert_eq!(before.0.len(), 4);
+
+    click(cx, &icon("New"));
+    assert_eq!(tabs(&ws, cx), paths(&[r"C:\w"]));
+    let notice = ws.update(cx, |ws, cx| ws.active_view().read(cx).notice.text.clone());
+    let said = tn!("workspaces.closed_beside", 2, name = "Old").into_owned();
+    assert_eq!(
+        notice.as_deref(),
+        Some(said.as_str()),
+        "the pinned one is kept"
+    );
+    assert!(drawn(cx, "foot-unsaved"));
+
+    undo(cx);
+    assert_eq!(
+        (tabs(&ws, cx), ws.update(cx, |ws, _| ws.active)),
+        before,
+        "as it was"
+    );
+    assert!(!drawn(cx, "foot-unsaved"), "the pinned one is open again");
+    assert_eq!(saved_folders(cx, "Old"), paths(&[r"C:\w"]), "as saved");
+    assert_eq!(
+        saved_folders(cx, "New"),
+        paths(&[r"C:\w"]),
+        "nor in this one"
+    );
+    cx.simulate_keystrokes("ctrl-shift-t");
+    refresh(cx);
+    assert_eq!(tabs(&ws, cx), before.0, "nothing is closed any more");
+
+    // Left again with only the tabs it was saved with and a pinned one.
+    close(&ws, cx, 2);
+    close(&ws, cx, 2);
+    click(cx, &icon("New"));
+    assert!(!drawn(cx, "toast-notice-action-0"));
+}
+
 /// Tabs that are in no workspace are kept on the way to one, without a question, under an icon of
 /// their own; a click on it brings them back with the tab that was in front.
 #[gpui::test]

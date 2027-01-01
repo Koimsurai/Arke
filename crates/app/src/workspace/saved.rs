@@ -78,10 +78,23 @@ struct Away {
 enum Left {
     /// The workspace of this name has them, or with `None` the unsaved ones do.
     Kept(Option<String>),
-    /// Nothing keeps them: they close, and Ctrl+Shift+T brings them back.
-    Closed,
-    /// Arke opened them itself on its way to the workspace it opens first.
+    /// Nothing keeps them: they close, and Ctrl+Shift+T brings them back. With the tabs opened
+    /// beside the workspace's own, if there were any, so that it is said and can be undone.
+    Closed(Option<Box<ClosedBeside>>),
+    /// They were opened on the way, by Arke or by something undone: nobody misses them.
     Start,
+}
+
+/// The tabs of a workspace that stays as it was saved, left with others open beside its own.
+struct ClosedBeside {
+    workspace: String,
+    /// How many tabs close that nothing keeps.
+    lost: usize,
+    /// All the tabs there were, to go back to, and their ids.
+    was: Session,
+    ids: Vec<u64>,
+    /// The unsaved tabs before the ones pinned here were added to them, and after.
+    unsaved: [Option<Session>; 2],
 }
 
 impl Saved {
@@ -488,13 +501,17 @@ impl Workspace {
         self.tabs.sort_by_key(order);
         self.active = (self.tabs.iter().position(|t| Some(t.id) == front)).unwrap_or(0);
         // Closed before the new ones' pages open: Settings and the Recycle Bin are open once.
+        let mut closed = None;
         match left {
             Left::Kept(name) => {
                 let tabs = self.put_away(&replaced, cx);
                 self.saved.away.retain(|a| a.name != name);
                 self.saved.away.push(Away { name, tabs });
             }
-            Left::Closed => self.close_replaced(&replaced, cx),
+            Left::Closed(beside) => {
+                self.close_replaced(&replaced, cx);
+                closed = beside;
+            }
             Left::Start => drop(self.put_away(&replaced, cx)),
         }
         // Back and Forward go where they did when this window left these tabs.
@@ -524,7 +541,54 @@ impl Workspace {
             .unwrap_or(0);
         self.note_kept_histories(&with_steps, cx);
         self.focus_active(window, cx);
+        if let Some(closed) = closed {
+            self.say_closed(*closed, window, cx);
+        }
         cx.notify();
+    }
+
+    /// Says that tabs closed with the workspace the window left, with Undo for a while: back to
+    /// it, with all the tabs there were.
+    fn say_closed(&self, closed: ClosedBeside, window: &Window, cx: &mut Context<Self>) {
+        let Some(own) = window.window_handle().downcast::<Self>() else {
+            return;
+        };
+        let name = closed.workspace.as_str();
+        let text = tn!("workspaces.closed_beside", closed.lost, name = name).into_owned();
+        let closed = std::rc::Rc::new(closed);
+        self.offer_undo(text, cx, move |cx| {
+            let closed = std::rc::Rc::clone(&closed);
+            // The notice is in this very window.
+            cx.defer(move |cx| {
+                let _ = own.update(cx, |ws, window, cx| ws.reopen_beside(&closed, window, cx));
+            });
+        });
+    }
+
+    /// Undo of [`Self::say_closed`]. Nothing to do once Ctrl+Shift+T brought the tabs back.
+    fn reopen_beside(
+        &mut self,
+        closed: &ClosedBeside,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let tabs = self.take_closed(&closed.ids);
+        if tabs.is_empty() {
+            return;
+        }
+        let [before, after] = &closed.unsaved;
+        WorkspaceStore::global(cx).update(cx, |store, cx| {
+            store.update(|w| w.unkeep(after.as_ref(), before.clone()), cx);
+        });
+        // The tabs of the workspace gone to by mistake aren't what Ctrl+Shift+T is for.
+        let left = match self.leave_tabs(cx) {
+            Left::Closed(None) => Left::Start,
+            left => left,
+        };
+        let name = closed.was.workspace.as_ref().map(|w| w.name.clone());
+        self.saved.away.retain(|a| a.name != name);
+        self.saved.away.push(Away { name, tabs });
+        self.switch_tabs(left, &closed.was, window, cx);
     }
 
     /// The window is about to show other tabs: the ones it has go into the workspace it shows, or
@@ -541,17 +605,36 @@ impl Workspace {
             }
             Some(shown) => {
                 let pinned = Session {
-                    tabs: (now.tabs.into_iter())
+                    tabs: (now.tabs.iter())
                         .filter(|tab| tab.pinned && !shown.has_pinned(tab))
+                        .cloned()
                         .collect(),
                     ..Session::default()
                 };
-                store.update(cx, |store, cx| {
-                    store.update(|w| w.keep_unsaved(&pinned), cx);
+                let unsaved = store.update(cx, |store, cx| {
+                    store.update(
+                        |w| {
+                            let before = w.unsaved().cloned();
+                            w.keep_unsaved(&pinned);
+                            [before, w.unsaved().cloned()]
+                        },
+                        cx,
+                    )
                 });
-                Left::Closed
+                let lost = (0..self.tabs.len())
+                    .filter(|&ix| self.only_open_here(ix, cx))
+                    .count();
+                Left::Closed((lost > 0).then(|| {
+                    Box::new(ClosedBeside {
+                        workspace: shown.name,
+                        lost,
+                        was: now,
+                        ids: self.tabs.iter().map(|t| t.id).collect(),
+                        unsaved,
+                    })
+                }))
             }
-            None if self.is_just_opened(cx) => Left::Closed,
+            None if self.is_just_opened(cx) => Left::Closed(None),
             None => {
                 store.update(cx, |store, cx| {
                     store.update(|w| w.keep_unsaved(&now), cx);
@@ -559,6 +642,16 @@ impl Workspace {
                 Left::Kept(None)
             }
         }
+    }
+
+    /// Whether tab `ix` shows a folder and was opened beside those of the workspace shown, so that
+    /// nothing has it once it closes. A pinned one is kept with the unsaved tabs, and pages are
+    /// always at hand.
+    fn only_open_here(&self, ix: usize, cx: &App) -> bool {
+        let tab = &self.tabs[ix];
+        let of_workspace = self.saved.shown.as_ref().is_some_and(|s| s.has(tab.id));
+        let page = || self.tab_has_home(ix) || self.tab_page(ix, cx).is_some();
+        !tab.pinned && !of_workspace && (tab.is_split() || !page())
     }
 
     /// The window has nothing to keep: one tab, not pinned, on Home or the user's folder.

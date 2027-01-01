@@ -44,6 +44,8 @@ impl KeptPane {
 
 /// A closed tab: its panes, its index, and which pane was active.
 pub(super) struct ClosedTab {
+    /// The id it had, but for one side of a tab that stayed open.
+    id: Option<u64>,
     panes: Vec<KeptPane>,
     at: usize,
     active_pane: usize,
@@ -523,6 +525,7 @@ impl Workspace {
             }
         };
         Some(ClosedTab {
+            id: Some(tab.id),
             page,
             active_pane: tab.active_pane.min(panes.len() - 1),
             pair: Pair {
@@ -561,6 +564,13 @@ impl Workspace {
             }
             self.take_tab(ix, cx);
         }
+    }
+
+    /// Takes the closed tabs `ids` back from Ctrl+Shift+T, in the order they closed: they come
+    /// back another way. None when it brought them back before.
+    pub(super) fn take_closed(&mut self, ids: &[u64]) -> Vec<ClosedTab> {
+        let of_them = |tab: &mut ClosedTab| tab.id.is_some_and(|id| ids.contains(&id));
+        self.closed.extract_if(.., of_them).collect()
     }
 
     /// Closes the tabs `ids`, which their workspace keeps: they come back with it, not with
@@ -1041,6 +1051,7 @@ impl Workspace {
         if let Some(kept) = KeptPane::of(tab.panes[side].view.read(cx)) {
             // Reopens next to the tab, on the side it was on.
             self.closed.push(ClosedTab {
+                id: None,
                 panes: vec![kept],
                 at: tab_ix + side,
                 active_pane: 0,

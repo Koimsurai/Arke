@@ -71,7 +71,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   is an icon in the sidebar's bottom row: a click goes to it, and what was open stays where it was
   left, for the way back. Tabs that are in no workspace are kept too, under an icon of their own,
   without a question. A workspace remembers its tabs as you work; turned off in its menu, it opens
-  each time as it was saved (as the ones saved before 0.15 do) until "Update with current tabs". The
+  each time as it was saved (as the ones saved before 0.15 do) until "Update with current tabs".
+  Leaving such a one closes the tabs opened beside its own; a notice says how many, with Undo. The
   menu also opens one in a new window, has Arke start with it, renames or deletes it, and picks its
   icon: the first letter of its name, a dot or one of Arke's, in one of the tag colors or your own,
   or any picture, icon file, program or shortcut, which can be let go right on it. What is picked

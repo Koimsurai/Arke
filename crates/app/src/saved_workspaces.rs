@@ -222,6 +222,14 @@ impl Workspaces {
         }
     }
 
+    /// The tabs kept last aren't to be (Undo): what is kept is `before` again, unless it is no
+    /// longer `after`, what it was with them.
+    pub(crate) fn unkeep(&mut self, after: Option<&Session>, before: Option<Session>) {
+        if self.unsaved.as_ref() == after {
+            self.unsaved = before;
+        }
+    }
+
     /// The window showing the workspace `name` has these tabs now: kept in it when it keeps up
     /// with its window. Returns whether it changed.
     pub(crate) fn follow(&mut self, name: &str, session: &Session) -> bool {

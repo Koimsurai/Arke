@@ -33,6 +33,19 @@ fn a_window_fills_the_size_it_is_shown_with(cx: &mut TestAppContext) {
     assert_eq!(cx.update(|window, _| window.viewport_size()), shown);
 }
 
+/// A window that another program resizes, or moves to another display, in the middle of Arke's own
+/// work takes that in right after: it kept the layout of the old size until it was clicked.
+#[gpui::test]
+fn a_window_resized_while_arke_is_busy_takes_the_new_size(cx: &mut TestAppContext) {
+    let (_ws, cx) = setup_workspace(cx, fake_fs(), r"C:\a");
+    cx.run_until_parked();
+    let handle = cx.update(|window, _| window.window_handle());
+    let size = gpui::size(gpui::px(900.), gpui::px(700.));
+    cx.change_window_while_in_use(handle, size, gpui::DisplayId::new(7));
+    cx.run_until_parked();
+    assert_eq!(cx.update(|window, _| window.viewport_size()), size);
+}
+
 fn fake_fs() -> Arc<FakeFs> {
     let fs = FakeFs::new();
     for dir in [r"C:\a", r"C:\b", r"C:\c", r"C:\d"] {

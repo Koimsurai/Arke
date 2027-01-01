@@ -1211,6 +1211,12 @@ Zed's GPUI (Apache-2.0), unchanged except for:
 - `src/window.rs` `Window::new`: the window's size and scale are read once it is shown too. Showing
   it can change its size, and the resize callback is only set later: a window that opened behind
   another kept the smaller layout until it was clicked. (#1756)
+- `src/app/async_context.rs` `AsyncApp::update_when_free`, used in `src/window.rs` `Window::new` by
+  the callbacks for a new size, place and display: when the app is in use as the system tells of
+  one, which a call into Windows can let through, the window takes it in once the app is free.
+  Upstream loses the size and place, and panics on the display. Test:
+  `crates/app/src/tests/windows.rs` `a_window_resized_while_arke_is_busy_takes_the_new_size`.
+  Worth offering upstream.
 - `src/window.rs` `Window::new` (`on_input`): input Windows still delivers to a window that was
   just closed (the release of the middle click that closed its last tab) is dropped with a debug
   line instead of logged as an error. (#1283)

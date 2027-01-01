@@ -179,6 +179,25 @@ impl AsyncApp {
         lock.update(f)
     }
 
+    /// Arke: [`Self::update`] now, or once the app is free when it is in use. For what the system
+    /// says about a window: a call into the system can let such a message through while the app is
+    /// borrowed, and what it said was lost. Nothing once the app is gone or quitting.
+    pub(crate) fn update_when_free(&self, f: impl FnOnce(&mut App) + 'static) {
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
+        if let Ok(mut lock) = app.try_borrow_mut() {
+            if !lock.quitting {
+                lock.update(f);
+            }
+            return;
+        }
+        let cx = self.clone();
+        self.foreground_executor
+            .spawn(async move { cx.update_when_free(f) })
+            .detach();
+    }
+
     /// Arrange for the given callback to be invoked whenever the given entity emits an event of a given type.
     /// The callback is provided a handle to the emitting entity and a reference to the emitted event.
     pub fn subscribe<T, Event>(

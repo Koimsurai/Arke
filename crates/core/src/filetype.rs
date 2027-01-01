@@ -360,6 +360,17 @@ pub fn can_text_thumbnail(entry: &Entry) -> bool {
         )
 }
 
+/// Whether the thumbnail of `entry` still says something as small as a row of a list (#1376): a
+/// photo or a drawing does, the page of a PDF or an Office document is a white sheet there, and
+/// its type's icon tells more.
+pub fn is_told_by_small_thumbnail(entry: &Entry) -> bool {
+    use crate::file_look::Art;
+    !matches!(
+        Look::of(named_kind(entry), entry.extension()).art,
+        Art::Pdf | Art::Doc | Art::Sheet | Art::Slides
+    )
+}
+
 /// MPEG transport stream packets are this long; each starts with [`TS_SYNC`].
 const TS_PACKET: usize = 188;
 /// The sync byte that starts every transport stream packet.
@@ -901,6 +912,22 @@ mod tests {
         assert!(!can_text_thumbnail(&file("empty.json", 0)));
         let online = Entry::new("a.json", EntryKind::File, 1000, None, 0x40_0000);
         assert!(!can_text_thumbnail(&online));
+    }
+
+    /// In a row (#1376) pictures, films and drawings are told by their thumbnail, and a page by the
+    /// icon of its type, also one Office makes with macros in it.
+    #[test]
+    fn pages_say_nothing_as_small_as_a_row() {
+        for name in [
+            "a.jpg", "a.mp4", "a.psd", "a.svg", "a.mp3", "a.epub", "a.qqq",
+        ] {
+            assert!(is_told_by_small_thumbnail(&file(name, 1000)), "{name}");
+        }
+        for name in [
+            "a.PDF", "a.docx", "a.docm", "a.xlsx", "a.pptx", "a.pptm", "a.odt",
+        ] {
+            assert!(!is_told_by_small_thumbnail(&file(name, 1000)), "{name}");
+        }
     }
 
     /// Types the theme has no icon for may have a thumbnail provider, and so may fonts (#777);

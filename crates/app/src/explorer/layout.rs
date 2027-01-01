@@ -154,6 +154,8 @@ pub(super) struct FitInput {
     /// Details view outside search.
     pub(super) details: bool,
     pub(super) checkboxes: bool,
+    /// How wide a row's place for its icon is ([`super::icon_slot`]).
+    pub(super) icon_w: Pixels,
     /// Column view: a fixed parent column instead of Details columns.
     pub(super) columns_view: bool,
     /// Search results in Details: fixed location, modified and size columns.
@@ -252,7 +254,7 @@ fn preview_shown(bar: Pixels, stored: Pixels, want: Pixels, min: Pixels) -> Opti
 fn list_min(input: &FitInput) -> Pixels {
     let gap = col_gap();
     let width = |col: Col| input.col_w[col as usize];
-    let mut fixed = row_chrome() + name_min();
+    let mut fixed = row_chrome() - theme::icon() + input.icon_w + name_min();
     if input.checkboxes {
         fixed += theme::icon() + gap;
     }
@@ -597,6 +599,7 @@ mod tests {
             window: px(bar) + theme::sidebar_width(),
             details: true,
             checkboxes: false,
+            icon_w: theme::icon(),
             columns_view: false,
             search: false,
             wants_preview: false,

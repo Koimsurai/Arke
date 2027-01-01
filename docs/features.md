@@ -251,6 +251,10 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   icons and photos views a video has a play mark in its corner, and other thumbnails there have the
   icon of the program that opens the file, by Windows' own rule: ordinary pictures have none. Other
   types, text and code included, have the one an installed program makes for Windows.
+- "Show thumbnails in lists too" (view options, off by default) puts small ones in the rows of
+  Details, List, Columns, search results and the Recycle Bin, as big as the list density leaves
+  room for. PDFs and Office documents keep their type's icon there, as their page would be a white
+  sheet.
 - In the icons view a shortcut to a picture or video shows the target's thumbnail with the
   shortcut arrow, as File Explorer does. Only targets on fixed local disks are looked at: one on a
   server, a removable drive or online-only keeps the shortcut's icon.

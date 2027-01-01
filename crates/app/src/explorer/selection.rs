@@ -301,6 +301,19 @@ impl Explorer {
         super::row_height(self.display.density, self.pane.split)
     }
 
+    /// Where a row has its icon or thumbnail.
+    pub(super) fn icon_slot(&self) -> gpui::Size<Pixels> {
+        super::icon_slot(self.row_height(), self.display.row_thumbnails)
+    }
+
+    /// The thumbnails the rows show, if they do.
+    pub(super) fn row_thumbs(&self) -> Option<crate::media::Thumbs> {
+        let slot = self.icon_slot();
+        self.display
+            .row_thumbnails
+            .then(|| super::slot_thumbs(slot, self.measured.ui_scale))
+    }
+
     pub(super) fn page_rows(&self, window: &Window) -> usize {
         let height: Pixels = window.viewport_size().height - Self::list_chrome();
         ((height / self.row_height()).floor() as usize).max(1)

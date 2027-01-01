@@ -120,6 +120,10 @@ impl Explorer {
         if folder && mode == ViewMode::Details {
             choices.push(Choice::Switch(ViewSwitch::DetailsTree));
         }
+        // Says nothing while thumbnails are off everywhere.
+        if self.display.show_thumbnails && !matches!(mode, ViewMode::Icons | ViewMode::Photos) {
+            choices.push(Choice::Switch(ViewSwitch::ListThumbnails));
+        }
         // Results are shaded too.
         if mode == ViewMode::Details {
             choices.push(Choice::Switch(ViewSwitch::StripeRows));
@@ -627,6 +631,12 @@ fn toggle_row(
             "vo-details-tree",
             t!("settings.details_tree"),
             Some(t!("view.tree_desc")),
+            None,
+        ),
+        ViewSwitch::ListThumbnails => (
+            "vo-list-thumbnails",
+            t!("settings.list_thumbnails"),
+            None,
             None,
         ),
         ViewSwitch::StripeRows => ("vo-stripe-rows", t!("settings.stripe_rows"), None, None),

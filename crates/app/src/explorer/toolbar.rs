@@ -508,6 +508,8 @@ pub(super) enum ViewSwitch {
     GroupRows,
     /// The Details tree (Details only).
     DetailsTree,
+    /// Thumbnails in the rows (not in Icons and Photos, which have them anyway, #1376).
+    ListThumbnails,
     /// Every other row shaded (Details only, #1395).
     StripeRows,
     /// Hidden items.
@@ -522,6 +524,7 @@ impl ViewSwitch {
         match self {
             Self::GroupRows => grouped,
             Self::DetailsTree => s.details_tree,
+            Self::ListThumbnails => s.list_thumbnails,
             Self::StripeRows => s.stripe_rows,
             Self::ShowHidden => s.show_hidden,
             Self::ShowExtensions => s.show_extensions,
@@ -534,6 +537,7 @@ impl ViewSwitch {
         match self {
             Self::GroupRows => {}
             Self::DetailsTree => s.details_tree = !s.details_tree,
+            Self::ListThumbnails => s.list_thumbnails = !s.list_thumbnails,
             Self::StripeRows => s.stripe_rows = !s.stripe_rows,
             Self::ShowHidden => s.show_hidden = !s.show_hidden,
             Self::ShowExtensions => s.show_extensions = !s.show_extensions,

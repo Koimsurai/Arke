@@ -56,7 +56,7 @@ use super::enter::into_zip;
 use super::hover_info::Spot;
 use super::view::cells::{RenamePlace, Stripe, name_cell, rename_box_h, row_wash};
 use super::view::decor::{Decoration, Marks};
-use super::view::shells::row_shell;
+use super::view::shells::{in_icon_slot, row_shell};
 use super::{
     AppEvent, DraggedFiles, DragsFiles as _, DropPlace, Explorer, Look, TakesDrops, ViewMode,
     layout,
@@ -939,12 +939,7 @@ impl Explorer {
                     // Its item drags like a list row's (#525).
                     .drags_files(DraggedFiles::from_level(me.clone(), level, ix))
                     .map(|row| decor.dress(row))
-                    .child(decor.visual(
-                        entry,
-                        theme::icon(),
-                        theme::icon(),
-                        self.measured.ui_scale,
-                    ))
+                    .child(decor.in_row(entry, self.icon_slot(), self.measured.ui_scale))
                     .child(self.level_name(entry, &dir, &decor, cx))
                     .children(Self::column_row_tail(entry))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -1010,13 +1005,14 @@ impl Explorer {
                 .collect()
         };
         let width = self.column_view.width(level);
+        let slot = self.icon_slot();
         let start = range.start;
         drives
             .into_iter()
             .enumerate()
             .map(|(i, (root, label, icon, current))| {
                 let ix = start + i;
-                let cut = name_width(window, &label) > width - parent_row_chrome(true);
+                let cut = name_width(window, &label) > width - parent_row_chrome(slot);
                 let (open, menu_of) = (root.clone(), root.clone());
                 let tip = label.clone();
                 let place = Self::column_place(root.clone(), cx);
@@ -1037,11 +1033,14 @@ impl Explorer {
                     .a11y_item(ix, current, false, || label.to_string())
                     .when(cut, |d| d.tooltip(crate::workspace::tooltip(tip)))
                     .text_color(theme::text())
-                    .child(crate::assets::place_visual(
-                        &root,
-                        icon,
-                        theme::icon(),
-                        theme::text_muted(),
+                    .child(in_icon_slot(
+                        slot,
+                        crate::assets::place_visual(
+                            &root,
+                            icon,
+                            theme::icon(),
+                            theme::text_muted(),
+                        ),
                     ))
                     .child(div().flex_1().min_w_0().truncate().child(label))
                     .child(chevron())
@@ -1336,7 +1335,7 @@ impl Explorer {
             .map(|n| name_width(window, n))
             .fold(px(0.), Ord::max);
         let chrome = match col {
-            ViewColumn::Parent => parent_row_chrome(true),
+            ViewColumn::Parent => parent_row_chrome(self.icon_slot()),
             ViewColumn::Current => self.current_row_chrome(true),
         };
         let needs = (chrome + widest + widths::air()).ceil();
@@ -1577,14 +1576,11 @@ fn level_empty(column: Stateful<Div>, dir: &Path) -> AnyElement {
 }
 
 /// Room a level's row takes besides its name: the column's border, the margins beside the row,
-/// its padding, the icon, and the folder arrow (`chevron`).
-fn parent_row_chrome(chevron: bool) -> Pixels {
+/// its padding, the icon in its `slot`, and the folder arrow.
+fn parent_row_chrome(slot: gpui::Size<Pixels>) -> Pixels {
     let margins = theme::list_inset() * 2.;
-    let mut w = px(1.) + margins + theme::s_8() * 2. + theme::icon() + theme::s_8();
-    if chevron {
-        w += theme::s_8() + theme::icon_sm();
-    }
-    w
+    let arrow = theme::s_8() + theme::icon_sm();
+    px(1.) + margins + theme::s_8() * 2. + slot.width + theme::s_8() + arrow
 }
 
 /// Width of a row's name as drawn.

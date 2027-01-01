@@ -17,8 +17,8 @@ use arke_core::filetype::{FileKind, file_kind};
 use arke_core::format::format_size_column;
 use arke_core::path::{JoinName as _, NameError};
 use gpui::{
-    AnyElement, App, Div, Entity, MouseButton, ObjectFit, Pixels, RenderImage, SharedString,
-    Window, anchored, deferred, div, img, prelude::*, px, svg,
+    AnyElement, App, Div, Entity, MouseButton, ObjectFit, Pixels, RenderImage, SharedString, Size,
+    Window, anchored, deferred, div, img, prelude::*, px, size, svg,
 };
 
 use super::super::told_highlight;
@@ -496,19 +496,16 @@ pub(crate) fn known_folder_icon(kind: KnownFolder, size: Pixels) -> Option<gpui:
     Some(folder.child(layer(glyph, color)))
 }
 
-/// How much of a `side` square is left empty at the left and right, and at the top and bottom, by
+/// How much of the box `place` is left empty at the left and right, and at the top and bottom, by
 /// `image` drawn contained in it.
-pub(super) fn bands(image: &RenderImage, side: Pixels) -> (Pixels, Pixels) {
+pub(super) fn bands(image: &RenderImage, place: Size<Pixels>) -> (Pixels, Pixels) {
     let frame = image.size(0);
     let (w, h) = (frame.width.0 as f32, frame.height.0 as f32);
-    let longest = w.max(h);
-    if longest <= 0. {
+    if w <= 0. || h <= 0. {
         return (px(0.), px(0.));
     }
-    (
-        side * ((1. - w / longest) / 2.),
-        side * ((1. - h / longest) / 2.),
-    )
+    let fit = (place.width / w).min(place.height / h);
+    ((place.width - fit * w) / 2., (place.height - fit * h) / 2.)
 }
 
 /// How wide the mark in a thumbnail's bottom-right corner is, as a share of the thumbnail's: about
@@ -529,7 +526,7 @@ pub(super) fn thumbnail_mark_side(side: Pixels) -> Option<Pixels> {
 /// `mark` in the bottom-right corner of `picture`, which is drawn contained in a `side` square: on
 /// the picture, not on the space beside it.
 fn on_thumbnail(mark: gpui::Div, picture: &RenderImage, side: Pixels) -> gpui::Div {
-    let (band_x, band_y) = bands(picture, side);
+    let (band_x, band_y) = bands(picture, size(side, side));
     let inset = theme::s_4();
     mark.right(band_x + inset).bottom(band_y + inset)
 }
@@ -707,6 +704,20 @@ pub(super) fn own_visual(image: Arc<RenderImage>, side: Pixels) -> AnyElement {
         // Else it takes the picture's shape, and in a plain block (under a badge or an arrow) a
         // portrait one grows past the square, over the name below.
         .aspect_square()
+        .flex_none()
+        .rounded(theme::r_4())
+        .object_fit(ObjectFit::Contain)
+        .into_any_element()
+}
+
+/// An item's thumbnail in a row's `slot` (#1376), which is no square.
+pub(super) fn row_thumbnail(image: Arc<RenderImage>, slot: Size<Pixels>) -> AnyElement {
+    img(image)
+        .debug_selector(|| "row-thumbnail".to_owned())
+        .w(slot.width)
+        .h(slot.height)
+        // As in [`own_visual`].
+        .aspect_ratio(slot.width / slot.height)
         .flex_none()
         .rounded(theme::r_4())
         .object_fit(ObjectFit::Contain)

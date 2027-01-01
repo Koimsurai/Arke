@@ -524,7 +524,7 @@ impl Explorer {
     /// What comes before the name text in the Name column: the checkbox, the tree's indent and
     /// chevron at `depth`, and the icon, each with its gap.
     pub(super) fn name_lead(&self, depth: Option<u16>) -> Pixels {
-        let mut w = theme::icon() + layout::col_gap();
+        let mut w = self.icon_slot().width + layout::col_gap();
         if self.display.show_checkboxes {
             w += theme::icon() + layout::col_gap();
         }

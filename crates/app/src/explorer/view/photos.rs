@@ -553,7 +553,8 @@ impl Explorer {
             thumbnails.then(|| arke_core::thumbs::source_size(cell.w.max(cell.h), scale))
         };
         // A shortcut to a picture shows the picture's thumbnail (#1660).
-        let wanted = readable.iter().map(|&ix| (ix, px_of(ix)));
+        let wanted = readable.iter();
+        let wanted = wanted.map(|&ix| (ix, px_of(ix).map(crate::media::Thumbs::tiles)));
         let shortcuts = self.shortcut_keys(&dir, entries, wanted, cx);
         let key_of = |entry: &Entry, ix: usize| -> Option<MediaKey> {
             let cell = laid.wall.cells.get(ix)?;

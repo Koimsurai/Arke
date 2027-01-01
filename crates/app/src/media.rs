@@ -317,10 +317,38 @@ pub(crate) struct ShortcutTarget {
     read: bool,
 }
 
+/// The thumbnails a view asks for.
+#[derive(Clone, Copy)]
+pub(crate) struct Thumbs {
+    /// How many pixels wide.
+    px: u32,
+    /// Drawn as small as a row, where a page of text says nothing (#1376).
+    small: bool,
+}
+
+impl Thumbs {
+    /// Those of tiles, `px` wide: of every file that has one.
+    pub(crate) const fn tiles(px: u32) -> Self {
+        Self { px, small: false }
+    }
+
+    /// Those of rows, `px` wide: only of files a small picture tells
+    /// ([`arke_core::filetype::is_told_by_small_thumbnail`]).
+    pub(crate) const fn rows(px: u32) -> Self {
+        Self { px, small: true }
+    }
+
+    /// The size `entry`'s is asked for at; `None` where it shows its icon.
+    pub(crate) fn of(self, entry: &Entry) -> Option<u32> {
+        (!self.small || arke_core::filetype::is_told_by_small_thumbnail(entry)).then_some(self.px)
+    }
+}
+
 impl ShortcutTarget {
-    /// The key of the picture or icon a symbolic link to this shows, with thumbnails of `px`.
-    fn key(&self, px: Option<u32>) -> Option<MediaKey> {
+    /// The key of the picture or icon a symbolic link to this shows, with `thumbs`.
+    fn key(&self, thumbs: Option<Thumbs>) -> Option<MediaKey> {
         if self.read {
+            let px = thumbs.and_then(|thumbs| thumbs.of(&self.entry));
             MediaKey::at(self.path.clone(), &self.entry, px)
         } else {
             MediaKey::type_icon(&self.entry)
@@ -2643,7 +2671,7 @@ impl MediaStore {
         }
     }
 
-    /// The key of the thumbnail the shortcut at `path` (a `.lnk`, listed as `entry`) shows at `px`
+    /// The key of the thumbnail the shortcut at `path` (a `.lnk`, listed as `entry`) shows of `thumbs`
     /// instead of its icon (#1660): its target's own, drawn with the shortcut arrow. `None` until the
     /// shortcut has been read in the background (it keeps its icon till then), and for one whose
     /// target has no picture or may not be looked at ([`read_shortcut_target`]). Asked every frame
@@ -2654,7 +2682,7 @@ impl MediaStore {
         &mut self,
         path: &Path,
         entry: &Entry,
-        px: u32,
+        thumbs: Thumbs,
         cx: &mut Context<Self>,
     ) -> Option<MediaKey> {
         if entry.kind != arke_core::EntryKind::File
@@ -2664,24 +2692,26 @@ impl MediaStore {
             return None;
         }
         let target = self.shortcut_leads_to(path, entry, cx)?;
+        let px = thumbs.of(&target.entry)?;
         MediaKey::at(target.path.clone(), &target.entry, Some(px))
             .filter(|key| key.kind.is_picture() && key.kind != MediaKind::Cloud)
     }
 
-    /// The key of the picture or icon the item at `path` (listed as `entry`) shows, with thumbnails
-    /// of `px`: a symbolic link to a file shows its target's (#1854), once that was read in the
+    /// The key of the picture or icon the item at `path` (listed as `entry`) shows, with `thumbs`:
+    /// a symbolic link to a file shows its target's (#1854), once that was read in the
     /// background as a shortcut's is ([`Self::shortcut_key`]), and any other item its own.
     pub(crate) fn shown_key(
         &mut self,
         path: PathBuf,
         entry: &Entry,
-        px: Option<u32>,
+        thumbs: Option<Thumbs>,
         cx: &mut Context<Self>,
     ) -> Option<MediaKey> {
         if !is_file_link(entry) {
+            let px = thumbs.and_then(|thumbs| thumbs.of(entry));
             return MediaKey::at(path, entry, px);
         }
-        self.shortcut_leads_to(&path, entry, cx)?.key(px)
+        self.shortcut_leads_to(&path, entry, cx)?.key(thumbs)
     }
 
     /// What the symbolic link to a file at `path` (listed as `entry`) leads to, once

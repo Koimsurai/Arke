@@ -813,6 +813,15 @@ pub(super) static ROWS: &[Row] = &[
     .words(&["cache"])
     .holds(on_off!(show_thumbnails)),
     Row::new(
+        (P::Browsing, G::Shown, 55),
+        "list-thumbnails",
+        "settings.list_thumbnails",
+        files::list_thumbnails,
+    )
+    .sub()
+    .words(&["details", "columns", "rows"])
+    .holds(on_off!(list_thumbnails)),
+    Row::new(
         (P::Browsing, G::Shown, 60),
         "network-thumbnails",
         "settings.network_thumbnails",

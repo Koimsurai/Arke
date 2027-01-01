@@ -3122,7 +3122,8 @@ impl Explorer {
             job.ready = self
                 .media
                 .update(cx, |media, cx| {
-                    media.shown_key(path, &entry, Some(THUMBNAIL_SIZE), cx)
+                    let thumbs = crate::media::Thumbs::tiles(THUMBNAIL_SIZE);
+                    media.shown_key(path, &entry, Some(thumbs), cx)
                 })
                 .and_then(|key| self.media.read(cx).get_or_nearby(&key))
                 .and_then(|image| thumbnail_of(&image));

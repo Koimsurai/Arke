@@ -49,7 +49,7 @@ use super::shells::{
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::keynav::step_around;
-use crate::media::{ItemPicture, MediaKey};
+use crate::media::{ItemPicture, MediaKey, Thumbs};
 use crate::prefs::Col;
 use crate::press_guard::{is_double_click, once};
 use crate::shell::KnownFolder;
@@ -639,6 +639,7 @@ impl Explorer {
             self.watch_ages(entries.get(range.clone()).unwrap_or_default().iter(), cx);
         }
         let stripes = self.stripes(cells);
+        let slot = self.icon_slot();
         let rows = range
             .filter_map(|ix| entries.get(ix).map(|entry| (ix, entry)))
             .enumerate()
@@ -670,12 +671,7 @@ impl Explorer {
                             .child(self.tree_lead(
                                 ix,
                                 entry,
-                                decor.visual(
-                                    entry,
-                                    theme::icon(),
-                                    theme::icon(),
-                                    self.measured.ui_scale,
-                                ),
+                                decor.in_row(entry, slot, self.measured.ui_scale),
                                 cx,
                             ))
                             .child(self.name_column(ix, entry, rename_input, &decor, cx)),
@@ -722,12 +718,17 @@ impl Explorer {
             .collect();
         let first = wanted.start;
         let reads = |ix: usize| ix.checked_sub(first).and_then(|k| reads.get(k));
-        let thumb_px = (thumbnails && self.display.show_thumbnails).then(|| self.thumbnail_px());
+        let tiles = (thumbnails && self.display.show_thumbnails).then(|| self.thumbnail_px());
+        let thumbs = if thumbnails {
+            tiles.map(Thumbs::tiles)
+        } else {
+            self.row_thumbs()
+        };
         // A folder shows the pictures it holds (#324) in the icons view from medium icons up, with
         // thumbnails on, and only on local disks: it reads the folder, which a network share or a
         // cloud folder must not be made to do for every subfolder shown.
         let folder_px =
-            thumb_px.filter(|_| self.shown_icon_size() >= crate::explorer::IconSize::MEDIUM);
+            tiles.filter(|_| self.shown_icon_size() >= crate::explorer::IconSize::MEDIUM);
         // Known folders (Desktop, Downloads...) show their own icon instead (#915). Those found by
         // their desktop.ini are marked folders, which show none anyway.
         let known = folder_px.map(|_| KnownHere::new(&dir, &self.known));
@@ -751,9 +752,10 @@ impl Explorer {
         // A shortcut to a picture shows the picture's thumbnail (#1660): only the shortcuts among
         // the items wanted are looked at, and the files read only where thumbnails are.
         let readable = wanted.filter(|ix| reads(*ix).is_some_and(|reads| reads.pictures));
-        let shortcuts = self.shortcut_keys(&dir, entries, readable.map(|ix| (ix, thumb_px)), cx);
+        let shortcuts = self.shortcut_keys(&dir, entries, readable.map(|ix| (ix, thumbs)), cx);
         let key = |ix: usize| {
             entries.get(ix).and_then(|e| {
+                let thumb_px = thumbs.and_then(|thumbs| thumbs.of(e));
                 let key = if let Some(leads_to) = shortcuts.get(&ix) {
                     leads_to.clone()
                 } else if let Some(reads) = reads(ix).filter(|reads| reads.pictures) {
@@ -779,18 +781,18 @@ impl Explorer {
     /// What the shortcuts and symbolic links among the `wanted` items of `entries` show for what
     /// they lead to, by item: a shortcut its target's thumbnail instead of its icon (#1660), a link
     /// to a file its target's thumbnail or icon (#1854), `None` for one that shows Arke's icon for
-    /// its target's type. Each wanted is an item and the size of its thumbnail, if it shows one; for
-    /// folders whose files may be read. The media cache reads each once, in the background, and has
+    /// its target's type. Each wanted is an item and the thumbnails it may show one of; for folders
+    /// whose files may be read. The media cache reads each once, in the background, and has
     /// nothing until then. Only the wanted items' kinds and extensions are looked at.
     pub(super) fn shortcut_keys(
         &mut self,
         dir: &Path,
         entries: &[Entry],
-        wanted: impl Iterator<Item = (usize, Option<u32>)>,
+        wanted: impl Iterator<Item = (usize, Option<Thumbs>)>,
         cx: &mut Context<Self>,
     ) -> std::collections::HashMap<usize, Option<MediaKey>> {
         let mut keys = std::collections::HashMap::new();
-        for (ix, px) in wanted {
+        for (ix, thumbs) in wanted {
             let Some(entry) = entries.get(ix) else {
                 continue;
             };
@@ -798,11 +800,11 @@ impl Explorer {
                 let path = dir.join_name(&*entry.name);
                 let key = self
                     .media
-                    .update(cx, |media, cx| media.shown_key(path, entry, px, cx));
+                    .update(cx, |media, cx| media.shown_key(path, entry, thumbs, cx));
                 keys.insert(ix, key);
                 continue;
             }
-            let Some(px) = px else {
+            let Some(thumbs) = thumbs else {
                 continue;
             };
             if entry.extension() != "lnk" {
@@ -811,7 +813,7 @@ impl Explorer {
             let path = dir.join_name(&*entry.name);
             if let Some(key) = self
                 .media
-                .update(cx, |media, cx| media.shortcut_key(&path, entry, px, cx))
+                .update(cx, |media, cx| media.shortcut_key(&path, entry, thumbs, cx))
             {
                 keys.insert(ix, Some(key));
             }
@@ -1701,12 +1703,7 @@ impl Explorer {
             .child(
                 self.name_block()
                     .children(check)
-                    .child(decor.visual(
-                        entry,
-                        theme::icon(),
-                        theme::icon(),
-                        self.measured.ui_scale,
-                    ))
+                    .child(decor.in_row(entry, self.icon_slot(), self.measured.ui_scale))
                     .child(
                         div()
                             .flex_1()

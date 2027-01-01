@@ -91,7 +91,7 @@ impl Explorer {
             extensions: self.display.show_extensions,
             font: theme::ui_font_at(FontWeight::NORMAL).family,
             text: theme::fs_14(),
-            chrome: parent_row_chrome(true),
+            chrome: parent_row_chrome(self.icon_slot()),
             tags: tags_stamp(cx),
         };
         if self.column_view.needs_key.as_ref() != Some(&key) {
@@ -131,7 +131,7 @@ impl Explorer {
                 // A few names, drawn anyway while the column is on screen.
                 (ParentLevel::Drives, _) if self.column_view.is_shown(level) => {
                     for name in self.level_shown_names(level) {
-                        needs.at_least(name_needs(window, &name));
+                        needs.at_least(name_needs(window, &name, self.icon_slot()));
                     }
                 }
                 _ => {}
@@ -146,7 +146,7 @@ impl Explorer {
         let tag_text = |text: &str| text_width(window, text, theme::fs_11(), FontWeight::NORMAL);
         column_cell(
             entries,
-            parent_row_chrome(true) + air(),
+            parent_row_chrome(self.icon_slot()) + air(),
             (layout::level_min(), Pixels::MAX),
             |entry| name_width(window, &self.level_shown_name(entry, dir)),
             &|entry: &Entry| {
@@ -200,9 +200,9 @@ impl Explorer {
     }
 }
 
-/// What a level's row named `name` needs of its column.
-pub(super) fn name_needs(window: &Window, name: &str) -> Pixels {
-    (parent_row_chrome(true) + name_width(window, name) + air()).ceil()
+/// What a level's row named `name`, its icon in `slot`, needs of its column.
+pub(super) fn name_needs(window: &Window, name: &str, slot: gpui::Size<Pixels>) -> Pixels {
+    (parent_row_chrome(slot) + name_width(window, name) + air()).ceil()
 }
 
 /// A little air so subpixel rounding never truncates the widest name.

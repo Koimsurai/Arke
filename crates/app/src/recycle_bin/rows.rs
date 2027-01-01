@@ -18,7 +18,7 @@ use arke_core::selection::position;
 use arke_core::{Entry, EntryKind, Fs};
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
-    SharedString, Stateful, div, prelude::*,
+    SharedString, Size, Stateful, div, prelude::*,
 };
 
 use super::select::BinItem;
@@ -27,11 +27,11 @@ use crate::a11y::A11yExt as _;
 use crate::explorer::checks::{CheckList, in_row, item_group, on_tile};
 use crate::explorer::{
     Decoration, DraggedFiles, DragsFiles, Facts, HoverInfo, HoverList, HoverPick, Marks, PointList,
-    RecycledDrag, Spot, Stripe, ViewMode, ZoomList, ZoomTarget, has_ring, icon_zoom, pages_beside,
-    row_height, row_shell, row_wash, shown_name, stays_picked, tile_line, tile_name, tile_shell,
-    tile_visual,
+    RecycledDrag, Spot, Stripe, ViewMode, ZoomList, ZoomTarget, has_ring, icon_slot, icon_zoom,
+    pages_beside, row_height, row_shell, row_wash, shown_name, slot_thumbs, stays_picked,
+    tile_line, tile_name, tile_shell, tile_visual,
 };
-use crate::media::{ItemPicture, MediaKey};
+use crate::media::{ItemPicture, MediaKey, Thumbs};
 use crate::settings::{Density, SettingsStore};
 use crate::shell::Shell;
 use crate::theme;
@@ -48,6 +48,8 @@ pub(super) struct Display {
     pub(super) checkboxes: bool,
     pub(super) extensions: bool,
     pub(super) thumbnails: bool,
+    /// Thumbnails in the rows of Details too.
+    row_thumbnails: bool,
     /// Every other row in Details is shaded.
     stripes: bool,
 }
@@ -60,8 +62,14 @@ impl Display {
             checkboxes: settings.show_checkboxes,
             extensions: settings.show_extensions,
             thumbnails: settings.show_thumbnails,
+            row_thumbnails: settings.row_thumbnails(),
             stripes: settings.stripe_rows,
         }
+    }
+
+    /// Where a row has its icon or thumbnail.
+    pub(super) fn icon_slot(&self) -> Size<Pixels> {
+        icon_slot(row_height(self.density, false), self.row_thumbnails)
     }
 }
 
@@ -120,7 +128,11 @@ impl RecycleBin {
         focused: bool,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let marks = self.marks(&range, theme::icon(), theme::icon(), cx);
+        let thumbs = self
+            .display
+            .row_thumbnails
+            .then(|| slot_thumbs(self.display.icon_slot(), self.scale));
+        let marks = self.marks(&range, thumbs, (theme::icon(), theme::icon()), cx);
         range
             .enumerate()
             .filter_map(|(k, row)| {
@@ -143,7 +155,11 @@ impl RecycleBin {
         let start = (lines.start * across).min(rows);
         let end = (lines.end * across).min(rows);
         let tile = self.tile();
-        let marks = self.marks(&(start..end), tile.image, tile.icon, cx);
+        let thumbs = self.display.thumbnails.then(|| {
+            let edge = f32::from(tile.image);
+            Thumbs::tiles(arke_core::thumbs::source_size(edge, self.scale.max(1.)))
+        });
+        let marks = self.marks(&(start..end), thumbs, (tile.image, tile.icon), cx);
         let (_, left, gap) = self.grid;
         lines
             .map(|line| {
@@ -222,7 +238,7 @@ impl RecycleBin {
             .child(
                 drawn
                     .decor
-                    .visual(&drawn.entry, theme::icon(), theme::icon(), self.scale),
+                    .in_row(&drawn.entry, self.display.icon_slot(), self.scale),
             )
             .child(
                 div()
@@ -348,11 +364,11 @@ impl RecycleBin {
     fn marks(
         &self,
         range: &Range<usize>,
-        image: Pixels,
-        icon: Pixels,
+        thumbs: Option<Thumbs>,
+        sizes: (Pixels, Pixels),
         cx: &mut Context<Self>,
     ) -> Marks {
-        let images = self.pictures(range, image, icon, cx);
+        let images = self.pictures(range, thumbs, sizes, cx);
         let cut = cx
             .try_global::<BinCut>()
             .filter(|cut| cut.seq == self.shell.clipboard_seq())
@@ -365,27 +381,22 @@ impl RecycleBin {
 
     /// The thumbnails and icons of the items at `range` of the list (once loaded; `None` where one
     /// has only its kind icon), asked of the shared media cache like a file list's: those on screen,
-    /// then a page ahead, then a page back. Thumbnails and files' own icons are `image` wide (a
-    /// row's icon, or a tile's picture, #1042), other system icons `icon` wide. The `$R` file is
+    /// then a page ahead, then a page back. Files' own icons are `own` wide (a row's icon, or a
+    /// tile's picture, #1042), other system icons `icon` wide. The `$R` file is
     /// what is read, in the background and only on a local disk, so nothing waits on it (#372);
     /// nothing is written into the bin.
     fn pictures(
         &self,
         range: &Range<usize>,
-        image: Pixels,
-        icon: Pixels,
+        thumbs: Option<Thumbs>,
+        (own, icon): (Pixels, Pixels),
         cx: &mut Context<Self>,
     ) -> Vec<Option<ItemPicture>> {
         let Some(media) = self.media.clone() else {
             return Vec::new();
         };
-        let edge = f32::from(image);
         let icon_px = crate::media::icon_source_px(f32::from(icon), self.scale);
-        let own_px = crate::media::icon_source_px(edge, self.scale);
-        let thumb_px = self
-            .display
-            .thumbnails
-            .then(|| arke_core::thumbs::source_size(edge, self.scale.max(1.)));
+        let own_px = crate::media::icon_source_px(f32::from(own), self.scale);
         let mut key = |row: usize| {
             let item = self.at_row(row)?;
             let path = PathBuf::from(&*item.now);
@@ -394,7 +405,8 @@ impl RecycleBin {
             let local = media.update(cx, |m, _| m.media_allowed(&path));
             let entry = row_entry(item);
             let key = if local {
-                MediaKey::at(path, &entry, thumb_px)
+                let px = thumbs.and_then(|thumbs| thumbs.of(&entry));
+                MediaKey::at(path, &entry, px)
             } else {
                 MediaKey::type_icon(&entry)
             };

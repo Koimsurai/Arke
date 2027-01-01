@@ -3768,6 +3768,25 @@ settings.show_thumbnails_desc:
   uk: Для зображень у поданні «Великі значки»
   sk: Pre obrázky v zobrazení veľkých ikon
   cs: U obrázků v zobrazení Velké ikony
+# The rows of Details, List and Columns have small thumbnails too.
+settings.list_thumbnails:
+  en: "Show thumbnails in lists too"
+  zh-TW: "清單裡也顯示縮圖"
+  zh-CN: "列表里也显示缩略图"
+  de: Miniaturansichten auch in Listen anzeigen
+  es: Mostrar miniaturas también en las listas
+  pt-BR: Mostrar miniaturas também nas listas
+  ja: 一覧にも縮小表示を表示
+  ru: "Показывать эскизы и в списках"
+  fr: "Afficher aussi les miniatures dans les listes"
+  ko: "목록에도 미리 보기 그림 표시"
+  th: "แสดงภาพขนาดย่อในรายการด้วย"
+  vi: Hiện hình xem trước cả trong danh sách
+  it: Mostra anteprime anche negli elenchi
+  pl: Pokaż miniatury także na listach
+  uk: Відображати ескізи й у списках
+  sk: Zobraziť miniatúry aj v zoznamoch
+  cs: Zobrazit miniatury i v seznamech
 settings.clear_thumbnail_cache:
   en: "Clear cache (%{size})"
   zh-TW: "清除快取（%{size}）"

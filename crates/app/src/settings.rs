@@ -1242,6 +1242,9 @@ pub(crate) struct Settings {
     pub(crate) show_extensions: bool,
     /// Thumbnails for images in grid view; type icons when off.
     pub(crate) show_thumbnails: bool,
+    /// Small thumbnails in the rows of Details, List and Columns too, while
+    /// [`show_thumbnails`](Self::show_thumbnails) is on (#1376).
+    pub(crate) list_thumbnails: bool,
     /// Thumbnails on network locations too (shares and mapped drives; never SFTP, WebDAV, FTP or
     /// phones). Reads the files from the server, through the network lane (`media.rs`). On by
     /// default since settings version 4 ([`Settings::migrate_to_4`] switched it on once for older
@@ -1689,6 +1692,7 @@ impl Default for Settings {
             group_folders_own: false,
             details_tree: false,
             stripe_rows: false,
+            list_thumbnails: false,
             autostart: false,
             start_menu: false,
             start_menu_offered: false,
@@ -1733,6 +1737,11 @@ impl Settings {
     /// on Home, which hears of no change (#3250).
     pub(crate) fn apply_hidden_rules(&self) {
         arke_core::entry::set_hidden_rules(self.hide_dotfiles, self.show_protected);
+    }
+
+    /// Whether the rows of a list show thumbnails ([`Settings::list_thumbnails`]).
+    pub(crate) const fn row_thumbnails(&self) -> bool {
+        self.show_thumbnails && self.list_thumbnails
     }
 
     /// The grouping of a folder that has none of its own (#1748, #1749). Off, the column is

@@ -551,6 +551,7 @@ impl Explorer {
             window,
             details: details && !self.search.mode,
             checkboxes: self.display.show_checkboxes,
+            icon_w: self.icon_slot().width,
             columns_view: self.columns_active(),
             search: details && self.search.mode,
             // A split tab's preview pane is drawn once for the tab, not by each side.

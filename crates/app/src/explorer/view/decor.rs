@@ -31,8 +31,8 @@ use arke_core::path::JoinName as _;
 use arke_core::tags::Tag;
 use arke_core::vcs::VcsStatus;
 use gpui::{
-    AnyElement, App, Context, Div, ObjectFit, Pixels, RenderImage, SharedString, Stateful, div,
-    img, prelude::*, svg,
+    AnyElement, App, Context, Div, ObjectFit, Pixels, RenderImage, SharedString, Size, Stateful,
+    div, img, prelude::*, size, svg,
 };
 
 use super::super::Explorer;
@@ -44,9 +44,11 @@ use super::super::tagging::ItemTags;
 use super::super::version_marks::Statuses;
 use super::cells::{
     app_badge, bands, entry_icon, file_icon, folder_with_pictures, kind_icon, known_folder_icon,
-    known_glyph, lists_shares, own_visual, own_visual_side, with_app_badge, with_thumbnail_badge,
+    known_glyph, lists_shares, own_visual, own_visual_side, row_thumbnail, with_app_badge,
+    with_thumbnail_badge,
 };
 use super::name_text::NameText;
+use super::shells::in_icon_slot;
 use crate::assets::Icon;
 use crate::media::{ItemPicture, MediaKey};
 use crate::shell::{KnownFolder, SystemIcon};
@@ -374,8 +376,9 @@ impl Explorer {
             .update(cx, |m, cx| m.pictures(view, &keys, None, cx))
     }
 
-    /// The icon of its own that the row of `entry`, at `path` in or below `root`, shows once it is
-    /// loaded. Only if the file may be `read` for it, otherwise its type's, which reads no file.
+    /// The icon of its own, or the thumbnail where rows have them, that the row of `entry`, at
+    /// `path` in or below `root`, shows once it is loaded. Only if the file may be `read` for it,
+    /// otherwise its type's, which reads no file.
     pub(in crate::explorer) fn row_icon(
         &self,
         root: &Path,
@@ -384,11 +387,17 @@ impl Explorer {
         read: bool,
         cx: &mut Context<Self>,
     ) -> Option<MediaKey> {
+        let thumbs = self.row_thumbs();
         let key = if read {
-            self.media
-                .update(cx, |media, cx| media.shown_key(path, entry, None, cx))
+            self.media.update(cx, |media, cx| {
+                // A shortcut to a picture shows the picture (#1660).
+                let leads_to =
+                    thumbs.and_then(|thumbs| media.shortcut_key(&path, entry, thumbs, cx));
+                leads_to.or_else(|| media.shown_key(path, entry, thumbs, cx))
+            })
         } else {
-            MediaKey::unread(root, entry, false)
+            let shows = thumbs.is_some_and(|thumbs| thumbs.of(entry).is_some());
+            MediaKey::unread(root, entry, shows)
         };
         let side = f32::from(theme::icon());
         let px = crate::media::icon_source_px(side, self.measured.ui_scale);
@@ -671,7 +680,7 @@ impl Decoration {
             _ => None,
         };
         let visual = if arrow {
-            let blank = own.map_or_default(|(own, side)| bands(own, side));
+            let blank = own.map_or_default(|(own, side)| bands(own, size(side, side)));
             with_link_badge(visual, side, blank)
         } else {
             visual
@@ -681,6 +690,34 @@ impl Decoration {
             // A type's own icon from the system shows the app already: it is given none.
             Some((own, side)) => with_thumbnail_badge(visual, app, own, side),
             None => with_app_badge(visual, app, icon),
+        }
+    }
+
+    /// What a row shows in its `slot` ([`super::shells::icon_slot`]): the item's thumbnail, as big
+    /// as fits there, with the arrow a link's or shortcut's has (#1376), or its icon as in
+    /// [`Self::visual`].
+    pub(crate) fn in_row(&self, entry: &Entry, slot: Size<Pixels>, scale: f32) -> AnyElement {
+        let icon = theme::icon();
+        let wide = slot.width > icon;
+        let thumbnail = self
+            .picture()
+            .filter(|own| wide && own_visual_side(own, slot.width, icon, scale) > icon);
+        let Some(thumbnail) = thumbnail else {
+            let visual = self.visual(entry, icon, icon, scale);
+            return if wide {
+                in_icon_slot(slot, visual).into_any_element()
+            } else {
+                visual
+            };
+        };
+        let arrow = self.link || self.shows_target();
+        #[cfg(test)]
+        self.drew_icon(icon, arrow);
+        let picture = row_thumbnail(Arc::clone(thumbnail), slot);
+        if arrow {
+            with_link_badge(picture, icon, bands(thumbnail, slot))
+        } else {
+            picture
         }
     }
 

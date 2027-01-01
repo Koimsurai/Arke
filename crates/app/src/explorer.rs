@@ -228,8 +228,8 @@ pub(crate) use view::decor::{Decoration, Marks};
 pub(crate) use view::list::grid_columns;
 // What every list of items is built from.
 pub(crate) use view::shells::{
-    has_ring, item_list, pages_beside, row_height, row_shell, scrolled, tile_line, tile_name,
-    tile_shell, tile_visual,
+    has_ring, icon_slot, item_list, pages_beside, row_height, row_shell, scrolled, slot_thumbs,
+    tile_line, tile_name, tile_shell, tile_visual,
 };
 pub(crate) use view::toasts::{error_toast_keyed, toast_width};
 
@@ -1415,6 +1415,8 @@ pub(crate) struct DisplayPrefs {
     pub(crate) group: groups::Grouping,
     /// Show thumbnails in the grid (settings).
     pub(crate) show_thumbnails: bool,
+    /// Show them in the rows too (settings, #1376).
+    row_thumbnails: bool,
     /// Read images and exe icons on network locations too (settings, off by default).
     pub(crate) network_thumbnails: bool,
     /// Mark what Git, Subversion and other programs say of an item (settings).
@@ -1447,6 +1449,7 @@ impl DisplayPrefs {
             status_chip: settings.status_chip,
             group: settings.default_grouping(),
             show_thumbnails: settings.show_thumbnails,
+            row_thumbnails: settings.row_thumbnails(),
             network_thumbnails: settings.network_thumbnails,
             status_marks: settings.status_marks,
             stripes: settings.stripe_rows,
@@ -1471,6 +1474,7 @@ impl DisplayPrefs {
         self.show_checkboxes = settings.show_checkboxes;
         self.status_chip = settings.status_chip;
         self.show_thumbnails = settings.show_thumbnails;
+        self.row_thumbnails = settings.row_thumbnails();
         self.network_thumbnails = settings.network_thumbnails;
         self.status_marks = settings.status_marks;
         self.stripes = settings.stripe_rows;

@@ -38,12 +38,12 @@ GPU 렌더링, Rust로 작성, 작은 exe 하나.</p>
 
 어느 것인지 모르겠다면, 대부분의 PC는 x64입니다. Windows 10 버전 1809, Windows Server 2019 이상이 필요합니다.
 
-[모든 릴리스](https://github.com/Koimsurai/Arke/releases) · [Scoop](#설치) · [Linux 미리 보기](#linux-미리-보기)
+[모든 릴리스](https://github.com/Koimsurai/Arke/releases) · [winget](#설치) · [Scoop](#설치) · [Linux 미리 보기](#linux-미리-보기)
 
 </div>
 
 > [!IMPORTANT]
-> Arke는 [GitHub Releases](https://github.com/Koimsurai/Arke/releases)와 [Scoop bucket](https://github.com/Koimsurai/scoop-bucket), 미러인 [SourceForge](https://sourceforge.net/projects/arke/)에서만 배포됩니다. [arke.page](https://arke.page/ko)는 공식 웹사이트이며, 그곳의 다운로드 단추도 같은 GitHub 릴리스로 연결됩니다. 다른 사이트는 제가 운영하지 않으며, 그곳의 파일은 공식 릴리스와 일치하지 않습니다. `arke-explorer.com`과 `github.com/arke-file-explorer`는 [악성 코드를 배포합니다](https://github.com/Koimsurai/Arke/issues/1034). 모든 릴리스에는 확인용 SHA-256 체크섬이 있고, 공식 Arke는 처음 실행할 때 관리자 권한을 요구하지 않습니다.
+> Arke는 [GitHub Releases](https://github.com/Koimsurai/Arke/releases), winget(`Koimsurai.Arke`), [Scoop bucket](https://github.com/Koimsurai/scoop-bucket), 미러인 [SourceForge](https://sourceforge.net/projects/arke/)에서만 배포됩니다. [arke.page](https://arke.page/ko)는 공식 웹사이트이며, 그곳의 다운로드 단추도 같은 GitHub 릴리스로 연결됩니다. 다른 사이트는 제가 운영하지 않으며, 그곳의 파일은 공식 릴리스와 일치하지 않습니다. `arke-explorer.com`과 `github.com/arke-file-explorer`는 [악성 코드를 배포합니다](https://github.com/Koimsurai/Arke/issues/1034). 모든 릴리스에는 확인용 SHA-256 체크섬이 있고, 공식 Arke는 처음 실행할 때 관리자 권한을 요구하지 않습니다.
 
 <table align="center">
   <tr>
@@ -152,6 +152,12 @@ Microsoft Defender만 있으면 차이가 더 작습니다: [다른 PC의 결과
   또는 모든 사용자용으로 설치할 수 있습니다.
 - **휴대용**: 어느 폴더에서나 실행할 수 있는 단일 exe입니다. 설정 › 정보 및 업데이트 ›
   **이 PC에서 Arke 제거**로 제거할 수 있습니다.
+
+winget을 사용하면 같은 설치 프로그램이 실행되고, 이후 업데이트는 Arke가 직접 합니다.
+
+```bash
+winget install Koimsurai.Arke
+```
 
 [Scoop](https://scoop.sh)을 사용하면 이후 업데이트도 Scoop이 관리합니다.
 

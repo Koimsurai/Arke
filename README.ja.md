@@ -38,12 +38,12 @@ GPU レンダリング、Rust 製、小さな exe 1 つ。</p>
 
 どちらか迷ったら、ほとんどの PC は x64 です。Windows 10 バージョン 1809、Windows Server 2019 以降が必要です。
 
-[すべてのリリース](https://github.com/Koimsurai/Arke/releases) · [Scoop](#インストール) · [Linux プレビュー版](#linux-プレビュー版)
+[すべてのリリース](https://github.com/Koimsurai/Arke/releases) · [winget](#インストール) · [Scoop](#インストール) · [Linux プレビュー版](#linux-プレビュー版)
 
 </div>
 
 > [!IMPORTANT]
-> Arke を公開しているのは [GitHub Releases](https://github.com/Koimsurai/Arke/releases) と [Scoop bucket](https://github.com/Koimsurai/scoop-bucket)、ミラーの [SourceForge](https://sourceforge.net/projects/arke/) だけです。[arke.page](https://arke.page/ja) は公式サイトで、ダウンロード ボタンのリンク先も同じ GitHub のリリースです。それ以外のサイトは私が運営しているものではなく、そこにあるファイルは公式リリースと一致しません。`arke-explorer.com` と `github.com/arke-file-explorer` は[マルウェアを配布しています](https://github.com/Koimsurai/Arke/issues/1034)。各リリースには確認用の SHA-256 チェックサムがあります。また、公式の Arke が初回起動時に管理者権限を求めることはありません。
+> Arke を公開しているのは [GitHub Releases](https://github.com/Koimsurai/Arke/releases)、winget（`Koimsurai.Arke`）、[Scoop bucket](https://github.com/Koimsurai/scoop-bucket)、ミラーの [SourceForge](https://sourceforge.net/projects/arke/) だけです。[arke.page](https://arke.page/ja) は公式サイトで、ダウンロード ボタンのリンク先も同じ GitHub のリリースです。それ以外のサイトは私が運営しているものではなく、そこにあるファイルは公式リリースと一致しません。`arke-explorer.com` と `github.com/arke-file-explorer` は[マルウェアを配布しています](https://github.com/Koimsurai/Arke/issues/1034)。各リリースには確認用の SHA-256 チェックサムがあります。また、公式の Arke が初回起動時に管理者権限を求めることはありません。
 
 <table align="center">
   <tr>
@@ -135,6 +135,12 @@ Arke が役に立ったら、GitHub で ⭐ を付けていただけると、ほ
 
 - **インストーラー**：スタート メニューと 設定 › アプリ に Arke を追加します。管理者の承認なしで自分のアカウント用に、またはすべてのユーザー用にインストールできます。
 - **ポータブル版**：任意のフォルダーから実行できる単一の exe です。設定 › バージョン情報と更新 › **この PC から Arke を削除** で削除できます。
+
+winget を使う場合は次のとおりです。同じインストーラーが実行され、以降は Arke が自動で更新します。
+
+```bash
+winget install Koimsurai.Arke
+```
 
 [Scoop](https://scoop.sh) を使う場合は次のとおりです。以降は Scoop が最新の状態に保ちます。
 

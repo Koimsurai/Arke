@@ -38,12 +38,12 @@ Renderizado pela GPU, escrito em Rust, um único exe pequeno.</p>
 
 Não sabe qual escolher? A maioria dos PCs é x64. É necessário o Windows 10 versão 1809, o Windows Server 2019 ou mais recente.
 
-[Todas as versões](https://github.com/Koimsurai/Arke/releases) · [Scoop](#instalação) · [Prévia para Linux](#prévia-para-linux)
+[Todas as versões](https://github.com/Koimsurai/Arke/releases) · [winget](#instalação) · [Scoop](#instalação) · [Prévia para Linux](#prévia-para-linux)
 
 </div>
 
 > [!IMPORTANT]
-> O Arke só é publicado aqui, no [GitHub Releases](https://github.com/Koimsurai/Arke/releases), e no [bucket do Scoop](https://github.com/Koimsurai/scoop-bucket), com um espelho no [SourceForge](https://sourceforge.net/projects/arke/). O [arke.page](https://arke.page/pt-BR) é o site oficial, e os botões de download dele levam a essas mesmas versões no GitHub. Outros sites não são meus, e os arquivos deles não correspondem às versões oficiais; `arke-explorer.com` e `github.com/arke-file-explorer` [distribuem malware](https://github.com/Koimsurai/Arke/issues/1034). Cada versão traz somas SHA-256 para conferir, e o Arke nunca pede permissão de administrador na primeira vez que é aberto.
+> O Arke só é publicado aqui, no [GitHub Releases](https://github.com/Koimsurai/Arke/releases), no winget (`Koimsurai.Arke`) e no [bucket do Scoop](https://github.com/Koimsurai/scoop-bucket), com um espelho no [SourceForge](https://sourceforge.net/projects/arke/). O [arke.page](https://arke.page/pt-BR) é o site oficial, e os botões de download dele levam a essas mesmas versões no GitHub. Outros sites não são meus, e os arquivos deles não correspondem às versões oficiais; `arke-explorer.com` e `github.com/arke-file-explorer` [distribuem malware](https://github.com/Koimsurai/Arke/issues/1034). Cada versão traz somas SHA-256 para conferir, e o Arke nunca pede permissão de administrador na primeira vez que é aberto.
 
 <table align="center">
   <tr>
@@ -156,6 +156,12 @@ Os dois downloads são o mesmo Arke, com os mesmos recursos e atualizações:
   sem aprovação de administrador ou para todos os usuários.
 - **Portátil**: um único exe que roda de qualquer pasta. Configurações › Sobre e atualizações ›
   **Remover o Arke deste computador** o remove.
+
+Com o winget, que executa o mesmo instalador (depois, o Arke se atualiza sozinho):
+
+```bash
+winget install Koimsurai.Arke
+```
 
 Com o [Scoop](https://scoop.sh), que também o mantém atualizado:
 

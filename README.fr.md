@@ -38,12 +38,12 @@ Rendu par GPU, écrit en Rust, un seul petit exe.</p>
 
 Vous hésitez ? La plupart des PC sont en x64. Il faut Windows 10 version 1809, Windows Server 2019 ou une version ultérieure.
 
-[Toutes les versions](https://github.com/Koimsurai/Arke/releases) · [Scoop](#installation) · [Préversion pour Linux](#préversion-pour-linux)
+[Toutes les versions](https://github.com/Koimsurai/Arke/releases) · [winget](#installation) · [Scoop](#installation) · [Préversion pour Linux](#préversion-pour-linux)
 
 </div>
 
 > [!IMPORTANT]
-> Arke n'est publié qu'ici, sur [GitHub Releases](https://github.com/Koimsurai/Arke/releases), et dans le [bucket Scoop](https://github.com/Koimsurai/scoop-bucket), avec un miroir sur [SourceForge](https://sourceforge.net/projects/arke/). [arke.page](https://arke.page/fr) est le site officiel, et ses boutons de téléchargement mènent à ces mêmes versions sur GitHub. Les autres sites ne sont pas gérés par moi et leurs fichiers ne correspondent pas aux versions officielles ; `arke-explorer.com` et `github.com/arke-file-explorer` [diffusent des logiciels malveillants](https://github.com/Koimsurai/Arke/issues/1034). Chaque version est accompagnée de sommes de contrôle SHA-256 pour vérifier, et Arke ne demande jamais les droits d'administrateur au premier lancement.
+> Arke n'est publié qu'ici, sur [GitHub Releases](https://github.com/Koimsurai/Arke/releases), sur winget (`Koimsurai.Arke`) et dans le [bucket Scoop](https://github.com/Koimsurai/scoop-bucket), avec un miroir sur [SourceForge](https://sourceforge.net/projects/arke/). [arke.page](https://arke.page/fr) est le site officiel, et ses boutons de téléchargement mènent à ces mêmes versions sur GitHub. Les autres sites ne sont pas gérés par moi et leurs fichiers ne correspondent pas aux versions officielles ; `arke-explorer.com` et `github.com/arke-file-explorer` [diffusent des logiciels malveillants](https://github.com/Koimsurai/Arke/issues/1034). Chaque version est accompagnée de sommes de contrôle SHA-256 pour vérifier, et Arke ne demande jamais les droits d'administrateur au premier lancement.
 
 <table align="center">
   <tr>
@@ -160,6 +160,12 @@ Les deux téléchargements sont le même Arke, avec les mêmes fonctionnalités 
   sans approbation d'administrateur, ou pour tous les utilisateurs.
 - **Portable** : un seul exe qui s'exécute depuis n'importe quel dossier. Paramètres › À propos et
   mises à jour › **Supprimer Arke de ce PC** le supprime.
+
+Avec winget, qui lance le même programme d'installation (Arke se met ensuite à jour tout seul) :
+
+```bash
+winget install Koimsurai.Arke
+```
 
 Avec [Scoop](https://scoop.sh), qui le tient ensuite à jour :
 

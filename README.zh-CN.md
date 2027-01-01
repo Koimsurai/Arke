@@ -38,12 +38,12 @@ GPU 渲染，用 Rust 写成，只有一个小小的 exe。</p>
 
 不确定选哪个？大多数电脑是 x64。需要 Windows 10 1809、Windows Server 2019 或更新的版本。
 
-[所有版本](https://github.com/Koimsurai/Arke/releases) · [Scoop](#安装) · [Linux 预览版](#linux-预览版)
+[所有版本](https://github.com/Koimsurai/Arke/releases) · [winget](#安装) · [Scoop](#安装) · [Linux 预览版](#linux-预览版)
 
 </div>
 
 > [!IMPORTANT]
-> Arke 只在 [GitHub Releases](https://github.com/Koimsurai/Arke/releases) 和 [Scoop bucket](https://github.com/Koimsurai/scoop-bucket) 发布，[SourceForge](https://sourceforge.net/projects/arke/) 上有镜像。[arke.page](https://arke.page/zh-CN) 是官方网站，上面的下载按钮也是链接到 GitHub 上的同一份文件。其他网站都不是我经营的，上面的文件也和官方版本不一致；`arke-explorer.com` 和 `github.com/arke-file-explorer` [提供的文件带有木马](https://github.com/Koimsurai/Arke/issues/1034)。每个版本都附有 SHA-256 校验值可以核对；官方的 Arke 第一次启动时也不会要求管理员权限。
+> Arke 只在 [GitHub Releases](https://github.com/Koimsurai/Arke/releases)、winget（`Koimsurai.Arke`）和 [Scoop bucket](https://github.com/Koimsurai/scoop-bucket) 发布，[SourceForge](https://sourceforge.net/projects/arke/) 上有镜像。[arke.page](https://arke.page/zh-CN) 是官方网站，上面的下载按钮也是链接到 GitHub 上的同一份文件。其他网站都不是我经营的，上面的文件也和官方版本不一致；`arke-explorer.com` 和 `github.com/arke-file-explorer` [提供的文件带有木马](https://github.com/Koimsurai/Arke/issues/1034)。每个版本都附有 SHA-256 校验值可以核对；官方的 Arke 第一次启动时也不会要求管理员权限。
 
 <table align="center">
   <tr>
@@ -135,6 +135,12 @@ GPU 渲染，用 Rust 写成，只有一个小小的 exe。</p>
 
 - **安装版**：添加到开始菜单和“设置 › 应用”。装给自己的账户不需要管理员批准，也可以装给所有用户。
 - **便携版**：只有一个 exe，放在哪个文件夹都能运行。要删除就用 设置 › 关于与更新 › **从这台电脑卸载 Arke**。
+
+用 winget 安装，装的是同一个安装版，之后由 Arke 自己更新：
+
+```bash
+winget install Koimsurai.Arke
+```
 
 用 [Scoop](https://scoop.sh) 安装，之后也由它负责更新：
 

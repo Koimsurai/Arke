@@ -94,16 +94,12 @@ pub fn fixed_roots(home: &Path) -> Vec<PathBuf> {
 /// an indexed root's walk goes into already (the subvolumes of its btrfs file system), nor the
 /// same file system a second time.
 pub fn unlisted_fixed_roots(indexed: &[PathBuf], home: &Path) -> Vec<PathBuf> {
-    let Ok(text) = std::fs::read("/proc/self/mountinfo") else {
+    let Ok(table) = Mounts::read() else {
         return Vec::new();
     };
-    unlisted_fixed_roots_of(
-        &Mounts::parse(&text),
-        indexed,
-        home,
-        kind_of_mount,
-        |path| std::fs::metadata(path).ok().map(|meta| meta.dev()),
-    )
+    unlisted_fixed_roots_of(&table, indexed, home, kind_of_mount, |path| {
+        std::fs::metadata(path).ok().map(|meta| meta.dev())
+    })
 }
 
 /// The mount points of the shares the user browses (NFS, SMB, sshfs, WebDAV...), in the order
@@ -127,7 +123,7 @@ pub fn volume(root: &Path) -> Option<VolumeInfo> {
     let label = if mount.is_network() {
         mount.source.clone()
     } else {
-        mounts::device_label(&mount.source).unwrap_or_default()
+        mount.name().unwrap_or_default()
     };
     Some(VolumeInfo {
         label,

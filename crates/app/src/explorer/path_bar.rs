@@ -660,8 +660,10 @@ impl Explorer {
         // In the order arranged in the sidebar (#1262).
         let settings = &crate::settings::SettingsStore::global(cx).read(cx).settings;
         for place in crate::layout::places::arranged(&self.places, settings) {
-            let PlaceKind::Drive { remote, space } = place.kind else {
-                continue;
+            let (remote, space) = match place.kind {
+                PlaceKind::Drive { remote, space } => (remote, space),
+                PlaceKind::Unmounted { .. } => (false, None),
+                _ => continue,
             };
             let detail = crate::drive_looks::state_text(&place.path).or_else(|| {
                 let (free, total) = space.filter(|&(_, total)| total > 0)?;

@@ -60,7 +60,9 @@ impl Sums {
         self.known.contains(&(size, crc))
     }
 
-    /// Whether the archive has a file of this size, whatever its CRC-32.
+    /// Whether the archive has a file of this size, whatever its CRC-32: asked of what tar.exe
+    /// wrote.
+    #[cfg(windows)]
     pub(super) fn has_size(&self, size: u64) -> bool {
         self.sizes.contains(&size)
     }

@@ -99,7 +99,7 @@ pub(super) const fn place_entry(action: &SidebarAction) -> Option<&'static str> 
         }
         A::HidePlace(_) => "hide_place",
         A::DisconnectDrive(_) => "disconnect",
-        A::EjectDrive(_) => "eject",
+        A::EjectDrive(_) | A::UnmountDrive(_) => "eject",
         A::FormatDrive(_) => "format",
         A::DiskCleanup(_) => "cleanup",
         A::ForgetShare(_) | A::ForgetRemote(_) => "forget",
@@ -150,7 +150,7 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::GroupsFor(_) | A::ShelfReveal(_) | A::HistoryJump { .. } | A::TimelineStep { .. } => {
             Icon::Folder
         }
-        A::EjectDrive(_) => Icon::ArrowUp,
+        A::EjectDrive(_) | A::UnmountDrive(_) => Icon::ArrowUp,
         A::FormatDrive(_) => Icon::Drive,
         A::DiskCleanup(_) | A::EmptyRecycleBin | A::DeleteWorkspace(_) | A::DeleteUnsavedTabs => {
             Icon::Trash
@@ -268,6 +268,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         }
         A::DisconnectDrive(_) => "disconnect",
         A::EjectDrive(_) => "eject",
+        A::UnmountDrive(_) => "unmount",
         A::FormatDrive(_) => "format",
         A::DiskCleanup(_) => "cleanup",
         A::ToggleSearchNetwork(_) => "search_net",
@@ -412,6 +413,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::ClearRecentFolders => 13,
         A::DisconnectDrive(_)
         | A::EjectDrive(_)
+        | A::UnmountDrive(_)
         | A::FormatDrive(_)
         | A::DiskCleanup(_)
         | A::ToggleSearchNetwork(_)
@@ -803,6 +805,19 @@ impl Workspace {
             t!("menu.open_in_split"),
             SidebarAction::OpenInSplit(place.clone()),
         ));
+        // Opening a disk that isn't mounted mounts it, and it is another place then.
+        if places
+            .iter()
+            .any(|p| p.path == path && matches!(p.kind, PlaceKind::Unmounted { .. }))
+        {
+            if top && !favorite {
+                items.push(row(
+                    t!("sidebar.hide_place"),
+                    SidebarAction::HidePlace(place),
+                ));
+            }
+            return items;
+        }
 
         // Favorites. "Add" and "Remove" take the same row, so it stays put either way.
         items.push(row(
@@ -875,9 +890,17 @@ impl Workspace {
                     t!("sidebar.eject"),
                     SidebarAction::EjectDrive(place.clone()),
                 ));
+            } else if drive && view.services.shell.is_unmountable(path) {
+                items.push(row(
+                    t!("sidebar.unmount"),
+                    SidebarAction::UnmountDrive(place.clone()),
+                ));
             }
             // A disc can't be formatted or cleaned up here: File Explorer doesn't offer either.
-            if drive && !view.services.shell.is_optical(path) {
+            if drive
+                && view.services.shell.has_drive_tools()
+                && !view.services.shell.is_optical(path)
+            {
                 if !is_system_drive(path) {
                     items.push(row(
                         t!("menu.format_drive"),

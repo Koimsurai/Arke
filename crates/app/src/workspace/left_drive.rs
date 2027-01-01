@@ -76,10 +76,18 @@ fn in_every_window(cx: &mut App, mut change: impl FnMut(&mut Workspace, &mut Con
     }
 }
 
-/// Whether `path` is on the drive whose root is `drive` (letters in any case).
+/// Whether `path` is on the drive whose root is `drive`: by its letter (in any case) or its share,
+/// and on Linux by the folder it is mounted at.
 fn on_drive(path: &Path, drive: &Path) -> bool {
-    arke_core::watches::volume_key(path)
-        .is_some_and(|v| arke_core::watches::volume_key(drive) == Some(v))
+    use arke_core::archive_path::ArchivePath;
+    use arke_core::watches::volume_key;
+    volume_key(drive).map_or_else(
+        || match ArchivePath::from_path(path) {
+            Some(place) => place.file().starts_with(drive),
+            None => path.starts_with(drive),
+        },
+        |drive| volume_key(path) == Some(drive),
+    )
 }
 
 impl Workspace {
@@ -122,6 +130,25 @@ impl Workspace {
     fn forget_drive(&self, drive: &Path, cx: &mut Context<Self>) {
         for view in self.panes_on(drive, Explorer::left_on_drive, cx) {
             view.update(cx, |v, _| v.take_left_on_drive());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What leaves a drive before it is ejected.
+    #[test]
+    fn a_folder_is_on_the_drive_it_is_below() {
+        let on = |path: &str, drive: &str| on_drive(Path::new(path), Path::new(drive));
+        assert!(on("/media/me/Stick", "/media/me/Stick"));
+        assert!(on("/media/me/Stick/a/b", "/media/me/Stick"));
+        assert!(!on("/media/me/Stick 2", "/media/me/Stick"));
+        assert!(!on("/home/me", "/media/me/Stick"));
+        if cfg!(windows) {
+            assert!(on(r"e:\a", r"E:\"));
+            assert!(!on(r"C:\a", r"E:\"));
         }
     }
 }

@@ -458,7 +458,9 @@ impl Workspace {
                 );
             }
             SidebarAction::DisconnectDrive(drive) => self.disconnect_drive(drive, cx),
-            SidebarAction::EjectDrive(drive) => self.eject_drive(drive, cx),
+            SidebarAction::EjectDrive(drive) | SidebarAction::UnmountDrive(drive) => {
+                self.eject_drive(drive, cx);
+            }
             SidebarAction::ToggleSearchNetwork(path) => {
                 crate::global_search::toggle_network(path, cx);
             }
@@ -515,6 +517,7 @@ impl Workspace {
         let offer_windows = shell.ejects_with_windows();
         // Asked before the eject: it only reads the drive type, and the disc is gone afterwards.
         let optical = shell.is_optical(&drive);
+        let unmounts = shell.is_unmountable(&drive);
         let view = self.active_view().clone();
         let checker = Arc::clone(&shell);
         let target = drive.clone();
@@ -551,7 +554,11 @@ impl Workspace {
                     let notice = match result {
                         Ok(true) => {
                             this.reload_all_places(cx);
-                            eject_done_notice(optical, &name)
+                            if unmounts {
+                                t!("eject.unmounted", name = name).into_owned()
+                            } else {
+                                eject_done_notice(optical, &name)
+                            }
                         }
                         // Windows' own dialog (or the administrator prompt for a mounted VHD) was
                         // cancelled: nothing happened.
@@ -561,7 +568,11 @@ impl Workspace {
                         )) => return,
                         Err(error) => {
                             log::info!("eject {name} failed: {error}");
-                            t!("eject.failed", name = name, error = error).into_owned()
+                            if unmounts {
+                                t!("eject.unmount_failed", name = name, error = error).into_owned()
+                            } else {
+                                t!("eject.failed", name = name, error = error).into_owned()
+                            }
                         }
                     };
                     let actions = if busy && !windows {

@@ -865,6 +865,26 @@ fn a_drive_shows_its_capacity(cx: &mut TestAppContext) {
     );
 }
 
+/// So is the root folder (#2599): what is under it was summed up before, `/proc/kcore` and its
+/// 128 TB included.
+#[cfg(unix)]
+#[gpui::test]
+fn the_root_folder_is_a_drive(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir("/", vec![dir("proc")]);
+    fs.insert_dir("/proc", vec![file("kcore", 140_737_471_590_400)]);
+    let shell = Arc::new(FakeShell::default());
+    let space = (27_185_127_424, 235_759_280_128);
+    shell.disk_free.lock().push((PathBuf::from("/"), space));
+    let (view, cx) = props(cx, &fs, &shell, &[("/", true)]);
+    ready(cx, &view);
+    let size = |bytes: u64, count: &str| format!("{} ({count} bytes)", format_size(bytes));
+    assert_eq!(info(cx, "Capacity"), Some(size(space.1, "235,759,280,128")));
+    assert_eq!(info(cx, "Free"), Some(size(space.0, "27,185,127,424")));
+    assert_eq!(info(cx, "Size"), None);
+    assert!(cx.debug_bounds("props-name").is_none());
+}
+
 /// Esc closes the window.
 #[gpui::test]
 fn escape_closes_the_window(cx: &mut TestAppContext) {

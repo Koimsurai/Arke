@@ -18,7 +18,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use super::{
-    Entry, Item, Launch, Probe, Selection, files_in, group, groups, is_executable, mnemonic,
+    Entry, Item, Launch, Probe, Selection, files_in, group, groups, is_runnable, mnemonic,
     shell_words,
 };
 use crate::linux::file_manager::file_uri;
@@ -96,7 +96,7 @@ pub(super) fn read(locales: &[String], installed: &dyn Fn(&str) -> bool) -> Vec<
 fn context(g: &super::Group<'_>, installed: &dyn Fn(&str) -> bool) -> Option<Context> {
     if let Some(program) = g.get("TryExec").filter(|p| !p.is_empty()) {
         let found = if program.starts_with('/') {
-            is_executable(Path::new(&program))
+            is_runnable(Path::new(&program))
         } else {
             installed(&program)
         };

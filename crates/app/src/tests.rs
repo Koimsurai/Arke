@@ -184,6 +184,7 @@ mod toast_layout;
 mod too_big_for_bin;
 mod top_bar;
 mod touch;
+mod unmounted_disks;
 mod version_marks;
 mod views;
 #[cfg(windows)]
@@ -713,6 +714,10 @@ struct FakeShell {
     pub(crate) access_asked: Mutex<Vec<PathBuf>>,
     /// Drives that can be ejected (USB sticks); ejecting one fails as a drive in use does.
     ejectable: Mutex<Vec<PathBuf>>,
+    /// Drives that stay in the computer, which ejecting only unmounts.
+    unmountable: Mutex<Vec<PathBuf>>,
+    /// Programs that don't run before the user said so.
+    asks_to_run: Mutex<Vec<PathBuf>>,
     /// Drives Arke asked to eject itself, in order.
     ejects: Mutex<Vec<PathBuf>>,
     /// Drives handed to Windows' own eject (`eject_with_windows`), in order.
@@ -951,6 +956,9 @@ impl Shell for FakeShell {
             "open called on the UI thread"
         );
         self.started_from.lock().push(owner);
+        if self.asks_to_run.lock().iter().any(|p| p == path) {
+            return Err(ShellError::AsksToRun);
+        }
         self.opened_sorts.lock().push(sort);
         self.opened.lock().push(path.to_path_buf());
         Ok(())
@@ -967,10 +975,16 @@ impl Shell for FakeShell {
             "open_many called on the UI thread"
         );
         self.started_from.lock().push(owner);
+        let asks = self.asks_to_run.lock().clone();
+        let (asked, paths): (Vec<_>, Vec<_>) =
+            paths.iter().cloned().partition(|p| asks.contains(p));
         self.opened_sorts.lock().extend(paths.iter().map(|_| sort));
         self.opened.lock().extend(paths.iter().cloned());
-        self.opened_batches.lock().push(paths.to_vec());
-        Vec::new()
+        self.opened_batches.lock().push(paths);
+        asked
+            .into_iter()
+            .map(|path| (path, ShellError::AsksToRun))
+            .collect()
     }
 
     fn opens_with_arke(&self, path: &Path) -> bool {
@@ -2085,6 +2099,10 @@ impl Shell for FakeShell {
         Some((target, recorded.then_some(folder)))
     }
 
+    fn adds_to_drop_menu(&self) -> bool {
+        !self.drop_handlers.lock().is_empty()
+    }
+
     fn shell_drop_handlers(
         &self,
         _folder: &Path,
@@ -2318,6 +2336,10 @@ impl Shell for FakeShell {
 
     fn is_ejectable(&self, root: &Path) -> bool {
         self.ejectable.lock().iter().any(|d| d == root)
+    }
+
+    fn is_unmountable(&self, root: &Path) -> bool {
+        self.unmountable.lock().iter().any(|d| d == root)
     }
 
     fn eject_drive(&self, root: &Path) -> Result<(), ShellError> {

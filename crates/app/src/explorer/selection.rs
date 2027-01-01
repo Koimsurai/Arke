@@ -817,6 +817,17 @@ impl Explorer {
         });
     }
 
+    /// Runs the program at `path`, which the user was asked about.
+    pub(super) fn run_program(&self, path: PathBuf) {
+        let shell = Arc::clone(&self.services.shell);
+        let tx = self.events_tx.clone();
+        spawn_thread("shell-open", move || {
+            if let Err(error) = shell.run_with_files(&path, &[]) {
+                let _ = tx.send(AppEvent::OpenFailed { path, error });
+            }
+        });
+    }
+
     /// Runs `task`, which asks the system for something on behalf of the sidebar or Home, on the
     /// thread `name`; what it says went wrong shows on this pane's error toast, as for the same
     /// thing asked in the list.

@@ -279,6 +279,8 @@ pub(crate) enum ConfirmAction {
     /// Let the location of the remote file `path` send it on to `server` from now on, without
     /// the sign-in, and open it again (#381, #1404).
     Redirect { path: PathBuf, server: String },
+    /// Run the program, which is on a disk that marks every file as one.
+    Run(PathBuf),
     /// Delete items that don't fit the Recycle Bin permanently, and recycle the rest; the delete
     /// waits for the answer, with nothing moved (#1132).
     Bin(Box<bin_ask::Ask>),
@@ -317,6 +319,7 @@ impl ConfirmAction {
             | Self::NoBin { .. }
             | Self::Elevate(_)
             | Self::Redirect { .. }
+            | Self::Run(_)
             | Self::Bin(_)
             | Self::TakenName(_)
             | Self::DeleteBranch(_) => t!("confirm.cancel"),
@@ -560,6 +563,24 @@ impl Explorer {
             t!("redirect.go").into_owned(),
             false,
             ConfirmAction::Redirect { path, server },
+            window,
+            cx,
+        );
+    }
+
+    /// Asks whether to run a program opened on a disk that marks every file as one (`run_asks`).
+    /// Called during render, since the dialog takes focus, and only once no other dialog is open.
+    pub(super) fn poll_run_ask(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.confirm_dialog.is_open() || self.run_asks.is_empty() {
+            return;
+        }
+        let path = self.run_asks.remove(0);
+        self.ask(
+            t!("confirm.run_title").into_owned(),
+            t!("confirm.run_body", name = item_name(&path)).into_owned(),
+            t!("confirm.run_ok").into_owned(),
+            false,
+            ConfirmAction::Run(path),
             window,
             cx,
         );
@@ -821,6 +842,7 @@ impl Explorer {
                 crate::remote_shell::allow_redirect(&self.services.remotes, &path, &server, cx);
                 self.open_file(path, cx);
             }
+            ConfirmAction::Run(path) => self.run_program(path),
         }
         cx.notify();
     }
@@ -876,6 +898,7 @@ impl Explorer {
                 | ConfirmAction::NoBin { .. }
                 | ConfirmAction::Elevate(_)
                 | ConfirmAction::Redirect { .. }
+                | ConfirmAction::Run(_)
                 | ConfirmAction::DeleteBranch(_) => None,
             };
             crate::motion::Leaving::start(

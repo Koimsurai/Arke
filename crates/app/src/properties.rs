@@ -258,8 +258,10 @@ fn root_of(path: &Path) -> Option<PathBuf> {
     (root.parent().is_none() && root.as_os_str().len() >= 2).then_some(root)
 }
 
+/// `C:\`, or the root folder `/`.
 fn is_drive_root(path: &Path) -> bool {
-    path.parent().is_none() && root_of(path).is_some_and(|r| r == path)
+    path.parent().is_none()
+        && (root_of(path).is_some_and(|r| r == path) || (cfg!(unix) && path.has_root()))
 }
 
 fn count_usize(n: u64) -> usize {

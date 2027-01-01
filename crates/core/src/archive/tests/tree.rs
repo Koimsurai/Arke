@@ -383,10 +383,9 @@ fn cancelling_stops_inside_an_item() {
     assert_eq!(paths(&tree), ["big.bin"]);
 }
 
-/// The formats Windows reads: a RAR, and a tar through each of its two readers.
-#[cfg(windows)]
+/// The formats the system reads: a RAR, and a tar through libarchive.
 #[test]
-fn the_formats_windows_reads_are_listed() {
+fn the_formats_the_system_reads_are_listed() {
     let sb = Sandbox::new("tree-system");
     let rar = sb.0.join("x.rar");
     let file = |name, data: &[u8]| rar_sums::build::file(name, data, Some(crc32fast::hash(data)));
@@ -406,9 +405,16 @@ fn the_formats_windows_reads_are_listed() {
         let left_out = tree.left_out();
         assert_eq!((left_out.links, left_out.unsafe_names), (1, 1));
     }
+}
+
+/// A tar through `tar.exe`, which stops when enough is listed.
+#[cfg(windows)]
+#[test]
+fn what_tar_exe_reads_is_listed() {
     let Some(tar) = system_tar() else {
         return;
     };
+    let sb = Sandbox::new("tree-tar-exe");
     let path = sb.0.join("many.tar");
     sample_pax_tar_ascii(&path, 30);
     let cancel = AtomicBool::new(false);

@@ -127,6 +127,13 @@ impl Explorer {
                 self.redirect_ask = Some((path, server));
                 cx.notify();
             }
+            AppEvent::OpenFailed {
+                path,
+                error: crate::shell::ShellError::AsksToRun,
+            } => {
+                self.run_asks.push(path);
+                cx.notify();
+            }
             AppEvent::OpenFailed { path, error } => {
                 let name = path.file_name().unwrap_or(path.as_os_str());
                 self.error = Some(
@@ -405,7 +412,7 @@ impl Explorer {
             IoEvent::IsFile { generation, path } if generation == current => {
                 self.arrived_at_file(path, cx);
             }
-            IoEvent::InArchive { generation, place } if generation == current => {
+            IoEvent::LeadsTo { generation, place } if generation == current => {
                 self.go_on_to(place, cx);
             }
             IoEvent::FolderShortcut { generation, path } if generation == current => {

@@ -273,15 +273,26 @@ impl Explorer {
         let Some(parent) = self.peer_on_disk().map(Path::to_path_buf) else {
             return;
         };
-        for (path, dir) in targets {
-            if !dir && is_archive(path) && !in_archive(path) {
-                let work = Extraction {
-                    archive: path.clone(),
-                    here: false,
-                    parent: parent.clone(),
-                };
-                self.run_extraction(work, None, None, cx);
-            }
+        let files = targets.iter().filter(|(_, dir)| !dir);
+        self.extract_each_into(files.map(|(path, _)| path), false, &parent, cx);
+    }
+
+    /// Extracts the archives among `files` into `parent`, one after another: each into a new
+    /// folder of its own, or `here`, into `parent` itself.
+    pub(super) fn extract_each_into<'a>(
+        &mut self,
+        files: impl Iterator<Item = &'a PathBuf>,
+        here: bool,
+        parent: &Path,
+        cx: &mut Context<Self>,
+    ) {
+        for path in files.filter(|path| is_archive(path) && !in_archive(path)) {
+            let work = Extraction {
+                archive: path.clone(),
+                here,
+                parent: parent.to_path_buf(),
+            };
+            self.run_extraction(work, None, None, cx);
         }
     }
 

@@ -9,6 +9,7 @@
 use std::ffi::{CString, OsStr};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use arke_core::mounts::{Mount as CoreMount, Mounts};
 
@@ -22,14 +23,64 @@ pub struct Mount {
     /// What is mounted: a device (`/dev/sda1`), a share (`//nas/media`, `nas:/export`), or a
     /// name the file system picks.
     pub source: String,
-    /// The mount's options, with those of its file system (`ro`, `x-gvfs-show`).
+    /// The mount's options, with those of its file system and those for programs (`ro`,
+    /// `x-gvfs-show`).
     pub options: Vec<String>,
 }
 
+/// Folders of the root that hold the user's disks and folders, where they are links: what is
+/// mounted below one has its real place in the mount table (`/mnt` is `/var/mnt` on Fedora Atomic,
+/// #2297). Read once: they are part of how the system is laid out.
+static LINKED_TOPS: LazyLock<Vec<(PathBuf, PathBuf)>> = LazyLock::new(|| {
+    ["/media", "/mnt", "/home"]
+        .iter()
+        .filter_map(|top| {
+            let real = std::fs::canonicalize(top).ok()?;
+            (real != Path::new(top)).then(|| (PathBuf::from(top), real))
+        })
+        .collect()
+});
+
+/// `path` with the folder of `links` it is in replaced by where that really is.
+fn real_place(path: &Path, links: &[(PathBuf, PathBuf)]) -> PathBuf {
+    links
+        .iter()
+        .find_map(|(link, real)| Some(real.join(path.strip_prefix(link).ok()?)))
+        .unwrap_or_else(|| path.to_path_buf())
+}
+
 impl Mount {
+    /// What the mount is called: by its `x-gvfs-name` option, as in GNOME Files, else the label of
+    /// its disk. `None` for one with neither.
+    pub fn name(&self) -> Option<String> {
+        self.options
+            .iter()
+            .find_map(|o| o.strip_prefix("x-gvfs-name="))
+            .map(|name| String::from_utf8_lossy(&super::uri::decode(name)).into_owned())
+            .filter(|name| !name.is_empty())
+            .or_else(|| device_label(&self.source))
+    }
+
     /// Whether the files are on another machine.
     pub fn is_network(&self) -> bool {
         is_network_type(&self.fs_type)
+    }
+
+    /// Whether each file here has permissions of its own, so one marked as a program was made one.
+    /// The disks of other systems (exFAT, NTFS) have none, and every file on them is marked so; what
+    /// a server or a user's program (FUSE) says of its files need not be true.
+    pub fn keeps_permissions(&self) -> bool {
+        const KEEP: &[&str] = &[
+            "ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs", "bcachefs", "zfs", "jfs", "reiserfs",
+            "nilfs2", "tmpfs", "ramfs", "overlay", "squashfs", "erofs", "nfs", "nfs4",
+        ];
+        KEEP.contains(&self.fs_type.as_str())
+    }
+
+    /// Whether UDisks mounted it because a user asked, and not the system by itself: only then may
+    /// the user want it unmounted. It notes so for `umount`.
+    pub fn is_by_udisks(&self) -> bool {
+        self.options.iter().any(|o| o == "uhelper=udisks2")
     }
 
     /// Whether a file manager lists it beside the places, as GVfs decides for GNOME: the root;
@@ -37,6 +88,10 @@ impl Mount {
     /// or the home folder; any mount marked `x-gvfs-show`. Never the system's own (`/proc`, a
     /// snap's image, `/boot`) nor a hidden folder.
     pub fn is_listed(&self, home: &Path) -> bool {
+        self.is_listed_with(home, &LINKED_TOPS)
+    }
+
+    fn is_listed_with(&self, home: &Path, links: &[(PathBuf, PathBuf)]) -> bool {
         if self.options.iter().any(|o| o == "x-gvfs-hide") || is_system_type(&self.fs_type) {
             return false;
         }
@@ -47,10 +102,16 @@ impl Mount {
             .point
             .components()
             .any(|c| c.as_os_str().as_bytes().first() == Some(&b'.'));
+        let below = |top: &Path| {
+            let real = real_place(top, links);
+            [top, real.as_path()]
+                .iter()
+                .any(|top| self.point.starts_with(top) && self.point != *top)
+        };
         let user_place = ["/media", "/run/media", "/mnt"]
             .iter()
-            .any(|top| self.point.starts_with(top))
-            || (home != Path::new("/") && self.point.starts_with(home) && self.point != home);
+            .any(|top| self.point == Path::new(top) || below(Path::new(top)))
+            || (home != Path::new("/") && below(home));
         user_place && !hidden
     }
 }
@@ -58,7 +119,10 @@ impl Mount {
 /// The file systems mounted now, in the order they were mounted (a later mount over the same
 /// point hides the earlier). Empty when `/proc` can't be read.
 pub fn mounts() -> Vec<Mount> {
-    std::fs::read("/proc/self/mountinfo").map_or_else(|_| Vec::new(), |text| parse(&text))
+    Mounts::read().map_or_else(
+        |_| Vec::new(),
+        |table| table.0.into_iter().map(Mount::from).collect(),
+    )
 }
 
 /// The mount `path` is on: the one at the longest point that contains it. `path` should be
@@ -102,6 +166,7 @@ pub fn device_label(source: &str) -> Option<String> {
 
 /// The mounts in `text`, a mountinfo table: `arke_core::mounts` reads it, the one parser for the
 /// index, the change service and this layer.
+#[cfg(test)]
 pub(super) fn parse(text: &[u8]) -> Vec<Mount> {
     Mounts::parse(text).0.into_iter().map(Mount::from).collect()
 }
@@ -196,7 +261,7 @@ fn is_system_type(fs_type: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     use super::{mount_of, parse, udev_unescape};
 
@@ -212,6 +277,20 @@ mod tests {
 30 22 0:52 / /home/me/.cache/doc rw shared:43 - fuse.portal portal rw
 31 22 8:49 / /mnt/.hidden rw shared:44 - ext4 /dev/sde1 rw
 ";
+
+    /// Where every file is marked as a program, the mark says nothing.
+    #[test]
+    fn disks_of_other_systems_and_shares_keep_no_permissions() {
+        let mounts = parse(MOUNTINFO.as_bytes());
+        let keeps = |path: &str| {
+            mount_of(&mounts, Path::new(path))
+                .unwrap()
+                .keeps_permissions()
+        };
+        assert!(keeps("/home/me/program") && keeps("/srv/data/a") && keeps("/home/me/nas/a"));
+        assert!(!keeps("/media/me/My Stick/program"));
+        assert!(!keeps("/home/me/.cache/doc/program"));
+    }
 
     #[test]
     fn mountinfo_lines_give_their_mount() {
@@ -244,6 +323,41 @@ mod tests {
             "/srv/data",
         ];
         assert_eq!(listed, expected.map(std::path::PathBuf::from));
+    }
+
+    /// Fedora Atomic (Silverblue, Bazzite): `/mnt` and `/home` are links into `/var`.
+    #[test]
+    fn disks_are_listed_where_the_top_folders_are_links() {
+        let mounts = parse(
+            b"\
+22 1 0:38 / / rw - btrfs /dev/sda3 rw
+25 22 8:17 / /var/mnt/container-drive rw - ext4 /dev/sdb1 rw
+26 22 8:33 / /var/home/me/data-drive rw - ext4 /dev/sdc1 rw
+27 22 8:34 / /var/home/me rw - ext4 /dev/sdc2 rw
+28 22 8:35 / /var/lib/containers rw - ext4 /dev/sdc3 rw
+",
+        );
+        let link = |from: &str, to: &str| (from.into(), to.into());
+        let links = [link("/mnt", "/var/mnt"), link("/home", "/var/home")];
+        let listed = |home: &str, links: &[(PathBuf, PathBuf)]| -> Vec<String> {
+            mounts
+                .iter()
+                .filter(|m| m.is_listed_with(Path::new(home), links))
+                .map(|m| m.point.display().to_string())
+                .collect()
+        };
+        let all = ["/", "/var/mnt/container-drive", "/var/home/me/data-drive"];
+        assert_eq!(listed("/home/me", &links), all);
+        assert_eq!(listed("/var/home/me", &links), all);
+        assert_eq!(listed("/home/me", &[]), ["/"], "no links there");
+    }
+
+    #[test]
+    fn a_mount_is_called_what_fstab_says() {
+        let mut mount = parse(b"25 22 0:99 / /mnt/a rw - ext4 /dev/none-such rw\n").remove(0);
+        assert_eq!(mount.name(), None);
+        mount.options.push("x-gvfs-name=My%20Disk".to_owned());
+        assert_eq!(mount.name().as_deref(), Some("My Disk"));
     }
 
     #[test]

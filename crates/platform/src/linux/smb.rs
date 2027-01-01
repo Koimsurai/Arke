@@ -113,21 +113,65 @@ fn answers(user: &str, password: &str) -> String {
     format!("{user}\n{domain}\n{password}\n")
 }
 
+/// How gio signs in to a share.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum SignIn {
+    /// With these lines when it asks who signs in ([`answers`]).
+    As(String),
+    /// As gvfs can by itself: with Kerberos, or a password the keyring keeps.
+    Known,
+    /// As a guest. gvfs never does so unless told to.
+    Guest,
+}
+
+/// The ways to sign in as `credentials`, tried in order. A user without a password is a guest, as
+/// Windows has it: gvfs can't sign in with an empty password, and says `Invalid argument`
+/// (#2936).
+fn ways(credentials: Option<(&str, &str)>) -> Vec<SignIn> {
+    match credentials {
+        Some((_, "")) => vec![SignIn::Guest],
+        Some((user, password)) => vec![SignIn::As(answers(user, password))],
+        None => vec![SignIn::Known, SignIn::Guest],
+    }
+}
+
 /// Mounts `\\server\share`, signed in as `credentials` (the user, `DOMAIN\user` too, and the
-/// password) or, without, as gvfs can by itself (a password the keyring keeps, or as a guest).
+/// password) or, without, as gvfs can by itself (a password the keyring keeps), else as a guest.
 /// Nothing is done when it is mounted already. The password goes to gio's input, never on its
-/// command line. The error is gio's own reason. Waits for the server: background thread.
+/// command line. The error is gio's own reason, or `PermissionDenied` when the server took none of
+/// it. Waits for the server: background thread.
 pub fn mount(
     root: &Path,
     server: &str,
     share: &str,
     credentials: Option<(&str, &str)>,
 ) -> std::io::Result<PathBuf> {
+    let mut result = Err(std::io::ErrorKind::PermissionDenied.into());
+    for way in ways(credentials) {
+        result = mount_as(Path::new("gio"), root, server, share, &way);
+        // Another way to sign in helps only where signing in is what failed.
+        if !matches!(&result, Err(err) if err.kind() == std::io::ErrorKind::PermissionDenied) {
+            break;
+        }
+    }
+    result
+}
+
+/// [`mount`], signed in one way by the program `gio`.
+fn mount_as(
+    gio: &Path,
+    root: &Path,
+    server: &str,
+    share: &str,
+    way: &SignIn,
+) -> std::io::Result<PathBuf> {
     if let Some(folder) = folder_of(root, server, share) {
         return Ok(folder);
     }
-    let mut child = Command::new("gio")
-        .args(["mount", "--", &url(server, share)])
+    let mut child = Command::new(gio)
+        .arg("mount")
+        .args((*way == SignIn::Guest).then_some("--anonymous"))
+        .args(["--", &url(server, share)])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -135,10 +179,10 @@ pub fn mount(
     // Closed after this either way: a gio asking again (a wrong password) reads the end and gives
     // up.
     if let Some(mut input) = child.stdin.take()
-        && let Some((user, password)) = credentials
+        && let SignIn::As(answers) = way
     {
         // A gio that asks nothing has closed its input already.
-        let _ = input.write_all(answers(user, password).as_bytes());
+        let _ = input.write_all(answers.as_bytes());
     }
     let output = child.wait_with_output()?;
     if output.status.success() {
@@ -150,34 +194,80 @@ pub fn mount(
             ))
         });
     }
-    Err(std::io::Error::other(reason(&String::from_utf8_lossy(
-        &output.stderr,
-    ))))
+    Err(
+        reason(&String::from_utf8_lossy(&output.stderr)).map_or_else(
+            || std::io::ErrorKind::PermissionDenied.into(),
+            std::io::Error::other,
+        ),
+    )
 }
 
 /// What gio's error says, without its name and the location:
 /// `gio: smb://nas/x/: Failed to mount Windows share: Permission denied` is
-/// `Failed to mount Windows share: Permission denied`.
-fn reason(stderr: &str) -> String {
+/// `Failed to mount Windows share: Permission denied`. `None` when it has none, only its libraries'
+/// warnings: it asked who signs in, again after a wrong password, and got no answer.
+fn reason(stderr: &str) -> Option<String> {
     let line = stderr
         .lines()
         .rev()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .unwrap_or_default();
-    let line = line.strip_prefix("gio: ").unwrap_or(line);
-    match line.split_once("smb://") {
-        Some((_, rest)) => rest
-            .split_once(": ")
-            .map_or(line, |(_, why)| why)
-            .to_owned(),
-        None => line.to_owned(),
-    }
+        .find_map(|line| line.trim().strip_prefix("gio: "))?;
+    let why = line
+        .split_once("smb://")
+        .and_then(|(_, rest)| rest.split_once(": "))
+        .map_or(line, |(_, why)| why);
+    Some(why.to_owned())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{answers, folder_of, reason, server_and_share, shares, url};
+    use super::{
+        SignIn, answers, folder_of, mount_as, reason, server_and_share, shares, url, ways,
+    };
+
+    /// gvfs refuses a user with an empty password and a share open to guests alike with "Invalid
+    /// argument", unless it is told to sign in as a guest (#2936).
+    #[test]
+    fn a_user_without_a_password_is_a_guest() {
+        assert_eq!(ways(Some(("bob", ""))), [SignIn::Guest]);
+        assert_eq!(ways(None), [SignIn::Known, SignIn::Guest]);
+        let bob = [SignIn::As("bob\n\npw\n".to_owned())];
+        assert_eq!(ways(Some(("bob", "pw"))), bob);
+    }
+
+    #[test]
+    fn gio_is_told_how_to_sign_in() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("gvfs");
+        std::fs::create_dir(&root).unwrap();
+        // As gvfs 1.60 does: a guest when told so, else whoever has the password, and asking again
+        // without one.
+        let gio = dir.path().join("gio");
+        let script = format!(
+            "#!/bin/sh\n\
+             [ \"$2\" = --anonymous ] || {{ read user; read domain; read password; }}\n\
+             if [ \"$2\" = --anonymous ] || [ \"$password\" = pw ]; then\n\
+               mkdir '{}/smb-share:server=nas,share=media'\n\
+             else\n\
+               echo '(gio mount:9): GVFS-WARNING **: not supported' >&2; exit 2\n\
+             fi\n",
+            root.display()
+        );
+        std::fs::write(&gio, script).unwrap();
+        std::fs::set_permissions(&gio, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mounted = root.join("smb-share:server=nas,share=media");
+        let sign_in = |way: &SignIn| {
+            let result = mount_as(&gio, &root, "nas", "media", way);
+            let _ = std::fs::remove_dir(&mounted);
+            result.map_err(|e| e.kind())
+        };
+        let denied = Err(std::io::ErrorKind::PermissionDenied);
+        assert_eq!(sign_in(&SignIn::Known), denied);
+        assert_eq!(sign_in(&SignIn::Guest), Ok(mounted.clone()));
+        let bob = |password| SignIn::As(answers("bob", password));
+        assert_eq!(sign_in(&bob("pw")), Ok(mounted.clone()));
+        assert_eq!(sign_in(&bob("wrong")), denied);
+    }
 
     #[test]
     fn gvfs_folders_name_their_share() {
@@ -214,12 +304,18 @@ mod tests {
         assert_eq!(answers("bob", "pw"), "bob\n\npw\n");
         assert_eq!(answers(r"WORK\bob", "pw"), "bob\nWORK\npw\n");
         assert_eq!(
-            reason("gio: smb://nas/x/: Failed to mount Windows share: Permission denied\n"),
-            "Failed to mount Windows share: Permission denied"
+            reason("gio: smb://nas/x/: Failed to mount Windows share: Permission denied\n")
+                .as_deref(),
+            Some("Failed to mount Windows share: Permission denied")
         );
         assert_eq!(
-            reason("gio: Location is not mountable"),
-            "Location is not mountable"
+            reason("gio: Location is not mountable").as_deref(),
+            Some("Location is not mountable")
         );
+        // A library's warning, before or after the error, isn't the reason.
+        let warning = "\n(gio mount:9): GVFS-WARNING **: 11:32:44.483: not supported\n";
+        assert_eq!(reason(warning), None);
+        let both = format!("gio: smb://nas/x/: Anonymous access denied\n{warning}");
+        assert_eq!(reason(&both).as_deref(), Some("Anonymous access denied"));
     }
 }

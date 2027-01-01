@@ -225,7 +225,8 @@ impl Tree {
 
     /// A background check found that `path` has no subfolders.
     pub(crate) fn is_leaf(&self, path: &Path) -> bool {
-        self.leaf.contains(path)
+        // What is on a disk that isn't mounted shows at the folder it is mounted at.
+        self.leaf.contains(path) || crate::drive_looks::is_unmounted(path)
     }
 
     /// The row's cue, if `path` in the tree under the favorites (`favorite`) or This PC was just
@@ -686,7 +687,8 @@ impl Sidebar {
         let space_tip = space.as_ref().map(|s| s.bytes);
         let indent = tree_indent() * depth as f32;
         // A mapped drive that isn't connected (#1972): its icon has a cross, its name is dimmed, and
-        // the words for it are in the tooltip and read out. Only a place can be one.
+        // the words for it are in the tooltip and read out. Only a place can be one. So it is for a
+        // disk that isn't mounted, without the cross.
         let state = match icon {
             TreeIcon::Place(_) => crate::drive_looks::state_text(path),
             TreeIcon::Folder | TreeIcon::Custom(_) => None,
@@ -768,8 +770,9 @@ impl Sidebar {
                     None => tree_label(label, space).into_any_element(),
                 })
                 // A favorite's own row takes drops where it is drawn in the list
-                // (`Self::pin_list_row`), which knows its place there.
-                .when(!(favorite && depth == 0), |d| {
+                // (`Self::pin_list_row`), which knows its place there. A disk that isn't mounted
+                // has no folder to put them in.
+                .when(!(favorite && depth == 0 || crate::drive_looks::is_unmounted(path)), |d| {
                     let place = DropPlace::folder(
                         Rc::clone(&shared),
                         Role::Tree { children: !leaf },
@@ -1566,6 +1569,7 @@ pub(in crate::workspace) const fn in_this_pc(kind: PlaceKind, mapped: bool) -> b
                 | PlaceKind::Drive { remote: false, .. }
                 | PlaceKind::Wsl
                 | PlaceKind::Phone { .. }
+                | PlaceKind::Unmounted { .. }
         ),
     }
 }

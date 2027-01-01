@@ -1258,6 +1258,24 @@ sidebar.eject:
   da: Skub ud
   el: Εξαγωγή
   sv: Mata ut
+sidebar.unmount:
+  en: "Unmount"
+  zh-TW: "卸載"
+  zh-CN: "卸载"
+  de: "Aushängen"
+  es: "Desmontar"
+  pt-BR: "Desmontar"
+  ja: "アンマウント"
+  ru: "Размонтировать"
+  fr: "Démonter"
+  ko: "마운트 해제"
+  th: "เลิกเมานต์"
+  vi: "Ngắt gắn"
+  it: "Smonta"
+  pl: "Odmontuj"
+  uk: "Відмонтувати"
+  sk: "Odpojiť"
+  cs: "Odpojit"
 home.title:
   en: Home
   zh-TW: 首頁
@@ -2027,6 +2045,24 @@ sidebar.drive_unconnected:
   da: Ikke forbundet
   el: Χωρίς σύνδεση
   sv: Inte ansluten
+sidebar.drive_unmounted:
+  en: "Not mounted, %{size}"
+  zh-TW: "未掛載，%{size}"
+  zh-CN: "未挂载，%{size}"
+  de: "Nicht eingehängt, %{size}"
+  es: "Sin montar, %{size}"
+  pt-BR: "Não montado, %{size}"
+  ja: "未マウント、%{size}"
+  ru: "Не смонтирован, %{size}"
+  fr: "Non monté, %{size}"
+  ko: "마운트되지 않음, %{size}"
+  th: "ยังไม่ได้เมานต์, %{size}"
+  vi: "Chưa gắn, %{size}"
+  it: "Non montato, %{size}"
+  pl: "Niezamontowany, %{size}"
+  uk: "Не змонтовано, %{size}"
+  sk: "Nepripojený, %{size}"
+  cs: "Nepřipojeno, %{size}"
 sidebar.require_secure:
   en: "Require a secure connection"
   zh-TW: "改回只用加密連線"

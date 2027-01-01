@@ -278,6 +278,7 @@ impl Explorer {
         self.poll_bin_ask(window, cx);
         self.poll_too_big_ask(window, cx);
         self.poll_redirect_ask(window, cx);
+        self.poll_run_ask(window, cx);
         self.poll_admin_ask(window, cx);
         self.poll_taken_name(window, cx);
         self.poll_properties_ask(window, cx);

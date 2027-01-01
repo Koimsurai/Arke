@@ -1707,6 +1707,24 @@ archive.system_missing:
   da: Det kræver Windows 11 version 23H2 eller nyere at åbne %{format}-filer
   el: Για το άνοιγμα αρχείων %{format} χρειάζονται Windows 11 έκδοση 23H2 ή νεότερη
   sv: Windows 11 version 23H2 eller senare krävs för att öppna %{format}-filer
+archive.library_missing:
+  en: "Opening %{format} files needs the libarchive library, which isn't installed"
+  zh-TW: "開啟 %{format} 檔需要 libarchive 程式庫，目前沒有安裝"
+  zh-CN: "打开 %{format} 文件需要 libarchive 库，目前没有安装"
+  de: Zum Öffnen von %{format}-Dateien ist die Bibliothek libarchive erforderlich, die nicht installiert ist
+  es: Abrir archivos %{format} requiere la biblioteca libarchive, que no está instalada
+  pt-BR: Abrir arquivos %{format} requer a biblioteca libarchive, que não está instalada
+  ja: "%{format} ファイルを開くには libarchive ライブラリが必要ですが、インストールされていません"
+  ru: "Для открытия файлов %{format} требуется библиотека libarchive, которая не установлена"
+  fr: "L'ouverture des fichiers %{format} nécessite la bibliothèque libarchive, qui n'est pas installée"
+  ko: "%{format} 파일을 열려면 libarchive 라이브러리가 필요하지만 설치되어 있지 않습니다"
+  th: "การเปิดไฟล์ %{format} ต้องใช้ไลบรารี libarchive ซึ่งยังไม่ได้ติดตั้ง"
+  vi: Mở tệp %{format} cần thư viện libarchive, hiện chưa được cài đặt
+  it: Per aprire i file %{format} serve la libreria libarchive, che non è installata
+  pl: Otwieranie plików %{format} wymaga biblioteki libarchive, która nie jest zainstalowana
+  uk: Для відкриття файлів %{format} потрібна бібліотека libarchive, яку не встановлено
+  sk: Otváranie súborov %{format} vyžaduje knižnicu libarchive, ktorá nie je nainštalovaná
+  cs: Otevírání souborů %{format} vyžaduje knihovnu libarchive, která není nainstalovaná
 archive.system_unsupported:
   en: "This version of Windows can't read this %{format} file (%{error}). The file may be damaged, or it may need Windows 11 version 23H2 or later."
   zh-TW: "這個 Windows 版本無法讀取這個 %{format} 檔（%{error}）。檔案可能已損毀，或需要 Windows 11 23H2 以上版本。"

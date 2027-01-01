@@ -354,6 +354,22 @@ pub(crate) fn open_new_window(path: Option<PathBuf>) {
     });
 }
 
+/// Whether a middle click with these keys held asks for a window of its own (#2634).
+pub(crate) const fn middle_wants_window(modifiers: gpui::Modifiers) -> bool {
+    modifiers.control && modifiers.shift
+}
+
+/// A middle click on the folder `path`, wherever it is listed: a new tab behind, in front with Ctrl
+/// (#591), which the caller opens: this is its `activate`. With Ctrl and Shift the folder opens in
+/// a window of its own here, and there is no tab to open.
+pub(crate) fn middle_clicked(path: &Path, modifiers: gpui::Modifiers) -> Option<bool> {
+    if middle_wants_window(modifiers) {
+        open_new_window(Some(path.to_path_buf()));
+        return None;
+    }
+    Some(modifiers.control)
+}
+
 #[cfg(test)]
 thread_local! {
     /// What `open_new_window` was asked for, in order.

@@ -2014,10 +2014,10 @@ fn crumb_piece(
             gpui::MouseButton::Middle,
             cx.listener(move |_, e: &MouseDownEvent, _, cx| {
                 cx.stop_propagation();
-                cx.emit(super::ExplorerEvent::OpenInNewTab {
-                    path: target.clone(),
-                    activate: e.modifiers.control,
-                });
+                if let Some(activate) = crate::instance::middle_clicked(&target, e.modifiers) {
+                    let path = target.clone();
+                    cx.emit(super::ExplorerEvent::OpenInNewTab { path, activate });
+                }
             }),
         )
         .into_any_element()

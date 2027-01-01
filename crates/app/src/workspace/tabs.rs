@@ -1166,8 +1166,7 @@ impl Workspace {
         tab.keeps(tab.active_pane) && !released
     }
 
-    /// Middle click on a folder in the sidebar: a new tab in the background, in front with Ctrl
-    /// (#591).
+    /// Middle click on a folder in the sidebar, as on any folder (`instance::middle_clicked`).
     pub(super) fn open_middle_clicked(
         &mut self,
         path: PathBuf,
@@ -1178,8 +1177,10 @@ impl Workspace {
         if self.open_favorite_file(&path, cx) {
             return;
         }
-        let at = self.end_of_tabs();
-        self.open_folder_tab(path, at, modifiers.control, window, cx);
+        if let Some(activate) = crate::instance::middle_clicked(&path, modifiers) {
+            let at = self.end_of_tabs();
+            self.open_folder_tab(path, at, activate, window, cx);
+        }
     }
 
     /// A favorite that is a file (#348): opened with its program, as a double-click in the list

@@ -1194,11 +1194,11 @@ impl HomePage {
                 .on_mouse_down(
                     MouseButton::Middle,
                     cx.listener(move |_, e: &MouseDownEvent, _, cx| {
-                        if let Some(parent) = parent.clone() {
-                            cx.emit(HomeEvent::OpenInNewTab {
-                                path: parent,
-                                activate: e.modifiers.control,
-                            });
+                        if let Some(path) = parent.clone()
+                            && let Some(activate) =
+                                crate::instance::middle_clicked(&path, e.modifiers)
+                        {
+                            cx.emit(HomeEvent::OpenInNewTab { path, activate });
                         }
                     }),
                 )
@@ -1270,10 +1270,10 @@ impl HomePage {
             el.on_mouse_down(
                 MouseButton::Middle,
                 cx.listener(move |_, e: &MouseDownEvent, _, cx| {
-                    cx.emit(HomeEvent::OpenInNewTab {
-                        path: path.clone(),
-                        activate: e.modifiers.control,
-                    });
+                    if let Some(activate) = crate::instance::middle_clicked(&path, e.modifiers) {
+                        let path = path.clone();
+                        cx.emit(HomeEvent::OpenInNewTab { path, activate });
+                    }
                 }),
             )
         })

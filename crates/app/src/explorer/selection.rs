@@ -1079,9 +1079,25 @@ impl Explorer {
         changed
     }
 
-    /// Middle click on a folder: a new tab in the background, in front with Ctrl (#591).
-    pub(super) fn on_row_middle_down(&mut self, ix: usize, activate: bool, cx: &mut Context<Self>) {
-        self.open_row_in_tab(ix, activate, cx);
+    /// Middle click on item `ix`, as on any folder (`instance::middle_clicked`).
+    pub(super) fn on_row_middle_down(
+        &mut self,
+        ix: usize,
+        modifiers: gpui::Modifiers,
+        cx: &mut Context<Self>,
+    ) {
+        match self.path_at(ix) {
+            // What it leads to is only known once it is read.
+            Some((path, false)) if crate::instance::middle_wants_window(modifiers) => {
+                self.open_archives_in(&[path], EnterIn::Window);
+            }
+            Some((path, _)) => {
+                if let Some(activate) = crate::instance::middle_clicked(&path, modifiers) {
+                    self.open_row_in_tab(ix, activate, cx);
+                }
+            }
+            None => {}
+        }
     }
 
     /// Opens item `ix` in a new tab when it is a folder, an archive Arke goes into or a shortcut

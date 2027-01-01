@@ -84,7 +84,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   renamed through its desktop.ini (read-only or system folders only, as in File Explorer) has that
   name in the tab and path bar once it is open, not only in the list.
   Middle-click or Ctrl+click a folder in the sidebar, on Home or in the address bar to open it in a
-  new tab (Ctrl+double-click in the file list); Ctrl+middle-click opens it and switches to it. A
+  new tab (Ctrl+double-click in the file list); Ctrl+middle-click opens it and switches to it, and
+  Ctrl+Shift+middle-click opens it in a new window. A
   shortcut to a folder opens its target that way too. Folders opened from other programs or the
   API follow "One tab per folder" like any other, as do a folder picked on Home (over any tab)
   and a path typed in the Go to folder box; only that box's first row (nothing typed) asks for a

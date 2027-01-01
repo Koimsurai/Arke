@@ -95,6 +95,7 @@ mod menu_customize;
 mod menu_groups;
 mod menu_more;
 mod menu_parts;
+mod middle_window;
 mod motion;
 mod narrow_window;
 mod nav_buttons;

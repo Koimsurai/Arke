@@ -102,7 +102,7 @@ fn join_inside(folder: &Path, name: &Path) -> PathBuf {
 /// them from the current folder a program has on that drive, which nobody who writes one means:
 /// such a folder can be listed, but the shell and every file operation refuse it (#3314). Any other
 /// path comes back unchanged, also one elsewhere than on Windows, where they are names.
-pub fn rooted(path: PathBuf) -> PathBuf {
+pub(crate) fn rooted(path: PathBuf) -> PathBuf {
     let on_drive = match path.as_os_str().as_encoded_bytes() {
         [drive, b':', rest @ ..] if cfg!(windows) && drive.is_ascii_alphabetic() => rest
             .first()
@@ -120,6 +120,31 @@ pub fn rooted(path: PathBuf) -> PathBuf {
     out.push(std::path::MAIN_SEPARATOR_STR);
     out.push(parts.as_path());
     PathBuf::from(out)
+}
+
+/// `path` with `\` for every `/`. Windows lists a folder written either way, and other programs
+/// write both, but the shell and the file operations refuse one with `/` (#3485). No name there
+/// has one in it.
+#[cfg(windows)]
+pub(crate) fn backslashed(path: PathBuf) -> PathBuf {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    const SLASH: u16 = b'/' as u16;
+    const BACKSLASH: u16 = b'\\' as u16;
+    if !path.as_os_str().as_encoded_bytes().contains(&b'/') {
+        return path;
+    }
+    let units: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .map(|unit| if unit == SLASH { BACKSLASH } else { unit })
+        .collect();
+    std::ffi::OsString::from_wide(&units).into()
+}
+
+/// Elsewhere `/` is the separator, and a backslash part of a name.
+#[cfg(not(windows))]
+pub(crate) const fn backslashed(path: PathBuf) -> PathBuf {
+    path
 }
 
 /// Turns path bar input into an absolute path. String handling only; never touches the
@@ -152,13 +177,9 @@ pub fn resolve_input(current: &Path, input: &str) -> Option<PathBuf> {
         Site::Archive(here) => return here.resolve(trimmed),
         _ => {}
     }
-    // Windows takes either slash; a backslash elsewhere is part of a name.
-    #[cfg(windows)]
-    let s = trimmed.replace('/', "\\");
-    #[cfg(not(windows))]
-    let s = trimmed.to_owned();
-    let p = rooted(PathBuf::from(&s));
-    let joined = if p.is_absolute() || (cfg!(windows) && s.starts_with("\\\\")) {
+    let p = rooted(backslashed(PathBuf::from(trimmed)));
+    let share = cfg!(windows) && p.as_os_str().as_encoded_bytes().starts_with(br"\\");
+    let joined = if p.is_absolute() || share {
         p
     } else {
         current.join(p)

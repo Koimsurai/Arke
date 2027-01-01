@@ -409,11 +409,16 @@ fn iso_date(date: &[u8], time: Option<&[u8]>) -> Option<Option<SystemTime>> {
     ))
 }
 
-/// `01-15-24  03:45PM       <DIR>          name` and `01-15-2024  03:45PM        1234 name`.
+/// `01-15-24  03:45PM       <DIR>          name` and `01-15-2024  03:45PM        1234 name`, also
+/// with a space before the `PM` (#3536).
 fn parse_dos(line: &[u8]) -> Option<Item> {
-    let spans = words(line, 3);
-    let [date, time, size] =
-        [spans.first()?, spans.get(1)?, spans.get(2)?].map(|&(from, to)| &line[from..to]);
+    let half = |word: &[u8]| word.eq_ignore_ascii_case(b"AM") || word.eq_ignore_ascii_case(b"PM");
+    let spans = words(line, 4);
+    let word = |at: usize| spans.get(at).map(|&(from, to)| &line[from..to]);
+    let (date, time) = (word(0)?, word(1)?);
+    let apart = word(2).filter(|word| half(word));
+    let size_at = if apart.is_some() { 3 } else { 2 };
+    let size = word(size_at)?;
     let mut parts = date.split(|b| *b == b'-');
     let (month, day, year) = (parts.next()?, parts.next()?, parts.next()?);
     if parts.next().is_some() || !is_number(month) || !is_number(day) || !is_number(year) {
@@ -425,21 +430,17 @@ fn parse_dos(line: &[u8]) -> Option<Item> {
         (2, year) => 1900 + year,
         _ => return None,
     };
-    let has_suffix = time.len() > 2 && time[time.len() - 2..].iter().all(u8::is_ascii_alphabetic);
-    let (clock_part, suffix) = if has_suffix {
-        time.split_at(time.len() - 2)
-    } else {
-        (time, &b""[..])
+    let (clock_part, suffix) = match (time.split_last_chunk::<2>(), apart) {
+        (_, Some(apart)) => (time, Some(apart)),
+        (Some((clock_part, end)), None) if half(end) => (clock_part, Some(&end[..])),
+        _ => (time, None),
     };
     let (mut hour, minute) = clock(clock_part)?;
-    if !suffix.is_empty() {
+    if let Some(suffix) = suffix {
         if !(1..=12).contains(&hour) {
             return None;
         }
         let pm = suffix.eq_ignore_ascii_case(b"PM");
-        if !pm && !suffix.eq_ignore_ascii_case(b"AM") {
-            return None;
-        }
         hour = hour % 12 + if pm { 12 } else { 0 };
     }
     let modified = at(year, number(month)?, number(day)?, (hour, minute, 0));
@@ -454,7 +455,7 @@ fn parse_dos(line: &[u8]) -> Option<Item> {
         (Kind::File, size)
     };
     // The name follows the size after the padding: a name that starts with spaces loses them.
-    let rest = &line[spans.get(2)?.1..];
+    let rest = &line[spans.get(size_at)?.1..];
     let name = &rest[rest
         .iter()
         .take_while(|b| matches!(b, b' ' | b'\t'))
@@ -627,6 +628,38 @@ mod tests {
         assert_eq!(secs(noon.modified), secs(at(1999, 12, 31, (12, 0, 0))));
         let h24 = list("03-04-25  17:20  5 plain.txt").unwrap();
         assert_eq!(secs(h24.modified), secs(at(2025, 3, 4, (17, 20, 0))));
+    }
+
+    /// #3536: with a space before AM or PM the line reads the same, and the name keeps its own.
+    #[test]
+    fn dos_lines_with_am_or_pm_apart() {
+        let list = |line: &str| parse_list(line.as_bytes(), now());
+        for (apart, joined) in [
+            (
+                "01-15-24  03:45 PM      <DIR>          Demo takes",
+                "01-15-24  03:45PM       <DIR>          Demo takes",
+            ),
+            (
+                "01-15-24  03:45 AM       1234          a.txt",
+                "01-15-24  03:45AM        1234          a.txt",
+            ),
+            (
+                "01-15-2024  12:05 am  1,234 PM  notes.txt ",
+                "01-15-2024  12:05am  1,234 PM  notes.txt ",
+            ),
+        ] {
+            let item = list(apart);
+            assert!(item.is_some(), "{apart:?}");
+            assert_eq!(item, list(joined), "{apart:?}");
+        }
+        // A file whose size and name only look like one.
+        let named = list("03-04-25  17:20  5 PM plans.txt").unwrap();
+        assert_eq!(
+            (named.name.as_slice(), named.size),
+            (&b"PM plans.txt"[..], 5)
+        );
+        assert_eq!(list("01-15-24  13:45 PM  5 x"), None);
+        assert_eq!(list("01-15-24  03:45 PM  x"), None, "no size");
     }
 
     /// #3507: a folder whose date is from before 1970 was missing from the list. Whichever way the

@@ -58,8 +58,8 @@ use arke_core::filetype::{
     FileKind, MAX_THUMBNAIL_SOURCE, can_audio_thumbnail, can_design_thumbnail,
     can_device_thumbnail, can_handler_thumbnail, can_office_thumbnail, can_oversized_thumbnail,
     can_pdf_thumbnail, can_raw_thumbnail, can_shell_archive_thumbnail, can_shell_image_thumbnail,
-    can_thumbnail, can_video_thumbnail, design_file, is_svg_extension, maybe_transport_stream,
-    sniffed_kind, wants_system_icon, wants_type_icon, wants_url_icon,
+    can_text_thumbnail, can_thumbnail, can_video_thumbnail, design_file, is_svg_extension,
+    maybe_transport_stream, sniffed_kind, wants_system_icon, wants_type_icon, wants_url_icon,
 };
 use arke_core::loader::Loader;
 use arke_core::path::JoinName as _;
@@ -623,12 +623,15 @@ impl MediaKey {
             });
         }
         // A type the theme has no icon for but Windows has a thumbnail provider for (a macro
-        // document, a Visio drawing, a font), and a design file that carried no thumbnail (the
-        // program that made it registers a provider): the thumbnail Windows makes in the thumbnail
-        // host, until it turns out to have none for this file: then the type's icon, below.
+        // document, a Visio drawing, a font), a text or code file with one (#3089), and a design
+        // file that carried no thumbnail (the program that made it registers a provider): the
+        // thumbnail Windows makes in the thumbnail host, until it turns out to have none for this
+        // file: then the type's icon, below.
         if let Some(px) = thumbnail_px
             && ((can_design_thumbnail(entry) && asks_windows(&path, entry))
-                || ((can_handler_thumbnail(entry) || can_shell_archive_thumbnail(entry))
+                || ((can_handler_thumbnail(entry)
+                    || can_shell_archive_thumbnail(entry)
+                    || can_text_thumbnail(entry))
                     && !has_no_preview(&path, entry)))
             && THUMBNAILS.of(entry.extension())
         {

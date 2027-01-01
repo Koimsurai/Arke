@@ -570,6 +570,37 @@ fn types_with_a_thumbnail_handler_ask_windows(cx: &mut TestAppContext) {
     assert_eq!(broken.kind, MediaKind::SystemIcon);
 }
 
+/// So does a text or code file of a type with a provider (#3089); one the provider made none for
+/// goes back to Arke's picture for its type, and the other types are never sent to Windows.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn code_with_a_thumbnail_handler_asks_windows(cx: &mut TestAppContext) {
+    crate::type_facts::THUMBNAILS.start(|ext| matches!(ext, "json" | "ts"), || {});
+    let dir = r"C:\models3089";
+    let fs = FakeFs::new();
+    let names = ["broken.json", "index.ts", "main.rs", "pig.geo.json"];
+    fs.insert_dir(dir, names.iter().map(|name| file(name, 100)).collect());
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+
+    cx.simulate_keystrokes("ctrl-shift-2");
+    let expected = vec![(Path::new(dir).join("pig.geo.json"), MediaKind::Video)];
+    draw_until(cx, "the model's picture", |cx| {
+        loaded_media(&view, cx) == expected && shell.video_thumbs.lock().len() >= 2
+    });
+    draw_frames(cx, 20);
+    let mut asked = shell.video_thumbs.lock().clone();
+    asked.sort();
+    assert_eq!(
+        asked,
+        ["broken.json", "pig.geo.json"].map(|name| Path::new(dir).join(name)),
+        "only the type with a handler, each once"
+    );
+    let broken = MediaKey::sized(Path::new(dir), &file("broken.json", 100), Some(192));
+    assert!(broken.is_none(), "Arke's own picture for its type");
+}
+
 /// An online-only cloud file (#1317) that would have a picture once downloaded asks the shell for
 /// its cloud thumbnail instead of being read (reading downloads it); one the shell has none for
 /// shows its type's icon and isn't asked again. Without thumbnails (Details) it isn't asked.

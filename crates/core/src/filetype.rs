@@ -344,6 +344,22 @@ pub fn can_handler_thumbnail(entry: &Entry) -> bool {
     (is_other_type(entry) || font) && !entry.is_cloud_placeholder() && entry.size > 0
 }
 
+/// A text or code file has a thumbnail where a program registered a provider for its type (#3089),
+/// such as one that draws the model a `.json` describes: Windows registers none itself. Looked up
+/// as for [`can_handler_thumbnail`]; a preview shows such a file's text all the same. By the
+/// extension alone, as the provider is, and not a `.ts`, whose provider is for videos
+/// ([`maybe_transport_stream`]).
+pub fn can_text_thumbnail(entry: &Entry) -> bool {
+    entry.kind == EntryKind::File
+        && !entry.is_cloud_placeholder()
+        && entry.size > 0
+        && entry.extension() != "ts"
+        && matches!(
+            kind_for_extension(entry.extension()),
+            FileKind::Text | FileKind::Code
+        )
+}
+
 /// MPEG transport stream packets are this long; each starts with [`TS_SYNC`].
 const TS_PACKET: usize = 188;
 /// The sync byte that starts every transport stream packet.
@@ -871,6 +887,20 @@ mod tests {
             None,
             0x40_0000
         )));
+    }
+
+    /// Text and code by their extension (#3089), but nothing whose extension is a video's too.
+    #[test]
+    fn text_and_code_may_have_a_thumbnail_handler() {
+        for name in ["pig.geo.json", "notes.txt", "a.XML", "main.rs"] {
+            assert!(can_text_thumbnail(&file(name, 100)), "{name}");
+        }
+        for name in ["index.ts", "go.mod", "a.png", "README", "a.qqq"] {
+            assert!(!can_text_thumbnail(&file(name, 1000)), "{name}");
+        }
+        assert!(!can_text_thumbnail(&file("empty.json", 0)));
+        let online = Entry::new("a.json", EntryKind::File, 1000, None, 0x40_0000);
+        assert!(!can_text_thumbnail(&online));
     }
 
     /// Types the theme has no icon for may have a thumbnail provider, and so may fonts (#777);

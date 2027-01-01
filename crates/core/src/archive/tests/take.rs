@@ -434,6 +434,43 @@ fn a_rar_read_wrongly_is_not_said_to_be_damaged() {
     assert!(!sb.0.join("out").join("a.txt").exists());
 }
 
+/// Names outside ASCII in a RAR5 (#3515): the DLL of Windows 10 gives them as UTF-8 only, and the
+/// items were left out as unsafe.
+#[cfg(windows)]
+#[test]
+fn a_rar5_keeps_its_unicode_names() {
+    let Some(api) = libarchive::api() else {
+        return;
+    };
+    let sb = Sandbox::new("take-rar-names");
+    let rar = sb.0.join("x.rar");
+    let file = |name, data: &[u8]| rar_sums::build::file(name, data, Some(crc32fast::hash(data)));
+    let names = [
+        "control.txt",
+        "中文文件.txt",
+        "中文目录/inside.txt",
+        "Ünï/ø.txt",
+    ];
+    let blocks: Vec<_> = names.iter().map(|name| file(name, b"abc")).collect();
+    fs::write(&rar, rar_sums::build::archive(false, &blocks)).unwrap();
+    let cancel = AtomicBool::new(false);
+    let options = opts(&cancel, &|_| {});
+    let dest = sb.0.join("out");
+    let places = Places::everything(&dest);
+    let summary = libarchive::extract(api, ArchiveKind::Rar, &rar, &places, &options).unwrap();
+    assert_eq!(
+        (
+            summary.files,
+            summary.skipped_unsafe,
+            summary.skipped_nameless
+        ),
+        (4, 0, 0)
+    );
+    for name in names {
+        assert_eq!(fs::read(dest.join(name)).unwrap(), b"abc", "{name}");
+    }
+}
+
 /// Single files out of what Windows reads, through each of its readers.
 #[cfg(windows)]
 #[test]

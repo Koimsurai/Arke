@@ -65,9 +65,6 @@ impl Settings {
         self.migrate_single_window(bytes);
         self.migrate_this_pc_collapsed(bytes);
         self.migrate_pin_owners(bytes);
-        // The TeraCopy and QuickLook switches of 0.9, which ran only on Windows.
-        #[cfg(windows)]
-        crate::legacy_tools::migrate(self, bytes);
     }
 
     /// Version 1 to 2: paths compare by one rule, [`arke_core::path::key`], where each feature

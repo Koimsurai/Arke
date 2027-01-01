@@ -259,10 +259,9 @@ fn assert_every_text_is_used<'a>(
 #[test]
 fn code_stays_in_its_layer() {
     // Declared under `#[cfg(windows)]` (or testing Windows behavior) and calling the Windows layer
-    // directly by nature: the uninstaller, the legacy tools, the conversion of the windows crate's
-    // error, and tests of the Windows code.
+    // directly by nature: the uninstaller, the conversion of the windows crate's error, and tests
+    // of the Windows code.
     const WINDOWS_ONLY: &[&str] = &[
-        "app/legacy_tools.rs",
         "app/uninstall.rs",
         "app/shell.rs",
         "app/tests/live_preview_save.rs",

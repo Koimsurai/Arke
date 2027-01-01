@@ -200,13 +200,10 @@ const BACKDROP_ACRYLIC: &str = "acrylic";
 /// for Acrylic, and a kept one would bring Acrylic back after it was turned off (or be written
 /// twice); the old switches the migrations read are dropped on the next save, as before; the
 /// export marker belongs in backups only.
-const HANDLED_KEYS: [&str; 6] = [
+const HANDLED_KEYS: [&str; 4] = [
     BACKDROP_KEY,
     OLD_TAB_SWITCH,
     OLD_THIS_PC_COLLAPSED,
-    // Read by `legacy_tools::migrate` (Windows only).
-    "use_teracopy",
-    "space_quicklook",
     EXPORT_MARK,
 ];
 
@@ -1089,8 +1086,7 @@ pub(crate) struct Settings {
     /// Preview pane on the right.
     pub(crate) preview_pane: bool,
     /// External preview program: Space hands the item to this command line instead of opening
-    /// Arke's Quick Look (`external.rs`). Empty: off. Before 0.10 `space_quicklook` (see
-    /// `legacy_tools::migrate`).
+    /// Arke's Quick Look (`external.rs`). Empty: off.
     pub(crate) external_preview: String,
     /// What the external preview program is sent when the selection moves to another item while
     /// its preview is open: a line for the pipe of `external_preview`, with `{file}` and `{sid}`
@@ -1311,8 +1307,7 @@ pub(crate) struct Settings {
     /// Read copies back and compare them with their sources.
     pub(crate) verify_copies: bool,
     /// External copy program: copies and moves go to this command line instead of Arke's engine
-    /// (`external.rs`). Empty: off. Before 0.10 `use_teracopy` (see
-    /// `legacy_tools::migrate`).
+    /// (`external.rs`). Empty: off.
     pub(crate) external_copy: String,
     /// Double click on empty list space goes up one level.
     pub(crate) double_click_up: bool,
@@ -4125,7 +4120,6 @@ mod tests {
             br#"{
                 "material": "mica", "backdrop": "acrylic",
                 "open_external_in_tab": false, "this_pc_collapsed": true,
-                "use_teracopy": false, "space_quicklook": false,
                 "arke_settings_export": 1, "future_switch": true
             }"#,
         )

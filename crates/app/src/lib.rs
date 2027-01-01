@@ -124,8 +124,6 @@ mod json_store;
 mod key_reorder;
 mod known_places;
 mod layout;
-#[cfg(windows)]
-mod legacy_tools;
 mod localized;
 mod low_memory;
 mod media;

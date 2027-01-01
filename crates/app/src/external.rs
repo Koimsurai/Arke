@@ -4,7 +4,7 @@
 
 //! "External copy program" and "External preview program": copies and moves, or Space, handed to
 //! a program the user names, through one generic command line. There is no code for any one
-//! program; `legacy_tools.rs` only converts the TeraCopy and QuickLook switches of older versions.
+//! program.
 //!
 //! A setting is a command line: the program, then its argument template, for example
 //! `"C:\Program Files\TeraCopy\TeraCopy.exe" {op} *{list} {dest}`. The program is the quoted text
@@ -77,8 +77,8 @@ use crate::shell::{FileOp, Shell, ShellError};
 
 /// List files older than this are left over from earlier hand-offs and removed.
 const LIST_MAX_AGE: std::time::Duration = std::time::Duration::from_hours(24);
-/// Arke's list files in the temp folder: its own, and those of the TeraCopy hand-off before 0.10.
-const LIST_PREFIXES: [&str; 2] = ["arke-list-", "arke-teracopy-"];
+/// How the names of Arke's list files in the temp folder start.
+const LIST_PREFIX: &str = "arke-list-";
 
 /// What a command is for, which decides the placeholders it may use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -658,15 +658,6 @@ impl Preview {
     }
 }
 
-/// A command line for `program` with `args`, as the setting stores it.
-#[cfg_attr(
-    all(not(windows), not(test)),
-    expect(dead_code, reason = "only the Windows settings migration writes one")
-)]
-pub(crate) fn command_line(program: &Path, args: &str) -> String {
-    format!("\"{}\" {args}", program.display())
-}
-
 /// Splits a command line into the program and the rest (see the module notes).
 fn split_program(line: &str) -> (&str, &str) {
     if let Some(rest) = line.strip_prefix('"') {
@@ -790,7 +781,7 @@ fn write_list_in(dir: &Path, sources: &[PathBuf]) -> io::Result<PathBuf> {
     let id = std::process::id();
     loop {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let path = dir.join(format!("{}{id}-{n}.txt", LIST_PREFIXES[0]));
+        let path = dir.join(format!("{LIST_PREFIX}{id}-{n}.txt"));
         match std::fs::File::create_new(&path) {
             // Left by an earlier process of the same id.
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
@@ -805,14 +796,13 @@ fn write_list_in(dir: &Path, sources: &[PathBuf]) -> io::Result<PathBuf> {
 /// Whether `name` is one of Arke's list files.
 fn is_list_name(name: &OsStr) -> bool {
     let name = name.to_string_lossy();
-    LIST_PREFIXES.iter().any(|prefix| name.starts_with(prefix))
+    name.starts_with(LIST_PREFIX)
         && Path::new(&*name)
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("txt"))
 }
 
-/// Removes Arke's own list files that are a day old (only `arke-list-*.txt` and the older
-/// `arke-teracopy-*.txt`).
+/// Removes Arke's own list files that are a day old (only `arke-list-*.txt`).
 fn remove_old_lists(dir: &Path) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -1142,12 +1132,7 @@ mod tests {
 
     #[test]
     fn the_stored_command_line_reads_back() {
-        let line = command_line(
-            Path::new(r"C:\Program Files\T\T.exe"),
-            "{op} *{list} {dest}",
-        );
-        assert_eq!(line, r#""C:\Program Files\T\T.exe" {op} *{list} {dest}"#);
-        let cmd = copy(&line);
+        let cmd = copy(r#""C:\Program Files\T\T.exe" {op} *{list} {dest}"#);
         assert_eq!(cmd.program, PathBuf::from(r"C:\Program Files\T\T.exe"));
         assert!(cmd.takes_moves());
     }
@@ -1161,7 +1146,7 @@ mod tests {
             "C:\\相片\\a.jpg\r\nD:\\b\r\n"
         );
         assert!(is_list_name(OsStr::new("arke-list-12-0.txt")));
-        assert!(is_list_name(OsStr::new("arke-teracopy-12-0.TXT")));
+        assert!(is_list_name(OsStr::new("arke-list-12-0.TXT")));
         assert!(!is_list_name(OsStr::new("arke-list-12-0.log")));
         assert!(!is_list_name(OsStr::new("notes.txt")));
     }

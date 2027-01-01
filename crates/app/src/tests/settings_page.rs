@@ -120,6 +120,46 @@ fn the_settings_icons_open_their_names_while_the_pointer_rests(cx: &mut TestAppC
     assert!(!open(cx), "the names are in the list");
 }
 
+/// The categories' names are whole in every language: the list is wider for a longer name, and
+/// the page starts where the list ends. They were cut off with "…" ("Registerkarten und F…").
+#[gpui::test]
+fn the_settings_categories_names_are_whole_in_every_language(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    cx.simulate_resize(gpui::size(gpui::px(1180.), gpui::px(760.)));
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    let mut wrong = Vec::new();
+    let mut names = 0;
+    for locale in arke_lang::codes() {
+        rust_i18n::set_locale(locale);
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let nav = cx
+            .debug_bounds("settings-nav")
+            .expect("the categories are drawn");
+        let heading = cx
+            .debug_bounds("settings-page-title")
+            .expect("the page has a title");
+        if heading.left() < nav.right() {
+            wrong.push(format!("{locale}: the list covers the page: {nav:?}"));
+        }
+        for ix in 0.. {
+            let Some(name) = cx.debug_bounds(format!("settings-category-name-{ix}").leak()) else {
+                break;
+            };
+            names += 1;
+            // Room for the row's and the list's padding.
+            if name.right() > nav.right() - crate::theme::s_12() - crate::theme::s_8() {
+                wrong.push(format!("{locale}: name {ix} is cut: {name:?} in {nav:?}"));
+            }
+        }
+    }
+    rust_i18n::set_locale("en");
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+    assert!(names > arke_lang::codes().count(), "the names were found");
+}
+
 /// The controls of the Settings page shown that leave their title less than a third of the row or
 /// stick out of their card, and how many titles were measured. Each is found by what a screen
 /// reader calls it, which is its row's title.
@@ -204,6 +244,8 @@ fn settings_rows_keep_their_titles_in_a_narrow_window(cx: &mut TestAppContext) {
         ("pl", 100),
         ("vi", 100),
         ("th", 100),
+        ("el", 100),
+        ("hu", 100),
         ("de", 150),
     ] {
         rust_i18n::set_locale(locale);

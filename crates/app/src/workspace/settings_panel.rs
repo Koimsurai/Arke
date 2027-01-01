@@ -346,6 +346,7 @@ impl Browse {
 fn nav_compact_below() -> gpui::Pixels {
     crate::theme::width_for_text(1040.)
 }
+/// How wide the category list is with names: wider only for a longer name.
 fn nav_w() -> gpui::Pixels {
     crate::theme::width_for_text(208.)
 }
@@ -472,11 +473,10 @@ fn nav_category(
         )
         .when(!compact, |d| {
             d.child(
+                // Whole: the column is as wide as its longest name.
                 div()
-                    .min_w_0()
-                    .overflow_hidden()
+                    .debug_selector(move || format!("settings-category-name-{ix}"))
                     .whitespace_nowrap()
-                    .text_ellipsis()
                     .child(title),
             )
         })
@@ -1309,7 +1309,13 @@ impl SettingsPanel {
                 }
             }))
             .flex_none()
-            .w(if compact { nav_w_compact() } else { nav_w() })
+            .map(|d| {
+                if compact {
+                    d.w(nav_w_compact())
+                } else {
+                    d.min_w(nav_w())
+                }
+            })
             .relative()
             .border_r_1()
             .border_color(theme::line())
@@ -1342,7 +1348,7 @@ impl SettingsPanel {
                 .absolute()
                 .top_0()
                 .left_0()
-                .w(nav_w())
+                .min_w(nav_w())
                 .occlude()
                 // On the paper's own color, solid: the page under it doesn't show through.
                 .bg(theme::surface())

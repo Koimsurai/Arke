@@ -4,7 +4,6 @@
 
 //! The resident Arke's notification area icon and its menu.
 
-use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::App;
@@ -48,23 +47,15 @@ pub(crate) fn install_tray(
     // settings save (folder changes included), so do nothing and log nothing if the state is
     // unchanged.
     let last = std::cell::Cell::new(None);
-    let show = Rc::new(move |on: bool| {
+    let show = move |on: bool| {
         if last.replace(Some(on)) == Some(on) {
             return;
         }
         if !platform::tray::set_visible(on) {
             log::warn!("cannot add notification area icon");
-        } else if on {
-            log::info!("notification area icon added");
         }
-    });
-    // Adding the icon waits for the taskbar, a tenth of a second and more on Windows 10: the window
-    // of this start, which opens and draws before any task runs, goes first.
-    let (first, settings) = (Rc::clone(&show), store.clone());
-    cx.spawn(async move |cx| {
-        cx.update(|cx| first(settings.read(cx).settings.tray_icon));
-    })
-    .detach();
+    };
+    show(store.read(cx).settings.tray_icon);
     cx.observe(store, move |store, cx| {
         show(store.read(cx).settings.tray_icon);
     })

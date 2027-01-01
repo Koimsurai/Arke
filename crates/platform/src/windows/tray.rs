@@ -103,7 +103,7 @@ pub fn install(
 }
 
 /// Show or hide the icon (the setting can turn it off). No-op if already in that state. Call on the
-/// UI thread.
+/// UI thread, which doesn't wait for the taskbar.
 pub fn set_visible(visible: bool) -> bool {
     let there = WINDOW.load(Ordering::Relaxed) != 0;
     let shown = there && !FOR_NOTICE.load(Ordering::Relaxed);
@@ -119,7 +119,33 @@ pub fn set_visible(visible: bool) -> bool {
         FOR_NOTICE.store(false, Ordering::Relaxed);
         return true;
     }
-    make_window().is_some_and(add_icon)
+    let Some(hwnd) = make_window() else {
+        return false;
+    };
+    add_in_background(hwnd, "");
+    true
+}
+
+/// Adds the icon on a thread of its own: it waits for the taskbar, a tenth of a second and more on
+/// Windows 10 and longer while Explorer starts, and Arke's windows would wait with it. `why` ends
+/// the line in the log.
+fn add_in_background(hwnd: HWND, why: &'static str) {
+    let raw = hwnd.0 as isize;
+    crate::spawn_thread("tray-icon", move || {
+        let hwnd = HWND(raw as *mut _);
+        let added = add_icon(hwnd);
+        if WINDOW.load(Ordering::Relaxed) != raw {
+            // Turned off, or Arke quit, in the meantime: [`remove`] may have come first.
+            let data = icon_data(hwnd);
+            // Ignored: most often it is gone already.
+            // SAFETY: data names the icon by its window and id; one that is gone only fails.
+            let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &raw const data) };
+        } else if added {
+            log::info!("notification area icon added{why}");
+        } else {
+            log::warn!("notification area icon not added{why}");
+        }
+    });
 }
 
 /// Shows a Windows notification, which brings Arke's window back when clicked
@@ -438,16 +464,8 @@ unsafe extern "system" fn window_proc(
         return LRESULT(0);
     }
     if message != 0 && message == TASKBAR_CREATED.load(Ordering::Relaxed) {
-        // Explorer restarted and the icon is gone: add it back. On a thread of its own, as adding
-        // it waits for a taskbar that is still starting.
-        let raw = hwnd.0 as isize;
-        crate::spawn_thread("tray-icon", move || {
-            let added = add_icon(HWND(raw as *mut _));
-            log::info!(
-                "notification area icon {}, the taskbar was created again",
-                if added { "added" } else { "not added" }
-            );
-        });
+        // Explorer restarted and the icon is gone: add it back.
+        add_in_background(hwnd, ", the taskbar was created again");
         if let Some(tx) = RESTARTS.lock().as_ref() {
             // Ignored: a message is already waiting when the queue is full.
             let _ = tx.try_send(());

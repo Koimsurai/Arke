@@ -483,8 +483,12 @@ fn cache_first(
 /// The smallest cached picture taken for `path` asked at `size`: three quarters of it. Windows gives
 /// the one it has at any size asked for, so a file first seen at small icons stayed at 96 px, drawn
 /// blurry at large ones (#1377) and small in a preview (#1392). Any for a video, whose frame can
-/// take seconds to make.
+/// take seconds to make; none smaller for a folder (#2673), which stands beside plain folders drawn
+/// at `size` and is made in milliseconds.
 fn cached_side_wanted(path: &Path, size: u32) -> u32 {
+    if path.is_dir() {
+        return size;
+    }
     let video = path.extension().is_some_and(|ext| {
         let ext = ext.to_string_lossy().to_lowercase();
         arke_core::filetype::kind_for_extension(&ext) == arke_core::filetype::FileKind::Video

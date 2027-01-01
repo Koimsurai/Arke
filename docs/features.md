@@ -258,7 +258,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   Explorer, and as big as their name leaves room for in the photos view. A shortcut, folder or drive
   whose icon is on another computer has the ordinary one, unless it is on that computer itself.
 - In the icons view a folder shows the pictures it holds on its icon, or frames of its videos, or
-  else the type of a file in it; one with nothing in it looks empty (on local drives).
+  else the type of a file in it; one with nothing in it looks empty (on local drives). With the
+  system's icons the folder is drawn as File Explorer draws it.
 - Quick Look zooms text, documents and PDF pages (Ctrl+wheel, a pinch, or Ctrl+= and Ctrl+-), and the
   preview pane zooms PDF pages the same way. What is under the pointer stays there, and dragging
   beside the text moves a zoomed page.

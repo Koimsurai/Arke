@@ -142,6 +142,9 @@ pub(crate) enum MediaKind {
     /// icons view draws between the folder icon's back and its front (#324). Made from one read of
     /// the folder's listing and the pictures' own thumbnails.
     FolderPictures,
+    /// Windows' own picture of a folder and what is in it, which the icons view shows with the
+    /// system's icons (#2673). Made in the thumbnail host and kept by Windows alone.
+    SystemFolder,
     /// The small picture a phone has of one of its photos or videos (#1009).
     Device,
     /// The icon of the app that opens a type by default, which Arke's own type icons wear in a
@@ -174,6 +177,7 @@ impl MediaKind {
                 | Self::Video
                 | Self::Pdf
                 | Self::FolderPictures
+                | Self::SystemFolder
                 | Self::Device
                 | Self::Preview
                 | Self::Cloud
@@ -279,12 +283,18 @@ fn remember(files: &mut Files, key: &MediaKey) {
 }
 
 fn remembered(files: &Mutex<Files>, path: &Path, entry: &Entry) -> bool {
+    is_remembered(files, path, entry.modified, entry.size)
+}
+
+fn is_remembered(
+    files: &Mutex<Files>,
+    path: &Path,
+    modified: Option<SystemTime>,
+    size: u64,
+) -> bool {
     let mut files = files.lock();
     // Nearly always empty: asked for every picture in every frame, so the path isn't copied then.
-    !files.is_empty()
-        && files
-            .get(&(path.to_path_buf(), entry.modified, entry.size))
-            .is_some()
+    !files.is_empty() && files.get(&(path.to_path_buf(), modified, size)).is_some()
 }
 
 /// Images and PDFs Arke couldn't make a thumbnail of this run: Windows is asked instead (#751),
@@ -557,6 +567,9 @@ const DEVICE_PX: u32 = 384;
 /// has images only Windows decodes, where that type was shown (#2868).
 const FOLDER_PICTURES_LAYOUT: u64 = 3;
 
+/// The size in the key of a [`MediaKind::SystemFolder`], which no folder is listed with.
+const BY_THE_SYSTEM: u64 = u64::MAX;
+
 /// Added to the size in the key of a picture that Windows' thumbnail providers made (not of a
 /// video or music: those have no transparency), above any real file size: up to 0.14.1 a see-through
 /// one was kept opaque or with its colours off (#2370), and those aren't shown again.
@@ -737,31 +750,37 @@ impl MediaKey {
     /// Whether the icons view shows the pictures a folder holds on its icon (#324): a plain
     /// folder, not one with a custom icon of its own ([`Self::folder_icon`]), a link (it may lead
     /// anywhere, a network share included) or an online-only cloud folder (listing it downloads).
-    /// None with the system's icons, which have no front for them to be tucked behind.
+    /// With the system's icons only where the system draws such folders itself (#2673): its icon has
+    /// no front for pictures to be tucked behind.
     pub(crate) fn shows_pictures(entry: &Entry) -> bool {
         entry.kind == arke_core::EntryKind::Dir
-            && !system_look::is_on()
+            && (cfg!(windows) || !system_look::is_on())
             && !entry.is_cloud_placeholder()
             && !crate::localized::may_have_name(entry.attributes)
     }
 
     /// Key for the pictures on the icon of the folder `entry` in `dir`, at `px` (the tile's
-    /// thumbnail size). `None` for a folder that shows none ([`Self::shows_pictures`]) or that was
-    /// found to hold none. The folder's modified time is part of the key, so adding or removing
-    /// a file makes a new one.
+    /// thumbnail size; with the system's icons the size those are kept at). `None` for a folder
+    /// that shows none ([`Self::shows_pictures`]) or that was found to hold none. The folder's
+    /// modified time is part of the key, so adding or removing a file makes a new one.
     pub(crate) fn folder_pictures(dir: &Path, entry: &Entry, px: u32) -> Option<Self> {
         if !Self::shows_pictures(entry) {
             return None;
         }
-        let path = dir.join_name(&*entry.name);
-        let pictures = !has_no_preview(&path, entry);
-        pictures.then_some(Self {
-            path,
+        // What one finds nothing to show in, the other may: each is remembered by its size.
+        let (kind, size) = if system_look::is_on() {
+            (MediaKind::SystemFolder, BY_THE_SYSTEM)
+        } else {
+            (MediaKind::FolderPictures, 0)
+        };
+        let key = Self {
+            path: dir.join_name(&*entry.name),
             modified: entry.modified,
-            size: 0,
-            kind: MediaKind::FolderPictures,
+            size,
+            kind,
             px,
-        })
+        };
+        (!is_remembered(&NO_PREVIEW, &key.path, key.modified, key.size)).then_some(key)
     }
 
     /// Key for the custom icon of the folder at `path`, as a favorite shows it (`px`: the
@@ -1905,10 +1924,18 @@ impl MediaStore {
             // changes) and keeps the plain folder icon, which is what it shows until then.
             let svg = cx.svg_renderer();
             Loader::new("folder-pictures", 2, move |key: &MediaKey| {
-                let thumb = thumb_cache().load(&key.thumb_key(), || {
-                    let (fs, shell) = (fs.as_ref(), shell.as_ref());
-                    folder_pictures(fs, shell, &svg, &turns, &key.path, key.px)
-                });
+                let thumb = if key.kind == MediaKind::SystemFolder {
+                    let Ok(made) = shell.video_thumbnail(&key.path, key.px) else {
+                        let _ = tx.send(MediaEvent::Unavailable(key.clone()));
+                        return;
+                    };
+                    made.and_then(|folder| fit_icon(folder, key.px))
+                } else {
+                    thumb_cache().load(&key.thumb_key(), || {
+                        let (fs, shell) = (fs.as_ref(), shell.as_ref());
+                        folder_pictures(fs, shell, &svg, &turns, &key.path, key.px)
+                    })
+                };
                 if thumb.is_none() {
                     remember_no_preview(key);
                 }
@@ -2002,7 +2029,9 @@ impl MediaStore {
                     MediaKind::Video => self.videos.acknowledge(&key),
                     MediaKind::Cloud => self.clouds.acknowledge(&key),
                     MediaKind::Pdf => self.pdfs.acknowledge(&key),
-                    MediaKind::FolderPictures => self.folder_pictures.acknowledge(&key),
+                    MediaKind::FolderPictures | MediaKind::SystemFolder => {
+                        self.folder_pictures.acknowledge(&key);
+                    }
                     MediaKind::Device => self.devices.acknowledge(&key),
                 }
                 if key.kind == MediaKind::FolderIcon {
@@ -2033,6 +2062,7 @@ impl MediaStore {
                     MediaKind::Cloud => self.clouds.acknowledge(&key),
                     // A read let go because the thumbnail was no longer wanted.
                     MediaKind::Thumbnail | MediaKind::Preview => self.thumbs.acknowledge(&key),
+                    MediaKind::SystemFolder => self.folder_pictures.acknowledge(&key),
                     _ => self.videos.acknowledge(&key),
                 }
                 // Asked again when the next frame ends.
@@ -2313,7 +2343,12 @@ impl MediaStore {
         if !key.kind.is_picture() {
             return None;
         }
-        let mut others: Vec<u32> = SOURCE_SIZES.into_iter().filter(|&s| s != key.px).collect();
+        let sizes: &[u32] = if key.kind == MediaKind::SystemFolder {
+            &system_look::SIDES
+        } else {
+            &SOURCE_SIZES
+        };
+        let mut others: Vec<u32> = sizes.iter().copied().filter(|&s| s != key.px).collect();
         others.sort_by_key(|&s| s.abs_diff(key.px));
         let mut probe = key.clone();
         others
@@ -2813,7 +2848,7 @@ impl MediaStore {
                 MediaKind::Video => videos.push(key.clone()),
                 MediaKind::Cloud => clouds.push(key.clone()),
                 MediaKind::Pdf => pdfs.push(key.clone()),
-                MediaKind::FolderPictures => folders.push(key.clone()),
+                MediaKind::FolderPictures | MediaKind::SystemFolder => folders.push(key.clone()),
                 MediaKind::Device => devices.push(key.clone()),
             }
         }

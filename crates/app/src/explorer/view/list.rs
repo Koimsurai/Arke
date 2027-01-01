@@ -742,6 +742,12 @@ impl Explorer {
         let source_px =
             |side| crate::media::icon_source_px(f32::from(side), self.measured.ui_scale);
         let (icon_px, own_px) = (source_px(icon), source_px(own));
+        // The system's picture of a folder stands where its plain folder does, as sharp.
+        let folder_px = if crate::system_look::is_on() {
+            folder_px.map(|_| crate::system_look::side_for(icon_px))
+        } else {
+            folder_px
+        };
         // A shortcut to a picture shows the picture's thumbnail (#1660): only the shortcuts among
         // the items wanted are looked at, and the files read only where thumbnails are.
         let readable = wanted.filter(|ix| reads(*ix).is_some_and(|reads| reads.pictures));

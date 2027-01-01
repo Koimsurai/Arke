@@ -718,8 +718,15 @@ pub(super) fn own_visual(image: Arc<RenderImage>, side: Pixels) -> AnyElement {
 /// folder's back and its front flap, so they look tucked into it. They replace the sheet of paper
 /// the plain large folder shows.
 ///
-/// With the system's icons folders show none (`MediaKey::shows_pictures`).
+/// With the system's icons `pictures` is the whole folder, as the system draws it (#2673).
 pub(crate) fn folder_with_pictures(pictures: Arc<RenderImage>, size: Pixels) -> AnyElement {
+    if system_look::is_on() {
+        return div()
+            .debug_selector(|| "system-folder-pictures".to_owned())
+            .flex_none()
+            .child(file_icon(pictures, size))
+            .into_any_element();
+    }
     let layer = |icon: Icon, color: gpui::Rgba| {
         svg()
             .absolute()

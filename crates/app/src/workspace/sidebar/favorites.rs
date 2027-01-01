@@ -258,7 +258,7 @@ impl Sidebar {
         self.fav_here.set(at_favorite);
         // Slots count every favorite, tiles or rows: drops and the saved order use them.
         let tile_count = favorites.len();
-        let layout = self.tile_layout(tile_count);
+        let layout = self.tile_layout();
         let mut tiles: Vec<AnyElement> = Vec::new();
         // Folded away, the tiles aren't drawn, nor their custom icons asked for.
         if !folded {

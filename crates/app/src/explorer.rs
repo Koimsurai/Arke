@@ -1332,6 +1332,9 @@ pub(crate) struct Explorer {
     pub(crate) showing_cached: bool,
     /// Changes on every navigation; auto-retry only reopens if the user hasn't gone elsewhere.
     retry_token: u64,
+    /// The folder this pane left as its drive was being removed, to go back to should the drive
+    /// stay; `None` once the pane went elsewhere ([`Self::leave_drive`]).
+    left_on_drive: Option<PathBuf>,
     /// Folders this pane reached through a folder shortcut. They are listed as they are, even when
     /// they look like a folder shortcut themselves: a share whose root holds a `desktop.ini` and
     /// `target.lnk` pointing back at it was opened over and over (#1007).
@@ -1727,6 +1730,7 @@ impl Explorer {
             failed_keys: std::array::from_fn(|_| cx.focus_handle()),
             showing_cached: false,
             retry_token: 0,
+            left_on_drive: None,
             shortcut_targets: Vec::new(),
             shortcut_origins: Vec::new(),
             last_timing: None,

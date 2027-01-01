@@ -162,7 +162,7 @@ fn follow(before: &[(PathBuf, u32)], now: &[(PathBuf, u32)], told: bool, cx: &mu
     for root in gone {
         // A drive that gets this letter later is watched as any other.
         arke_core::watches::forget_volume(root);
-        crate::workspace::leave_drive_everywhere(root, cx);
+        crate::workspace::drive_gone_everywhere(root, cx);
     }
     if !told {
         crate::follow_settings::drives_changed(cx);

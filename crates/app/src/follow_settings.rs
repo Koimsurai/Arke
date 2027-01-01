@@ -21,8 +21,8 @@ use crate::{
 };
 
 /// Drives removed, locked or dismounted from outside Arke: watchers on them were already closed
-/// on the notification thread (`platform/src/windows/devnotify.rs`); here every window moves its tabs off the drive.
-/// A drive plugged in or pulled out also has every sidebar read its drives again. One that comes or
+/// on the notification thread (`platform/src/windows/devnotify.rs`); here every window moves its
+/// tabs off the drive, and back when the removal is refused (`workspace/left_drive.rs`). A drive plugged in or pulled out also has every sidebar read its drives again. One that comes or
 /// goes without a notice is found by `drive_check.rs`.
 pub(crate) fn follow_drive_removals(cx: &mut App, services: &Services) {
     let remotes = Arc::clone(&services.remotes);
@@ -38,6 +38,9 @@ pub(crate) fn follow_drive_removals(cx: &mut App, services: &Services) {
                         explorer::sizes::drive_leaving(&drive, cx);
                         workspace::leave_drive_everywhere(&drive, cx);
                     });
+                }
+                platform::DriveEvent::Stays(drive) => {
+                    cx.update(|cx| workspace::drive_stays_everywhere(&drive, cx));
                 }
                 platform::DriveEvent::Changed => cx.update(|cx| {
                     drives_changed(cx);

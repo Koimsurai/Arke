@@ -1443,16 +1443,6 @@ pub(crate) fn reload_remote_everywhere(folder: &Path, cx: &mut App) {
     }
 }
 
-/// Windows is removing or dismounting `drive` (from the taskbar or another app): every window moves
-/// its tabs off it.
-pub(crate) fn leave_drive_everywhere(drive: &Path, cx: &mut App) {
-    for window in cx.windows() {
-        if let Some(workspace) = window.downcast::<Workspace>() {
-            let _ = workspace.update(cx, |ws, _, cx| ws.leave_drive(drive, cx));
-        }
-    }
-}
-
 #[cfg(test)]
 mod tab_row_tests {
     use super::*;

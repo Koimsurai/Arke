@@ -19,29 +19,35 @@ use std::os::windows::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
 use windows::Win32::Foundation::{
-    ERROR_BUSY, ERROR_INVALID_NAME, ERROR_INVALID_USER_BUFFER, ERROR_IO_INCOMPLETE,
-    ERROR_IO_PENDING, ERROR_JOURNAL_DELETE_IN_PROGRESS, ERROR_JOURNAL_ENTRY_DELETED,
-    ERROR_JOURNAL_NOT_ACTIVE, ERROR_NOT_FOUND, GENERIC_READ, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    ERROR_ACCESS_DENIED, ERROR_BUSY, ERROR_INVALID_NAME, ERROR_INVALID_USER_BUFFER,
+    ERROR_IO_INCOMPLETE, ERROR_IO_PENDING, ERROR_JOURNAL_DELETE_IN_PROGRESS,
+    ERROR_JOURNAL_ENTRY_DELETED, ERROR_JOURNAL_NOT_ACTIVE, ERROR_NOT_FOUND, GENERIC_READ, HANDLE,
+    WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, ExtendedFileIdType, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_NO_BUFFERING,
     FILE_FLAG_OVERLAPPED, FILE_FLAGS_AND_ATTRIBUTES, FILE_ID_128, FILE_ID_DESCRIPTOR,
     FILE_ID_DESCRIPTOR_0, FILE_NAME_NORMALIZED, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE,
     FILE_SHARE_READ, FILE_SHARE_WRITE, FileIdType, GETFINALPATHNAMEBYHANDLE_FLAGS,
-    GetFinalPathNameByHandleW, OPEN_EXISTING, OpenFileById, VOLUME_NAME_DOS,
+    GetFinalPathNameByHandleW, OPEN_EXISTING, OpenFileById, READ_CONTROL, VOLUME_NAME_DOS,
 };
 use windows::Win32::System::IO::{CancelIoEx, DeviceIoControl, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::Ioctl::{
-    FSCTL_QUERY_USN_JOURNAL, FSCTL_READ_USN_JOURNAL, READ_USN_JOURNAL_DATA_V1, USN_JOURNAL_DATA_V2,
+    FSCTL_QUERY_USN_JOURNAL, FSCTL_READ_FILE_USN_DATA, FSCTL_READ_USN_JOURNAL, READ_FILE_USN_DATA,
+    READ_USN_JOURNAL_DATA_V1, USN_JOURNAL_DATA_V2,
 };
 use windows::Win32::System::Threading::{CreateEventW, ResetEvent, WaitForMultipleObjects};
 use windows::core::{Owned, PCWSTR};
+
+use crate::access::Access;
 
 pub(crate) const REASON_DATA_OVERWRITE: u32 = 0x1;
 pub(crate) const REASON_DATA_EXTEND: u32 = 0x2;
 pub(crate) const REASON_DATA_TRUNCATION: u32 = 0x4;
 pub(crate) const REASON_FILE_CREATE: u32 = 0x100;
 pub(crate) const REASON_FILE_DELETE: u32 = 0x200;
+/// Who may do what with it was changed.
+pub(crate) const REASON_SECURITY_CHANGE: u32 = 0x800;
 pub(crate) const REASON_RENAME_OLD_NAME: u32 = 0x1000;
 pub(crate) const REASON_RENAME_NEW_NAME: u32 = 0x2000;
 pub(crate) const REASON_BASIC_INFO_CHANGE: u32 = 0x8000;
@@ -49,8 +55,9 @@ pub(crate) const REASON_HARD_LINK_CHANGE: u32 = 0x10000;
 pub(crate) const REASON_REPARSE_POINT_CHANGE: u32 = 0x100000;
 pub(crate) const ATTRIBUTE_DIRECTORY: u32 = 0x10;
 
-/// Changes that affect the index (name, size, time, hidden); others (permissions, compression,
-/// encryption...) are ignored.
+/// Changes that affect the index (name, size, time, hidden); others (compression, encryption...)
+/// are ignored, and so are a file's permissions: only a folder's say what is told
+/// ([`Record::is_interesting`]).
 pub(crate) const INTERESTING: u32 = REASON_DATA_OVERWRITE
     | REASON_DATA_EXTEND
     | REASON_DATA_TRUNCATION
@@ -77,6 +84,16 @@ pub(crate) struct Record {
 impl Record {
     pub(crate) const fn is_dir(&self) -> bool {
         self.attributes & ATTRIBUTE_DIRECTORY != 0
+    }
+
+    /// A folder whose permissions were changed: what is in it may be told now, or no longer.
+    pub(crate) const fn changes_access(&self) -> bool {
+        self.is_dir() && self.reason & REASON_SECURITY_CHANGE != 0
+    }
+
+    /// Whether it may change what Arke's index holds.
+    pub(crate) const fn is_interesting(&self) -> bool {
+        self.reason & INTERESTING != 0 || self.changes_access()
     }
 }
 
@@ -315,9 +332,26 @@ impl Volume {
         parse_records(data).ok_or(ReadError::Lost)
     }
 
-    /// Current full path of a folder from its file ID (opens attributes only, no content).
-    /// IDs that fit in 64 bits use the regular ID type, others (ReFS) the 128-bit one.
+    /// Current full path of a folder from its file ID.
     pub(crate) fn path_of(&self, frn: u128) -> Option<PathBuf> {
+        self.folder(frn)?.path()
+    }
+
+    /// Where a folder is, by its file ID, and whether the user of `access` could list it (not
+    /// when its permissions can't be read).
+    pub(crate) fn place(&self, frn: u128, access: &Access) -> Option<Place> {
+        let folder = self.folder(frn)?;
+        Some(Place {
+            path: folder.path()?,
+            parent: folder.parent(),
+            listed: access.may_list(folder.handle()).unwrap_or(false),
+        })
+    }
+
+    /// Opens a folder by its file ID, for its attributes and permissions only, no content (for its
+    /// attributes alone when its permissions keep the service out). IDs that fit in 64 bits use
+    /// the regular ID type, others (ReFS) the 128-bit one.
+    pub(crate) fn folder(&self, frn: u128) -> Option<Folder> {
         let id = match u64::try_from(frn) {
             Ok(short) => FILE_ID_DESCRIPTOR {
                 dwSize: size_of::<FILE_ID_DESCRIPTOR>() as u32,
@@ -336,26 +370,90 @@ impl Volume {
                 },
             },
         };
-        // SAFETY: id is a valid FILE_ID_DESCRIPTOR; self.handle is a valid handle on this volume.
-        let handle = unsafe {
-            OpenFileById(
-                *self.handle,
-                &raw const id,
-                FILE_READ_ATTRIBUTES.0,
-                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        let open = |access: u32| {
+            // SAFETY: id is a valid FILE_ID_DESCRIPTOR; self.handle is a valid handle on this
+            // volume.
+            unsafe {
+                OpenFileById(
+                    *self.handle,
+                    &raw const id,
+                    access,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    None,
+                    FILE_FLAG_BACKUP_SEMANTICS,
+                )
+            }
+        };
+        let handle = match open(FILE_READ_ATTRIBUTES.0 | READ_CONTROL.0) {
+            Err(err) if err.code() == ERROR_ACCESS_DENIED.to_hresult() => {
+                open(FILE_READ_ATTRIBUTES.0)
+            }
+            opened => opened,
+        }
+        .ok()?;
+        // SAFETY: OpenFileById returned a new handle that only the new Folder holds.
+        Some(Folder(unsafe { Owned::new(handle) }))
+    }
+}
+
+/// Where a folder is now ([`Volume::place`]).
+#[derive(Clone, Debug)]
+pub(crate) struct Place {
+    pub(crate) path: PathBuf,
+    /// File ID of the folder it is in (its own for the root). `None` when it can't be read.
+    pub(crate) parent: Option<u128>,
+    /// Whether the user could list it.
+    pub(crate) listed: bool,
+}
+
+/// A folder opened by its file ID ([`Volume::folder`]), closed on drop.
+pub(crate) struct Folder(Owned<HANDLE>);
+
+impl Folder {
+    pub(crate) fn handle(&self) -> HANDLE {
+        *self.0
+    }
+
+    /// File ID of the folder this one is in.
+    fn parent(&self) -> Option<u128> {
+        // The position before the records in a journal read, which this answer doesn't have, and
+        // one record with the longest name there is.
+        const NEXT: usize = size_of::<i64>();
+        let input = READ_FILE_USN_DATA {
+            MinMajorVersion: MIN_MAJOR,
+            MaxMajorVersion: MAX_MAJOR,
+        };
+        let mut buf = [0u64; (NEXT + V3_HEADER + 2 * 256).div_ceil(size_of::<u64>())];
+        let room = size_of_val(&buf) - NEXT;
+        let mut returned = 0u32;
+        // SAFETY: input is a valid READ_FILE_USN_DATA; the out pointer has `room` writable bytes
+        // after the first NEXT; no OVERLAPPED, so the call completes before it returns.
+        unsafe {
+            DeviceIoControl(
+                *self.0,
+                FSCTL_READ_FILE_USN_DATA,
+                Some((&raw const input).cast()),
+                size_of::<READ_FILE_USN_DATA>() as u32,
+                Some(buf.as_mut_ptr().cast::<u8>().wrapping_add(NEXT).cast()),
+                room as u32,
+                Some(&raw mut returned),
                 None,
-                FILE_FLAG_BACKUP_SEMANTICS,
             )
         }
         .ok()?;
-        // SAFETY: OpenFileById returned a new handle that only this function holds.
-        let handle = unsafe { Owned::new(handle) };
+        let bytes: Vec<u8> = buf.iter().flat_map(|word| word.to_le_bytes()).collect();
+        let (_, records) = parse_records(bytes.get(..NEXT + returned as usize)?)?;
+        records.first().map(|record| record.parent)
+    }
+
+    /// Current full path.
+    fn path(&self) -> Option<PathBuf> {
         let mut buf = vec![0u16; 1024];
         let path = loop {
             // SAFETY: handle is valid; buf is valid and writable for the call.
             let len = unsafe {
                 GetFinalPathNameByHandleW(
-                    *handle,
+                    *self.0,
                     &mut buf,
                     GETFINALPATHNAMEBYHANDLE_FLAGS(FILE_NAME_NORMALIZED.0 | VOLUME_NAME_DOS.0),
                 )
@@ -371,7 +469,6 @@ impl Volume {
             }
             buf.resize(len + 1, 0);
         };
-        drop(handle);
         strip_verbatim(&PathBuf::from(path?))
     }
 }
@@ -652,6 +749,33 @@ fn readable(versions: Option<(u16, u16)>) -> bool {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    /// File ID of the folder at `path`.
+    pub(crate) fn frn_of(path: &Path) -> u128 {
+        use windows::Win32::Storage::FileSystem::{
+            BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
+        };
+        let name = arke_core::wide(path);
+        // SAFETY: name is NUL-terminated and valid for the call.
+        let handle = unsafe {
+            CreateFileW(
+                PCWSTR(name.as_ptr()),
+                FILE_READ_ATTRIBUTES.0,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                None,
+                OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS,
+                None,
+            )
+        }
+        .unwrap();
+        // SAFETY: CreateFileW returned a new handle that only this function holds.
+        let handle = unsafe { Owned::new(handle) };
+        let mut info = BY_HANDLE_FILE_INFORMATION::default();
+        // SAFETY: handle is open; info is a valid out pointer.
+        unsafe { GetFileInformationByHandle(*handle, &raw mut info) }.unwrap();
+        u128::from(u64::from(info.nFileIndexHigh) << 32 | u64::from(info.nFileIndexLow))
+    }
 
     /// Builds a USN_RECORD_V3 (ReFS, 128-bit IDs).
     fn record_v3_bytes(

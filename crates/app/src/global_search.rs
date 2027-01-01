@@ -401,7 +401,8 @@ impl GlobalSearch {
                     drives,
                     cache,
                     installed.then(|| {
-                        Arc::new(crate::platform::sys::SearchServiceJournal::new())
+                        use crate::platform::sys::{SearchServiceJournal, is_elevated};
+                        Arc::new(SearchServiceJournal::new().as_administrator(is_elevated()))
                             as Arc<dyn Journal>
                     }),
                     can_build(real),
@@ -808,8 +809,9 @@ pub(crate) fn service_from_config() -> bool {
 /// old service doesn't know just makes Arke fall back, see `arke_indexd::proto`). So an Arke
 /// update must not ask for that approval each time: raise this only in a release that changes
 /// what the service does for the index (journal reading, MFT listing), never for other changes.
-/// 0.12.0: cloud placeholder folders are listed from the MFT.
-const MIN_SERVICE_VERSION: (u64, u64, u64) = (0, 12, 0);
+/// 0.12.0: cloud placeholder folders are listed from the MFT. 0.16.0: what is in a folder the
+/// user couldn't list is left out.
+const MIN_SERVICE_VERSION: (u64, u64, u64) = (0, 16, 0);
 
 /// `major.minor.patch` of a version text (`0.12.0`, `0.12.0-rc.1`, `0.12.0-nightly.20261201`); the
 /// suffix is ignored: a pre-release of a version has what that version's changes brought.

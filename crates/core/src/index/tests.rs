@@ -155,6 +155,7 @@ fn listed(parent: u32, name: &str, attributes: u32, size: u64) -> Listed {
         size,
         mtime: 1_700_000_000,
         link: false,
+        withheld: false,
     }
 }
 

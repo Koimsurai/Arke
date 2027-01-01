@@ -29,6 +29,8 @@
 pub mod proto;
 
 #[cfg(windows)]
+mod access;
+#[cfg(windows)]
 mod changes;
 #[cfg(windows)]
 pub mod cli;

@@ -9,7 +9,8 @@
 //!   at that copy. A SYSTEM service running from a user-writable path could be swapped out for
 //!   privilege escalation.
 //! - Demand start only (not at boot); it exits on its own when idle.
-//! - The token keeps only `SeChangeNotifyPrivilege`; every other privilege is dropped.
+//! - The token keeps only `SeChangeNotifyPrivilege` and `SeBackupPrivilege` (to read the
+//!   permissions of folders that keep the system out); every other privilege is dropped.
 //! - Service ACL: only the users named at install can start it; everyone else can only query.
 //! - Uninstall removes the registration and the copied binary.
 
@@ -559,8 +560,10 @@ fn harden(service: &Handle, allowed: &[String]) -> Result<(), InstallError> {
     }
     .map_err(|source| InstallError::Describe { source })?;
 
-    // Keep only the required privilege (the string list ends with two NULs).
-    let mut privileges: Vec<u16> = "SeChangeNotifyPrivilege"
+    // Keep only the required privileges (each ends with a NUL, the list with one more): walking
+    // through folders, and reading the permissions of those that keep the system out
+    // ([`crate::access::read_all_permissions`]).
+    let mut privileges: Vec<u16> = "SeChangeNotifyPrivilege\0SeBackupPrivilege"
         .encode_utf16()
         .chain([0, 0])
         .collect();

@@ -526,6 +526,7 @@ mod count_folder_tests {
             size,
             mtime: 0,
             link: false,
+            withheld: false,
         };
         let journal = FakeJournal::new(1);
         journal.set_listing(

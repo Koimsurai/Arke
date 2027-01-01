@@ -416,7 +416,7 @@ pub(crate) use super::windows::run_helper;
 // passed on) starts again through the desktop shell; `RELAUNCHED_ARG` marks that copy.
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::{
-    ElevationPlan, desktop_user_light_theme, elevation_plan, start_unelevated,
+    ElevationPlan, desktop_user_light_theme, elevation_plan, is_elevated, start_unelevated,
 };
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::{
@@ -425,7 +425,8 @@ pub(crate) use super::port::sys::{
 };
 #[cfg(windows)]
 pub(crate) use super::windows::elevation::{
-    Plan as ElevationPlan, desktop_user_light_theme, plan as elevation_plan, start_unelevated,
+    Plan as ElevationPlan, desktop_user_light_theme, is_elevated, plan as elevation_plan,
+    start_unelevated,
 };
 #[cfg(windows)]
 pub(crate) use super::windows::redirection_guard::{

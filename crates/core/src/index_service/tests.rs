@@ -22,6 +22,7 @@ mod left_out;
 mod open;
 mod search;
 mod set;
+mod sight;
 
 /// Records past which a test's (small) index is due for a merge ([`merge_policy::records_due`]).
 const OVERLAY_MAX: usize = merge_policy::MERGE_FLOOR;

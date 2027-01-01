@@ -102,6 +102,9 @@ unsafe extern "system" fn service_main(_argc: u32, _argv: *mut PWSTR) {
     };
     config.idle = Some(IDLE);
     crate::power::run_as_background();
+    if let Err(err) = crate::access::read_all_permissions() {
+        log::warn!("folders that keep the system out are taken for closed to everyone: {err}");
+    }
     let server = Server::new(config);
     let _ = SERVER.set(Arc::clone(&server));
     report(SERVICE_RUNNING, 0);

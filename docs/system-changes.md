@@ -40,10 +40,12 @@ reports names inside other users' profile folders. Windows keeps it under
 `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\ArkeIndex`. You can remove it from the same
 place.
 
-The service doesn't look at the permissions of folders. With it, your searches also find the names,
-sizes and dates of files in folders you have no permission to open, on every drive it reads; opening
-them still needs the permission. It answers only the account it was installed for. On a PC that
-several people share, install it only if that person may see those names.
+It answers only the account it was installed for, and gives that account only the names, sizes and
+dates of files in folders it could list itself, as Arke without the service does. It therefore
+reads who may list each folder; for folders that keep even Windows' own account out it has the
+privilege backup programs use, and uses it for nothing else. Arke running as administrator finds
+what an administrator may list. A service installed by Arke 0.15 or older doesn't look at
+permissions yet: Settings › Search offers to update it.
 
 ## Open folders in Arke
 

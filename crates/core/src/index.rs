@@ -677,6 +677,9 @@ pub struct BuildProgress {
     pub reused: AtomicUsize,
     /// Roots that couldn't be listed, by their place among the build's roots, and why.
     pub failed_roots: parking_lot::Mutex<Vec<(usize, RootFailure)>>,
+    /// Folders a listing gave without what is in them, as the user couldn't list them
+    /// ([`Listed::withheld`]).
+    pub withheld: parking_lot::Mutex<Vec<PathBuf>>,
     /// Set by the caller when there's no index to search yet: the walk then puts a copy of what
     /// it has so far in `partial` every few seconds.
     pub want_partial: AtomicBool,

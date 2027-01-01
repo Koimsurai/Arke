@@ -102,6 +102,21 @@ pub struct Listed {
     pub mtime: u32,
     /// Symlink, junction or mount point.
     pub link: bool,
+    /// A folder the user couldn't list themself: what is in it was left out.
+    pub withheld: bool,
+}
+
+/// Whose eyes a journal looks at the drive with. Kept with a saved index, which is built again
+/// when it was built with others'.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sight {
+    /// It gives everything, or nobody knows: a service from before it looked at permissions.
+    #[default]
+    Unlimited,
+    /// What the user could find in the folders they may list.
+    User,
+    /// The same of the user as administrator, who may list more.
+    Administrator,
 }
 
 impl Listed {
@@ -152,6 +167,18 @@ pub trait Journal: Send + Sync + 'static {
         let _ = (root, sink);
         Err(io::ErrorKind::Unsupported.into())
     }
+    /// Whose eyes its listings and changes are seen with, as of the last [`Self::cursor`] or
+    /// [`Self::follow`].
+    fn sight(&self) -> Sight {
+        Sight::Unlimited
+    }
+    /// Whether it says nothing of what is in the folder at `path` whatever its permissions:
+    /// another user's profile. Asked for folders that changed, so it may take a look at the
+    /// system, not at the disk.
+    fn keeps_out_of(&self, path: &Path) -> bool {
+        let _ = path;
+        false
+    }
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -159,7 +186,7 @@ pub use fake::FakeJournal;
 
 #[cfg(any(test, feature = "test-support"))]
 mod fake {
-    use super::{Change, Cursor, Journal, JournalCallback, JournalEvent, ListSink, Listed};
+    use super::{Change, Cursor, Journal, JournalCallback, JournalEvent, ListSink, Listed, Sight};
     use parking_lot::Mutex;
     use std::io;
     use std::path::{Path, PathBuf};
@@ -191,6 +218,7 @@ mod fake {
         cursor_held: bool,
         /// [`Journal::cursor`] calls so far, held ones included.
         cursor_calls: usize,
+        sight: Sight,
     }
 
     impl FakeJournal {
@@ -204,6 +232,11 @@ mod fake {
                 s.lowest = 1;
             }
             Arc::new(this)
+        }
+
+        /// Sets what [`Journal::sight`] says: a service that was updated, or another user.
+        pub fn set_sight(&self, sight: Sight) {
+            self.state.lock().sight = sight;
         }
 
         /// Makes [`Journal::cursor`] wait until [`Self::release_cursor`], as a service that takes
@@ -322,14 +355,21 @@ mod fake {
 
         /// Makes [`Journal::list`] return for `root` what the index service lists of what `fs`
         /// holds there: breadth first, each folder's items together, nothing from inside the
-        /// folders it doesn't go into ([`crate::index::lists_into`]).
+        /// folders it doesn't go into ([`crate::index::lists_into`]) or that `fs` has no
+        /// permission for.
         pub fn set_listing_from(&self, fs: &dyn crate::fs::Fs, root: impl Into<PathBuf>) {
             let root = root.into();
             let mut listing: Vec<Listed> = Vec::new();
             let mut queue = std::collections::VecDeque::from([(root.clone(), super::LISTED_ROOT)]);
             while let Some((dir, at)) = queue.pop_front() {
-                let Ok(items) = fs.read_dir(&dir) else {
-                    continue;
+                let items = match fs.read_dir(&dir) {
+                    Ok(items) => items,
+                    Err(err) => {
+                        if let Some(folder) = listing.get_mut(at as usize) {
+                            folder.withheld = err.kind() == io::ErrorKind::PermissionDenied;
+                        }
+                        continue;
+                    }
                 };
                 for entry in items.flatten() {
                     let ix = u32::try_from(listing.len()).unwrap_or(super::LISTED_ROOT);
@@ -341,6 +381,7 @@ mod fake {
                         size: entry.size,
                         mtime: 0,
                         link: matches!(entry.kind, crate::entry::EntryKind::Link { .. }),
+                        withheld: false,
                     });
                     if crate::index::lists_into(&entry) {
                         queue.push_back((dir.join(&*entry.name), ix));
@@ -352,6 +393,10 @@ mod fake {
     }
 
     impl Journal for FakeJournal {
+        fn sight(&self) -> Sight {
+            self.state.lock().sight
+        }
+
         fn list(&self, root: &Path, sink: ListSink) -> io::Result<()> {
             let listing = {
                 let mut s = self.state.lock();

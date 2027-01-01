@@ -805,7 +805,8 @@ pub fn listed_to_end(err: &std::io::Error) -> bool {
 /// The service lists other people's profile folders (`profiles`) without their contents: those
 /// below `dir` are walked too, so what the user can read counts (`C:\Users\Default`) and the rest
 /// makes the count `partial`, as a walk would. `PermissionDenied` at once when `dir` is in one
-/// of them: walk it instead.
+/// of them: walk it instead. A folder the user may not list ([`crate::journal::Listed::withheld`])
+/// makes the count `partial` too; `dir` being one is `Unsupported`, as above.
 #[expect(
     clippy::too_many_lines,
     reason = "one pass over the streamed listing, its state shared by the steps"
@@ -875,7 +876,7 @@ pub fn usage_from_listing(
                     && item.name.to_lowercase() == *name
                 {
                     here_level = parent_level + 1;
-                    if !crate::index::descends_into(&item.to_entry()) {
+                    if item.withheld || !crate::index::descends_into(&item.to_entry()) {
                         // The listing has nothing below: neither `dir` nor anything on the way.
                         target_unlisted = true;
                     }
@@ -891,6 +892,7 @@ pub fn usage_from_listing(
                 // Below `dir`.
                 if is_dir {
                     space.usage.folders += 1;
+                    space.usage.partial |= item.withheld;
                     here_slot = if parent_slot == TARGET {
                         space.children.push((dir.join_name(&item.name), 0));
                         u32::try_from(space.children.len() - 1).unwrap_or(OUT)
@@ -1047,6 +1049,7 @@ mod tests {
             size,
             mtime: 0,
             link: false,
+            withheld: false,
         };
         // C:\w\{a.mp4, docs\{x.pdf, old\y.txt}, src\main.rs, junction}, C:\other\z.bin
         let mut junction = item(0, "jl", true, 0);
@@ -1184,6 +1187,7 @@ mod tests {
             size,
             mtime: 0,
             link: false,
+            withheld: false,
         };
         let journal = FakeJournal::new(1);
         journal.set_listing(
@@ -1250,6 +1254,44 @@ mod tests {
         );
         assert_eq!(profiles.way_down(Path::new(r"C:\Users\me")), None);
         assert_eq!(profiles.way_down(Path::new(r"D:\")), None);
+    }
+
+    /// A folder the listing leaves empty because the user may not list it makes the count "at
+    /// least", as a walk would; a count of that folder, or inside it, is left to a walk.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn a_folder_without_permission_makes_the_file_table_count_partial() {
+        use crate::journal::{FakeJournal, LISTED_ROOT, Listed};
+        let item = |parent: u32, name: &str, dir: bool, withheld: bool| Listed {
+            parent,
+            name: name.into(),
+            attributes: if dir { 0x10 } else { 0x20 },
+            size: if dir { 0 } else { 10 },
+            mtime: 0,
+            link: false,
+            withheld,
+        };
+        let journal = FakeJournal::new(1);
+        journal.set_listing(
+            r"C:\",
+            vec![
+                item(LISTED_ROOT, "w", true, false), // 0
+                item(0, "open", true, false),        // 1
+                item(0, "closed", true, true),       // 2
+                item(1, "a.txt", false, false),      // 3
+            ],
+        );
+        let fs = FakeFs::new();
+        let cancel = AtomicBool::new(false);
+        let count =
+            |dir: &str| usage_from_listing(&*journal, &*fs, Path::new(dir), 0, None, &cancel);
+        for (dir, partial) in [(r"C:\", true), (r"C:\w", true), (r"C:\w\open", false)] {
+            let usage = count(dir).unwrap().usage;
+            assert_eq!((usage.bytes, usage.partial), (10, partial), "{dir}");
+        }
+        for dir in [r"C:\w\closed", r"C:\w\closed\in"] {
+            assert!(count(dir).is_err(), "{dir}");
+        }
     }
 
     /// Several roots in one pass count the same as walking each one alone, each into its own

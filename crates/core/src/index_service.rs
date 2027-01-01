@@ -33,7 +33,9 @@
 //! - **Journal** (with the background service, see [`crate::journal`]): NTFS volumes use the USN
 //!   journal instead of watching. The journal position is saved before building and replayed on the
 //!   next start, so no periodic rebuilds; only a journal gap (cleared, wrapped) forces one. Volumes
-//!   without the service keep using watching.
+//!   without the service keep using watching. The service gives what the user could find in the
+//!   folders they may list; when a folder's permissions change, what is in it goes or comes
+//!   (see [`sight`]).
 //!
 //! - **Folder sizes**: on a journaled volume that is caught up, [`IndexService::child_dir_sizes`]
 //!   and [`IndexService::usage_below`] (Properties, a whole drive too) answer from the index
@@ -81,6 +83,7 @@ mod open;
 mod rebuild;
 mod search;
 mod set;
+mod sight;
 
 pub use open::{Listed, OpenSearch, OpenSearches};
 pub use search::IndexFound;
@@ -341,6 +344,9 @@ pub enum Rebuild {
     Resumed,
     /// A root the index was built without can be listed now.
     RootReadable,
+    /// The index was built with other eyes than the index service looks with now
+    /// ([`crate::journal::Sight`]): it was updated, or Arke runs as administrator, or no longer.
+    SightChanged,
 }
 
 impl std::fmt::Display for Rebuild {
@@ -359,6 +365,7 @@ impl std::fmt::Display for Rebuild {
             Self::Requested => f.write_str("requested"),
             Self::Resumed => f.write_str("catching up on changes made while closed"),
             Self::RootReadable => f.write_str("a drive left out before can be listed now"),
+            Self::SightChanged => f.write_str("built with other permissions than now"),
         }
     }
 }
@@ -454,6 +461,8 @@ struct Shared {
     /// The rules the installed index follows: as built, or as brought in line with the rules
     /// since ([`Shared::align_if_due`]); `None` before there is one.
     followed: Mutex<Option<Followed>>,
+    /// Whose eyes the installed index was built with, and what it has without contents for that.
+    seen: Mutex<sight::SeenWith>,
     /// The index was brought in line with other rules since the last checkpoint: write one, so a
     /// restart knows ([`Shared::save_checkpoint`]).
     rules_unsaved: AtomicBool,
@@ -820,6 +829,7 @@ impl IndexService {
             index_bytes_written: std::sync::atomic::AtomicU64::new(0),
             pruned: Mutex::new(None),
             followed: Mutex::new(None),
+            seen: Mutex::new(sight::SeenWith::default()),
             rules_unsaved: AtomicBool::new(false),
             removals_looked_at: AtomicUsize::new(0),
             relist_after: Mutex::new(std::collections::HashMap::new()),
@@ -911,6 +921,7 @@ impl IndexService {
                     Start::Resume(cursors) if !(shared.has_unjournaled() && shared.is_stale()) => {
                         shared.follow_all(&cursors);
                         shared.done_starting();
+                        shared.look_at_withheld();
                     }
                     Start::Resume(_) => shared.build(Rebuild::Stale),
                     Start::NoJournal if shared.is_stale() => shared.build(shared.stale_reason()),

@@ -96,17 +96,23 @@ impl Shared {
                 )
             })
         });
+        self.recall_seen(&index, path);
         self.install(index, Vec::new());
     }
 
-    /// The rules the index follows as its file's extension keeps them (format 9's extension area,
-    /// [`crate::index::extension_tags::RULES`]), so its file says which rules it follows
-    /// whatever becomes of its log. `None` before they are known.
-    pub(super) fn rules_extension(&self) -> Option<Vec<u8>> {
-        let followed = self.followed.lock().clone()?;
-        let mut bytes = Vec::new();
-        put_rules(&mut bytes, &followed, &crate::index::LateRules::default());
-        Some(bytes)
+    /// What every file the index is saved to says of it besides its items, by tag (format 9's
+    /// extension area): the rules it follows, whatever becomes of its log (not before they are
+    /// known), and whose eyes it was built with.
+    pub(super) fn extensions(&self) -> Vec<(u32, Vec<u8>)> {
+        use crate::index::extension_tags::{RULES, SIGHT};
+        let mut all = vec![(SIGHT, self.sight_extension())];
+        let followed = self.followed.lock().clone();
+        if let Some(followed) = followed {
+            let mut bytes = Vec::new();
+            put_rules(&mut bytes, &followed, &crate::index::LateRules::default());
+            all.push((RULES, bytes));
+        }
+        all
     }
 
     /// Installs a loaded, built, refreshed or merged index, with the table of each folder's
@@ -153,8 +159,8 @@ impl Shared {
     /// copy can then go). Returns the index to use and the file it replaces.
     pub(super) fn save_and_map(&self, index: Index) -> (Index, Option<PathBuf>) {
         let mut index = index;
-        if let Some(bytes) = self.rules_extension() {
-            index.set_extension(crate::index::extension_tags::RULES, bytes);
+        for (tag, bytes) in self.extensions() {
+            index.set_extension(tag, bytes);
         }
         if let Some(saved) = self.write_and_map(|w| index.write_to(w), index.len()) {
             return saved;
@@ -209,14 +215,16 @@ impl Shared {
 }
 
 /// Every file an index service keeps beside its saved index `cache`: the index, its alternate,
-/// its log of changes, the older checkpoint, the roots left out and when it was last walked.
-pub(super) fn saved_files(cache: &Path) -> [PathBuf; 6] {
+/// its log of changes, the older checkpoint, the roots left out, the folders withheld and when it
+/// was last walked.
+pub(super) fn saved_files(cache: &Path) -> [PathBuf; 7] {
     [
         cache.to_path_buf(),
         alt_path(cache),
         super::delta_log::delta_path(cache),
         super::checkpoint::checkpoint_path(cache),
         super::left_out::left_out_path(cache),
+        super::sight::withheld_path(cache),
         walked_path(cache),
     ]
 }

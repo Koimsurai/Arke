@@ -136,18 +136,12 @@ impl Shared {
         let Some(cache) = &self.opts.cache else {
             return;
         };
-        let path = left_out_path(cache);
-        let names: Vec<String> = self
+        let roots: Vec<&PathBuf> = self
             .left_out_roots()
             .into_iter()
             .filter_map(|i| self.opts.roots.get(i))
-            .map(|root| root.to_string_lossy().into_owned())
             .collect();
-        if names.is_empty() {
-            let _ = std::fs::remove_file(path);
-        } else if let Err(err) = std::fs::write(&path, names.join("\n")) {
-            log::warn!("failed to save {}: {err}", path.display());
-        }
+        save_names(&left_out_path(cache), &roots);
     }
 
     /// At startup, with the saved index loaded: looks again at the roots it was built without.
@@ -157,17 +151,14 @@ impl Shared {
         if self.index.read().is_none() {
             return false;
         }
-        let Some(names) = self
-            .opts
-            .cache
-            .as_ref()
-            .and_then(|cache| std::fs::read_to_string(left_out_path(cache)).ok())
-        else {
+        let cache = self.opts.cache.as_deref();
+        let names = cache.map_or_else(Vec::new, |cache| saved_names(&left_out_path(cache)));
+        if names.is_empty() {
             return false;
-        };
+        }
         let mut back = false;
         for (i, root) in self.opts.roots.iter().enumerate() {
-            if names.lines().any(|name| Path::new(name) == root.as_path()) {
+            if names.iter().any(|name| Path::new(name) == root.as_path()) {
                 let failure = self.probe_root(i);
                 self.note_root(i, failure);
                 back |= failure.is_none();
@@ -307,6 +298,29 @@ impl IndexService {
         }
         shared.look_again();
     }
+}
+
+/// Saves `paths` to `file`, one per line; no file when there are none.
+pub(super) fn save_names(file: &Path, paths: &[impl AsRef<Path>]) {
+    if paths.is_empty() {
+        let _ = std::fs::remove_file(file);
+        return;
+    }
+    let names: Vec<_> = paths
+        .iter()
+        .map(|path| path.as_ref().to_string_lossy())
+        .collect();
+    if let Err(err) = std::fs::write(file, names.join("\n")) {
+        log::warn!("failed to save {}: {err}", file.display());
+    }
+}
+
+/// What [`save_names`] saved to `file`; none when there is no file.
+pub(super) fn saved_names(file: &Path) -> Vec<String> {
+    std::fs::read_to_string(file).map_or_else(
+        |_| Vec::new(),
+        |names| names.lines().map(str::to_owned).collect(),
+    )
 }
 
 /// The roots the saved index was built without, a path per line (`index.bin` -> `index.left`); no

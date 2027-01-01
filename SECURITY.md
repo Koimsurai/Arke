@@ -37,10 +37,9 @@ If you find a site like this, please report it on the
   load other programs' extensions there.
 - The optional search service runs as a Windows service with administrator rights. It reads the
   file system's master file table and change journal, never file contents, and answers only the
-  user it was installed for, over a local named pipe. That user can then find the names, sizes and
-  dates of files on every drive it reads, also in folders they have no permission to open; only
-  what is in other users' profile folders is left out. Opening such a file still needs the
-  permission. On a PC that several people share, install it only if that user may see those names.
+  user it was installed for, over a local named pipe. It gives them the names, sizes and dates of
+  files in folders they could list themselves; what is in other folders, and in other users'
+  profile folders, is left out.
 - Passwords for SFTP and WebDAV locations are stored in Windows Credential Manager, and only
   when you tick "Remember". SFTP host keys are checked against `%APPDATA%\Arke\known_hosts`.
 - Releases come with a SHA-256 checksum. The builds aren't code-signed yet.

@@ -48,6 +48,11 @@ impl SearchServiceJournal {
     pub(crate) fn new() -> Self {
         Self
     }
+
+    /// As on Windows; there is no service to tell it anything.
+    pub(crate) fn as_administrator(self, _on: bool) -> Self {
+        self
+    }
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -697,6 +702,11 @@ pub(crate) enum ElevationPlan {
 /// The plan for this process: as usual, elevation isn't looked at here.
 pub(crate) fn elevation_plan() -> ElevationPlan {
     ElevationPlan::Normal
+}
+
+/// Whether Arke runs as administrator: as usual, elevation isn't looked at here.
+pub(crate) const fn is_elevated() -> bool {
+    false
 }
 
 /// Starts Arke again without administrator rights: never needed here, so it runs on.

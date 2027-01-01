@@ -217,6 +217,7 @@ fn hidden_profiles_count_from_the_index() {
         size,
         mtime: 0,
         link: false,
+        withheld: false,
     };
     for listed in [true, false] {
         let _ = std::fs::remove_dir_all(&dir);

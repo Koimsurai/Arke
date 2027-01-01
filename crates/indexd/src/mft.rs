@@ -183,6 +183,8 @@ pub(crate) struct FileInfo {
     /// `$STANDARD_INFORMATION` attributes; directories also get `FILE_ATTRIBUTE_DIRECTORY`.
     pub(crate) attributes: u32,
     pub(crate) reparse_tag: u32,
+    /// How often this record was used for another file: with its number, the file ID.
+    sequence: u16,
     flags: u8,
 }
 
@@ -221,6 +223,18 @@ pub(crate) struct Table {
     pub(crate) files: Vec<FileInfo>,
     pub(crate) names: Vec<NameRef>,
     pool: String,
+    /// Record number and number of the permissions of each folder, in record order.
+    permissions: Vec<(u32, u32)>,
+}
+
+/// A folder as its record says, enough to ask who may list it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct FolderRecord {
+    /// File ID.
+    pub(crate) frn: u64,
+    /// Number of its set of permissions, which every folder with the same ones has; 0 when the
+    /// record has none (a drive formatted before Windows 2000).
+    pub(crate) permissions: u32,
 }
 
 fn le16(b: &[u8], at: usize) -> Option<u16> {
@@ -421,6 +435,19 @@ impl Table {
         info.is_link() && !(info.reparse_tag == 0 && info.is_dir() && self.has_children(file))
     }
 
+    /// The folder in record `dir`.
+    pub(crate) fn folder(&self, dir: u32) -> FolderRecord {
+        let sequence = self.files.get(dir as usize).map_or(0, |info| info.sequence);
+        let permissions = self
+            .permissions
+            .binary_search_by_key(&dir, |&(recno, _)| recno)
+            .map_or(0, |at| self.permissions[at].1);
+        FolderRecord {
+            frn: u64::from(sequence) << 48 | u64::from(dir),
+            permissions,
+        }
+    }
+
     fn slot(&mut self, recno: u32) -> &mut FileInfo {
         let ix = recno as usize;
         if self.files.len() <= ix {
@@ -445,7 +472,9 @@ impl Table {
             return;
         };
         if base == 0 {
+            let sequence = le16(rec, 0x10).unwrap_or(0);
             let info = self.slot(target);
+            info.sequence = sequence;
             info.flags |= INFO_IN_USE;
             if flags & RECORD_IS_DIRECTORY != 0 {
                 info.flags |= INFO_DIR;
@@ -463,6 +492,13 @@ impl Table {
                     let info = self.slot(target);
                     info.mtime = unix_secs(mtime);
                     info.attributes |= attrs;
+                    // Records come in order, and only a folder's own one has this attribute.
+                    if base == 0
+                        && flags & RECORD_IS_DIRECTORY != 0
+                        && let Some(permissions) = le32(v, 0x34)
+                    {
+                        self.permissions.push((target, permissions));
+                    }
                 }
                 ATTR_FILE_NAME => {
                     let Some(v) = attr.value() else { continue };
@@ -793,11 +829,14 @@ pub(crate) fn read_mft(
 /// contiguous (Arke's build folder detection looks at siblings). Nothing is sent from inside
 /// folders the listing doesn't go into ([`arke_core::index::lists_into`]), such as other users'
 /// profiles or the recycle bin; cloud placeholder folders (OneDrive, Dropbox) are gone into, since
-/// only the MFT is read. Stops and returns false once `emit` returns false.
+/// only the MFT is read. Nor from inside folders the user couldn't list themself (`may_list` says
+/// so): such a folder is listed as [`Listed::withheld`]. Stops and returns false once `emit`
+/// returns false.
 pub(crate) fn listing(
     table: &mut Table,
     root: &Path,
     privacy: &Privacy,
+    mut may_list: impl FnMut(FolderRecord) -> bool,
     mut emit: impl FnMut(Listed) -> bool,
 ) -> bool {
     table.names.sort_unstable_by_key(|n| n.parent);
@@ -824,12 +863,17 @@ pub(crate) fn listing(
             let link = table.listed_as_link(name.file, info);
             let ix = next;
             next += 1;
+            let mut withheld = false;
             if info.is_dir() && !link {
                 let entry = Entry::new(text, EntryKind::Dir, 0, None, info.attributes);
                 let path = dir_path.join(text);
                 // Another user's profile: the folder itself is listed, its contents aren't.
                 if arke_core::index::lists_into(&entry) && privacy.allows(&path.join("x")) {
-                    queue.push_back((name.file, ix, path));
+                    if may_list(table.folder(name.file)) {
+                        queue.push_back((name.file, ix, path));
+                    } else {
+                        withheld = true;
+                    }
                 }
             }
             let listed = Listed {
@@ -839,6 +883,7 @@ pub(crate) fn listing(
                 size: if info.is_dir() { 0 } else { info.size },
                 mtime: info.mtime,
                 link,
+                withheld,
             };
             if !emit(listed) {
                 return false;
@@ -1381,10 +1426,17 @@ pub(crate) mod tests {
         let (mut disk, geo) = fake_volume(records);
         let mut table = read_mft(&mut disk, &geo, CHUNK_FAST, &|| false).unwrap();
         let mut out = Vec::new();
-        assert!(listing(&mut table, Path::new(r"C:\"), &privacy(), |l| {
-            out.push(l);
-            true
-        }));
+        assert!(listing(
+            &mut table,
+            Path::new(r"C:\"),
+            &privacy(),
+            |_| true,
+            |l| {
+                out.push(l);
+                true
+            }
+        ));
+        assert!(out.iter().all(|l| !l.withheld));
         let path_of = |ix: usize| {
             let mut parts = vec![out[ix].name.clone()];
             let mut p = out[ix].parent;
@@ -1416,10 +1468,71 @@ pub(crate) mod tests {
         assert!(out.iter().find(|l| l.name == "Junction").unwrap().link);
         // Stopping early.
         let mut n = 0;
-        assert!(!listing(&mut table, Path::new(r"C:\"), &privacy(), |_| {
-            n += 1;
-            n < 2
-        }));
+        assert!(!listing(
+            &mut table,
+            Path::new(r"C:\"),
+            &privacy(),
+            |_| true,
+            |_| {
+                n += 1;
+                n < 2
+            }
+        ));
+    }
+
+    /// A folder the user may not list is there, empty and marked, with nothing of what is below
+    /// it asked about. What is asked with has the folder's permissions and its whole file ID.
+    #[test]
+    fn a_folder_the_user_may_not_list_is_listed_without_contents() {
+        let with_permissions = |parent: u64, name: &str, permissions: u32| {
+            let mut info = standard_info(1_700_000_000, 0x10);
+            // The value starts after the attribute's header.
+            let at = info.len() - 0x48 + 0x34;
+            info[at..at + 4].copy_from_slice(&permissions.to_le_bytes());
+            let mut folder = record(DIR, 0, &[info, file_name(parent, name, 1)]);
+            folder[0x10..0x12].copy_from_slice(&3u16.to_le_bytes());
+            folder
+        };
+        let (mut disk, geo) = fake_volume(vec![
+            (5, dir(5, ".", 0x16)),
+            (24, with_permissions(5, "open", 300)),
+            (25, with_permissions(5, "closed", 301)),
+            (26, file(24, "a.txt", 1)),
+            (27, file(25, "b.txt", 1)),
+            (28, with_permissions(25, "deep", 300)),
+            (29, file(28, "c.txt", 1)),
+            (40, with_permissions(24, "sub", 300)),
+        ]);
+        let mut table = read_mft(&mut disk, &geo, CHUNK_FAST, &|| false).unwrap();
+        let (mut asked, mut out) = (Vec::new(), Vec::new());
+        let may_list = |folder: FolderRecord| {
+            asked.push((folder.frn, folder.permissions));
+            folder.permissions != 301
+        };
+        assert!(listing(
+            &mut table,
+            Path::new(r"C:\"),
+            &privacy(),
+            may_list,
+            |l| {
+                out.push((l.name, l.withheld));
+                true
+            }
+        ));
+        out.sort();
+        let expected = [
+            ("a.txt", false),
+            ("closed", true),
+            ("open", false),
+            ("sub", false),
+        ];
+        assert_eq!(
+            out,
+            expected.map(|(name, withheld)| (name.to_string(), withheld))
+        );
+        asked.sort_unstable();
+        let frn = |recno: u64| recno | 3 << 48;
+        assert_eq!(asked, [(frn(24), 300), (frn(25), 301), (frn(40), 300)]);
     }
 
     /// OneDrive and Dropbox folders are cloud placeholders: reparse points with a cloud tag (not a
@@ -1478,10 +1591,16 @@ pub(crate) mod tests {
         let (mut disk, geo) = fake_volume(records);
         let mut table = read_mft(&mut disk, &geo, CHUNK_FAST, &|| false).unwrap();
         let mut out = Vec::new();
-        assert!(listing(&mut table, Path::new(r"C:\"), &privacy(), |l| {
-            out.push(l);
-            true
-        }));
+        assert!(listing(
+            &mut table,
+            Path::new(r"C:\"),
+            &privacy(),
+            |_| true,
+            |l| {
+                out.push(l);
+                true
+            }
+        ));
         let path_of = |ix: usize| {
             let mut parts = vec![out[ix].name.clone()];
             let mut p = out[ix].parent;

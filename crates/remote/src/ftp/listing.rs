@@ -293,19 +293,29 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 /// The time of a Unix listing: a year alone, or a time of day, which says the last six months and
-/// so is in the year it is not ahead of `now` by more than a day.
-fn unix_time(month: u32, day: u32, third: &[u8], now: SystemTime) -> Option<SystemTime> {
+/// so is in the year it is not ahead of `now` by more than a day. `None` when the three are no
+/// date, `Some(None)` for a date with no time to give, such as the 1601 some servers write for a
+/// folder without one (#3507).
+#[expect(
+    clippy::option_option,
+    reason = "no date at all, and a date without a time, are told apart"
+)]
+fn unix_time(month: u32, day: u32, third: &[u8], now: SystemTime) -> Option<Option<SystemTime>> {
+    if !(1..=31).contains(&day) {
+        return None;
+    }
     if third.len() == 4 && is_number(third) {
-        return at(i64::from(number(third)?), month, day, (0, 0, 0));
+        return Some(at(i64::from(number(third)?), month, day, (0, 0, 0)));
     }
     let (hour, minute) = clock(third)?;
     let since = now.duration_since(SystemTime::UNIX_EPOCH).ok()?;
     let this_year = year_of(i64::try_from(since.as_secs() / 86_400).ok()?);
     let limit = now + Duration::from_hours(24);
-    match at(this_year, month, day, (hour, minute, 0)) {
-        Some(time) if time <= limit => Some(time),
-        _ => at(this_year - 1, month, day, (hour, minute, 0)),
-    }
+    Some(
+        at(this_year, month, day, (hour, minute, 0))
+            .filter(|&time| time <= limit)
+            .or_else(|| at(this_year - 1, month, day, (hour, minute, 0))),
+    )
 }
 
 /// `drwxr-xr-x   2 owner group     4096 Jan  1  2024 name`, also with a time in the place of the
@@ -322,7 +332,9 @@ fn parse_unix(line: &[u8], now: SystemTime) -> Option<Item> {
     if spans.first().is_none_or(|&(from, to)| to - from < 9) {
         return None;
     }
-    // The size is the number just before the date, wherever the owner and group columns end.
+    // The size is the number just before the date, wherever the owner and group columns end. What
+    // reads as a date without a time may be such columns, so one with a time further on goes first.
+    let mut undated = None;
     for ix in 2..spans.len().saturating_sub(1) {
         let (size, date) = (piece(ix - 1)?, piece(ix)?);
         if !is_number(size) {
@@ -338,22 +350,24 @@ fn parse_unix(line: &[u8], now: SystemTime) -> Option<Item> {
             let Some(time) = unix_time(month, number(day)?, third, now) else {
                 continue;
             };
-            (Some(time), ix + 2)
+            (time, ix + 2)
         } else if let Some(time) = iso_date(date, piece(ix + 1)) {
             (time, ix + 1)
         } else {
             continue;
         };
-        let name = name_after(line, spans.get(last)?.1)?;
+        let Some(name) = spans.get(last).and_then(|span| name_after(line, span.1)) else {
+            break;
+        };
         let name = if kind == Kind::Link {
             find(name, b" -> ").map_or(name, |arrow| &name[..arrow])
         } else {
             name
         };
         if name.is_empty() {
-            return None;
+            break;
         }
-        return Some(Item {
+        let item = Item {
             name: name.to_vec(),
             kind,
             size: if kind == Kind::File {
@@ -365,9 +379,13 @@ fn parse_unix(line: &[u8], now: SystemTime) -> Option<Item> {
                 0
             },
             modified,
-        });
+        };
+        if modified.is_some() {
+            return Some(item);
+        }
+        undated.get_or_insert(item);
     }
-    None
+    undated
 }
 
 /// `2024-01-15` and `12:30` (the second word), as `Some(time)` when they are one; the time is
@@ -609,6 +627,38 @@ mod tests {
         assert_eq!(secs(noon.modified), secs(at(1999, 12, 31, (12, 0, 0))));
         let h24 = list("03-04-25  17:20  5 plain.txt").unwrap();
         assert_eq!(secs(h24.modified), secs(at(2025, 3, 4, (17, 20, 0))));
+    }
+
+    /// #3507: a folder whose date is from before 1970 was missing from the list. Whichever way the
+    /// server writes it, it is there, with no date.
+    #[test]
+    fn a_date_before_1970_leaves_the_line_without_one() {
+        for line in [
+            "drwxr-xr-x   1 ftp  ftp         0 Jan  1  1601 old",
+            "drwxr-xr-x   1 ftp  ftp         0 Dec 31  1969 old",
+            "drwxr-xr-x   1 ftp  ftp         0 Nov 30  0000 old",
+            "drwxr-xr-x   1 ftp  ftp         0 1601-01-01 00:00 old",
+            "01-01-1601  12:00AM       <DIR>          old",
+        ] {
+            let item = parse_list(line.as_bytes(), now());
+            let read = item.map(|i| (i.name, i.kind, i.modified));
+            assert_eq!(read, Some((b"old".to_vec(), Kind::Dir, None)), "{line:?}");
+        }
+        let fact = parse_mlsd(b"type=dir;modify=16010101000000; old").unwrap();
+        assert_eq!((fact.name, fact.modified), (b"old".to_vec(), None));
+        let link = "lrwxrwxrwx   1 ftp  ftp         4 Jan  1  1601 latest -> old";
+        assert_eq!(
+            parse_list(link.as_bytes(), now()).unwrap().name,
+            b"latest",
+            "a link's name ends where its target starts"
+        );
+        // A user named as a month is, and a group with a number: the date comes after the size.
+        let owner = "-rw-r--r--   1 mar 12 1234 Jan  1  2024 plan.txt";
+        let owner = parse_list(owner.as_bytes(), now()).unwrap();
+        assert_eq!(
+            (owner.name.as_slice(), owner.size),
+            (&b"plan.txt"[..], 1234)
+        );
     }
 
     #[test]

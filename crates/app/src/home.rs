@@ -378,9 +378,8 @@ type Space = Option<(u64, u64)>;
 fn drive_card_space(place: &Place, network_hidden: bool) -> Option<Space> {
     match place.kind {
         PlaceKind::Drive { remote, space } if !remote || network_hidden => Some(space),
-        // Phones are listed among the drives as This PC lists them (#1713); a device reports no
-        // free space to the list.
-        PlaceKind::Phone => Some(None),
+        // Phones are listed among the drives as This PC lists them (#1713).
+        PlaceKind::Phone { space } => Some(space),
         _ => None,
     }
 }

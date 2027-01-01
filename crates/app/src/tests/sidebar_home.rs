@@ -426,6 +426,64 @@ fn home_tells_how_full_a_network_drive_is(cx: &mut TestAppContext) {
     );
 }
 
+/// #2637: a phone tells how full it is on Home and in the sidebar like a drive. It is asked when it
+/// is connected and when its storages are listed (it says nothing while locked), and what it said
+/// stays over a reload of the places.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_phone_tells_how_full_it_is(cx: &mut TestAppContext) {
+    let phone = PathBuf::from("mtp://pixel");
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\t", vec![file("a.txt", 1)]);
+    fs.insert_dir("mtp://pixel", vec![dir("Internal")]);
+    let shell = Arc::new(FakeShell::default());
+    shell.extra_places.lock().push(Place {
+        label: "Pixel 9".into(),
+        path: phone.clone(),
+        kind: PlaceKind::Phone { space: None },
+    });
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\t");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\t"));
+    let space = |v: &Explorer| {
+        v.places
+            .iter()
+            .find(|p| p.path == Path::new("mtp://pixel"))
+            .map(|p| p.kind.space())
+    };
+    wait_until(cx, &view, "the phone", |v| space(v).is_some());
+    assert_eq!(view.update(cx, |v, _| space(v)), Some(None), "locked");
+
+    let (free, total) = (30 << 30, 128 << 30);
+    shell.disk_free.lock().push((phone.clone(), (free, total)));
+    view.update(cx, |v, cx| v.navigate(phone.clone(), NavKind::New, cx));
+    wait_until(cx, &view, "its space", |v| {
+        space(v) == Some(Some((free, total)))
+    });
+    assert!(cx.debug_bounds("drive usage bar").is_some(), "the sidebar");
+
+    shell.disk_free.lock().clear();
+    cx.cx.update(crate::workspace::reload_places_everywhere);
+    cx.run_until_parked();
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(1600.)));
+    screen::connect(cx);
+    open_home(cx, false);
+    let told = t!(
+        "home.space",
+        free = arke_core::format::format_size(free),
+        total = arke_core::format::format_size(total)
+    )
+    .into_owned();
+    wait(cx, "the card", |cx| {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        screen::Screen::read(cx)
+            .in_order()
+            .into_iter()
+            .any(|n| n.element().contains("\"home-drive\"") && n.label().contains(&told))
+    });
+}
+
 /// #1713: Home's drives list the phones too, after the drives as This PC does, and a phone
 /// plugged in or pulled out while Home is open comes and goes with the same reload the sidebar
 /// takes (no polling).
@@ -476,7 +534,7 @@ fn home_lists_phones_with_the_drives_and_follows_them(cx: &mut TestAppContext) {
     shell.extra_places.lock().push(Place {
         label: "Pixel 9".into(),
         path: PathBuf::from("mtp://pixel"),
-        kind: PlaceKind::Phone,
+        kind: PlaceKind::Phone { space: None },
     });
     cx.cx.update(crate::workspace::reload_places_everywhere);
     let with = wait(cx, "the phone", &|now| now.iter().any(|n| n == "Pixel 9"));
@@ -490,7 +548,7 @@ fn home_lists_phones_with_the_drives_and_follows_them(cx: &mut TestAppContext) {
     shell
         .extra_places
         .lock()
-        .retain(|p| p.kind != PlaceKind::Phone);
+        .retain(|p| !matches!(p.kind, PlaceKind::Phone { .. }));
     cx.cx.update(crate::workspace::reload_places_everywhere);
     wait(cx, "the phone gone", &|now| {
         !now.iter().any(|n| n == "Pixel 9")

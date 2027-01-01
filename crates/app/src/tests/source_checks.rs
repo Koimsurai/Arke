@@ -1173,9 +1173,9 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "whether the system's icons are drawn; a change redraws every window (WINDOW_REFRESHES)",
     ),
     (
-        "net_space.rs SLOW",
-        "network drives whose free-space read is still running, so it isn't started twice; \
-         never drawn (the spaces reach the sidebar through the pane's events)",
+        "net_space.rs ASKED",
+        "network drives and phones whose free-space read is still running, so it isn't started \
+         twice; never drawn (the spaces reach the sidebar through the pane's events)",
     ),
     (
         "layout/marks.rs MARKS",
@@ -2882,10 +2882,6 @@ const HANDED_ON_UNASKED: &[(&str, &str)] = &[
     (
         "device_thumbnail",
         "only a phone's items have one: any other has none, and the system isn't asked",
-    ),
-    (
-        "disk_spaces",
-        "the drives and shares the system itself listed",
     ),
     (
         "eject_drive",

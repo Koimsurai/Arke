@@ -436,7 +436,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   Both kinds can be turned off in Settings › Browsing.
 - Phones, e-book readers, cameras and other devices connected by USB show under This PC: browse
   them, open files, copy and move to and from them, and rename, delete (for good, after asking) and
-  make folders on them, as far as each device allows. What a device can't do (an iPhone or camera
+  make folders on them, as far as each device allows. The sidebar and Home show how full they are
+  like a drive, memory and card together, once the screen is unlocked. What a device can't do (an iPhone or camera
   that is read-only, a locked card) isn't offered, and a copy that doesn't fit is refused before it
   starts. A file cut off partway is removed from the device, or named when it can't be. When
   Windows stops to read a whole device again (minutes on a full phone), the status bar says so

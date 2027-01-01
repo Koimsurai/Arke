@@ -2,139 +2,152 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! Network drives' free space, for their usage bar in the sidebar and on Home like a local
-//! drive's (#939, #863).
+//! Free space of what can take its time to say it: network drives (#939, #863) and phones (#2637),
+//! for their usage bar in the sidebar and on Home like a local drive's.
 //!
 //! A server that doesn't answer can keep a free-space query waiting for as long as Windows gives
-//! it (half a minute or more), so the drive list never asks a network drive itself. Each drive is
-//! asked here on a thread of its own, after the list is in: one that takes longer than [`WAIT`] is
-//! left without a bar this time, its read finishes by itself, and the drive isn't asked again until
-//! it has.
+//! it (half a minute or more), and a phone does one thing at a time: what is asked while a copy
+//! runs is answered after it. So the drive list never asks them itself. Each is asked here on a
+//! thread of its own, after the list is in, and its bar comes or changes whenever the answer does.
+//! However many panes ask, one thread at most waits for each.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
 
-/// How long a network drive may take to say how full it is.
-pub(crate) const WAIT: Duration = Duration::from_secs(3);
+use crate::shell::{Place, PlaceKind, Shell};
 
-/// Drives whose last read took longer than [`WAIT`] and is still running: not asked again until
-/// it ends, so a server that is down never has more than one thread waiting on it.
-static SLOW: parking_lot::Mutex<Vec<PathBuf>> = parking_lot::Mutex::new(Vec::new());
-
-/// What reads one drive's free and total bytes (`Shell::disk_spaces` for one root).
-pub(crate) type ReadSpace = Arc<dyn Fn(&Path) -> Option<(u64, u64)> + Send + Sync>;
-
-/// Free and total bytes of each of `roots` that answers within `wait`, read by `read` on a
-/// thread per drive. Runs on a background thread: it waits up to `wait`.
-pub(crate) fn read_all(
-    roots: &[PathBuf],
-    read: &ReadSpace,
-    wait: Duration,
-) -> Vec<(PathBuf, (u64, u64))> {
-    debug_assert!(!arke_core::fs::is_ui_thread());
-    let (tx, rx) = flume::unbounded::<(PathBuf, Option<(u64, u64)>)>();
-    let mut pending: Vec<(PathBuf, Arc<AtomicBool>)> = Vec::new();
-    for root in roots {
-        if SLOW.lock().contains(root) || pending.iter().any(|(r, _)| r == root) {
-            continue;
-        }
-        let done = Arc::new(AtomicBool::new(false));
-        pending.push((root.clone(), Arc::clone(&done)));
-        let (tx, read, root) = (tx.clone(), Arc::clone(read), root.clone());
-        crate::explorer::spawn_thread("net-space", move || {
-            let space = read(&root);
-            {
-                // Under the lock that marks it slow, so a read ending just as the wait runs out
-                // doesn't stay marked.
-                let mut slow = SLOW.lock();
-                done.store(true, Ordering::Relaxed);
-                slow.retain(|r| *r != root);
-            }
-            let _ = tx.send((root, space));
-        });
-    }
-    drop(tx);
-    let deadline = Instant::now() + wait;
-    let mut out = Vec::new();
-    while !pending.is_empty() {
-        let Ok((root, space)) = rx.recv_deadline(deadline) else {
-            break;
-        };
-        pending.retain(|(r, _)| *r != root);
-        if let Some(space) = space {
-            out.push((root, space));
-        }
-    }
-    let mut slow = SLOW.lock();
-    for (root, done) in pending {
-        if !done.load(Ordering::Relaxed) && !slow.contains(&root) {
-            log::info!(
-                "{} didn't say its free space within {} s; not asked again until it does",
-                root.display(),
-                wait.as_secs()
-            );
-            slow.push(root);
-        }
-    }
-    out
+/// What asking one of them brought.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Answer {
+    /// Its free and total bytes.
+    pub(crate) space: Option<(u64, u64)>,
+    /// Whether a mapped drive's server is within reach (#3029), which the same question shows.
+    pub(crate) reached: Option<bool>,
 }
 
-/// The network drives among `places`, whose free space [`read_all`] reads.
-pub(crate) fn network_drives(places: &[crate::shell::Place]) -> Vec<PathBuf> {
-    places
-        .iter()
-        .filter(|p| matches!(p.kind, crate::shell::PlaceKind::Drive { remote: true, .. }))
-        .map(|p| p.path.clone())
-        .collect()
+/// Asks one of them. Background thread.
+pub(crate) type Read = Arc<dyn Fn(&Path) -> Answer + Send + Sync>;
+/// Takes the answer, on the thread that asked.
+pub(crate) type Tell = Box<dyn Fn(&Path, Answer) + Send>;
+
+/// The ones being asked now, and who asked since: they are told after one more read, as what they
+/// asked about (a delete that just ended) may be newer than the read under way.
+static ASKED: parking_lot::Mutex<Vec<(PathBuf, Vec<Tell>)>> = parking_lot::Mutex::new(Vec::new());
+
+/// Asks for the space of `root` by `read` and hands it to `tell`. Returns at once.
+pub(crate) fn ask(root: PathBuf, read: Read, tell: Tell) {
+    {
+        let mut asked = ASKED.lock();
+        if let Some((_, waiting)) = asked.iter_mut().find(|(r, _)| *r == root) {
+            waiting.push(tell);
+            return;
+        }
+        asked.push((root.clone(), Vec::new()));
+    }
+    crate::explorer::spawn_thread("net-space", move || {
+        let mut told = vec![tell];
+        while !told.is_empty() {
+            let answer = read(&root);
+            for tell in &told {
+                tell(&root, answer);
+            }
+            let mut asked = ASKED.lock();
+            let Some(at) = asked.iter().position(|(r, _)| *r == root) else {
+                return;
+            };
+            told = std::mem::take(&mut asked[at].1);
+            if told.is_empty() {
+                asked.swap_remove(at);
+            }
+        }
+    });
+}
+
+/// The question [`ask`] puts to `place`, through the system or the phone.
+pub(crate) fn question(shell: Arc<dyn Shell>, place: &Place) -> Read {
+    let drive = matches!(place.kind, PlaceKind::Drive { .. });
+    Arc::new(move |root| {
+        // A mapped drive has none to tell until it is connected, and the list is read again then.
+        if drive && shell.is_drive_unconnected(root) {
+            return Answer::default();
+        }
+        let space = shell
+            .disk_spaces(std::slice::from_ref(&root.to_path_buf()))
+            .into_iter()
+            .next()
+            .map(|(_, space)| space);
+        Answer {
+            space,
+            reached: drive.then(|| space.is_some() || !shell.is_connection_lost(root)),
+        }
+    })
+}
+
+/// Whether the drive list leaves `kind`'s space to be asked here.
+pub(crate) const fn asked_here(kind: PlaceKind) -> bool {
+    matches!(
+        kind,
+        PlaceKind::Drive { remote: true, .. } | PlaceKind::Phone { .. }
+    )
 }
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
-    /// A drive that answers comes back; one that takes too long is left out, and isn't asked
-    /// again while its read still runs; once it has ended, it is asked again.
+    const LONG: Duration = Duration::from_secs(10);
+
+    /// However often a server that doesn't answer is asked, one read waits for it, and it keeps no
+    /// other from answering. Who asked meanwhile gets what one more read says, not the old answer.
     #[test]
-    fn a_slow_drive_is_left_out_and_not_asked_twice() {
-        let (release_tx, release_rx) = flume::bounded::<()>(1);
-        let asked = Arc::new(parking_lot::Mutex::new(Vec::<PathBuf>::new()));
-        let seen = Arc::clone(&asked);
-        let read: ReadSpace = Arc::new(move |root: &Path| {
-            let times = {
-                let mut seen = seen.lock();
-                seen.push(root.to_path_buf());
-                seen.iter().filter(|r| r.as_path() == root).count()
-            };
-            if root == Path::new(r"Y:\") && times == 1 {
-                // The server that doesn't answer the first time, until the test lets it.
-                let _ = release_rx.recv_timeout(Duration::from_secs(10));
+    fn one_read_at_a_time_and_the_last_to_ask_gets_the_newest() {
+        let (release, held) = flume::unbounded::<()>();
+        let (reading, under_way) = flume::unbounded::<()>();
+        let reads = Arc::new(parking_lot::Mutex::new(0));
+        let count = Arc::clone(&reads);
+        let read: Read = Arc::new(move |root| {
+            if root == Path::new("X:") {
+                return Answer {
+                    space: Some((1, 2)),
+                    reached: None,
+                };
             }
-            Some((1, 2))
+            let _ = reading.send(());
+            let _ = held.recv_timeout(LONG);
+            let mut count = count.lock();
+            *count += 1;
+            Answer {
+                space: Some((*count, 9)),
+                reached: None,
+            }
         });
-        let roots = [PathBuf::from(r"X:\"), PathBuf::from(r"Y:\")];
-        let first = read_all(&roots, &read, Duration::from_millis(200));
-        assert_eq!(first, [(PathBuf::from(r"X:\"), (1, 2))]);
-        let again = read_all(&roots, &read, Duration::from_millis(200));
-        assert_eq!(again, [(PathBuf::from(r"X:\"), (1, 2))]);
-        assert_eq!(
-            asked
-                .lock()
-                .iter()
-                .filter(|r| r.as_path() == Path::new(r"Y:\"))
-                .count(),
-            1,
-            "the slow drive is asked once while its read runs"
-        );
-        let _ = release_tx.send(());
-        // Its read ends; then it is asked again.
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while SLOW.lock().iter().any(|r| r.as_path() == Path::new(r"Y:\")) {
-            assert!(Instant::now() < deadline, "the slow read never ended");
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        let later = read_all(&roots, &read, Duration::from_secs(5));
-        assert_eq!(later.len(), 2, "{later:?}");
+        let (tx, rx) = flume::unbounded();
+        let ask_as = |who: &'static str, root: &str| {
+            let tx = tx.clone();
+            let tell: Tell = Box::new(move |_, answer| {
+                let _ = tx.send((who, answer.space));
+            });
+            ask(PathBuf::from(root), Arc::clone(&read), tell);
+        };
+        ask_as("first", "Y:");
+        under_way.recv_timeout(LONG).expect("the first read");
+        ask_as("second", "Y:");
+        ask_as("third", "Y:");
+        ask_as("other", "X:");
+        assert_eq!(rx.recv_timeout(LONG), Ok(("other", Some((1, 2)))));
+
+        let _ = release.send(());
+        assert_eq!(rx.recv_timeout(LONG), Ok(("first", Some((1, 9)))));
+        let _ = release.send(());
+        assert_eq!(rx.recv_timeout(LONG), Ok(("second", Some((2, 9)))));
+        assert_eq!(rx.recv_timeout(LONG), Ok(("third", Some((2, 9)))));
+        assert_eq!(*reads.lock(), 2, "three asked, two reads");
+
+        // And again once all were told.
+        let _ = release.send(());
+        ask_as("later", "Y:");
+        assert_eq!(rx.recv_timeout(LONG), Ok(("later", Some((3, 9)))));
     }
 }

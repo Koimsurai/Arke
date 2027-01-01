@@ -1375,15 +1375,13 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) {
         let icon = place_icon(place.kind);
-        let space = match place.kind {
+        let space = crate::drive_looks::shown_space(&place.path, place.kind.space()).filter(
             // A finished disc is always full, which is no news.
-            PlaceKind::Drive { space, .. } => crate::drive_looks::shown_space(&place.path, space)
-                .filter(|&(free, total)| {
-                    total > 0 && !(free == 0 && crate::drive_looks::kind(&place.path).is_disc())
-                }),
-            _ => None,
-        };
-        // Drives get free space on the right and a thin usage bar under the label.
+            |&(free, total)| {
+                total > 0 && !(free == 0 && crate::drive_looks::kind(&place.path).is_disc())
+            },
+        );
+        // Drives and phones get free space on the right and a thin usage bar under the label.
         let space = space.map(|(free, total)| {
             let used = 1. - free as f32 / total as f32;
             DriveSpace {
@@ -1567,7 +1565,7 @@ pub(in crate::workspace) const fn in_this_pc(kind: PlaceKind, mapped: bool) -> b
                 | PlaceKind::Cloud
                 | PlaceKind::Drive { remote: false, .. }
                 | PlaceKind::Wsl
-                | PlaceKind::Phone
+                | PlaceKind::Phone { .. }
         ),
     }
 }

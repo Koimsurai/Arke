@@ -342,7 +342,7 @@ mod tests {
             drive(r"Z:\", true, Some((1, 2))),
         ];
         places.push(Place {
-            kind: PlaceKind::Phone,
+            kind: PlaceKind::Phone { space: None },
             ..drive("mtp://phone", false, None)
         });
         let ask = |root: &str, remote, ready| Ask {

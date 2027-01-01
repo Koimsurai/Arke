@@ -424,7 +424,7 @@ fn paste_is_offered_wherever_files_can_go(cx: &mut TestAppContext) {
         Place {
             label: "Pixel".into(),
             path: PathBuf::from("mtp://pixel-1"),
-            kind: PlaceKind::Phone,
+            kind: PlaceKind::Phone { space: None },
         },
     ]);
     shell.blank_discs.lock().push(PathBuf::from(r"E:\"));

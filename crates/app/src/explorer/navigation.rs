@@ -618,7 +618,7 @@ impl Explorer {
 
     /// Refreshes sidebar disk capacity (after delete or copy, on returning to Arke, after emptying
     /// the recycle bin): the local drives with capacity bars (fixed and removable), and the
-    /// network drives on threads of their own with a time limit (`net_space.rs`).
+    /// network drives and phones on threads of their own (`net_space.rs`).
     pub(crate) fn refresh_disk_space(&self) {
         self.refresh_network_space();
         let roots: Vec<PathBuf> = self
@@ -645,40 +645,25 @@ impl Explorer {
         });
     }
 
-    /// Reads the network drives' free space for their usage bars (#939, #863), on a background
-    /// thread that waits at most [`crate::net_space::WAIT`] for them: a server that doesn't
-    /// answer leaves its drive without a bar and holds up nothing else. Whether each is within
-    /// reach shows by the same question, whenever its answer comes (#3029).
+    /// Asks the network drives and the phones how full they are, for their usage bars (#939, #863,
+    /// #2637): each bar follows when its answer comes, and one that doesn't answer holds up
+    /// nothing. Whether a server is within reach shows by the same question (#3029).
     pub(crate) fn refresh_network_space(&self) {
-        let roots = crate::net_space::network_drives(&self.places);
-        if roots.is_empty() {
-            return;
-        }
-        let shell = Arc::clone(&self.services.shell);
-        let tx = self.events_tx.clone();
-        let reached = tx.clone();
-        let read: crate::net_space::ReadSpace = Arc::new(move |root: &std::path::Path| {
-            // It has none to tell until it is connected, and the list is read again then.
-            if shell.is_drive_unconnected(root) {
-                return None;
-            }
-            let space = shell
-                .disk_spaces(std::slice::from_ref(&root.to_path_buf()))
-                .into_iter()
-                .next()
-                .map(|(_, space)| space);
-            let _ = reached.send(AppEvent::DriveReached {
-                root: root.to_path_buf(),
-                reached: space.is_some() || !shell.is_connection_lost(root),
+        use crate::net_space;
+        for place in self.places.iter().filter(|p| net_space::asked_here(p.kind)) {
+            let tx = self.events_tx.clone();
+            let tell: net_space::Tell = Box::new(move |root, answer| {
+                let root = root.to_path_buf();
+                if let Some(space) = answer.space {
+                    let _ = tx.send(AppEvent::DiskSpace(vec![(root.clone(), space)]));
+                }
+                if let Some(reached) = answer.reached {
+                    let _ = tx.send(AppEvent::DriveReached { root, reached });
+                }
             });
-            space
-        });
-        spawn_thread("net-space-wait", move || {
-            let spaces = crate::net_space::read_all(&roots, &read, crate::net_space::WAIT);
-            if !spaces.is_empty() {
-                let _ = tx.send(AppEvent::DiskSpace(spaces));
-            }
-        });
+            let question = net_space::question(Arc::clone(&self.services.shell), place);
+            net_space::ask(place.path.clone(), question, tell);
+        }
     }
 
     /// Where a read of the places is delivered for this pane, see [`reload_places_of`].

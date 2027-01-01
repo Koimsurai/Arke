@@ -487,7 +487,7 @@ fn the_collapsed_sidebar_lists_the_distributions_and_phones(cx: &mut TestAppCont
             Place {
                 label: "GFY-AL00".into(),
                 path: PathBuf::from("mtp://phone1"),
-                kind: PlaceKind::Phone,
+                kind: PlaceKind::Phone { space: None },
             },
         ],
     );

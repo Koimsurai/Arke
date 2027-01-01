@@ -858,8 +858,29 @@ pub(crate) enum PlaceKind {
     Wsl,
     /// Cloud sync folders such as OneDrive (sync roots registered with Windows).
     Cloud,
-    /// A phone or other portable device (`mtp://`, #292).
-    Phone,
+    /// A phone or other portable device (`mtp://`, #292). `space` is of its storages together, once
+    /// it told (`net_space.rs`).
+    Phone {
+        space: Option<(u64, u64)>,
+    },
+}
+
+impl PlaceKind {
+    /// (free, total) bytes, of what has them and as far as they are known.
+    pub(crate) const fn space(self) -> Option<(u64, u64)> {
+        match self {
+            Self::Drive { space, .. } | Self::Phone { space } => space,
+            Self::Folder(_) | Self::Wsl | Self::Cloud => None,
+        }
+    }
+
+    /// Takes `now` as its space; nothing for what has none.
+    pub(crate) const fn set_space(&mut self, now: (u64, u64)) {
+        match self {
+            Self::Drive { space, .. } | Self::Phone { space } => *space = Some(now),
+            Self::Folder(_) | Self::Wsl | Self::Cloud => {}
+        }
+    }
 }
 
 /// How cloud files are kept on this machine (`Shell::set_cloud_pin`).

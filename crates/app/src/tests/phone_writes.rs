@@ -72,6 +72,31 @@ fn local_file(dir: &tempfile::TempDir, name: &str, text: &str) -> PathBuf {
     path
 }
 
+/// A phone says how full it is like a drive (#2637), asked now each time, so what was copied to it
+/// counts; one that doesn't say, or is locked, is left out, and the drives asked with it aren't
+/// kept from answering.
+#[test]
+fn a_phone_says_how_full_it_is() {
+    let (devices, local, shell, dir) = phone();
+    let drive = (PathBuf::from(r"C:\"), (1, 2));
+    local.disk_free.lock().push(drive.clone());
+    let roots = [PathBuf::from("mtp://phone"), drive.0.clone()];
+    let phone = |free| (roots[0].clone(), (free, 100));
+    let ask = || shell.disk_spaces(&roots);
+    assert_eq!(ask(), std::slice::from_ref(&drive), "it doesn't say");
+    devices.set_space(PHONE, 30, 100);
+    assert_eq!(ask(), [drive.clone(), phone(30)]);
+    let op = FileOp::Copy {
+        sources: vec![local_file(&dir, "a.txt", "hello")],
+        dest: PathBuf::from(DOWNLOAD),
+    };
+    let result = run(&shell, &op);
+    assert!(matches!(result, Ok(OpOutcome::Done)), "{result:?}");
+    assert_eq!(ask(), [drive.clone(), phone(25)]);
+    devices.set_locked(PHONE, true);
+    assert_eq!(ask(), [drive]);
+}
+
 #[test]
 fn files_and_folders_are_copied_into_a_phone_whole() {
     let (devices, _local, shell, dir) = phone();

@@ -1774,7 +1774,24 @@ impl Shell for RemoteShell {
         self.inner.window_at_cursor()
     }
     fn disk_spaces(&self, roots: &[PathBuf]) -> Vec<(PathBuf, (u64, u64))> {
-        self.inner.disk_spaces(roots)
+        let (phones, drives): (Vec<PathBuf>, Vec<PathBuf>) =
+            roots.iter().cloned().partition(|root| off_disk(root));
+        let mut spaces = if drives.is_empty() {
+            Vec::new()
+        } else {
+            self.inner.disk_spaces(&drives)
+        };
+        for root in phones {
+            let Some(url) = remote(&root) else {
+                continue;
+            };
+            match self.remotes.device_space(&url) {
+                Ok(Some(space)) => spaces.push((root, space)),
+                Ok(None) => {}
+                Err(err) => log::info!("portable device: how full it is isn't known: {err}"),
+            }
+        }
+        spaces
     }
     fn open(&self, path: &Path, sort: Option<arke_core::SortSpec>) -> Result<(), ShellError> {
         if let Some(url) = remote(path) {
@@ -2803,7 +2820,7 @@ fn phone_places() -> Vec<Place> {
         .map(|device| Place {
             label: device.name.clone(),
             path: PathBuf::from(format!("mtp://{}", device.key)),
-            kind: crate::shell::PlaceKind::Phone,
+            kind: crate::shell::PlaceKind::Phone { space: None },
         })
         .collect()
 }
@@ -3293,7 +3310,10 @@ pub(crate) mod tests {
         assert_eq!(places.len(), 1);
         assert_eq!(places[0].label, "Pixel 7");
         assert_eq!(places[0].path, PathBuf::from("mtp://pixel-7-3fa2c1"));
-        assert_eq!(places[0].kind, crate::shell::PlaceKind::Phone);
+        assert_eq!(
+            places[0].kind,
+            crate::shell::PlaceKind::Phone { space: None }
+        );
         assert!(arke_core::remote::is_remote(&places[0].path));
         PHONES.lock().clear();
         assert!(phone_places().is_empty());

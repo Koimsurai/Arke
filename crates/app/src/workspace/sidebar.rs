@@ -1004,7 +1004,7 @@ pub(crate) const fn place_icon(kind: PlaceKind) -> Icon {
         PlaceKind::Drive { remote: true, .. } => Icon::NetDrive,
         PlaceKind::Drive { .. } => Icon::Drive,
         PlaceKind::Wsl => Icon::Terminal,
-        PlaceKind::Phone => Icon::Phone,
+        PlaceKind::Phone { .. } => Icon::Phone,
         PlaceKind::Cloud => Icon::Cloud,
     }
 }
@@ -1018,7 +1018,7 @@ pub(crate) fn root_icon(path: &Path, places: &[Place]) -> Option<Icon> {
     let listed = places.iter().find(|place| {
         matches!(
             place.kind,
-            PlaceKind::Drive { .. } | PlaceKind::Wsl | PlaceKind::Phone
+            PlaceKind::Drive { .. } | PlaceKind::Wsl | PlaceKind::Phone { .. }
         ) && bare_text(&place.path).eq_ignore_ascii_case(bare_text(path))
     });
     if let Some(place) = listed {
@@ -1509,7 +1509,7 @@ mod tab_row_tests {
             (r"R:\", drive(true)),
             (r"C:\Users\me\Cloud", PlaceKind::Cloud),
             (r"\\wsl.localhost\Ubuntu", PlaceKind::Wsl),
-            ("mtp://phone1", PlaceKind::Phone),
+            ("mtp://phone1", PlaceKind::Phone { space: None }),
         ]
         .into_iter()
         .map(|(path, kind)| Place {

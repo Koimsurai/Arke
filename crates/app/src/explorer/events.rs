@@ -21,7 +21,7 @@ use super::{
     AppEvent, DeltaMerge, ErrorAction, Explorer, ExplorerEvent, FailedNav, PendingNav, StartClock,
     cloud, short_path, spawn_thread,
 };
-use crate::shell::{Place, PlaceKind};
+use crate::shell::Place;
 
 /// Why `path` couldn't be opened, for the message over the folder that stays on screen.
 fn refused_text(path: &Path, error: String, kind: FailKind) -> String {
@@ -50,27 +50,22 @@ impl Explorer {
                 // The first places of a window: Quick Access pins from File Explorer (#45).
                 crate::quick_access::refresh(&self.services.shell, places.clone(), cx);
                 crate::quick_access::note_default_folders(&places, cx);
-                // The list never asks a network drive how full it is: the space read before stays
-                // until it is read again, so the bar doesn't blink out on every reload (#939).
+                // The list never asks a network drive or a phone how full it is: the space read
+                // before stays until it is read again, so the bar doesn't blink out on every
+                // reload (#939).
                 for place in &mut places {
-                    if !matches!(
-                        place.kind,
-                        PlaceKind::Drive {
-                            remote: true,
-                            space: None
-                        }
-                    ) {
+                    if !crate::net_space::asked_here(place.kind) || place.kind.space().is_some() {
                         continue;
                     }
-                    let known = self.places.iter().find_map(|old| match old.kind {
-                        PlaceKind::Drive {
-                            remote: true,
-                            space: Some(known),
-                        } if old.path == place.path => Some(known),
-                        _ => None,
-                    });
-                    if let PlaceKind::Drive { space, .. } = &mut place.kind {
-                        *space = known;
+                    let known = self
+                        .places
+                        .iter()
+                        .find(|old| {
+                            old.path == place.path && crate::net_space::asked_here(old.kind)
+                        })
+                        .and_then(|old| old.kind.space());
+                    if let Some(space) = known {
+                        place.kind.set_space(space);
                     }
                 }
                 self.set_places(places.into());
@@ -85,21 +80,18 @@ impl Explorer {
             }
             AppEvent::DiskSpace(spaces) => {
                 // A drive's new space, where it changed.
-                let news = |place: &Place| match place.kind {
-                    crate::shell::PlaceKind::Drive { space, .. } => spaces
+                let news = |place: &Place| {
+                    spaces
                         .iter()
                         .find(|(root, _)| *root == place.path)
                         .map(|(_, now)| *now)
-                        .filter(|now| space != Some(*now)),
-                    _ => None,
+                        .filter(|now| place.kind.space() != Some(*now))
                 };
                 // The list is shared with what drew it last: copied only when a space changed.
                 if self.places.iter().any(|p| news(p).is_some()) {
                     for place in Arc::make_mut(&mut self.places) {
-                        if let Some(now) = news(place)
-                            && let crate::shell::PlaceKind::Drive { space, .. } = &mut place.kind
-                        {
-                            *space = Some(now);
+                        if let Some(now) = news(place) {
+                            place.kind.set_space(now);
                         }
                     }
                     cx.notify();
@@ -357,7 +349,7 @@ impl Explorer {
                 };
                 let outcome = model.set_snapshot(entries, sorted_by, complete);
                 if complete && !cached {
-                    self.new_names.listed(&path);
+                    self.listed_anew(&path);
                 }
                 self.hidden_count = hidden_count;
                 self.showing_cached = cached;
@@ -908,6 +900,16 @@ impl Explorer {
             kind: NavKind::New,
         });
         cx.notify();
+    }
+
+    /// The folder `path` was just listed whole, from where it is.
+    fn listed_anew(&mut self, path: &Path) {
+        self.new_names.listed(path);
+        // A phone tells how full it is only once its screen is unlocked, and nothing says when
+        // that was: its storages being listed does (#2637).
+        if crate::remote_shell::phone_name(path).is_some() {
+            self.refresh_network_space();
+        }
     }
 
     /// The location opened was a file (a full path typed or pasted in the path bar, a command line

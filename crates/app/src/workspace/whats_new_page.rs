@@ -646,8 +646,9 @@ impl WhatsNewPage {
         }
     }
 
-    /// `section`'s highlights, which come in steps: a row of small pictures under a heading, two
-    /// to a row in a narrow page, and the way to them all. `lead`: they are the first version's.
+    /// `section`'s highlights, which come in steps: small pictures under a heading, in one row, two
+    /// even ones or two to a row, whichever the page has room for, and the way to them all. `lead`:
+    /// they are the first version's.
     fn tiles(&self, section: &Section, lead: bool, cx: &mut Context<Self>) -> AnyElement {
         let gap = theme::s_12();
         let min = theme::width_for_text(152.);
@@ -655,7 +656,8 @@ impl WhatsNewPage {
             let between = columns.saturating_sub(1) as f32;
             min * columns as f32 + gap * between <= self.width
         };
-        let columns = [section.highlights.len().max(2), 2]
+        let many = section.highlights.len();
+        let columns = [many.max(2), many.div_ceil(2).max(2), 2]
             .into_iter()
             .find(|columns| fits(*columns))
             .unwrap_or(1);

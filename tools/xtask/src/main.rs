@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! cargo xtask change <patch|minor|major> <text> --area <area> --zh-TW <text> --zh-CN <text>
-//!                    [--issues <N,N>] [--behavior] [--highlight <1-4> [--media <name>]]
+//!                    [--issues <N,N>] [--behavior] [--highlight <1-6> [--media <name>]]
 //!                                                 record a change (.changeset/*.md, knope format,
 //!                                                 with the translations; see crates/notes): one
 //!                                                 sentence, the part of the notes it is listed
@@ -214,9 +214,9 @@ fn media_files(pictures: &[String]) -> impl Iterator<Item = String> {
 }
 
 /// What is wrong with the highlights of `changes` (a release refuses them) and what only looks
-/// wrong (`status` says so): at most four, each place once, a card title in every language,
-/// and each picture's two files in `root`'s `.changeset/media`, none over 500 KB. A feature
-/// release (`bump` minor or more) without any highlight is only a warning.
+/// wrong (`status` says so): at most six, each place once, a card title in every language, and
+/// each picture's two files in `root`'s `.changeset/media`, none over 500 KB. A feature release
+/// (`bump` minor or more) without any highlight is only a warning.
 fn highlight_report(root: &Path, changes: &[Change], bump: Bump) -> (Vec<String>, Vec<String>) {
     let mut problems = Vec::new();
     let mut warnings = Vec::new();
@@ -233,7 +233,7 @@ fn highlight_report(root: &Path, changes: &[Change], bump: Bump) -> (Vec<String>
     }
     if highlighted.is_empty() && bump >= Bump::Minor {
         warnings.push(
-            "a feature release without highlights: mark up to four changes with highlight: N \
+            "a feature release without highlights: mark up to six changes with highlight: N \
              (cargo xtask change ... --highlight N --media NAME)"
                 .to_owned(),
         );
@@ -623,7 +623,7 @@ fn section(changes: &[Change], lang: &str) -> String {
 fn new_changeset(args: &[String]) -> Result<String> {
     const USAGE: &str = "usage: cargo xtask change <patch|minor|major> <summary> --area <area> \
                          --zh-TW <text> --zh-CN <text> [--issues <N,N>] [--behavior] \
-                         [--highlight <1-4> [--media <name>]]";
+                         [--highlight <1-6> [--media <name>]]";
     let bump = args.first().and_then(|b| Bump::parse(b)).context(USAGE)?;
     // English words until the first --lang option; each option but --behavior takes the next
     // argument.
@@ -2231,7 +2231,8 @@ mod tests {
                 "---\ndefault: minor\nhighlight: {place}\n---\n\n# T\nX\n<!-- zh-TW -->\n# T\nX\n<!-- zh-CN -->\n# T\nX\n"
             )
         };
-        let (three, again, four) = (many(3), many(3), many(4));
+        let (three, again) = (many(3), many(3));
+        let (four, five, six) = (many(4), many(5), many(6));
         let dir = checkout(
             &[
                 ("a.md", CARDS),
@@ -2239,6 +2240,8 @@ mod tests {
                 ("c.md", three.as_str()),
                 ("d.md", again.as_str()),
                 ("e.md", four.as_str()),
+                ("f.md", five.as_str()),
+                ("g.md", six.as_str()),
             ],
             // cards-dark.webp is missing, big.webp is over 500 KB.
             &[
@@ -2251,7 +2254,7 @@ mod tests {
         let (problems, _) = highlight_report(dir.path(), &changes, Bump::Minor);
         let all = problems.join("\n");
         assert!(
-            all.contains("5 highlights; a version has at most 4"),
+            all.contains("7 highlights; a version has at most 6"),
             "{all}"
         );
         assert!(

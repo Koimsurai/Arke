@@ -35,11 +35,14 @@ const fn light(reach: (f32, f32), at: (f32, f32), color: u32, end: f32) -> Light
     }
 }
 
+/// A set for each highlight a version can have.
+const SETS: usize = arke_notes::MAX_HIGHLIGHTS as usize;
+
 /// A highlight's lights, the topmost first, and the color under them.
 type Lights = ([Light; 4], u32);
 
 /// For the highlights in turn, in the light theme.
-const LIGHT: [Lights; 4] = [
+const LIGHT: [Lights; SETS] = [
     (
         [
             light((760., 520.), (0.04, 0.), 0xfbe3c6, 1.),
@@ -76,14 +79,34 @@ const LIGHT: [Lights; 4] = [
         ],
         0xe6dce4,
     ),
+    (
+        [
+            light((760., 520.), (0., 0.06), 0xd3e6e2, 1.),
+            light((820., 560.), (0.9, 0.), 0xf1d6ae, 0.75),
+            light((720., 520.), (0.7, 1.12), 0xb9cdea, 0.75),
+            NONE,
+        ],
+        0xe0e3de,
+    ),
+    (
+        [
+            light((780., 540.), (1., 0.05), 0xf0bfb0, 0.75),
+            light((760., 520.), (0., 0.), 0xe3dcf3, 1.),
+            light((720., 500.), (0.35, 1.12), 0xf2dcb8, 0.75),
+            NONE,
+        ],
+        0xe9dedd,
+    ),
 ];
 
 /// The same places in the dark theme's colors.
-const DARK: [([u32; 4], u32); 4] = [
+const DARK: [([u32; 4], u32); SETS] = [
     ([0x4b3220, 0x5a3424, 0x24395f, 0x3b2a45], 0x2b2426),
     ([0x2c4325, 0x23406a, 0x4a2d22, 0], 0x25282a),
     ([0x4a2c20, 0x3a2f63, 0x1f4d45, 0], 0x29262b),
     ([0x5a2c46, 0x352d5e, 0x3d2c1f, 0], 0x2a2630),
+    ([0x1f4443, 0x54401f, 0x24395f, 0], 0x25292a),
+    ([0x5c3026, 0x352f55, 0x4a3a1e, 0], 0x2b2628),
 ];
 
 /// No light.
@@ -93,7 +116,7 @@ const NONE: Light = light((0., 0.), (0., 0.), 0, 0.);
 #[derive(Default)]
 pub(in crate::workspace) struct Backdrops {
     /// By highlight and theme.
-    drawn: [[OnceCell<Option<Arc<RenderImage>>>; 2]; 4],
+    drawn: [[OnceCell<Option<Arc<RenderImage>>>; 2]; SETS],
     grain: OnceCell<Option<Arc<RenderImage>>>,
 }
 

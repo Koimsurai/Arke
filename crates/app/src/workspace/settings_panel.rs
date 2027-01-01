@@ -548,6 +548,22 @@ impl Workspace {
         self.open_settings_on(registry::PageId::ContextMenu, window, cx);
     }
 
+    /// Opens Settings on the keyboard shortcuts, searched for the command `id`.
+    #[cfg(windows)]
+    pub(super) fn open_settings_for_command(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_settings_on(registry::PageId::Shortcuts, window, cx);
+        let label = crate::commands::find(id).map(|c| c.label(cx));
+        if let (Some(page), Some(label)) = (&self.pages.settings, label) {
+            let search = page.panel.read(cx).shortcuts.search.clone();
+            search.update(cx, |search, cx| search.set_text(label, cx));
+        }
+    }
+
     fn open_settings_on(
         &mut self,
         category: registry::PageId,

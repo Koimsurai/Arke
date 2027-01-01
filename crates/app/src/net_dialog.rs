@@ -512,6 +512,11 @@ impl NetDialog {
         )
     }
 
+    /// A server is to be added rather than a shared folder.
+    pub(crate) fn start_with_a_server(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_protocol(Protocol::Sftp, window, cx);
+    }
+
     fn set_protocol(&mut self, protocol: Protocol, window: &mut Window, cx: &mut Context<Self>) {
         if self.protocol == protocol {
             return;

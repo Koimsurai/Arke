@@ -81,6 +81,17 @@ fn try_it(media: &str) -> Option<TryIt> {
         "workspaces" => |ws, window, cx| ws.toggle_new_workspace(window, cx),
         "favorites" => |ws, window, cx| ws.show_shelf(&super::ShowShelf, window, cx),
         "own-menu" => Workspace::open_settings_for_menu,
+        "results" => Workspace::try_search,
+        "server" => |ws, window, cx| {
+            ws.run_sidebar_action(super::sidebar::SidebarAction::MapDrive, window, cx);
+            if let Some(dialog) = ws.dialogs.net() {
+                dialog.update(cx, |dialog, cx| dialog.start_with_a_server(window, cx));
+            }
+        },
+        #[cfg(windows)]
+        "dialogs" => |ws, window, cx| {
+            ws.open_settings_for_command(crate::global_hotkey::FILE_DIALOG, window, cx);
+        },
         _ => return None,
     })
 }
@@ -504,16 +515,33 @@ pub(super) fn open(
 }
 
 impl Workspace {
-    /// The tags' list, over the folder of the tab What's new was opened from, or over the user's
-    /// own folder in a new tab when that one shows a page.
+    /// The tags' list, over the folder to try things in.
     fn try_tags(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let view = self.folder_to_try_in(window, cx);
+        view.update(cx, |e, cx| e.hold_tag_list(window, cx));
+    }
+
+    /// The search box, for the folder to try things in and everything under it.
+    fn try_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let view = self.folder_to_try_in(window, cx);
+        view.update(cx, |e, cx| {
+            e.focus_search(&crate::explorer::FocusSearch, window, cx);
+        });
+    }
+
+    /// The folder of the tab What's new was opened from, or the user's own folder in a new tab
+    /// when that one shows a page; shown.
+    fn folder_to_try_in(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<crate::explorer::Explorer> {
         if let Some(folder) = self.folder_before_whats_new() {
             self.activate(folder, window, cx);
         } else if self.active_shows_page() {
             self.open_child_tab(self.active, super::home(), true, window, cx);
         }
-        let view = self.active_view().clone();
-        view.update(cx, |e, cx| e.hold_tag_list(window, cx));
+        self.active_view().clone()
     }
 }
 
@@ -523,9 +551,18 @@ mod tests {
 
     #[test]
     fn every_try_it_names_a_picture() {
-        for media in ["tags", "workspaces", "favorites", "own-menu"] {
+        for media in [
+            "tags",
+            "workspaces",
+            "favorites",
+            "own-menu",
+            "results",
+            "server",
+        ] {
             assert!(try_it(media).is_some(), "{media}");
         }
+        // Only Windows has other programs' Open and Save windows to reach.
+        assert_eq!(try_it("dialogs").is_some(), cfg!(windows));
         assert!(try_it("cards").is_none());
     }
 }

@@ -173,6 +173,8 @@ pub(crate) enum RecycleEvent {
     /// A question asked without the page (`RecycleBin::only_asks`) is over: what to say, if
     /// anything, or what went wrong.
     Asked(Result<Option<SharedString>, SharedString>),
+    /// Such a question is over, and not everything was done: why.
+    Explained(SharedString),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1199,9 +1201,11 @@ impl RecycleBin {
             let all = self.items.iter().map(BinItem::whole).collect();
             self.ask(job, all, true, cx);
         } else if self.only_asks {
-            let empty = self.items.is_empty();
-            let empty = empty.then(|| t!("recycle.empty").into_owned().into());
-            cx.emit(RecycleEvent::Asked(Ok(empty)));
+            cx.emit(if self.items.is_empty() {
+                RecycleEvent::Explained(t!("recycle.empty").into_owned().into())
+            } else {
+                RecycleEvent::Asked(Ok(None))
+            });
         }
     }
 
@@ -1345,6 +1349,7 @@ impl RecycleBin {
             });
             let _ = this.update(cx, |this, cx| {
                 this.notice = job_notice(job, count, &result, stopped, tally);
+                let done = matches!(result, Ok(OpOutcome::Done));
                 this.failure_keys.take = result.is_err();
                 this.failure = result.err().map(|why| {
                     if stopped {
@@ -1361,11 +1366,11 @@ impl RecycleBin {
                 }
                 this.unselect();
                 if this.only_asks {
-                    let said = match this.failure.take() {
-                        Some(why) => Err(why),
-                        None => Ok(this.notice.take()),
-                    };
-                    cx.emit(RecycleEvent::Asked(said));
+                    cx.emit(match (this.failure.take(), this.notice.take()) {
+                        (Some(why), _) => RecycleEvent::Asked(Err(why)),
+                        (None, Some(text)) if !done => RecycleEvent::Explained(text),
+                        (None, said) => RecycleEvent::Asked(Ok(said)),
+                    });
                 } else {
                     this.reload(cx);
                 }

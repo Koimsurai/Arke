@@ -441,7 +441,7 @@ impl Workspace {
         let taken = self.recycle_open() && self.recycle_has_toasts(cx);
         let view = self.active_view().clone();
         let toasts = view
-            .update(cx, |e, cx| e.render_toast_stack(cx))
+            .update(cx, |e, cx| e.render_toast_stack(false, cx))
             .filter(|_| !taken);
         div()
             .relative()

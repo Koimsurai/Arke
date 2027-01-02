@@ -1229,10 +1229,34 @@ net.key_new_title:
   da: Første forbindelse til denne server
   el: Πρώτη σύνδεση σε αυτόν τον διακομιστή
   sv: Första anslutningen till den här servern
+net.first_connection:
+  en: "First connection to %{name}"
+  zh-TW: "第一次連到 %{name}"
+  zh-CN: "第一次连接到 %{name}"
+  de: "Erste Verbindung mit %{name}"
+  es: "Primera conexión a %{name}"
+  pt-BR: "Primeira conexão com %{name}"
+  ja: "%{name} への初回接続"
+  ru: "Первое подключение к %{name}"
+  fr: "Première connexion à %{name}"
+  ko: "%{name}에 처음 연결"
+  th: "การเชื่อมต่อครั้งแรกกับ %{name}"
+  vi: "Lần kết nối đầu tiên đến %{name}"
+  it: "Prima connessione a %{name}"
+  pl: "Pierwsze połączenie z %{name}"
+  uk: "Перше підключення до %{name}"
+  sk: "Prvé pripojenie k %{name}"
+  cs: "První připojení k %{name}"
+  pt-PT: "Primeira ligação a %{name}"
+  tr: "%{name} sunucusuna ilk bağlantı"
+  hu: "Első csatlakozás ehhez: %{name}"
+  da: "Første forbindelse til %{name}"
+  el: "Πρώτη σύνδεση στο %{name}"
+  sv: "Första anslutningen till %{name}"
 net.key_new_body:
   en: "Make sure the fingerprint below matches the server's (ask its admin if unsure)."
-  zh-TW: 請確認下方的指紋與伺服器的一致（不確定就問管理員）。
-  zh-CN: 请确认下方的指纹与服务器的一致（不确定就问管理员）。
+  zh-TW: 確認下面的指紋和伺服器的一樣（不確定就問管理員）。
+  zh-CN: 确认下面的指纹和服务器的一样（不确定就问管理员）。
   de: Stellen Sie sicher, dass der Fingerabdruck unten mit dem des Servers übereinstimmt (im Zweifel den Administrator fragen).
   es: Asegúrese de que la huella digital siguiente coincide con la del servidor (pregunte a su administrador si tiene dudas).
   pt-BR: Confirme que a impressão digital abaixo corresponde à do servidor (pergunte ao administrador se tiver dúvida).

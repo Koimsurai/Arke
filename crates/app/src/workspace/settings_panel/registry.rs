@@ -1105,6 +1105,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.kb_sizes",
         sorting::kb_sizes,
     )
+    .sub()
     .words(&["kb", "kilobytes", "explorer"])
     .holds(on_off!(kb_sizes)),
     Row::new(

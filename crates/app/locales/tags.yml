@@ -124,7 +124,6 @@ tag.holds:
   da: "%{count} inden i"
   el: "%{count} στο εσωτερικό"
   sv: "%{count} i mappen"
-
 # ─── Colors (the others are `accent.*`)
 tag.color:
   en: "Color"
@@ -222,7 +221,6 @@ tag.gray:
   da: Grå
   el: Γκρι
   sv: Grå
-
 # ─── The list of tags
 tag.list:
   en: "Tags"
@@ -561,7 +559,6 @@ tag.chosen:
   da: markeret
   el: επιλεγμένη
   sv: markerad
-
 # ─── Putting tags on items
 tag.add:
   en: "Add tag"
@@ -780,7 +777,6 @@ tag.not_here:
   da: Elementer her kan ikke have mærker
   el: Τα στοιχεία εδώ δεν μπορούν να έχουν ετικέτες
   sv: Objekt här kan inte ha taggar
-
 # ─── Turning them off and on
 tag.turn_off:
   en: "Turn off tags"
@@ -831,29 +827,29 @@ tag.turn_on:
   el: Ενεργοποίηση ετικετών
   sv: Aktivera taggar
 tag.turned_off:
-  en: "Tags are off. Right-click the row at the bottom to turn them on again"
-  zh-TW: "標籤已關閉。在底部這一列按右鍵可以再打開"
-  zh-CN: "标签已关闭。在底部这一行点右键可以再打开"
-  de: "Tags sind aus. Rechtsklick auf die Zeile unten schaltet sie wieder ein"
-  es: "Etiquetas desactivadas. Clic derecho en la fila inferior para activarlas de nuevo"
-  pt-BR: "Etiquetas desativadas. Clique com o botão direito na linha de baixo para reativar"
-  ja: "タグをオフにしました。下の行を右クリックするとオンに戻せます"
-  ru: "Теги выключены. Щелкните правой кнопкой по нижней строке, чтобы включить снова"
-  fr: "Étiquettes désactivées. Clic droit sur la ligne du bas pour les réactiver"
-  ko: "태그가 꺼졌습니다. 아래쪽 줄을 마우스 오른쪽 단추로 클릭하면 다시 켤 수 있습니다"
+  en: "Tags are off. Right-click the row at the bottom to turn them on again."
+  zh-TW: "標籤已關閉。在底部這一列按右鍵可以再打開。"
+  zh-CN: "标签已关闭。在底部这一行点右键可以再打开。"
+  de: "Tags sind aus. Rechtsklick auf die Zeile unten schaltet sie wieder ein."
+  es: "Etiquetas desactivadas. Clic derecho en la fila inferior para activarlas de nuevo."
+  pt-BR: "Etiquetas desativadas. Clique com o botão direito na linha de baixo para reativar."
+  ja: "タグをオフにしました。下の行を右クリックするとオンに戻せます。"
+  ru: "Теги выключены. Щелкните правой кнопкой по нижней строке, чтобы включить снова."
+  fr: "Étiquettes désactivées. Clic droit sur la ligne du bas pour les réactiver."
+  ko: "태그가 꺼졌습니다. 아래쪽 줄을 마우스 오른쪽 단추로 클릭하면 다시 켤 수 있습니다."
   th: "ปิดแท็กแล้ว คลิกขวาที่แถวล่างสุดเพื่อเปิดอีกครั้ง"
-  vi: "Đã tắt thẻ. Nhấp chuột phải vào hàng dưới cùng để bật lại"
-  it: "Etichette disattivate. Clic destro sulla riga in basso per riattivarle"
-  pl: "Etykiety są wyłączone. Kliknij prawym przyciskiem dolny wiersz, aby włączyć je ponownie"
-  uk: "Теги вимкнено. Клацніть правою кнопкою нижній рядок, щоб увімкнути знову"
-  sk: Štítky sú vypnuté. Pravým kliknutím na spodný riadok ich znova zapnete
-  cs: Štítky jsou vypnuty. Chcete-li je znovu zapnout, klikněte pravým tlačítkem na řádek dole
-  pt-PT: As etiquetas estão desativadas. Clique com o botão direito na linha inferior para as voltar a ativar
-  tr: Etiketler kapalı. Yeniden açmak için alttaki satıra sağ tıklayın
-  hu: A címkék ki vannak kapcsolva. A visszakapcsoláshoz kattintson a jobb gombbal az alsó sorra
-  da: Mærker er slået fra. Højreklik på rækken nederst for at slå dem til igen
-  el: Οι ετικέτες απενεργοποιήθηκαν. Κάντε δεξί κλικ στη γραμμή στο κάτω μέρος για να ενεργοποιηθούν ξανά
-  sv: Taggar är av. Högerklicka på raden längst ned för att aktivera dem igen
+  vi: "Đã tắt thẻ. Nhấp chuột phải vào hàng dưới cùng để bật lại."
+  it: "Etichette disattivate. Clic destro sulla riga in basso per riattivarle."
+  pl: "Etykiety są wyłączone. Kliknij prawym przyciskiem dolny wiersz, aby włączyć je ponownie."
+  uk: "Теги вимкнено. Клацніть правою кнопкою нижній рядок, щоб увімкнути знову."
+  sk: Štítky sú vypnuté. Pravým kliknutím na spodný riadok ich znova zapnete.
+  cs: Štítky jsou vypnuty. Chcete-li je znovu zapnout, klikněte pravým tlačítkem na řádek dole.
+  pt-PT: As etiquetas estão desativadas. Clique com o botão direito na linha inferior para as voltar a ativar.
+  tr: Etiketler kapalı. Yeniden açmak için alttaki satıra sağ tıklayın.
+  hu: A címkék ki vannak kapcsolva. A visszakapcsoláshoz kattintson a jobb gombbal az alsó sorra.
+  da: Mærker er slået fra. Højreklik på rækken nederst for at slå dem til igen.
+  el: Οι ετικέτες απενεργοποιήθηκαν. Κάντε δεξί κλικ στη γραμμή στο κάτω μέρος για να ενεργοποιηθούν ξανά.
+  sv: Taggar är av. Högerklicka på raden längst ned för att aktivera dem igen.
 tag.setting_desc:
   en: "Colored marks on files and folders that you can find them by"
   zh-TW: "在檔案和資料夾貼上彩色標記，之後用它找"

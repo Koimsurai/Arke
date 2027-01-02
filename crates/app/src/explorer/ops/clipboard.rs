@@ -242,7 +242,7 @@ impl Explorer {
                 self.paste_to(to, cx);
             }
             Some(_) => {
-                self.notice.text = Some(t!("ops.paste_into_one").into_owned());
+                self.notice.explain(t!("ops.paste_into_one").into_owned());
                 cx.notify();
             }
         }

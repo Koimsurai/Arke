@@ -369,7 +369,7 @@ impl Render for Explorer {
                     .children((self.pane.split && self.pane.active).then(active_outline))
                     .children(searching.then(search_outline))
                     .children(self.render_carried_tag(window, cx))
-                    .children(self.render_toast_stack(cx)),
+                    .children(self.render_toast_stack(true, cx)),
             )
             .children(self.render_floating(window, cx))
             .children(self.render_right_drag_listener(cx))

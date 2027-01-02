@@ -161,6 +161,36 @@ fn branches_are_made_switched_and_deleted(cx: &mut TestAppContext) {
     });
 }
 
+/// A line sets "New branch…" off from the branches once they scroll, the last one cut off there.
+#[gpui::test]
+fn a_line_ends_branches_that_scroll(cx: &mut TestAppContext) {
+    let project = Project::new();
+    let (_ws, cx) = project.open(cx);
+    shows(cx, "Button", "On branch main");
+    go_to_menu(cx);
+    assert!(!kit::drawn(cx, "git-branches-end"));
+    cx.simulate_keystrokes("escape");
+
+    for ix in 0..20 {
+        git(
+            &project.dir("project"),
+            &["branch", &format!("topic-{ix:02}")],
+        );
+    }
+    wait(cx, "the line", |cx| {
+        if !kit::drawn(cx, "git-menu") {
+            go_to_menu(cx);
+        }
+        cx.executor().advance_clock(Duration::from_millis(100));
+        cx.run_until_parked();
+        let shown = kit::drawn(cx, "git-branches-end");
+        if !shown {
+            cx.simulate_keystrokes("escape");
+        }
+        shown
+    });
+}
+
 /// What is new on the server is counted once asked for, taken in and sent back.
 #[gpui::test]
 fn the_server_is_asked_and_brought_up_to_date(cx: &mut TestAppContext) {
@@ -241,6 +271,12 @@ fn a_server_asks_to_sign_in(cx: &mut TestAppContext) {
     check(cx);
     shows(cx, "Button", &t!("net.key_trust"));
     assert!(!asks_password(cx), "nothing to type yet");
+    // It is about the server, not a sign-in.
+    let asked = [
+        t!("net.first_connection", name = format!("127.0.0.1:{port}")),
+        t!("net.key_new_body"),
+    ];
+    assert_eq!(alerts(cx), [asked.join("\n")]);
     cx.simulate_keystrokes("enter");
     shows(cx, "RadioButton", &t!("net.key_file"));
     screen::click(cx, &t!("net.password"));

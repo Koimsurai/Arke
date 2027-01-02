@@ -154,7 +154,7 @@ impl Explorer {
                         path,
                         asking: false,
                     });
-                    self.notice.text = Some(t!("elevate.not_approved").into_owned());
+                    self.notice.explain(t!("elevate.not_approved").into_owned());
                 }
             }
             Ok(AccessGrant::Protected) => self.say_protected(&path),

@@ -216,5 +216,5 @@ pub(super) fn say_copies_stay_copies(path: &Path, tx: &flume::Sender<AppEvent>) 
     } else {
         t!("remote.opened_copy")
     };
-    let _ = tx.send(AppEvent::Notice(Ok(text.into_owned())));
+    let _ = tx.send(AppEvent::Explain(text.into_owned()));
 }

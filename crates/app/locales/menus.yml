@@ -3660,29 +3660,29 @@ menu.edit_address:
   el: Επεξεργασία διεύθυνσης
   sv: Redigera adressen
 menu.clear_history:
-  en: "Clear history"
-  zh-TW: "清除瀏覽記錄"
-  zh-CN: "清除历史记录"
-  de: Verlauf löschen
-  es: Borrar historial
-  pt-BR: Limpar histórico
-  ja: 履歴をクリア
-  ru: "Очистить журнал"
-  fr: "Effacer l'historique"
-  ko: "기록 지우기"
-  th: "ล้างประวัติ"
-  vi: Xóa lịch sử
-  it: Cancella cronologia
-  pl: Wyczyść historię
-  uk: Очистити журнал
-  sk: Vymazať históriu
-  cs: Vymazat historii
-  pt-PT: Limpar histórico
-  tr: Geçmişi temizle
-  hu: Előzmények törlése
-  da: Ryd historik
-  el: Απαλοιφή ιστορικού
-  sv: Rensa historiken
+  en: "Clear recent folders"
+  zh-TW: "清除最近的資料夾"
+  zh-CN: "清除最近的文件夹"
+  de: Liste zuletzt besuchter Ordner leeren
+  es: Vaciar la lista de carpetas recientes
+  pt-BR: Limpar pastas recentes
+  ja: 最近のフォルダーをクリア
+  ru: "Очистить список недавних папок"
+  fr: "Effacer la liste des dossiers récents"
+  ko: "최근 폴더 목록 지우기"
+  th: "ล้างรายการโฟลเดอร์ล่าสุด"
+  vi: Xóa danh sách thư mục gần đây
+  it: Cancella elenco cartelle recenti
+  pl: Wyczyść listę ostatnich folderów
+  uk: Очистити список недавніх папок
+  sk: Vymazať zoznam nedávnych priečinkov
+  cs: Vymazat seznam nedávných složek
+  pt-PT: Limpar pastas recentes
+  tr: Son klasör listesini temizle
+  hu: Legutóbbi mappák listájának törlése
+  da: Ryd listen over seneste mapper
+  el: Απαλοιφή λίστας πρόσφατων φακέλων
+  sv: Rensa listan över senaste mappar
 menu.undo:
   en: Undo
   zh-TW: 復原
@@ -6224,29 +6224,29 @@ access.edit_address:
   el: Ε
   sv: R
 access.clear_history:
-  en: "H"
+  en: "F"
   zh-TW: "H"
   zh-CN: "H"
-  de: "V"
-  es: "B"
+  de: "L"
+  es: "V"
   pt-BR: "L"
   ja: "H"
   ru: "О"
-  fr: "H"
+  fr: "E"
   ko: "H"
   th: "H"
   vi: X
   it: C
-  pl: H
+  pl: W
   uk: О
   sk: V
   cs: V
   pt-PT: L
-  tr: G
-  hu: E
-  da: H
-  el: Ι
-  sv: H
+  tr: S
+  hu: L
+  da: L
+  el: Λ
+  sv: L
 access.fit_col:
   en: "S"
   zh-TW: "S"

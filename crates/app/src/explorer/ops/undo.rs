@@ -289,7 +289,7 @@ impl Explorer {
 
     fn redo_by_id(&mut self, id: Option<u64>, cx: &mut Context<Self>) {
         let Some(entry) = id.and_then(|id| RedoStack::take(cx, id)) else {
-            self.notice.text = Some(t!("redo.nothing").into_owned());
+            self.notice.explain(t!("redo.nothing").into_owned());
             cx.notify();
             return;
         };
@@ -332,12 +332,12 @@ impl Explorer {
 
     fn undo_by_id(&mut self, id: Option<u64>, cx: &mut Context<Self>) {
         if id.is_some_and(|id| UndoHistory::is_blocked(cx, id)) {
-            self.notice.text = Some(t!("undo.blocked").into_owned());
+            self.notice.explain(t!("undo.blocked").into_owned());
             cx.notify();
             return;
         }
         let Some(entry) = id.and_then(|id| UndoHistory::take(cx, id)) else {
-            self.notice.text = Some(t!("undo.nothing").into_owned());
+            self.notice.explain(t!("undo.nothing").into_owned());
             cx.notify();
             return;
         };

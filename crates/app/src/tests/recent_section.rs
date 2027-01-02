@@ -228,6 +228,7 @@ fn the_keyboard_walks_the_section(cx: &mut TestAppContext) {
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_folder_is_taken_off_and_the_list_cleared(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx, &[r"C:\one", r"c:\ONE\", r"C:\two"]);
+    let row = bounds(cx, "recent one");
     right_click(cx, "recent one");
     let rows = labels(cx).expect("the folder's menu");
     let remove = t!("sidebar.forget_share").into_owned();
@@ -243,6 +244,9 @@ fn a_folder_is_taken_off_and_the_list_cleared(cx: &mut TestAppContext) {
     settle(cx);
     assert!(visited(cx).is_empty());
     assert!(drawn(cx, "recent-none") && !drawn(cx, "recent two"));
+    let icon = crate::theme::s_8() + crate::theme::icon() + crate::theme::s_8();
+    let none = bounds(cx, "recent-none");
+    assert_eq!(none.left(), row.left() + icon, "where names start");
     right_click(cx, "recent-header");
     let rows = labels(cx).expect("the heading's menu");
     assert!(

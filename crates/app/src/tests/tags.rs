@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 use arke_core::tags::{TagColor, TagId, merged};
 use gpui::{Focusable as _, Modifiers, MouseButton, point, px};
 
-use super::kit::change as change_settings;
+use super::kit::{bounds, change as change_settings};
 use super::tab_drag::{move_to, release_at, start_row_drag};
 use super::*;
 use crate::explorer::{FocusSearch, ViewMode, drawn};
@@ -592,6 +592,20 @@ fn the_list_works_from_the_keyboard(cx: &mut TestAppContext) {
     hold_list(cx, &view);
     assert_eq!(listed(cx).len(), 2);
     assert!(listed(cx).iter().all(|(_, selected)| !selected));
+
+    // The box is by the pile, and stays there while the list gets lower.
+    let found = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        let (list, find) = (bounds(cx, "tag-list"), bounds(cx, "tag-find"));
+        assert!(find.top() > bounds(cx, "tag-row-0").bottom());
+        (list.top(), find)
+    };
+    let (top, find) = found(cx);
+    cx.simulate_input("later");
+    let (lower, still) = found(cx);
+    assert!(lower > top && still == find, "{find:?} / {still:?}");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
 
     // The second one goes first, and gets another name; a name taken is refused.
     cx.simulate_keystrokes("down down alt-shift-up");

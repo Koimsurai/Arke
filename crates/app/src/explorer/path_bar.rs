@@ -784,7 +784,7 @@ impl Explorer {
         match target {
             Some(Go::Folder(target)) => self.open_from_path_bar(target, cx),
             Some(Go::Home) => cx.emit(super::ExplorerEvent::OpenHome),
-            // The same history "Clear history" in the bar's right-click menu forgets.
+            // The same ones "Clear recent folders" in the bar's right-click menu forgets.
             Some(Go::ClearHistory) => crate::session_state::clear_recent_folders(cx),
             None => {}
         }
@@ -1411,10 +1411,11 @@ impl Explorer {
             .into_any_element()
     }
 
-    /// The button at the bar's end: the recent locations (Alt+Down, F4), its arrow turned down
-    /// while the list is open.
+    /// The button at the bar's end: the recent folders (Alt+Down, F4), its arrow turned down while
+    /// the list is open.
     fn recent_button(open: bool, cx: &mut Context<Self>) -> AnyElement {
-        crate::components::IconButton::new("path-recent", Icon::ChevronRight, t!("path.history"))
+        let name = t!("sidebar.recent_folders");
+        crate::components::IconButton::new("path-recent", Icon::ChevronRight, name)
             .size(crate::components::IconButtonSize::Small)
             .icon_color(theme::text_subtle())
             .selected(open)
@@ -1725,7 +1726,7 @@ impl Explorer {
         let panel = menu_panel("path-popup")
             .aria_label(match popup.menu {
                 Menu::Roots => t!("a11y.roots"),
-                Menu::Recent => t!("path.history"),
+                Menu::Recent => t!("sidebar.recent_folders"),
                 Menu::Levels | Menu::Tail => t!("a11y.subfolders"),
             })
             .w(if wide { roots_popup_w() } else { popup_w() })

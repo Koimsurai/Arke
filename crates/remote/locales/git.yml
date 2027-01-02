@@ -1,220 +1,220 @@
 _version: 2
 git.hook:
-  en: "This project runs its own check at this point (%{name}), which Arke doesn't run. Use your usual Git tool for this"
-  zh-TW: "這個專案在這一步會執行自己的檢查（%{name}），Arke 不會執行它。請改用你平常的 Git 工具"
-  zh-CN: "此项目在这一步会运行自己的检查（%{name}），Arke 不会运行它。请改用你平常的 Git 工具"
-  de: "Dieses Projekt führt hier eine eigene Prüfung aus (%{name}), die Arke nicht ausführt. Verwenden Sie dafür Ihr gewohntes Git-Programm"
-  es: "Este proyecto ejecuta aquí su propia comprobación (%{name}), que Arke no ejecuta. Use su herramienta Git habitual para esto"
-  pt-BR: "Este projeto executa aqui uma verificação própria (%{name}), que o Arke não executa. Use sua ferramenta Git habitual para isso"
-  ja: "このプロジェクトはここで独自のチェック（%{name}）を実行しますが、Arke では実行されません。いつもの Git ツールを使ってください"
-  ru: "На этом шаге проект запускает собственную проверку (%{name}), которую Arke не выполняет. Используйте для этого привычную программу Git"
-  fr: "Ce projet lance ici sa propre vérification (%{name}), qu'Arke n'exécute pas. Utilisez votre outil Git habituel pour cela"
-  ko: "이 프로젝트는 이 단계에서 자체 검사(%{name})를 실행하지만 Arke는 실행하지 않습니다. 평소 쓰는 Git 도구를 사용하세요"
+  en: "This project runs its own check at this point (%{name}), which Arke doesn't run. Use your usual Git tool for this."
+  zh-TW: "這個專案在這一步會執行自己的檢查（%{name}），Arke 不會執行它。請改用你平常的 Git 工具。"
+  zh-CN: "此项目在这一步会运行自己的检查（%{name}），Arke 不会运行它。请改用你平常的 Git 工具。"
+  de: "Dieses Projekt führt hier eine eigene Prüfung aus (%{name}), die Arke nicht ausführt. Verwenden Sie dafür Ihr gewohntes Git-Programm."
+  es: "Este proyecto ejecuta aquí su propia comprobación (%{name}), que Arke no ejecuta. Use su herramienta Git habitual para esto."
+  pt-BR: "Este projeto executa aqui uma verificação própria (%{name}), que o Arke não executa. Use sua ferramenta Git habitual para isso."
+  ja: "このプロジェクトはここで独自のチェック（%{name}）を実行しますが、Arke では実行されません。いつもの Git ツールを使ってください。"
+  ru: "На этом шаге проект запускает собственную проверку (%{name}), которую Arke не выполняет. Используйте для этого привычную программу Git."
+  fr: "Ce projet lance ici sa propre vérification (%{name}), qu'Arke n'exécute pas. Utilisez votre outil Git habituel pour cela."
+  ko: "이 프로젝트는 이 단계에서 자체 검사(%{name})를 실행하지만 Arke는 실행하지 않습니다. 평소 쓰는 Git 도구를 사용하세요."
   th: "โปรเจกต์นี้มีการตรวจสอบของตัวเองในขั้นตอนนี้ (%{name}) ซึ่ง Arke ไม่ได้เรียกใช้ โปรดใช้เครื่องมือ Git ที่คุณใช้ประจำ"
-  vi: "Dự án này chạy bước kiểm tra riêng tại đây (%{name}) mà Arke không chạy. Hãy dùng công cụ Git quen thuộc của bạn"
-  it: "Questo progetto esegue qui un proprio controllo (%{name}), che Arke non esegue. Usa il tuo solito strumento Git"
-  pl: "Ten projekt uruchamia tu własne sprawdzenie (%{name}), którego Arke nie uruchamia. Użyj do tego swojego zwykłego programu Git"
-  uk: "На цьому кроці проєкт запускає власну перевірку (%{name}), яку Arke не виконує. Скористайтеся для цього звичною програмою Git"
-  sk: "Tento projekt tu spúšťa vlastnú kontrolu (%{name}), ktorú Arke nespúšťa. Použite na to svoj obvyklý nástroj Git"
-  cs: "Tento projekt zde spouští vlastní kontrolu (%{name}), kterou Arke nespouští. Použijte k tomu svůj obvyklý nástroj Git"
-  pt-PT: Este projeto executa neste ponto uma verificação própria (%{name}), que o Arke não executa. Utilize a sua ferramenta Git habitual para isto
-  tr: "Bu proje bu noktada Arke'nin çalıştırmadığı kendi denetimini (%{name}) çalıştırıyor. Bunun için her zamanki Git aracınızı kullanın"
-  hu: Ez a projekt itt saját ellenőrzést futtat (%{name}), amelyet az Arke nem futtat. Ehhez használja a megszokott Git-programját
-  da: Dette projekt kører her sit eget tjek (%{name}), som Arke ikke kører. Brug dit sædvanlige Git-værktøj til dette
-  el: Αυτό το έργο εκτελεί εδώ δικό του έλεγχο (%{name}), τον οποίο το Arke δεν εκτελεί. Χρησιμοποιήστε το συνηθισμένο σας εργαλείο Git
-  sv: Projektet kör en egen kontroll här (%{name}), som Arke inte kör. Använd ditt vanliga Git-verktyg till det här
+  vi: "Dự án này chạy bước kiểm tra riêng tại đây (%{name}) mà Arke không chạy. Hãy dùng công cụ Git quen thuộc của bạn."
+  it: "Questo progetto esegue qui un proprio controllo (%{name}), che Arke non esegue. Usa il tuo solito strumento Git."
+  pl: "Ten projekt uruchamia tu własne sprawdzenie (%{name}), którego Arke nie uruchamia. Użyj do tego swojego zwykłego programu Git."
+  uk: "На цьому кроці проєкт запускає власну перевірку (%{name}), яку Arke не виконує. Скористайтеся для цього звичною програмою Git."
+  sk: "Tento projekt tu spúšťa vlastnú kontrolu (%{name}), ktorú Arke nespúšťa. Použite na to svoj obvyklý nástroj Git."
+  cs: "Tento projekt zde spouští vlastní kontrolu (%{name}), kterou Arke nespouští. Použijte k tomu svůj obvyklý nástroj Git."
+  pt-PT: Este projeto executa neste ponto uma verificação própria (%{name}), que o Arke não executa. Utilize a sua ferramenta Git habitual para isto.
+  tr: "Bu proje bu noktada Arke'nin çalıştırmadığı kendi denetimini (%{name}) çalıştırıyor. Bunun için her zamanki Git aracınızı kullanın."
+  hu: Ez a projekt itt saját ellenőrzést futtat (%{name}), amelyet az Arke nem futtat. Ehhez használja a megszokott Git-programját.
+  da: Dette projekt kører her sit eget tjek (%{name}), som Arke ikke kører. Brug dit sædvanlige Git-værktøj til dette.
+  el: Αυτό το έργο εκτελεί εδώ δικό του έλεγχο (%{name}), τον οποίο το Arke δεν εκτελεί. Χρησιμοποιήστε το συνηθισμένο σας εργαλείο Git.
+  sv: Projektet kör en egen kontroll här (%{name}), som Arke inte kör. Använd ditt vanliga Git-verktyg till det här.
 git.signed:
-  en: "Your Git settings ask for a signature, which Arke can't make. Use your usual Git tool for this"
-  zh-TW: "你的 Git 設定要求簽章，Arke 無法簽署。請改用你平常的 Git 工具"
-  zh-CN: "你的 Git 设置要求签名，Arke 无法签名。请改用你平常的 Git 工具"
-  de: "Ihre Git-Einstellungen verlangen eine Signatur, die Arke nicht erstellen kann. Verwenden Sie dafür Ihr gewohntes Git-Programm"
-  es: "Su configuración de Git exige una firma, que Arke no puede crear. Use su herramienta Git habitual para esto"
-  pt-BR: "Suas configurações do Git exigem uma assinatura, que o Arke não consegue criar. Use sua ferramenta Git habitual para isso"
-  ja: "Git の設定で署名が必要ですが、Arke では署名できません。いつもの Git ツールを使ってください"
-  ru: "Настройки Git требуют подписи, которую Arke не может создать. Используйте для этого привычную программу Git"
-  fr: "Vos paramètres Git demandent une signature, qu'Arke ne peut pas créer. Utilisez votre outil Git habituel pour cela"
-  ko: "Git 설정에서 서명을 요구하지만 Arke는 서명할 수 없습니다. 평소 쓰는 Git 도구를 사용하세요"
+  en: "Your Git settings ask for a signature, which Arke can't make. Use your usual Git tool for this."
+  zh-TW: "你的 Git 設定要求簽章，Arke 無法簽署。請改用你平常的 Git 工具。"
+  zh-CN: "你的 Git 设置要求签名，Arke 无法签名。请改用你平常的 Git 工具。"
+  de: "Ihre Git-Einstellungen verlangen eine Signatur, die Arke nicht erstellen kann. Verwenden Sie dafür Ihr gewohntes Git-Programm."
+  es: "Su configuración de Git exige una firma, que Arke no puede crear. Use su herramienta Git habitual para esto."
+  pt-BR: "Suas configurações do Git exigem uma assinatura, que o Arke não consegue criar. Use sua ferramenta Git habitual para isso."
+  ja: "Git の設定で署名が必要ですが、Arke では署名できません。いつもの Git ツールを使ってください。"
+  ru: "Настройки Git требуют подписи, которую Arke не может создать. Используйте для этого привычную программу Git."
+  fr: "Vos paramètres Git demandent une signature, qu'Arke ne peut pas créer. Utilisez votre outil Git habituel pour cela."
+  ko: "Git 설정에서 서명을 요구하지만 Arke는 서명할 수 없습니다. 평소 쓰는 Git 도구를 사용하세요."
   th: "การตั้งค่า Git ของคุณกำหนดให้ต้องลงลายเซ็น ซึ่ง Arke ทำไม่ได้ โปรดใช้เครื่องมือ Git ที่คุณใช้ประจำ"
-  vi: "Cài đặt Git của bạn yêu cầu chữ ký mà Arke không tạo được. Hãy dùng công cụ Git quen thuộc của bạn"
-  it: "Le tue impostazioni Git richiedono una firma, che Arke non può creare. Usa il tuo solito strumento Git"
-  pl: "Ustawienia Git wymagają podpisu, którego Arke nie może utworzyć. Użyj do tego swojego zwykłego programu Git"
-  uk: "Налаштування Git вимагають підпису, який Arke не може створити. Скористайтеся для цього звичною програмою Git"
-  sk: "Vaše nastavenia Gitu vyžadujú podpis, ktorý Arke nevie vytvoriť. Použite na to svoj obvyklý nástroj Git"
-  cs: "Vaše nastavení Gitu vyžaduje podpis, který Arke neumí vytvořit. Použijte k tomu svůj obvyklý nástroj Git"
-  pt-PT: As suas definições do Git exigem uma assinatura, que o Arke não consegue criar. Utilize a sua ferramenta Git habitual para isto
-  tr: "Git ayarlarınız, Arke'nin oluşturamadığı bir imza istiyor. Bunun için her zamanki Git aracınızı kullanın"
-  hu: A Git-beállításai aláírást kérnek, amelyet az Arke nem tud elkészíteni. Ehhez használja a megszokott Git-programját
-  da: Dine Git-indstillinger kræver en signatur, som Arke ikke kan lave. Brug dit sædvanlige Git-værktøj til dette
-  el: Οι ρυθμίσεις του Git ζητούν υπογραφή, την οποία το Arke δεν μπορεί να δημιουργήσει. Χρησιμοποιήστε το συνηθισμένο σας εργαλείο Git
-  sv: Dina Git-inställningar kräver en signatur, som Arke inte kan skapa. Använd ditt vanliga Git-verktyg till det här
+  vi: "Cài đặt Git của bạn yêu cầu chữ ký mà Arke không tạo được. Hãy dùng công cụ Git quen thuộc của bạn."
+  it: "Le tue impostazioni Git richiedono una firma, che Arke non può creare. Usa il tuo solito strumento Git."
+  pl: "Ustawienia Git wymagają podpisu, którego Arke nie może utworzyć. Użyj do tego swojego zwykłego programu Git."
+  uk: "Налаштування Git вимагають підпису, який Arke не може створити. Скористайтеся для цього звичною програмою Git."
+  sk: "Vaše nastavenia Gitu vyžadujú podpis, ktorý Arke nevie vytvoriť. Použite na to svoj obvyklý nástroj Git."
+  cs: "Vaše nastavení Gitu vyžaduje podpis, který Arke neumí vytvořit. Použijte k tomu svůj obvyklý nástroj Git."
+  pt-PT: As suas definições do Git exigem uma assinatura, que o Arke não consegue criar. Utilize a sua ferramenta Git habitual para isto.
+  tr: "Git ayarlarınız, Arke'nin oluşturamadığı bir imza istiyor. Bunun için her zamanki Git aracınızı kullanın."
+  hu: A Git-beállításai aláírást kérnek, amelyet az Arke nem tud elkészíteni. Ehhez használja a megszokott Git-programját.
+  da: Dine Git-indstillinger kræver en signatur, som Arke ikke kan lave. Brug dit sædvanlige Git-værktøj til dette.
+  el: Οι ρυθμίσεις του Git ζητούν υπογραφή, την οποία το Arke δεν μπορεί να δημιουργήσει. Χρησιμοποιήστε το συνηθισμένο σας εργαλείο Git.
+  sv: Dina Git-inställningar kräver en signatur, som Arke inte kan skapa. Använd ditt vanliga Git-verktyg till det här.
 git.filtered:
-  en: "“%{name}” goes through another program on its way in or out of Git (Git LFS or the like). Use your usual Git tool for this"
-  zh-TW: "「%{name}」進出 Git 時要經過另一個程式（例如 Git LFS）。請改用你平常的 Git 工具"
-  zh-CN: "“%{name}”进出 Git 时要经过另一个程序（例如 Git LFS）。请改用你平常的 Git 工具"
-  de: "„%{name}“ läuft auf dem Weg in Git oder heraus durch ein anderes Programm (etwa Git LFS). Verwenden Sie dafür Ihr gewohntes Git-Programm"
-  es: "«%{name}» pasa por otro programa al entrar o salir de Git (como Git LFS). Use su herramienta Git habitual para esto"
-  pt-BR: "“%{name}” passa por outro programa ao entrar ou sair do Git (como o Git LFS). Use sua ferramenta Git habitual para isso"
-  ja: "「%{name}」は Git への出し入れの際に別のプログラム（Git LFS など）を通ります。いつもの Git ツールを使ってください"
-  ru: "«%{name}» при записи в Git или чтении из него проходит через другую программу (например, Git LFS). Используйте для этого привычную программу Git"
-  fr: "« %{name} » passe par un autre programme en entrant dans Git ou en en sortant (Git LFS, par exemple). Utilisez votre outil Git habituel pour cela"
-  ko: "“%{name}”은(는) Git에 들어가거나 나올 때 다른 프로그램(Git LFS 등)을 거칩니다. 평소 쓰는 Git 도구를 사용하세요"
+  en: "“%{name}” goes through another program on its way in or out of Git (Git LFS or the like). Use your usual Git tool for this."
+  zh-TW: "「%{name}」進出 Git 時要經過另一個程式（例如 Git LFS）。請改用你平常的 Git 工具。"
+  zh-CN: "“%{name}”进出 Git 时要经过另一个程序（例如 Git LFS）。请改用你平常的 Git 工具。"
+  de: "„%{name}“ läuft auf dem Weg in Git oder heraus durch ein anderes Programm (etwa Git LFS). Verwenden Sie dafür Ihr gewohntes Git-Programm."
+  es: "«%{name}» pasa por otro programa al entrar o salir de Git (como Git LFS). Use su herramienta Git habitual para esto."
+  pt-BR: "“%{name}” passa por outro programa ao entrar ou sair do Git (como o Git LFS). Use sua ferramenta Git habitual para isso."
+  ja: "「%{name}」は Git への出し入れの際に別のプログラム（Git LFS など）を通ります。いつもの Git ツールを使ってください。"
+  ru: "«%{name}» при записи в Git или чтении из него проходит через другую программу (например, Git LFS). Используйте для этого привычную программу Git."
+  fr: "« %{name} » passe par un autre programme en entrant dans Git ou en en sortant (Git LFS, par exemple). Utilisez votre outil Git habituel pour cela."
+  ko: "“%{name}”은(는) Git에 들어가거나 나올 때 다른 프로그램(Git LFS 등)을 거칩니다. 평소 쓰는 Git 도구를 사용하세요."
   th: "“%{name}” ต้องผ่านโปรแกรมอื่นเมื่อเข้าหรือออกจาก Git (เช่น Git LFS) โปรดใช้เครื่องมือ Git ที่คุณใช้ประจำ"
-  vi: "“%{name}” phải qua một chương trình khác khi vào hoặc ra khỏi Git (chẳng hạn Git LFS). Hãy dùng công cụ Git quen thuộc của bạn"
-  it: "“%{name}” passa per un altro programma quando entra o esce da Git (ad esempio Git LFS). Usa il tuo solito strumento Git"
-  pl: "„%{name}” przechodzi przez inny program w drodze do Gita lub z niego (np. Git LFS). Użyj do tego swojego zwykłego programu Git"
-  uk: "«%{name}» під час запису в Git або читання з нього проходить через іншу програму (наприклад, Git LFS). Скористайтеся для цього звичною програмою Git"
-  sk: "„%{name}“ prechádza cestou do Gitu alebo z neho iným programom (napríklad Git LFS). Použite na to svoj obvyklý nástroj Git"
-  cs: "„%{name}“ prochází cestou do Gitu nebo z něj jiným programem (například Git LFS). Použijte k tomu svůj obvyklý nástroj Git"
-  pt-PT: "“%{name}” passa por outro programa ao entrar ou sair do Git (Git LFS ou semelhante). Utilize a sua ferramenta Git habitual para isto"
-  tr: "“%{name}” Git'e girerken veya çıkarken başka bir programdan (Git LFS gibi) geçiyor. Bunun için her zamanki Git aracınızı kullanın"
-  hu: "Ez a fájl a Gitbe be- és kifelé egy másik programon halad át (Git LFS vagy hasonló): „%{name}”. Ehhez használja a megszokott Git-programját"
-  da: "\"%{name}\" går gennem et andet program på vej ind i eller ud af Git (Git LFS eller lignende). Brug dit sædvanlige Git-værktøj til dette"
-  el: Το «%{name}» περνά από άλλο πρόγραμμα καθώς μπαίνει ή βγαίνει από το Git (Git LFS ή παρόμοιο). Χρησιμοποιήστε το συνηθισμένο σας εργαλείο Git
-  sv: "”%{name}” går genom ett annat program på vägen in i eller ut ur Git (Git LFS eller liknande). Använd ditt vanliga Git-verktyg till det här"
+  vi: "“%{name}” phải qua một chương trình khác khi vào hoặc ra khỏi Git (chẳng hạn Git LFS). Hãy dùng công cụ Git quen thuộc của bạn."
+  it: "“%{name}” passa per un altro programma quando entra o esce da Git (ad esempio Git LFS). Usa il tuo solito strumento Git."
+  pl: "„%{name}” przechodzi przez inny program w drodze do Gita lub z niego (np. Git LFS). Użyj do tego swojego zwykłego programu Git."
+  uk: "«%{name}» під час запису в Git або читання з нього проходить через іншу програму (наприклад, Git LFS). Скористайтеся для цього звичною програмою Git."
+  sk: "„%{name}“ prechádza cestou do Gitu alebo z neho iným programom (napríklad Git LFS). Použite na to svoj obvyklý nástroj Git."
+  cs: "„%{name}“ prochází cestou do Gitu nebo z něj jiným programem (například Git LFS). Použijte k tomu svůj obvyklý nástroj Git."
+  pt-PT: "“%{name}” passa por outro programa ao entrar ou sair do Git (Git LFS ou semelhante). Utilize a sua ferramenta Git habitual para isto."
+  tr: "“%{name}” Git'e girerken veya çıkarken başka bir programdan (Git LFS gibi) geçiyor. Bunun için her zamanki Git aracınızı kullanın."
+  hu: "Ez a fájl a Gitbe be- és kifelé egy másik programon halad át (Git LFS vagy hasonló): „%{name}”. Ehhez használja a megszokott Git-programját."
+  da: "\"%{name}\" går gennem et andet program på vej ind i eller ud af Git (Git LFS eller lignende). Brug dit sædvanlige Git-værktøj til dette."
+  el: Το «%{name}» περνά από άλλο πρόγραμμα καθώς μπαίνει ή βγαίνει από το Git (Git LFS ή παρόμοιο). Χρησιμοποιήστε το συνηθισμένο σας εργαλείο Git.
+  sv: "”%{name}” går genom ett annat program på vägen in i eller ut ur Git (Git LFS eller liknande). Använd ditt vanliga Git-verktyg till det här."
 git.sparse:
-  en: "Only part of this project is on this PC (sparse checkout), which Arke can't keep to. Use your usual Git tool for this"
-  zh-TW: "這台電腦上只有專案的一部分（sparse checkout），Arke 無法照這個範圍處理。請改用你平常的 Git 工具"
-  zh-CN: "这台电脑上只有项目的一部分（sparse checkout），Arke 无法按此范围处理。请改用你平常的 Git 工具"
-  de: "Nur ein Teil dieses Projekts liegt auf diesem PC (Sparse Checkout); daran kann Arke sich nicht halten. Verwenden Sie dafür Ihr gewohntes Git-Programm"
-  es: "Solo una parte de este proyecto está en este equipo (sparse checkout) y Arke no puede respetarlo. Use su herramienta Git habitual para esto"
-  pt-BR: "Só parte deste projeto está neste computador (sparse checkout), e o Arke não consegue respeitar isso. Use sua ferramenta Git habitual para isso"
-  ja: "この PC にはプロジェクトの一部だけがあります（sparse checkout）。Arke はその範囲に合わせて処理できません。いつもの Git ツールを使ってください"
-  ru: "На этом компьютере только часть проекта (sparse checkout), и Arke не может это учесть. Используйте для этого привычную программу Git"
-  fr: "Seule une partie de ce projet est sur ce PC (sparse checkout), ce qu'Arke ne peut pas respecter. Utilisez votre outil Git habituel pour cela"
-  ko: "이 PC에는 프로젝트의 일부만 있으며(sparse checkout) Arke는 그 범위에 맞춰 처리할 수 없습니다. 평소 쓰는 Git 도구를 사용하세요"
+  en: "Only part of this project is on this PC (sparse checkout), which Arke can't keep to. Use your usual Git tool for this."
+  zh-TW: "這台電腦上只有專案的一部分（sparse checkout），Arke 無法照這個範圍處理。請改用你平常的 Git 工具。"
+  zh-CN: "这台电脑上只有项目的一部分（sparse checkout），Arke 无法按此范围处理。请改用你平常的 Git 工具。"
+  de: "Nur ein Teil dieses Projekts liegt auf diesem PC (Sparse Checkout); daran kann Arke sich nicht halten. Verwenden Sie dafür Ihr gewohntes Git-Programm."
+  es: "Solo una parte de este proyecto está en este equipo (sparse checkout) y Arke no puede respetarlo. Use su herramienta Git habitual para esto."
+  pt-BR: "Só parte deste projeto está neste computador (sparse checkout), e o Arke não consegue respeitar isso. Use sua ferramenta Git habitual para isso."
+  ja: "この PC にはプロジェクトの一部だけがあります（sparse checkout）。Arke はその範囲に合わせて処理できません。いつもの Git ツールを使ってください。"
+  ru: "На этом компьютере только часть проекта (sparse checkout), и Arke не может это учесть. Используйте для этого привычную программу Git."
+  fr: "Seule une partie de ce projet est sur ce PC (sparse checkout), ce qu'Arke ne peut pas respecter. Utilisez votre outil Git habituel pour cela."
+  ko: "이 PC에는 프로젝트의 일부만 있으며(sparse checkout) Arke는 그 범위에 맞춰 처리할 수 없습니다. 평소 쓰는 Git 도구를 사용하세요."
   th: "พีซีเครื่องนี้มีเพียงบางส่วนของโปรเจกต์ (sparse checkout) ซึ่ง Arke ทำตามขอบเขตนั้นไม่ได้ โปรดใช้เครื่องมือ Git ที่คุณใช้ประจำ"
-  vi: "Máy này chỉ có một phần của dự án (sparse checkout) và Arke không giữ đúng phạm vi đó được. Hãy dùng công cụ Git quen thuộc của bạn"
-  it: "Su questo PC c'è solo una parte del progetto (sparse checkout), che Arke non può rispettare. Usa il tuo solito strumento Git"
-  pl: "Na tym komputerze jest tylko część projektu (sparse checkout), czego Arke nie potrafi zachować. Użyj do tego swojego zwykłego programu Git"
-  uk: "На цьому комп’ютері лише частина проєкту (sparse checkout), і Arke не може цього дотриматися. Скористайтеся для цього звичною програмою Git"
-  sk: "V tomto počítači je len časť projektu (sparse checkout), čo Arke nevie dodržať. Použite na to svoj obvyklý nástroj Git"
-  cs: "V tomto počítači je jen část projektu (sparse checkout), což Arke neumí dodržet. Použijte k tomu svůj obvyklý nástroj Git"
-  pt-PT: Só parte deste projeto está neste PC (sparse checkout), algo que o Arke não consegue respeitar. Utilize a sua ferramenta Git habitual para isto
-  tr: Bu projenin yalnızca bir kısmı bu bilgisayarda (sparse checkout) ve Arke buna uyamıyor. Bunun için her zamanki Git aracınızı kullanın
-  hu: A projektnek csak egy része van ezen a gépen (sparse checkout), amit az Arke nem tud betartani. Ehhez használja a megszokott Git-programját
-  da: Kun en del af dette projekt ligger på denne pc (sparse checkout), og det kan Arke ikke overholde. Brug dit sædvanlige Git-værktøj til dette
-  el: Σε αυτόν τον υπολογιστή υπάρχει μόνο μέρος του έργου (sparse checkout), κάτι που το Arke δεν μπορεί να τηρήσει. Χρησιμοποιήστε το συνηθισμένο σας εργαλείο Git
-  sv: Bara en del av projektet finns på den här datorn (sparse checkout), vilket Arke inte kan ta hänsyn till. Använd ditt vanliga Git-verktyg till det här
+  vi: "Máy này chỉ có một phần của dự án (sparse checkout) và Arke không giữ đúng phạm vi đó được. Hãy dùng công cụ Git quen thuộc của bạn."
+  it: "Su questo PC c'è solo una parte del progetto (sparse checkout), che Arke non può rispettare. Usa il tuo solito strumento Git."
+  pl: "Na tym komputerze jest tylko część projektu (sparse checkout), czego Arke nie potrafi zachować. Użyj do tego swojego zwykłego programu Git."
+  uk: "На цьому комп’ютері лише частина проєкту (sparse checkout), і Arke не може цього дотриматися. Скористайтеся для цього звичною програмою Git."
+  sk: "V tomto počítači je len časť projektu (sparse checkout), čo Arke nevie dodržať. Použite na to svoj obvyklý nástroj Git."
+  cs: "V tomto počítači je jen část projektu (sparse checkout), což Arke neumí dodržet. Použijte k tomu svůj obvyklý nástroj Git."
+  pt-PT: Só parte deste projeto está neste PC (sparse checkout), algo que o Arke não consegue respeitar. Utilize a sua ferramenta Git habitual para isto.
+  tr: Bu projenin yalnızca bir kısmı bu bilgisayarda (sparse checkout) ve Arke buna uyamıyor. Bunun için her zamanki Git aracınızı kullanın.
+  hu: A projektnek csak egy része van ezen a gépen (sparse checkout), amit az Arke nem tud betartani. Ehhez használja a megszokott Git-programját.
+  da: Kun en del af dette projekt ligger på denne pc (sparse checkout), og det kan Arke ikke overholde. Brug dit sædvanlige Git-værktøj til dette.
+  el: Σε αυτόν τον υπολογιστή υπάρχει μόνο μέρος του έργου (sparse checkout), κάτι που το Arke δεν μπορεί να τηρήσει. Χρησιμοποιήστε το συνηθισμένο σας εργαλείο Git.
+  sv: Bara en del av projektet finns på den här datorn (sparse checkout), vilket Arke inte kan ta hänsyn till. Använd ditt vanliga Git-verktyg till det här.
 git.other_way:
-  en: "There are new commits both here and on the server, and your Git settings ask for something other than a merge. Use your usual Git tool for this"
-  zh-TW: "這裡和伺服器上都有新的提交，而你的 Git 設定要求用合併以外的方式。請改用你平常的 Git 工具"
-  zh-CN: "本地和服务器上都有新的提交，而你的 Git 设置要求使用合并以外的方式。请改用你平常的 Git 工具"
-  de: "Hier und auf dem Server gibt es neue Commits, und Ihre Git-Einstellungen verlangen etwas anderes als einen Merge. Verwenden Sie dafür Ihr gewohntes Git-Programm"
-  es: "Hay commits nuevos aquí y en el servidor, y su configuración de Git pide algo distinto de una fusión. Use su herramienta Git habitual para esto"
-  pt-BR: "Há commits novos aqui e no servidor, e suas configurações do Git pedem algo diferente de um merge. Use sua ferramenta Git habitual para isso"
-  ja: "こちらとサーバーの両方に新しいコミットがあり、Git の設定でマージ以外の方法が指定されています。いつもの Git ツールを使ってください"
-  ru: "Новые коммиты есть и здесь, и на сервере, а настройки Git требуют не слияния, а другого способа. Используйте для этого привычную программу Git"
-  fr: "Il y a de nouveaux commits ici et sur le serveur, et vos paramètres Git demandent autre chose qu'une fusion. Utilisez votre outil Git habituel pour cela"
-  ko: "여기와 서버 양쪽에 새 커밋이 있고 Git 설정에서 병합이 아닌 다른 방식을 요구합니다. 평소 쓰는 Git 도구를 사용하세요"
+  en: "There are new commits both here and on the server, and your Git settings ask for something other than a merge. Use your usual Git tool for this."
+  zh-TW: "這裡和伺服器上都有新的提交，而你的 Git 設定要求用合併以外的方式。請改用你平常的 Git 工具。"
+  zh-CN: "本地和服务器上都有新的提交，而你的 Git 设置要求使用合并以外的方式。请改用你平常的 Git 工具。"
+  de: "Hier und auf dem Server gibt es neue Commits, und Ihre Git-Einstellungen verlangen etwas anderes als einen Merge. Verwenden Sie dafür Ihr gewohntes Git-Programm."
+  es: "Hay commits nuevos aquí y en el servidor, y su configuración de Git pide algo distinto de una fusión. Use su herramienta Git habitual para esto."
+  pt-BR: "Há commits novos aqui e no servidor, e suas configurações do Git pedem algo diferente de um merge. Use sua ferramenta Git habitual para isso."
+  ja: "こちらとサーバーの両方に新しいコミットがあり、Git の設定でマージ以外の方法が指定されています。いつもの Git ツールを使ってください。"
+  ru: "Новые коммиты есть и здесь, и на сервере, а настройки Git требуют не слияния, а другого способа. Используйте для этого привычную программу Git."
+  fr: "Il y a de nouveaux commits ici et sur le serveur, et vos paramètres Git demandent autre chose qu'une fusion. Utilisez votre outil Git habituel pour cela."
+  ko: "여기와 서버 양쪽에 새 커밋이 있고 Git 설정에서 병합이 아닌 다른 방식을 요구합니다. 평소 쓰는 Git 도구를 사용하세요."
   th: "มีคอมมิตใหม่ทั้งที่นี่และบนเซิร์ฟเวอร์ และการตั้งค่า Git ของคุณกำหนดให้ใช้วิธีอื่นที่ไม่ใช่การผสาน โปรดใช้เครื่องมือ Git ที่คุณใช้ประจำ"
-  vi: "Có commit mới cả ở đây và trên máy chủ, còn cài đặt Git của bạn yêu cầu cách khác thay vì hợp nhất. Hãy dùng công cụ Git quen thuộc của bạn"
-  it: "Ci sono nuovi commit sia qui sia sul server e le tue impostazioni Git richiedono qualcosa di diverso da un merge. Usa il tuo solito strumento Git"
-  pl: "Nowe commity są i tutaj, i na serwerze, a ustawienia Git wymagają czegoś innego niż scalenie. Użyj do tego swojego zwykłego programu Git"
-  uk: "Нові коміти є і тут, і на сервері, а налаштування Git вимагають не злиття, а іншого способу. Скористайтеся для цього звичною програмою Git"
-  sk: "Nové commity sú tu aj na serveri a vaše nastavenia Gitu vyžadujú niečo iné ako zlúčenie. Použite na to svoj obvyklý nástroj Git"
-  cs: "Nové commity jsou zde i na serveru a vaše nastavení Gitu vyžaduje něco jiného než sloučení. Použijte k tomu svůj obvyklý nástroj Git"
-  pt-PT: Há commits novos tanto aqui como no servidor e as suas definições do Git pedem algo diferente de um merge. Utilize a sua ferramenta Git habitual para isto
-  tr: "Hem burada hem sunucuda yeni commit'ler var ve Git ayarlarınız merge dışında bir şey istiyor. Bunun için her zamanki Git aracınızı kullanın"
-  hu: Itt és a kiszolgálón is vannak új commitok, és a Git-beállításai nem merge-et kérnek. Ehhez használja a megszokott Git-programját
-  da: Der er nye commits både her og på serveren, og dine Git-indstillinger beder om noget andet end en merge. Brug dit sædvanlige Git-værktøj til dette
-  el: Υπάρχουν νέα commit και εδώ και στον διακομιστή, και οι ρυθμίσεις του Git ζητούν κάτι διαφορετικό από merge. Χρησιμοποιήστε το συνηθισμένο σας εργαλείο Git
-  sv: Det finns nya commits både här och på servern, och dina Git-inställningar begär något annat än en merge. Använd ditt vanliga Git-verktyg till det här
+  vi: "Có commit mới cả ở đây và trên máy chủ, còn cài đặt Git của bạn yêu cầu cách khác thay vì hợp nhất. Hãy dùng công cụ Git quen thuộc của bạn."
+  it: "Ci sono nuovi commit sia qui sia sul server e le tue impostazioni Git richiedono qualcosa di diverso da un merge. Usa il tuo solito strumento Git."
+  pl: "Nowe commity są i tutaj, i na serwerze, a ustawienia Git wymagają czegoś innego niż scalenie. Użyj do tego swojego zwykłego programu Git."
+  uk: "Нові коміти є і тут, і на сервері, а налаштування Git вимагають не злиття, а іншого способу. Скористайтеся для цього звичною програмою Git."
+  sk: "Nové commity sú tu aj na serveri a vaše nastavenia Gitu vyžadujú niečo iné ako zlúčenie. Použite na to svoj obvyklý nástroj Git."
+  cs: "Nové commity jsou zde i na serveru a vaše nastavení Gitu vyžaduje něco jiného než sloučení. Použijte k tomu svůj obvyklý nástroj Git."
+  pt-PT: Há commits novos tanto aqui como no servidor e as suas definições do Git pedem algo diferente de um merge. Utilize a sua ferramenta Git habitual para isto.
+  tr: "Hem burada hem sunucuda yeni commit'ler var ve Git ayarlarınız merge dışında bir şey istiyor. Bunun için her zamanki Git aracınızı kullanın."
+  hu: Itt és a kiszolgálón is vannak új commitok, és a Git-beállításai nem merge-et kérnek. Ehhez használja a megszokott Git-programját.
+  da: Der er nye commits både her og på serveren, og dine Git-indstillinger beder om noget andet end en merge. Brug dit sædvanlige Git-værktøj til dette.
+  el: Υπάρχουν νέα commit και εδώ και στον διακομιστή, και οι ρυθμίσεις του Git ζητούν κάτι διαφορετικό από merge. Χρησιμοποιήστε το συνηθισμένο σας εργαλείο Git.
+  sv: Det finns nya commits både här och på servern, och dina Git-inställningar begär något annat än en merge. Använd ditt vanliga Git-verktyg till det här.
 git.conflicts:
-  en: "You and the server changed the same places in these files. Nothing was changed; merge them with your usual Git tool:\n%{names}"
-  zh-TW: "你和伺服器改到了這些檔案的同一個地方。什麼都沒有變動，請用你平常的 Git 工具合併：\n%{names}"
-  zh-CN: "你和服务器改到了这些文件的同一处。没有做任何改动，请用你平常的 Git 工具合并：\n%{names}"
-  de: "In diesen Dateien wurden hier und auf dem Server dieselben Stellen geändert. Es wurde nichts verändert; führen Sie sie mit Ihrem gewohnten Git-Programm zusammen:\n%{names}"
-  es: "Usted y el servidor cambiaron las mismas partes de estos archivos. No se ha modificado nada; combínelos con su herramienta Git habitual:\n%{names}"
-  pt-BR: "Você e o servidor alteraram os mesmos trechos destes arquivos. Nada foi alterado; mescle-os com sua ferramenta Git habitual:\n%{names}"
-  ja: "これらのファイルの同じ箇所が、こちらとサーバーの両方で変更されています。何も変更していません。いつもの Git ツールでマージしてください:\n%{names}"
-  ru: "В этих файлах одни и те же места изменены и здесь, и на сервере. Ничего не изменено; объедините их в привычной программе Git:\n%{names}"
-  fr: "Vous et le serveur avez modifié les mêmes endroits de ces fichiers. Rien n'a été changé ; fusionnez-les avec votre outil Git habituel :\n%{names}"
-  ko: "이 파일들의 같은 부분이 여기와 서버에서 모두 변경되었습니다. 아무것도 바꾸지 않았으니 평소 쓰는 Git 도구로 병합하세요:\n%{names}"
-  th: "คุณและเซิร์ฟเวอร์แก้ไขตำแหน่งเดียวกันในไฟล์เหล่านี้ ยังไม่มีอะไรถูกเปลี่ยน โปรดผสานด้วยเครื่องมือ Git ที่คุณใช้ประจำ:\n%{names}"
-  vi: "Bạn và máy chủ đã sửa cùng một chỗ trong các tệp này. Chưa có gì bị thay đổi; hãy hợp nhất bằng công cụ Git quen thuộc của bạn:\n%{names}"
-  it: "Tu e il server avete modificato gli stessi punti di questi file. Non è stato cambiato nulla; uniscili con il tuo solito strumento Git:\n%{names}"
-  pl: "W tych plikach te same miejsca zmieniono tutaj i na serwerze. Nic nie zostało zmienione; scal je w swoim zwykłym programie Git:\n%{names}"
-  uk: "У цих файлах ті самі місця змінено і тут, і на сервері. Нічого не змінено; об’єднайте їх у звичній програмі Git:\n%{names}"
-  sk: "V týchto súboroch ste vy aj server zmenili tie isté miesta. Nič sa nezmenilo; zlúčte ich svojím obvyklým nástrojom Git:\n%{names}"
-  cs: "V těchto souborech jste vy i server změnili stejná místa. Nic se nezměnilo; slučte je svým obvyklým nástrojem Git:\n%{names}"
-  pt-PT: "Alterou, tal como o servidor, os mesmos pontos destes ficheiros. Nada foi alterado; faça o merge com a sua ferramenta Git habitual:\n%{names}"
-  tr: "Siz ve sunucu bu dosyalarda aynı yerleri değiştirmişsiniz. Hiçbir şey değiştirilmedi; her zamanki Git aracınızla merge edin:\n%{names}"
-  hu: "Ön és a kiszolgáló ugyanazokat a helyeket módosította ezekben a fájlokban. Semmi sem változott; egyesítse őket a megszokott Git-programjával:\n%{names}"
-  da: "Du og serveren har ændret de samme steder i disse filer. Intet er ændret. Flet dem med dit sædvanlige Git-værktøj:\n%{names}"
-  el: "Εσείς και ο διακομιστής αλλάξατε τα ίδια σημεία σε αυτά τα αρχεία. Δεν άλλαξε τίποτα. Συγχωνεύστε τα με το συνηθισμένο σας εργαλείο Git:\n%{names}"
-  sv: "Du och servern har ändrat samma ställen i de här filerna. Inget har ändrats; slå ihop dem med ditt vanliga Git-verktyg:\n%{names}"
+  en: "You and the server changed the same places in these files. Nothing was changed; merge them with your usual Git tool.\n%{names}"
+  zh-TW: "這些檔案你和伺服器都改了同一段。沒有動到任何東西，請用你平常的 Git 工具合併。\n%{names}"
+  zh-CN: "这些文件你和服务器都改了同一段。没有动到任何东西，请用你平常的 Git 工具合并。\n%{names}"
+  de: "In diesen Dateien wurden hier und auf dem Server dieselben Stellen geändert. Es wurde nichts verändert; führen Sie sie mit Ihrem gewohnten Git-Programm zusammen.\n%{names}"
+  es: "Usted y el servidor cambiaron las mismas partes de estos archivos. No se ha modificado nada; combínelos con su herramienta Git habitual.\n%{names}"
+  pt-BR: "Você e o servidor alteraram os mesmos trechos destes arquivos. Nada foi alterado; mescle-os com sua ferramenta Git habitual.\n%{names}"
+  ja: "これらのファイルの同じ箇所が、こちらとサーバーの両方で変更されています。何も変更していません。いつもの Git ツールでマージしてください。\n%{names}"
+  ru: "В этих файлах одни и те же места изменены и здесь, и на сервере. Ничего не изменено; объедините их в привычной программе Git.\n%{names}"
+  fr: "Vous et le serveur avez modifié les mêmes endroits de ces fichiers. Rien n'a été changé ; fusionnez-les avec votre outil Git habituel.\n%{names}"
+  ko: "이 파일들의 같은 부분이 여기와 서버에서 모두 변경되었습니다. 아무것도 바꾸지 않았으니 평소 쓰는 Git 도구로 병합하세요.\n%{names}"
+  th: "คุณและเซิร์ฟเวอร์แก้ไขตำแหน่งเดียวกันในไฟล์เหล่านี้ ยังไม่มีอะไรถูกเปลี่ยน โปรดผสานด้วยเครื่องมือ Git ที่คุณใช้ประจำ\n%{names}"
+  vi: "Bạn và máy chủ đã sửa cùng một chỗ trong các tệp này. Chưa có gì bị thay đổi; hãy hợp nhất bằng công cụ Git quen thuộc của bạn.\n%{names}"
+  it: "Tu e il server avete modificato gli stessi punti di questi file. Non è stato cambiato nulla; uniscili con il tuo solito strumento Git.\n%{names}"
+  pl: "W tych plikach te same miejsca zmieniono tutaj i na serwerze. Nic nie zostało zmienione; scal je w swoim zwykłym programie Git.\n%{names}"
+  uk: "У цих файлах ті самі місця змінено і тут, і на сервері. Нічого не змінено; об’єднайте їх у звичній програмі Git.\n%{names}"
+  sk: "V týchto súboroch ste vy aj server zmenili tie isté miesta. Nič sa nezmenilo; zlúčte ich svojím obvyklým nástrojom Git.\n%{names}"
+  cs: "V těchto souborech jste vy i server změnili stejná místa. Nic se nezměnilo; slučte je svým obvyklým nástrojem Git.\n%{names}"
+  pt-PT: "Alterou, tal como o servidor, os mesmos pontos destes ficheiros. Nada foi alterado; faça o merge com a sua ferramenta Git habitual.\n%{names}"
+  tr: "Siz ve sunucu bu dosyalarda aynı yerleri değiştirmişsiniz. Hiçbir şey değiştirilmedi; her zamanki Git aracınızla merge edin.\n%{names}"
+  hu: "Ön és a kiszolgáló ugyanazokat a helyeket módosította ezekben a fájlokban. Semmi sem változott; egyesítse őket a megszokott Git-programjával.\n%{names}"
+  da: "Du og serveren har ændret de samme steder i disse filer. Intet er ændret. Flet dem med dit sædvanlige Git-værktøj.\n%{names}"
+  el: "Εσείς και ο διακομιστής αλλάξατε τα ίδια σημεία σε αυτά τα αρχεία. Δεν άλλαξε τίποτα. Συγχωνεύστε τα με το συνηθισμένο σας εργαλείο Git.\n%{names}"
+  sv: "Du och servern har ändrat samma ställen i de här filerna. Inget har ändrats; slå ihop dem med ditt vanliga Git-verktyg.\n%{names}"
 git.in_the_way:
-  en: "These files have changes that aren't in a commit yet and would be lost. Commit them or set them aside first:\n%{names}"
-  zh-TW: "這些檔案有還沒提交的變更，繼續會蓋掉它們。請先提交或暫存這些變更：\n%{names}"
-  zh-CN: "这些文件有尚未提交的更改，继续会覆盖它们。请先提交或储藏这些更改：\n%{names}"
-  de: "Diese Dateien haben Änderungen, die noch in keinem Commit sind und verloren gingen. Committen Sie sie oder legen Sie sie zuerst beiseite:\n%{names}"
-  es: "Estos archivos tienen cambios que aún no están en un commit y se perderían. Confírmelos o apártelos primero:\n%{names}"
-  pt-BR: "Estes arquivos têm alterações que ainda não estão em um commit e seriam perdidas. Faça o commit ou guarde-as antes:\n%{names}"
-  ja: "これらのファイルにはまだコミットしていない変更があり、このままでは失われます。先にコミットするか退避してください:\n%{names}"
-  ru: "В этих файлах есть изменения, которых ещё нет в коммите, и они были бы потеряны. Сначала закоммитьте их или отложите:\n%{names}"
-  fr: "Ces fichiers ont des modifications qui ne sont pas encore dans un commit et seraient perdues. Validez-les ou mettez-les de côté d'abord :\n%{names}"
-  ko: "이 파일들에는 아직 커밋하지 않은 변경 내용이 있어 계속하면 사라집니다. 먼저 커밋하거나 따로 보관하세요:\n%{names}"
-  th: "ไฟล์เหล่านี้มีการเปลี่ยนแปลงที่ยังไม่ได้คอมมิตและจะหายไป โปรดคอมมิตหรือพักไว้ก่อน:\n%{names}"
-  vi: "Các tệp này có thay đổi chưa được commit và sẽ bị mất. Hãy commit hoặc cất chúng đi trước:\n%{names}"
-  it: "Questi file hanno modifiche non ancora in un commit che andrebbero perse. Esegui prima il commit o mettile da parte:\n%{names}"
-  pl: "Te pliki mają zmiany, których nie ma jeszcze w żadnym commicie i które przepadłyby. Najpierw je zacommituj lub odłóż:\n%{names}"
-  uk: "У цих файлах є зміни, яких ще немає в коміті, і їх було б утрачено. Спочатку закомітьте їх або відкладіть:\n%{names}"
-  sk: "Tieto súbory majú zmeny, ktoré ešte nie sú v commite a stratili by sa. Najprv ich commitnite alebo odložte:\n%{names}"
-  cs: "Tyto soubory mají změny, které ještě nejsou v commitu a ztratily by se. Nejdřív je commitněte nebo odložte:\n%{names}"
-  pt-PT: "Estes ficheiros têm alterações que ainda não estão num commit e seriam perdidas. Faça commit ou ponha-as de parte primeiro:\n%{names}"
-  tr: "Bu dosyalarda henüz commit edilmemiş ve kaybolacak değişiklikler var. Önce onları commit edin veya bir kenara alın:\n%{names}"
-  hu: "Ezekben a fájlokban még nem commitolt módosítások vannak, amelyek elvesznének. Előbb commitolja vagy tegye félre őket:\n%{names}"
-  da: "Disse filer har ændringer, der ikke er i en commit endnu, og som ville gå tabt. Commit dem, eller læg dem til side først:\n%{names}"
-  el: "Αυτά τα αρχεία έχουν αλλαγές που δεν είναι ακόμη σε commit και θα χάνονταν. Κάντε πρώτα commit ή βάλτε τις στην άκρη:\n%{names}"
-  sv: "De här filerna har ändringar som inte är committade än och skulle gå förlorade. Committa dem eller lägg undan dem först:\n%{names}"
+  en: "These files have changes that aren't in a commit yet and would be lost. Commit them or set them aside first.\n%{names}"
+  zh-TW: "這些檔案有還沒提交的變更，繼續會蓋掉它們。請先提交或暫存這些變更。\n%{names}"
+  zh-CN: "这些文件有尚未提交的更改，继续会覆盖它们。请先提交或储藏这些更改。\n%{names}"
+  de: "Diese Dateien haben Änderungen, die noch in keinem Commit sind und verloren gingen. Committen Sie sie oder legen Sie sie zuerst beiseite.\n%{names}"
+  es: "Estos archivos tienen cambios que aún no están en un commit y se perderían. Confírmelos o apártelos primero.\n%{names}"
+  pt-BR: "Estes arquivos têm alterações que ainda não estão em um commit e seriam perdidas. Faça o commit ou guarde-as antes.\n%{names}"
+  ja: "これらのファイルにはまだコミットしていない変更があり、このままでは失われます。先にコミットするか退避してください。\n%{names}"
+  ru: "В этих файлах есть изменения, которых ещё нет в коммите, и они были бы потеряны. Сначала закоммитьте их или отложите.\n%{names}"
+  fr: "Ces fichiers ont des modifications qui ne sont pas encore dans un commit et seraient perdues. Validez-les ou mettez-les de côté d'abord.\n%{names}"
+  ko: "이 파일들에는 아직 커밋하지 않은 변경 내용이 있어 계속하면 사라집니다. 먼저 커밋하거나 따로 보관하세요.\n%{names}"
+  th: "ไฟล์เหล่านี้มีการเปลี่ยนแปลงที่ยังไม่ได้คอมมิตและจะหายไป โปรดคอมมิตหรือพักไว้ก่อน\n%{names}"
+  vi: "Các tệp này có thay đổi chưa được commit và sẽ bị mất. Hãy commit hoặc cất chúng đi trước.\n%{names}"
+  it: "Questi file hanno modifiche non ancora in un commit che andrebbero perse. Esegui prima il commit o mettile da parte.\n%{names}"
+  pl: "Te pliki mają zmiany, których nie ma jeszcze w żadnym commicie i które przepadłyby. Najpierw je zacommituj lub odłóż.\n%{names}"
+  uk: "У цих файлах є зміни, яких ще немає в коміті, і їх було б утрачено. Спочатку закомітьте їх або відкладіть.\n%{names}"
+  sk: "Tieto súbory majú zmeny, ktoré ešte nie sú v commite a stratili by sa. Najprv ich commitnite alebo odložte.\n%{names}"
+  cs: "Tyto soubory mají změny, které ještě nejsou v commitu a ztratily by se. Nejdřív je commitněte nebo odložte.\n%{names}"
+  pt-PT: "Estes ficheiros têm alterações que ainda não estão num commit e seriam perdidas. Faça commit ou ponha-as de parte primeiro.\n%{names}"
+  tr: "Bu dosyalarda henüz commit edilmemiş ve kaybolacak değişiklikler var. Önce onları commit edin veya bir kenara alın.\n%{names}"
+  hu: "Ezekben a fájlokban még nem commitolt módosítások vannak, amelyek elvesznének. Előbb commitolja vagy tegye félre őket.\n%{names}"
+  da: "Disse filer har ændringer, der ikke er i en commit endnu, og som ville gå tabt. Commit dem, eller læg dem til side først.\n%{names}"
+  el: "Αυτά τα αρχεία έχουν αλλαγές που δεν είναι ακόμη σε commit και θα χάνονταν. Κάντε πρώτα commit ή βάλτε τις στην άκρη.\n%{names}"
+  sv: "De här filerna har ändringar som inte är committade än och skulle gå förlorade. Committa dem eller lägg undan dem först.\n%{names}"
 git.unfinished:
-  en: "A merge, rebase or the like isn't finished in this project. Finish it with the Git tool you began it with"
-  zh-TW: "這個專案有還沒完成的合併、重訂基底或類似的操作。請先用原本的 Git 工具把它完成"
-  zh-CN: "此项目有尚未完成的合并、变基或类似操作。请先用原来的 Git 工具完成它"
-  de: "In diesem Projekt ist ein Merge, Rebase oder Ähnliches nicht abgeschlossen. Schließen Sie es mit dem Git-Programm ab, mit dem Sie es begonnen haben"
-  es: "En este proyecto hay una fusión, un rebase o algo similar sin terminar. Termínelo con la herramienta Git con la que lo empezó"
-  pt-BR: "Há um merge, rebase ou algo parecido não concluído neste projeto. Conclua-o com a ferramenta Git com que você o começou"
-  ja: "このプロジェクトには完了していないマージやリベースなどがあります。開始した Git ツールで完了してください"
-  ru: "В этом проекте не завершено слияние, перебазирование или подобное действие. Завершите его в той программе Git, где начали"
-  fr: "Une fusion, un rebase ou une opération similaire n'est pas terminé dans ce projet. Terminez-le avec l'outil Git utilisé au départ"
-  ko: "이 프로젝트에 끝나지 않은 병합, 리베이스 등의 작업이 있습니다. 시작한 Git 도구로 먼저 끝내세요"
+  en: "A merge, rebase or the like isn't finished in this project. Finish it with the Git tool you began it with."
+  zh-TW: "這個專案有還沒完成的合併、重訂基底或類似的操作。請先用原本的 Git 工具把它完成。"
+  zh-CN: "此项目有尚未完成的合并、变基或类似操作。请先用原来的 Git 工具完成它。"
+  de: "In diesem Projekt ist ein Merge, Rebase oder Ähnliches nicht abgeschlossen. Schließen Sie es mit dem Git-Programm ab, mit dem Sie es begonnen haben."
+  es: "En este proyecto hay una fusión, un rebase o algo similar sin terminar. Termínelo con la herramienta Git con la que lo empezó."
+  pt-BR: "Há um merge, rebase ou algo parecido não concluído neste projeto. Conclua-o com a ferramenta Git com que você o começou."
+  ja: "このプロジェクトには完了していないマージやリベースなどがあります。開始した Git ツールで完了してください。"
+  ru: "В этом проекте не завершено слияние, перебазирование или подобное действие. Завершите его в той программе Git, где начали."
+  fr: "Une fusion, un rebase ou une opération similaire n'est pas terminé dans ce projet. Terminez-le avec l'outil Git utilisé au départ."
+  ko: "이 프로젝트에 끝나지 않은 병합, 리베이스 등의 작업이 있습니다. 시작한 Git 도구로 먼저 끝내세요."
   th: "โปรเจกต์นี้มีการผสาน รีเบส หรือการทำงานคล้ายกันที่ยังไม่เสร็จ โปรดทำให้เสร็จด้วยเครื่องมือ Git ที่คุณเริ่มไว้"
-  vi: "Dự án này có thao tác hợp nhất, rebase hoặc tương tự chưa xong. Hãy hoàn tất bằng công cụ Git mà bạn đã bắt đầu"
-  it: "In questo progetto c'è un merge, un rebase o simile non concluso. Concludilo con lo strumento Git con cui l'hai iniziato"
-  pl: "W tym projekcie nie dokończono scalania, rebase'u lub podobnej operacji. Dokończ ją w programie Git, w którym została rozpoczęta"
-  uk: "У цьому проєкті не завершено злиття, перебазування чи подібну дію. Завершіть її в тій програмі Git, де почали"
-  sk: "V tomto projekte nie je dokončené zlúčenie, rebase alebo podobná operácia. Dokončite ju nástrojom Git, v ktorom ste ju začali"
-  cs: "V tomto projektu není dokončené sloučení, rebase nebo podobná operace. Dokončete ji nástrojem Git, ve kterém jste ji začali"
-  pt-PT: Há um merge, rebase ou algo semelhante por concluir neste projeto. Conclua-o com a ferramenta Git com que o começou
-  tr: Bu projede merge, rebase veya benzeri bir işlem yarım kalmış. Onu başlattığınız Git aracıyla tamamlayın
-  hu: Ebben a projektben egy merge, rebase vagy hasonló nincs befejezve. Fejezze be azzal a Git-programmal, amellyel elkezdte
-  da: En merge, rebase eller lignende er ikke afsluttet i dette projekt. Afslut den med det Git-værktøj, du startede den med
-  el: Σε αυτό το έργο δεν έχει ολοκληρωθεί ένα merge, rebase ή κάτι παρόμοιο. Ολοκληρώστε το με το εργαλείο Git με το οποίο το ξεκινήσατε
-  sv: En merge, rebase eller liknande är inte avslutad i projektet. Avsluta den med det Git-verktyg du startade den med
+  vi: "Dự án này có thao tác hợp nhất, rebase hoặc tương tự chưa xong. Hãy hoàn tất bằng công cụ Git mà bạn đã bắt đầu."
+  it: "In questo progetto c'è un merge, un rebase o simile non concluso. Concludilo con lo strumento Git con cui l'hai iniziato."
+  pl: "W tym projekcie nie dokończono scalania, rebase'u lub podobnej operacji. Dokończ ją w programie Git, w którym została rozpoczęta."
+  uk: "У цьому проєкті не завершено злиття, перебазування чи подібну дію. Завершіть її в тій програмі Git, де почали."
+  sk: "V tomto projekte nie je dokončené zlúčenie, rebase alebo podobná operácia. Dokončite ju nástrojom Git, v ktorom ste ju začali."
+  cs: "V tomto projektu není dokončené sloučení, rebase nebo podobná operace. Dokončete ji nástrojem Git, ve kterém jste ji začali."
+  pt-PT: Há um merge, rebase ou algo semelhante por concluir neste projeto. Conclua-o com a ferramenta Git com que o começou.
+  tr: Bu projede merge, rebase veya benzeri bir işlem yarım kalmış. Onu başlattığınız Git aracıyla tamamlayın.
+  hu: Ebben a projektben egy merge, rebase vagy hasonló nincs befejezve. Fejezze be azzal a Git-programmal, amellyel elkezdte.
+  da: En merge, rebase eller lignende er ikke afsluttet i dette projekt. Afslut den med det Git-værktøj, du startede den med.
+  el: Σε αυτό το έργο δεν έχει ολοκληρωθεί ένα merge, rebase ή κάτι παρόμοιο. Ολοκληρώστε το με το εργαλείο Git με το οποίο το ξεκινήσατε.
+  sv: En merge, rebase eller liknande är inte avslutad i projektet. Avsluta den med det Git-verktyg du startade den med.
 git.detached:
-  en: "This project isn't on a branch. Switch to a branch first"
-  zh-TW: "這個專案目前不在任何分支上。請先切換到一個分支"
-  zh-CN: "此项目当前不在任何分支上。请先切换到一个分支"
-  de: "Dieses Projekt ist auf keinem Branch. Wechseln Sie zuerst zu einem Branch"
-  es: "Este proyecto no está en ninguna rama. Cambie primero a una rama"
-  pt-BR: "Este projeto não está em nenhum branch. Mude para um branch primeiro"
-  ja: "このプロジェクトは現在どのブランチにもありません。先にブランチに切り替えてください"
-  ru: "Проект сейчас не находится ни на одной ветке. Сначала перейдите на ветку"
-  fr: "Ce projet n'est sur aucune branche. Passez d'abord sur une branche"
-  ko: "이 프로젝트는 현재 어떤 브랜치에도 있지 않습니다. 먼저 브랜치로 전환하세요"
+  en: "This project isn't on a branch. Switch to a branch first."
+  zh-TW: "這個專案目前不在任何分支上。請先切換到一個分支。"
+  zh-CN: "此项目当前不在任何分支上。请先切换到一个分支。"
+  de: "Dieses Projekt ist auf keinem Branch. Wechseln Sie zuerst zu einem Branch."
+  es: "Este proyecto no está en ninguna rama. Cambie primero a una rama."
+  pt-BR: "Este projeto não está em nenhum branch. Mude para um branch primeiro."
+  ja: "このプロジェクトは現在どのブランチにもありません。先にブランチに切り替えてください。"
+  ru: "Проект сейчас не находится ни на одной ветке. Сначала перейдите на ветку."
+  fr: "Ce projet n'est sur aucune branche. Passez d'abord sur une branche."
+  ko: "이 프로젝트는 현재 어떤 브랜치에도 있지 않습니다. 먼저 브랜치로 전환하세요."
   th: "โปรเจกต์นี้ไม่ได้อยู่บนสาขาใด โปรดสลับไปยังสาขาก่อน"
-  vi: "Dự án này không ở trên nhánh nào. Hãy chuyển sang một nhánh trước"
-  it: "Questo progetto non è su alcun ramo. Passa prima a un ramo"
-  pl: "Ten projekt nie jest na żadnej gałęzi. Najpierw przełącz się na gałąź"
-  uk: "Проєкт зараз не на гілці. Спочатку перейдіть на гілку"
-  sk: "Tento projekt nie je na žiadnej vetve. Najprv prepnite na vetvu"
-  cs: "Tento projekt není na žádné větvi. Nejdřív přepněte na větev"
-  pt-PT: Este projeto não está num branch. Mude primeiro para um branch
-  tr: "Bu proje bir branch üzerinde değil. Önce bir branch'e geçin"
-  hu: Ez a projekt nincs branchen. Előbb váltson egy branchre
-  da: Dette projekt er ikke på en branch. Skift først til en branch
-  el: Αυτό το έργο δεν βρίσκεται σε κλάδο. Μεταβείτε πρώτα σε κλάδο
-  sv: Projektet är inte på någon branch. Byt till en branch först
+  vi: "Dự án này không ở trên nhánh nào. Hãy chuyển sang một nhánh trước."
+  it: "Questo progetto non è su alcun ramo. Passa prima a un ramo."
+  pl: "Ten projekt nie jest na żadnej gałęzi. Najpierw przełącz się na gałąź."
+  uk: "Проєкт зараз не на гілці. Спочатку перейдіть на гілку."
+  sk: "Tento projekt nie je na žiadnej vetve. Najprv prepnite na vetvu."
+  cs: "Tento projekt není na žádné větvi. Nejdřív přepněte na větev."
+  pt-PT: Este projeto não está num branch. Mude primeiro para um branch.
+  tr: "Bu proje bir branch üzerinde değil. Önce bir branch'e geçin."
+  hu: Ez a projekt nincs branchen. Előbb váltson egy branchre.
+  da: Dette projekt er ikke på en branch. Skift først til en branch.
+  el: Αυτό το έργο δεν βρίσκεται σε κλάδο. Μεταβείτε πρώτα σε κλάδο.
+  sv: Projektet är inte på någon branch. Byt till en branch först.
 git.no_server:
   en: "It isn't set which server this branch belongs to"
   zh-TW: "這個分支還沒有設定對應的伺服器"
@@ -240,53 +240,53 @@ git.no_server:
   el: Δεν έχει οριστεί σε ποιον διακομιστή ανήκει αυτός ο κλάδος
   sv: Det har inte angetts vilken server den här branchen hör till
 git.other_name:
-  en: "“%{mine}” is called “%{theirs}” on the server. Use your usual Git tool to say where it goes"
-  zh-TW: "「%{mine}」在伺服器上叫做「%{theirs}」。請用你平常的 Git 工具指定要推送到哪裡"
-  zh-CN: "“%{mine}”在服务器上叫做“%{theirs}”。请用你平常的 Git 工具指定要推送到哪里"
-  de: "„%{mine}“ heißt auf dem Server „%{theirs}“. Legen Sie mit Ihrem gewohnten Git-Programm fest, wohin er soll"
-  es: "«%{mine}» se llama «%{theirs}» en el servidor. Use su herramienta Git habitual para indicar adónde va"
-  pt-BR: "“%{mine}” se chama “%{theirs}” no servidor. Use sua ferramenta Git habitual para dizer para onde ele vai"
-  ja: "「%{mine}」はサーバー上では「%{theirs}」という名前です。送り先はいつもの Git ツールで指定してください"
-  ru: "«%{mine}» на сервере называется «%{theirs}». Укажите в привычной программе Git, куда её отправить"
-  fr: "« %{mine} » s'appelle « %{theirs} » sur le serveur. Utilisez votre outil Git habituel pour indiquer où l'envoyer"
-  ko: "“%{mine}”은(는) 서버에서 “%{theirs}”(이)라는 이름입니다. 평소 쓰는 Git 도구에서 보낼 곳을 지정하세요"
+  en: "“%{mine}” is called “%{theirs}” on the server. Use your usual Git tool to say where it goes."
+  zh-TW: "「%{mine}」在伺服器上叫做「%{theirs}」。請用你平常的 Git 工具指定要推送到哪裡。"
+  zh-CN: "“%{mine}”在服务器上叫做“%{theirs}”。请用你平常的 Git 工具指定要推送到哪里。"
+  de: "„%{mine}“ heißt auf dem Server „%{theirs}“. Legen Sie mit Ihrem gewohnten Git-Programm fest, wohin er soll."
+  es: "«%{mine}» se llama «%{theirs}» en el servidor. Use su herramienta Git habitual para indicar adónde va."
+  pt-BR: "“%{mine}” se chama “%{theirs}” no servidor. Use sua ferramenta Git habitual para dizer para onde ele vai."
+  ja: "「%{mine}」はサーバー上では「%{theirs}」という名前です。送り先はいつもの Git ツールで指定してください。"
+  ru: "«%{mine}» на сервере называется «%{theirs}». Укажите в привычной программе Git, куда её отправить."
+  fr: "« %{mine} » s'appelle « %{theirs} » sur le serveur. Utilisez votre outil Git habituel pour indiquer où l'envoyer."
+  ko: "“%{mine}”은(는) 서버에서 “%{theirs}”(이)라는 이름입니다. 평소 쓰는 Git 도구에서 보낼 곳을 지정하세요."
   th: "“%{mine}” ใช้ชื่อ “%{theirs}” บนเซิร์ฟเวอร์ โปรดใช้เครื่องมือ Git ที่คุณใช้ประจำเพื่อระบุปลายทาง"
-  vi: "“%{mine}” có tên “%{theirs}” trên máy chủ. Hãy dùng công cụ Git quen thuộc của bạn để chỉ định nơi gửi"
-  it: "“%{mine}” si chiama “%{theirs}” sul server. Usa il tuo solito strumento Git per indicare dove inviarlo"
-  pl: "„%{mine}” na serwerze nazywa się „%{theirs}”. Wskaż w swoim zwykłym programie Git, dokąd ma trafić"
-  uk: "«%{mine}» на сервері називається «%{theirs}». Вкажіть у звичній програмі Git, куди її надіслати"
-  sk: "„%{mine}“ sa na serveri volá „%{theirs}“. Určte svojím obvyklým nástrojom Git, kam sa má odoslať"
-  cs: "„%{mine}“ se na serveru jmenuje „%{theirs}“. Určete svým obvyklým nástrojem Git, kam se má odeslat"
-  pt-PT: "“%{mine}” tem o nome “%{theirs}” no servidor. Utilize a sua ferramenta Git habitual para indicar o destino"
-  tr: "“%{mine}” sunucuda “%{theirs}” adını taşıyor. Nereye gideceğini her zamanki Git aracınızla belirtin"
-  hu: "Ennek a branchnek: „%{mine}”, a neve a kiszolgálón: „%{theirs}”. A megszokott Git-programjával adja meg, hova kerüljön"
-  da: "\"%{mine}\" hedder \"%{theirs}\" på serveren. Angiv med dit sædvanlige Git-værktøj, hvor den skal hen"
-  el: Το «%{mine}» ονομάζεται «%{theirs}» στον διακομιστή. Χρησιμοποιήστε το συνηθισμένο σας εργαλείο Git για να ορίσετε πού πηγαίνει
-  sv: "”%{mine}” heter ”%{theirs}” på servern. Använd ditt vanliga Git-verktyg för att ange vart den ska"
+  vi: "“%{mine}” có tên “%{theirs}” trên máy chủ. Hãy dùng công cụ Git quen thuộc của bạn để chỉ định nơi gửi."
+  it: "“%{mine}” si chiama “%{theirs}” sul server. Usa il tuo solito strumento Git per indicare dove inviarlo."
+  pl: "„%{mine}” na serwerze nazywa się „%{theirs}”. Wskaż w swoim zwykłym programie Git, dokąd ma trafić."
+  uk: "«%{mine}» на сервері називається «%{theirs}». Вкажіть у звичній програмі Git, куди її надіслати."
+  sk: "„%{mine}“ sa na serveri volá „%{theirs}“. Určte svojím obvyklým nástrojom Git, kam sa má odoslať."
+  cs: "„%{mine}“ se na serveru jmenuje „%{theirs}“. Určete svým obvyklým nástrojem Git, kam se má odeslat."
+  pt-PT: "“%{mine}” tem o nome “%{theirs}” no servidor. Utilize a sua ferramenta Git habitual para indicar o destino."
+  tr: "“%{mine}” sunucuda “%{theirs}” adını taşıyor. Nereye gideceğini her zamanki Git aracınızla belirtin."
+  hu: "Ennek a branchnek: „%{mine}”, a neve a kiszolgálón: „%{theirs}”. A megszokott Git-programjával adja meg, hova kerüljön."
+  da: "\"%{mine}\" hedder \"%{theirs}\" på serveren. Angiv med dit sædvanlige Git-værktøj, hvor den skal hen."
+  el: Το «%{mine}» ονομάζεται «%{theirs}» στον διακομιστή. Χρησιμοποιήστε το συνηθισμένο σας εργαλείο Git για να ορίσετε πού πηγαίνει.
+  sv: "”%{mine}” heter ”%{theirs}” på servern. Använd ditt vanliga Git-verktyg för att ange vart den ska."
 git.behind:
-  en: "The server has commits you don't have yet. Pull first, then push"
-  zh-TW: "伺服器上有你還沒拿到的提交。請先拉取再推送"
-  zh-CN: "服务器上有你还没有的提交。请先拉取再推送"
-  de: "Der Server hat Commits, die Sie noch nicht haben. Zuerst pullen, dann pushen"
-  es: "El servidor tiene commits que aún no tiene. Primero reciba los cambios y luego envíe los suyos"
-  pt-BR: "O servidor tem commits que você ainda não tem. Faça o pull primeiro e depois o push"
-  ja: "サーバーにまだ取得していないコミットがあります。先にプルしてからプッシュしてください"
-  ru: "На сервере есть коммиты, которых у вас ещё нет. Сначала получите их, затем отправляйте свои"
-  fr: "Le serveur a des commits que vous n'avez pas encore. Récupérez-les d'abord, puis envoyez les vôtres"
-  ko: "서버에 아직 가져오지 않은 커밋이 있습니다. 먼저 풀한 다음 푸시하세요"
+  en: "The server has commits you don't have yet. Pull first, then push."
+  zh-TW: "伺服器上有你還沒拿到的提交。請先拉取再推送。"
+  zh-CN: "服务器上有你还没有的提交。请先拉取再推送。"
+  de: "Der Server hat Commits, die Sie noch nicht haben. Zuerst pullen, dann pushen."
+  es: "El servidor tiene commits que aún no tiene. Primero reciba los cambios y luego envíe los suyos."
+  pt-BR: "O servidor tem commits que você ainda não tem. Faça o pull primeiro e depois o push."
+  ja: "サーバーにまだ取得していないコミットがあります。先にプルしてからプッシュしてください。"
+  ru: "На сервере есть коммиты, которых у вас ещё нет. Сначала получите их, затем отправляйте свои."
+  fr: "Le serveur a des commits que vous n'avez pas encore. Récupérez-les d'abord, puis envoyez les vôtres."
+  ko: "서버에 아직 가져오지 않은 커밋이 있습니다. 먼저 풀한 다음 푸시하세요."
   th: "เซิร์ฟเวอร์มีคอมมิตที่คุณยังไม่มี โปรดดึงก่อนแล้วจึงพุช"
-  vi: "Máy chủ có các commit mà bạn chưa có. Hãy kéo về trước rồi mới đẩy lên"
-  it: "Il server ha commit che non hai ancora. Esegui prima il pull, poi il push"
-  pl: "Na serwerze są commity, których jeszcze nie masz. Najpierw je pobierz, potem wypchnij swoje"
-  uk: "На сервері є коміти, яких у вас ще немає. Спочатку отримайте їх, а потім надсилайте свої"
-  sk: "Na serveri sú commity, ktoré ešte nemáte. Najprv ich stiahnite, potom odošlite svoje"
-  cs: "Na serveru jsou commity, které ještě nemáte. Nejdřív je stáhněte, pak odešlete své"
-  pt-PT: O servidor tem commits que ainda não tem. Faça primeiro pull e depois push
-  tr: "Sunucuda henüz sizde olmayan commit'ler var. Önce pull, sonra push yapın"
-  hu: A kiszolgálón olyan commitok vannak, amelyek Önnél még nincsenek meg. Előbb pull, aztán push
-  da: Serveren har commits, du ikke har endnu. Pull først, og push derefter
-  el: Ο διακομιστής έχει commit που δεν έχετε ακόμη. Κάντε πρώτα pull και μετά push
-  sv: Servern har commits som du inte har än. Gör pull först och sedan push
+  vi: "Máy chủ có các commit mà bạn chưa có. Hãy kéo về trước rồi mới đẩy lên."
+  it: "Il server ha commit che non hai ancora. Esegui prima il pull, poi il push."
+  pl: "Na serwerze są commity, których jeszcze nie masz. Najpierw je pobierz, potem wypchnij swoje."
+  uk: "На сервері є коміти, яких у вас ще немає. Спочатку отримайте їх, а потім надсилайте свої."
+  sk: "Na serveri sú commity, ktoré ešte nemáte. Najprv ich stiahnite, potom odošlite svoje."
+  cs: "Na serveru jsou commity, které ještě nemáte. Nejdřív je stáhněte, pak odešlete své."
+  pt-PT: O servidor tem commits que ainda não tem. Faça primeiro pull e depois push.
+  tr: "Sunucuda henüz sizde olmayan commit'ler var. Önce pull, sonra push yapın."
+  hu: A kiszolgálón olyan commitok vannak, amelyek Önnél még nincsenek meg. Előbb pull, aztán push.
+  da: Serveren har commits, du ikke har endnu. Pull først, og push derefter.
+  el: Ο διακομιστής έχει commit που δεν έχετε ακόμη. Κάντε πρώτα pull και μετά push.
+  sv: Servern har commits som du inte har än. Gör pull först och sedan push.
 git.refused:
   en: "The server refused: %{reason}"
   zh-TW: "伺服器拒絕了：%{reason}"
@@ -312,53 +312,53 @@ git.refused:
   el: "Ο διακομιστής αρνήθηκε: %{reason}"
   sv: "Servern nekade: %{reason}"
 git.unmerged:
-  en: "“%{name}” has commits that are in no other branch. They would be lost with it"
-  zh-TW: "「%{name}」有其他分支都沒有的提交，刪除後會一起消失"
-  zh-CN: "“%{name}”有其他分支都没有的提交，删除后会一起消失"
-  de: "„%{name}“ hat Commits, die in keinem anderen Branch sind. Sie gingen mit ihm verloren"
-  es: "«%{name}» tiene commits que no están en ninguna otra rama. Se perderían con ella"
-  pt-BR: "“%{name}” tem commits que não estão em nenhum outro branch. Eles seriam perdidos junto"
-  ja: "「%{name}」には他のブランチにないコミットがあります。削除すると一緒に失われます"
-  ru: "В «%{name}» есть коммиты, которых нет в других ветках. Они пропадут вместе с ней"
-  fr: "« %{name} » a des commits qui ne sont dans aucune autre branche. Ils seraient perdus avec elle"
-  ko: "“%{name}”에는 다른 브랜치에 없는 커밋이 있습니다. 삭제하면 함께 사라집니다"
+  en: "“%{name}” has commits that are in no other branch. They would be lost with it."
+  zh-TW: "「%{name}」有其他分支都沒有的提交，刪除後會一起消失。"
+  zh-CN: "“%{name}”有其他分支都没有的提交，删除后会一起消失。"
+  de: "„%{name}“ hat Commits, die in keinem anderen Branch sind. Sie gingen mit ihm verloren."
+  es: "«%{name}» tiene commits que no están en ninguna otra rama. Se perderían con ella."
+  pt-BR: "“%{name}” tem commits que não estão em nenhum outro branch. Eles seriam perdidos junto."
+  ja: "「%{name}」には他のブランチにないコミットがあります。削除すると一緒に失われます。"
+  ru: "В «%{name}» есть коммиты, которых нет в других ветках. Они пропадут вместе с ней."
+  fr: "« %{name} » a des commits qui ne sont dans aucune autre branche. Ils seraient perdus avec elle."
+  ko: "“%{name}”에는 다른 브랜치에 없는 커밋이 있습니다. 삭제하면 함께 사라집니다."
   th: "“%{name}” มีคอมมิตที่ไม่มีในสาขาอื่น ซึ่งจะหายไปพร้อมกัน"
-  vi: "“%{name}” có các commit không nằm trong nhánh nào khác. Chúng sẽ mất theo nhánh này"
-  it: "“%{name}” ha commit che non sono in nessun altro ramo. Andrebbero persi insieme al ramo"
-  pl: "„%{name}” ma commity, których nie ma w żadnej innej gałęzi. Przepadłyby razem z nią"
-  uk: "У «%{name}» є коміти, яких немає в інших гілках. Вони зникнуть разом із нею"
-  sk: "„%{name}“ má commity, ktoré nie sú v žiadnej inej vetve. Stratili by sa spolu s ňou"
-  cs: "„%{name}“ má commity, které nejsou v žádné jiné větvi. Ztratily by se spolu s ní"
-  pt-PT: "“%{name}” tem commits que não estão em nenhum outro branch. Seriam perdidos com ele"
-  tr: "“%{name}” içinde başka hiçbir branch'te olmayan commit'ler var. Branch ile birlikte kaybolur"
-  hu: "Ebben a branchben olyan commitok vannak, amelyek egyetlen más branchben sincsenek: „%{name}”. Vele együtt elvesznének"
-  da: "\"%{name}\" har commits, der ikke findes i nogen anden branch. De ville gå tabt sammen med den"
-  el: Το «%{name}» έχει commit που δεν υπάρχουν σε κανέναν άλλο κλάδο. Θα χάνονταν μαζί του
-  sv: "”%{name}” har commits som inte finns i någon annan branch. De skulle gå förlorade med den"
+  vi: "“%{name}” có các commit không nằm trong nhánh nào khác. Chúng sẽ mất theo nhánh này."
+  it: "“%{name}” ha commit che non sono in nessun altro ramo. Andrebbero persi insieme al ramo."
+  pl: "„%{name}” ma commity, których nie ma w żadnej innej gałęzi. Przepadłyby razem z nią."
+  uk: "У «%{name}» є коміти, яких немає в інших гілках. Вони зникнуть разом із нею."
+  sk: "„%{name}“ má commity, ktoré nie sú v žiadnej inej vetve. Stratili by sa spolu s ňou."
+  cs: "„%{name}“ má commity, které nejsou v žádné jiné větvi. Ztratily by se spolu s ní."
+  pt-PT: "“%{name}” tem commits que não estão em nenhum outro branch. Seriam perdidos com ele."
+  tr: "“%{name}” içinde başka hiçbir branch'te olmayan commit'ler var. Branch ile birlikte kaybolur."
+  hu: "Ebben a branchben olyan commitok vannak, amelyek egyetlen más branchben sincsenek: „%{name}”. Vele együtt elvesznének."
+  da: "\"%{name}\" har commits, der ikke findes i nogen anden branch. De ville gå tabt sammen med den."
+  el: Το «%{name}» έχει commit που δεν υπάρχουν σε κανέναν άλλο κλάδο. Θα χάνονταν μαζί του.
+  sv: "”%{name}” har commits som inte finns i någon annan branch. De skulle gå förlorade med den."
 git.no_name:
-  en: "Git doesn't know your name and email address yet. Set them in your usual Git tool"
-  zh-TW: "Git 還不知道你的名字和電子郵件。請在你平常的 Git 工具裡設定"
-  zh-CN: "Git 还不知道你的名字和电子邮件。请在你平常的 Git 工具里设置"
-  de: "Git kennt Ihren Namen und Ihre E-Mail-Adresse noch nicht. Legen Sie sie in Ihrem gewohnten Git-Programm fest"
-  es: "Git aún no conoce su nombre ni su correo electrónico. Defínalos en su herramienta Git habitual"
-  pt-BR: "O Git ainda não sabe seu nome e e-mail. Defina-os na sua ferramenta Git habitual"
-  ja: "Git に名前とメールアドレスが設定されていません。いつもの Git ツールで設定してください"
-  ru: "Git ещё не знает ваше имя и адрес электронной почты. Укажите их в привычной программе Git"
-  fr: "Git ne connaît pas encore votre nom ni votre adresse e-mail. Indiquez-les dans votre outil Git habituel"
-  ko: "Git에 이름과 이메일 주소가 설정되어 있지 않습니다. 평소 쓰는 Git 도구에서 설정하세요"
+  en: "Git doesn't know your name and email address yet. Set them in your usual Git tool."
+  zh-TW: "Git 還不知道你的名字和電子郵件。請在你平常的 Git 工具裡設定。"
+  zh-CN: "Git 还不知道你的名字和电子邮件。请在你平常的 Git 工具里设置。"
+  de: "Git kennt Ihren Namen und Ihre E-Mail-Adresse noch nicht. Legen Sie sie in Ihrem gewohnten Git-Programm fest."
+  es: "Git aún no conoce su nombre ni su correo electrónico. Defínalos en su herramienta Git habitual."
+  pt-BR: "O Git ainda não sabe seu nome e e-mail. Defina-os na sua ferramenta Git habitual."
+  ja: "Git に名前とメールアドレスが設定されていません。いつもの Git ツールで設定してください。"
+  ru: "Git ещё не знает ваше имя и адрес электронной почты. Укажите их в привычной программе Git."
+  fr: "Git ne connaît pas encore votre nom ni votre adresse e-mail. Indiquez-les dans votre outil Git habituel."
+  ko: "Git에 이름과 이메일 주소가 설정되어 있지 않습니다. 평소 쓰는 Git 도구에서 설정하세요."
   th: "Git ยังไม่ทราบชื่อและอีเมลของคุณ โปรดตั้งค่าในเครื่องมือ Git ที่คุณใช้ประจำ"
-  vi: "Git chưa biết tên và địa chỉ email của bạn. Hãy thiết lập trong công cụ Git quen thuộc của bạn"
-  it: "Git non conosce ancora il tuo nome e il tuo indirizzo e-mail. Impostali nel tuo solito strumento Git"
-  pl: "Git nie zna jeszcze Twojego imienia i adresu e-mail. Ustaw je w swoim zwykłym programie Git"
-  uk: "Git ще не знає вашого імені та адреси електронної пошти. Укажіть їх у звичній програмі Git"
-  sk: "Git ešte nepozná vaše meno a e-mailovú adresu. Nastavte ich vo svojom obvyklom nástroji Git"
-  cs: "Git ještě nezná vaše jméno a e-mailovou adresu. Nastavte je ve svém obvyklém nástroji Git"
-  pt-PT: O Git ainda não conhece o seu nome e endereço de e-mail. Defina-os na sua ferramenta Git habitual
-  tr: Git henüz adınızı ve e-posta adresinizi bilmiyor. Bunları her zamanki Git aracınızda ayarlayın
-  hu: A Git még nem ismeri a nevét és az e-mail-címét. Állítsa be őket a megszokott Git-programjában
-  da: Git kender ikke dit navn og din mailadresse endnu. Angiv dem i dit sædvanlige Git-værktøj
-  el: Το Git δεν γνωρίζει ακόμη το όνομα και τη διεύθυνση email σας. Ορίστε τα στο συνηθισμένο σας εργαλείο Git
-  sv: Git känner inte till ditt namn och din e-postadress än. Ange dem i ditt vanliga Git-verktyg
+  vi: "Git chưa biết tên và địa chỉ email của bạn. Hãy thiết lập trong công cụ Git quen thuộc của bạn."
+  it: "Git non conosce ancora il tuo nome e il tuo indirizzo e-mail. Impostali nel tuo solito strumento Git."
+  pl: "Git nie zna jeszcze Twojego imienia i adresu e-mail. Ustaw je w swoim zwykłym programie Git."
+  uk: "Git ще не знає вашого імені та адреси електронної пошти. Укажіть їх у звичній програмі Git."
+  sk: "Git ešte nepozná vaše meno a e-mailovú adresu. Nastavte ich vo svojom obvyklom nástroji Git."
+  cs: "Git ještě nezná vaše jméno a e-mailovou adresu. Nastavte je ve svém obvyklém nástroji Git."
+  pt-PT: O Git ainda não conhece o seu nome e endereço de e-mail. Defina-os na sua ferramenta Git habitual.
+  tr: Git henüz adınızı ve e-posta adresinizi bilmiyor. Bunları her zamanki Git aracınızda ayarlayın.
+  hu: A Git még nem ismeri a nevét és az e-mail-címét. Állítsa be őket a megszokott Git-programjában.
+  da: Git kender ikke dit navn og din mailadresse endnu. Angiv dem i dit sædvanlige Git-værktøj.
+  el: Το Git δεν γνωρίζει ακόμη το όνομα και τη διεύθυνση email σας. Ορίστε τα στο συνηθισμένο σας εργαλείο Git.
+  sv: Git känner inte till ditt namn och din e-postadress än. Ange dem i ditt vanliga Git-verktyg.
 git.bad_name:
   en: "“%{name}” can't be the name of a branch"
   zh-TW: "「%{name}」不能當作分支名稱"
@@ -432,53 +432,53 @@ git.used_elsewhere:
   el: Το «%{name}» χρησιμοποιείται σε έναν φάκελο αυτού του έργου
   sv: "”%{name}” används i en mapp i det här projektet"
 git.not_yours:
-  en: "This folder belongs to another user of this PC. Git only works here once you mark it as safe in your usual Git tool"
-  zh-TW: "這個資料夾屬於這台電腦的另一位使用者。先在你平常的 Git 工具裡把它標為安全，才能在這裡使用 Git"
-  zh-CN: "此文件夹属于这台电脑的另一位用户。先在你平常的 Git 工具里将其标记为安全，才能在这里使用 Git"
-  de: "Dieser Ordner gehört einem anderen Benutzer dieses PCs. Git funktioniert hier erst, wenn Sie ihn in Ihrem gewohnten Git-Programm als sicher markieren"
-  es: "Esta carpeta pertenece a otro usuario de este equipo. Git solo funciona aquí si la marca como segura en su herramienta Git habitual"
-  pt-BR: "Esta pasta pertence a outro usuário deste computador. O Git só funciona aqui depois que você a marcar como segura na sua ferramenta Git habitual"
-  ja: "このフォルダーはこの PC の別のユーザーのものです。いつもの Git ツールで安全なフォルダーに指定すると、ここで Git を使えます"
-  ru: "Эта папка принадлежит другому пользователю компьютера. Git заработает здесь, когда вы отметите её как безопасную в привычной программе Git"
-  fr: "Ce dossier appartient à un autre utilisateur de ce PC. Git n'y fonctionne qu'une fois le dossier marqué comme sûr dans votre outil Git habituel"
-  ko: "이 폴더는 이 PC의 다른 사용자 소유입니다. 평소 쓰는 Git 도구에서 안전한 폴더로 지정해야 여기서 Git을 쓸 수 있습니다"
+  en: "This folder belongs to another user of this PC. Git only works here once you mark it as safe in your usual Git tool."
+  zh-TW: "這個資料夾屬於這台電腦的另一位使用者。先在你平常的 Git 工具裡把它標為安全，才能在這裡使用 Git。"
+  zh-CN: "此文件夹属于这台电脑的另一位用户。先在你平常的 Git 工具里将其标记为安全，才能在这里使用 Git。"
+  de: "Dieser Ordner gehört einem anderen Benutzer dieses PCs. Git funktioniert hier erst, wenn Sie ihn in Ihrem gewohnten Git-Programm als sicher markieren."
+  es: "Esta carpeta pertenece a otro usuario de este equipo. Git solo funciona aquí si la marca como segura en su herramienta Git habitual."
+  pt-BR: "Esta pasta pertence a outro usuário deste computador. O Git só funciona aqui depois que você a marcar como segura na sua ferramenta Git habitual."
+  ja: "このフォルダーはこの PC の別のユーザーのものです。いつもの Git ツールで安全なフォルダーに指定すると、ここで Git を使えます。"
+  ru: "Эта папка принадлежит другому пользователю компьютера. Git заработает здесь, когда вы отметите её как безопасную в привычной программе Git."
+  fr: "Ce dossier appartient à un autre utilisateur de ce PC. Git n'y fonctionne qu'une fois le dossier marqué comme sûr dans votre outil Git habituel."
+  ko: "이 폴더는 이 PC의 다른 사용자 소유입니다. 평소 쓰는 Git 도구에서 안전한 폴더로 지정해야 여기서 Git을 쓸 수 있습니다."
   th: "โฟลเดอร์นี้เป็นของผู้ใช้อื่นบนพีซีเครื่องนี้ Git จะทำงานที่นี่ได้เมื่อคุณทำเครื่องหมายว่าปลอดภัยในเครื่องมือ Git ที่คุณใช้ประจำ"
-  vi: "Thư mục này thuộc về người dùng khác của máy này. Git chỉ hoạt động ở đây khi bạn đánh dấu thư mục là an toàn trong công cụ Git quen thuộc của bạn"
-  it: "Questa cartella appartiene a un altro utente di questo PC. Git funziona qui solo dopo averla contrassegnata come sicura nel tuo solito strumento Git"
-  pl: "Ten folder należy do innego użytkownika tego komputera. Git zadziała tu dopiero po oznaczeniu go jako bezpiecznego w Twoim zwykłym programie Git"
-  uk: "Ця папка належить іншому користувачеві комп’ютера. Git запрацює тут, коли ви позначите її як безпечну у звичній програмі Git"
-  sk: "Tento priečinok patrí inému používateľovi tohto počítača. Git tu bude fungovať, až keď ho vo svojom obvyklom nástroji Git označíte ako bezpečný"
-  cs: "Tato složka patří jinému uživateli tohoto počítače. Git zde bude fungovat, až ji ve svém obvyklém nástroji Git označíte jako bezpečnou"
-  pt-PT: Esta pasta pertence a outro utilizador deste PC. O Git só funciona aqui depois de a marcar como segura na sua ferramenta Git habitual
-  tr: Bu klasör bu bilgisayarın başka bir kullanıcısına ait. Git burada ancak her zamanki Git aracınızda klasörü güvenli olarak işaretlediğinizde çalışır
-  hu: Ez a mappa a gép egy másik felhasználójáé. A Git csak akkor működik itt, ha a megszokott Git-programjában biztonságosnak jelöli
-  da: Denne mappe tilhører en anden bruger af denne pc. Git virker først her, når du har markeret den som sikker i dit sædvanlige Git-værktøj
-  el: Αυτός ο φάκελος ανήκει σε άλλον χρήστη αυτού του υπολογιστή. Το Git λειτουργεί εδώ μόνο αφού τον επισημάνετε ως ασφαλή στο συνηθισμένο σας εργαλείο Git
-  sv: Mappen tillhör en annan användare på den här datorn. Git fungerar här först när du har markerat den som säker i ditt vanliga Git-verktyg
+  vi: "Thư mục này thuộc về người dùng khác của máy này. Git chỉ hoạt động ở đây khi bạn đánh dấu thư mục là an toàn trong công cụ Git quen thuộc của bạn."
+  it: "Questa cartella appartiene a un altro utente di questo PC. Git funziona qui solo dopo averla contrassegnata come sicura nel tuo solito strumento Git."
+  pl: "Ten folder należy do innego użytkownika tego komputera. Git zadziała tu dopiero po oznaczeniu go jako bezpiecznego w Twoim zwykłym programie Git."
+  uk: "Ця папка належить іншому користувачеві комп’ютера. Git запрацює тут, коли ви позначите її як безпечну у звичній програмі Git."
+  sk: "Tento priečinok patrí inému používateľovi tohto počítača. Git tu bude fungovať, až keď ho vo svojom obvyklom nástroji Git označíte ako bezpečný."
+  cs: "Tato složka patří jinému uživateli tohoto počítače. Git zde bude fungovat, až ji ve svém obvyklém nástroji Git označíte jako bezpečnou."
+  pt-PT: Esta pasta pertence a outro utilizador deste PC. O Git só funciona aqui depois de a marcar como segura na sua ferramenta Git habitual.
+  tr: Bu klasör bu bilgisayarın başka bir kullanıcısına ait. Git burada ancak her zamanki Git aracınızda klasörü güvenli olarak işaretlediğinizde çalışır.
+  hu: Ez a mappa a gép egy másik felhasználójáé. A Git csak akkor működik itt, ha a megszokott Git-programjában biztonságosnak jelöli.
+  da: Denne mappe tilhører en anden bruger af denne pc. Git virker først her, når du har markeret den som sikker i dit sædvanlige Git-værktøj.
+  el: Αυτός ο φάκελος ανήκει σε άλλον χρήστη αυτού του υπολογιστή. Το Git λειτουργεί εδώ μόνο αφού τον επισημάνετε ως ασφαλή στο συνηθισμένο σας εργαλείο Git.
+  sv: Mappen tillhör en annan användare på den här datorn. Git fungerar här först när du har markerat den som säker i ditt vanliga Git-verktyg.
 git.busy:
-  en: "Another program is working in this project right now. Try again in a moment"
-  zh-TW: "另一個程式正在處理這個專案。請稍後再試"
-  zh-CN: "另一个程序正在处理此项目。请稍后再试"
-  de: "Ein anderes Programm arbeitet gerade in diesem Projekt. Versuchen Sie es gleich noch einmal"
-  es: "Otro programa está trabajando en este proyecto. Vuelva a intentarlo en un momento"
-  pt-BR: "Outro programa está trabalhando neste projeto agora. Tente de novo daqui a pouco"
-  ja: "別のプログラムがこのプロジェクトを処理しています。少し待ってからやり直してください"
-  ru: "Сейчас с этим проектом работает другая программа. Повторите попытку чуть позже"
-  fr: "Un autre programme travaille en ce moment dans ce projet. Réessayez dans un instant"
-  ko: "다른 프로그램이 이 프로젝트에서 작업 중입니다. 잠시 후 다시 시도하세요"
+  en: "Another program is working in this project right now. Try again in a moment."
+  zh-TW: "另一個程式正在處理這個專案。請稍後再試。"
+  zh-CN: "另一个程序正在处理此项目。请稍后再试。"
+  de: "Ein anderes Programm arbeitet gerade in diesem Projekt. Versuchen Sie es gleich noch einmal."
+  es: "Otro programa está trabajando en este proyecto. Vuelva a intentarlo en un momento."
+  pt-BR: "Outro programa está trabalhando neste projeto agora. Tente de novo daqui a pouco."
+  ja: "別のプログラムがこのプロジェクトを処理しています。少し待ってからやり直してください。"
+  ru: "Сейчас с этим проектом работает другая программа. Повторите попытку чуть позже."
+  fr: "Un autre programme travaille en ce moment dans ce projet. Réessayez dans un instant."
+  ko: "다른 프로그램이 이 프로젝트에서 작업 중입니다. 잠시 후 다시 시도하세요."
   th: "มีโปรแกรมอื่นกำลังทำงานในโปรเจกต์นี้ โปรดลองอีกครั้งในอีกสักครู่"
-  vi: "Một chương trình khác đang làm việc trong dự án này. Hãy thử lại sau giây lát"
-  it: "Un altro programma sta lavorando in questo progetto. Riprova tra un momento"
-  pl: "Inny program pracuje teraz w tym projekcie. Spróbuj ponownie za chwilę"
-  uk: "Зараз із цим проєктом працює інша програма. Спробуйте ще раз за мить"
-  sk: "V tomto projekte práve pracuje iný program. Skúste to o chvíľu znova"
-  cs: "V tomto projektu právě pracuje jiný program. Zkuste to za chvíli znovu"
-  pt-PT: Neste momento, outro programa está a trabalhar neste projeto. Tente novamente dentro de momentos
-  tr: Şu anda bu projede başka bir program çalışıyor. Birazdan yeniden deneyin
-  hu: Most egy másik program dolgozik ebben a projektben. Próbálja újra egy kis idő múlva
-  da: Et andet program arbejder i dette projekt lige nu. Prøv igen om lidt
-  el: Άλλο πρόγραμμα εργάζεται τώρα σε αυτό το έργο. Δοκιμάστε ξανά σε λίγο
-  sv: Ett annat program arbetar i projektet just nu. Försök igen om en stund
+  vi: "Một chương trình khác đang làm việc trong dự án này. Hãy thử lại sau giây lát."
+  it: "Un altro programma sta lavorando in questo progetto. Riprova tra un momento."
+  pl: "Inny program pracuje teraz w tym projekcie. Spróbuj ponownie za chwilę."
+  uk: "Зараз із цим проєктом працює інша програма. Спробуйте ще раз за мить."
+  sk: "V tomto projekte práve pracuje iný program. Skúste to o chvíľu znova."
+  cs: "V tomto projektu právě pracuje jiný program. Zkuste to za chvíli znovu."
+  pt-PT: Neste momento, outro programa está a trabalhar neste projeto. Tente novamente dentro de momentos.
+  tr: Şu anda bu projede başka bir program çalışıyor. Birazdan yeniden deneyin.
+  hu: Most egy másik program dolgozik ebben a projektben. Próbálja újra egy kis idő múlva.
+  da: Et andet program arbejder i dette projekt lige nu. Prøv igen om lidt.
+  el: Άλλο πρόγραμμα εργάζεται τώρα σε αυτό το έργο. Δοκιμάστε ξανά σε λίγο.
+  sv: Ett annat program arbetar i projektet just nu. Försök igen om en stund.
 git.failed:
   en: "Git couldn't do it: %{reason}"
   zh-TW: "Git 無法完成：%{reason}"

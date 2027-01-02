@@ -159,18 +159,26 @@ pub(crate) fn folder_of(path: &Path) -> Option<String> {
     })
 }
 
-/// In the rows' place while there are none: visited folders aren't remembered, or none was yet.
+/// In the rows' place while there are none: visited folders aren't remembered, or none was yet. Its
+/// text is where a row's name would be.
 fn none_row() -> AnyElement {
     div()
-        .debug_selector(|| "recent-none".to_owned())
         .flex_none()
         .h(theme::h_row_side())
         .flex()
         .items_center()
+        .gap(theme::s_8())
         .px(theme::s_8())
         .text_size(theme::fs_12())
         .text_color(theme::text_subtle())
-        .child(t!("path.no_history").into_owned())
+        .child(div().size(theme::icon()).flex_none())
+        .child(
+            div()
+                .debug_selector(|| "recent-none".to_owned())
+                .min_w_0()
+                .truncate()
+                .child(t!("path.no_history").into_owned()),
+        )
         .into_any_element()
 }
 

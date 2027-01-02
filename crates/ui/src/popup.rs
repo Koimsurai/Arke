@@ -34,6 +34,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use gpui::popup::{PopupAnchor, PopupConstraintAdjustment, PopupGravity, PopupOptions};
+use gpui::prelude::FluentBuilder as _;
 
 use crate::theme::UiFont as _;
 use gpui::{
@@ -260,6 +261,48 @@ pub(crate) fn place_above(
     };
     let x = control.left.min(work.right - width).max(work.left);
     ScreenRect::new(x, y, width, height)
+}
+
+/// `placed`, the list of `control`, on the side it first opened to (`up`) while that has room: one
+/// whose rows are found by typing gets shorter, and would else go to the other side.
+fn keep_side(
+    up: Option<bool>,
+    control: ScreenRect,
+    placed: ScreenRect,
+    work: ScreenRect,
+    gap: i32,
+) -> ScreenRect {
+    let height = placed.height();
+    let top = match up {
+        Some(true) => control.top - gap - height,
+        Some(false) => control.bottom + gap,
+        None => return placed,
+    };
+    if top < work.top || top + height > work.bottom {
+        return placed;
+    }
+    ScreenRect {
+        top,
+        bottom: top + height,
+        ..placed
+    }
+}
+
+/// The window of a control's list that is to be `fitted`: the one it has (`was`) while the list,
+/// at the control's end of it (the lower one when it opened `up`), fits in. What a shorter list
+/// leaves of it shows what is below. A window that is moved shows the list in the wrong place, or
+/// cut off, until it has drawn again: a list getting shorter and longer as one types would flash.
+fn keep_frame(was: Option<ScreenRect>, fitted: ScreenRect, up: bool) -> ScreenRect {
+    let holds = |was: &ScreenRect| {
+        was.left == fitted.left
+            && was.right >= fitted.right
+            && if up {
+                was.bottom == fitted.bottom && was.top <= fitted.top
+            } else {
+                was.top == fitted.top && was.bottom >= fitted.bottom
+            }
+    };
+    was.filter(holds).unwrap_or(fitted)
 }
 
 /// Whether a panel placed at `panel` for `anchor` opened upward. At a point: when more of it is
@@ -507,6 +550,8 @@ impl PopupState {
         let scale = monitor.scale;
         let size = phys_size(panel, scale);
         let work = monitor.work;
+        let gap = phys(DROP_GAP, scale);
+        let keep = |control, placed| keep_side(self.opened_up.get(), control, placed, work, gap);
         Some(match &self.anchor {
             Anchor::At(x, y) => match self.moved_to.get() {
                 Some(moved) => (place_moved(moved, size, work), false),
@@ -516,11 +561,14 @@ impl PopupState {
                 control,
                 align_right,
             } => (
-                place_below(*control, size, work, *align_right, phys(DROP_GAP, scale)),
+                keep(
+                    *control,
+                    place_below(*control, size, work, *align_right, gap),
+                ),
                 false,
             ),
             Anchor::Above { control } => (
-                place_above(*control, size, work, phys(DROP_GAP, scale)),
+                keep(*control, place_above(*control, size, work, gap)),
                 false,
             ),
             Anchor::Beside { parent, row, pad } => {
@@ -569,6 +617,12 @@ impl PopupState {
             right: panel.right + phys(SHADOW_X, scale),
             bottom: panel.bottom + phys(SHADOW_BOTTOM, scale),
         };
+        let was = self.frame.get();
+        let frame = if self.of_control() {
+            keep_frame(was, frame, self.opened_up.get() == Some(true))
+        } else {
+            frame
+        };
         if self.placed.get().is_some_and(|was| was.top != panel.top) {
             self.moves.set(self.moves.get().wrapping_add(1));
         }
@@ -588,12 +642,28 @@ impl PopupState {
             // An opaque X11 popup, whose room around the panel would show black.
             #[cfg(target_os = "linux")]
             crate::os_popup::cut_to_panel(hwnd, area, phys(f32::from(crate::theme::r_12()), scale));
-            // Not now: the window answers the move at once, and GPUI is drawing it.
-            cx.foreground_executor()
-                .spawn(async move { crate::os_popup::move_popup(hwnd, frame) })
-                .detach();
+            if was != Some(frame) {
+                // Not now: the window answers the move at once, and GPUI is drawing it.
+                cx.foreground_executor()
+                    .spawn(async move { crate::os_popup::move_popup(hwnd, frame) })
+                    .detach();
+            }
         }
         self.group.refresh(cx);
+    }
+
+    /// Whether it is the list of a control.
+    const fn of_control(&self) -> bool {
+        matches!(self.anchor, Anchor::Below { .. } | Anchor::Above { .. })
+    }
+
+    /// Where the panel ends in its window (logical pixels), when it is drawn up from there: a
+    /// control's list that opened up, whose window may be taller than it is ([`keep_frame`]).
+    fn stands_on(&self) -> Option<Pixels> {
+        let frame = self.frame.get()?;
+        let scale = self.monitor.get().scale;
+        let end = frame.height() - phys(SHADOW_BOTTOM, scale);
+        (self.of_control() && self.opened_up.get() == Some(true)).then(|| px(end as f32 / scale))
     }
 
     /// Whether `position` (in its window) is on the panel.
@@ -1163,16 +1233,27 @@ impl Render for PopupView {
             .child(
                 div()
                     .absolute()
-                    .left(px(SHADOW_X))
-                    .top(px(SHADOW_TOP))
-                    // Where the panel was laid out; the window is fitted to it. (A canvas
-                    // stretched over it measured twice its height.)
-                    .on_children_prepainted(move |bounds, window, cx| {
-                        if let Some(panel) = bounds.first() {
-                            measured.drawn(*panel, window, cx);
-                        }
-                    })
-                    .child(content),
+                    .top_0()
+                    .left_0()
+                    .w_full()
+                    .h(self.state.stands_on().unwrap_or_default())
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(SHADOW_X))
+                            .map(|d| match self.state.stands_on() {
+                                Some(_) => d.bottom_0(),
+                                None => d.top(px(SHADOW_TOP)),
+                            })
+                            // Where the panel was laid out; the window is fitted to it. (A canvas
+                            // stretched over it measured twice its height.)
+                            .on_children_prepainted(move |bounds, window, cx| {
+                                if let Some(panel) = bounds.first() {
+                                    measured.drawn(*panel, window, cx);
+                                }
+                            })
+                            .child(content),
+                    ),
             )
             .into_any_element()
     }
@@ -1440,6 +1521,42 @@ mod tests {
         // Near the right edge: kept on the screen.
         let right = ScreenRect::new(1880, 600, 32, 32);
         assert_eq!(place_above(right, (200, 300), WORK, 4).right, WORK.right);
+    }
+
+    /// A list that gets shorter stays on the side of its control it opened to, while it fits there.
+    #[test]
+    fn a_list_that_gets_shorter_stays_on_its_side() {
+        let keep = super::keep_side;
+        // Had no room above, so it went below; shorter, it would fit above.
+        let high = ScreenRect::new(300, 200, 120, 32);
+        let long = place_above(high, (200, 300), WORK, 4);
+        assert_eq!(long.top, 236);
+        let short = place_above(high, (200, 100), WORK, 4);
+        assert_eq!(short.bottom, 196);
+        let kept = keep(Some(false), high, short, WORK, 4);
+        assert_eq!(kept, ScreenRect::new(300, 236, 200, 100));
+        assert_eq!(keep(None, high, short, WORK, 4), short, "the first time");
+        // No room on that side any more: where there is.
+        assert_eq!(keep(Some(true), high, long, WORK, 4), long);
+    }
+
+    #[test]
+    fn a_list_that_gets_shorter_keeps_its_window() {
+        let keep = super::keep_frame;
+        let tall = ScreenRect::new(300, 200, 200, 500);
+        // It opened up: what it has stays at the lower end.
+        let short = ScreenRect::new(300, 600, 200, 100);
+        assert_eq!(keep(None, tall, true), tall);
+        assert_eq!(keep(Some(tall), short, true), tall);
+        assert_eq!(keep(Some(tall), tall, true), tall, "and longer again");
+        let taller = ScreenRect::new(300, 100, 200, 600);
+        assert_eq!(keep(Some(tall), taller, true), taller, "no room in it");
+        let wider = ScreenRect::new(300, 600, 240, 100);
+        assert_eq!(keep(Some(tall), wider, true), wider);
+        // Down: at the upper end.
+        assert_eq!(keep(Some(tall), short, false), short);
+        let under = ScreenRect::new(300, 200, 200, 100);
+        assert_eq!(keep(Some(tall), under, false), tall);
     }
 
     #[test]

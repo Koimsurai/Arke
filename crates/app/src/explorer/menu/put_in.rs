@@ -284,7 +284,7 @@ impl Explorer {
                 let shell = &self.services.shell;
                 crate::pick_file::pick_file(shell, request, window, cx, move |this, folder, cx| {
                     if is_move && crate::explorer::dnd::already_in(&sources, &folder) {
-                        this.notice.text = Some(t!("ops.already_there").into_owned());
+                        this.notice.explain(t!("ops.already_there").into_owned());
                         cx.notify();
                         return;
                     }

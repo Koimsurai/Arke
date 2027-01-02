@@ -602,7 +602,7 @@ impl Explorer {
                 self.error = Some(t!("compress.failed", name = name, error = e).into_owned());
             }
             Ok(s) if s.cancelled => {
-                self.notice.text = Some(t!("compress.cancelled").into_owned());
+                self.notice.explain(t!("compress.cancelled").into_owned());
             }
             Ok(s) => {
                 let mut msg = tn!(
@@ -615,8 +615,8 @@ impl Explorer {
                 // toast, and in an archive, where the zip doesn't show, it is said that it is done.
                 if s.skipped > 0 {
                     msg.push_str(&t!("compress.skipped", count = s.skipped));
-                }
-                if s.skipped > 0 || self.current_path().is_some_and(in_archive) {
+                    self.notice.explain(msg);
+                } else if self.current_path().is_some_and(in_archive) {
                     self.notice.text = Some(msg);
                 }
                 // Ctrl+Z moves the new archive to the recycle bin.
@@ -749,7 +749,9 @@ impl Explorer {
                 // where the new folder doesn't show, it is said.
                 let inside = self.current_path().is_some_and(in_archive);
                 let skipped = s.skipped_existing + s.skipped_unsafe + s.skipped_nameless;
-                if s.cancelled || skipped > 0 || inside {
+                if s.cancelled || skipped > 0 {
+                    self.notice.explain(msg);
+                } else if inside {
                     self.notice.text = Some(msg);
                 }
                 if let Some(folder) = folder.filter(|_| !inside) {

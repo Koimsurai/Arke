@@ -2,18 +2,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! Finding a workspace in the list of them all by typing (#1065): the box at the top of that menu,
-//! as the one over the tags in the file list's menu (`crate::menu_find`).
+//! Finding a workspace in the list of them all by typing (#1065): the box in that menu, as the one
+//! over the tags in the file list's menu (`crate::menu_find`).
 //!
-//! What is typed leaves the rows with it in their names, the first of them highlighted, so Enter
-//! opens it; Up and Down go to the others. Esc takes the text away first, then closes the menu.
-
-use std::cell::Cell;
-use std::rc::Rc;
+//! The box is at the end of the menu by its control, so it stays where it is while the rows get
+//! fewer: under them in a menu that opens up. What is typed leaves the rows with it in their
+//! names, the first of them highlighted, so Enter opens it; Up and Down go to the others. Esc takes
+//! the text away first, then closes the menu.
 
 use gpui::{
-    AnyElement, App, Context, Entity, Focusable as _, Pixels, SharedString, Size, Subscription,
-    Window, canvas, prelude::*,
+    AnyElement, App, Context, Entity, Focusable as _, SharedString, Subscription, Window,
+    prelude::*,
 };
 
 use super::menu::{MenuAt, SidebarMenu};
@@ -28,9 +27,6 @@ pub(super) struct Find {
     input: Entity<TextInput>,
     /// Every row of the menu; its own are the ones found.
     all: Vec<SidebarRow>,
-    /// How large the menu is with all of its rows. It stays so while rows are left out: one that
-    /// opened over its control would else take the box down with it, away from the eye.
-    full: Rc<Cell<Size<Pixels>>>,
     _heard: [Subscription; 2],
 }
 
@@ -55,32 +51,23 @@ impl Find {
         self.all.iter().filter(found).cloned().collect()
     }
 
-    /// The box as the menu shows it.
-    pub(super) fn shown(&self, cx: &App) -> AnyElement {
+    /// The box as the menu shows it, over its rows or under them (`last`).
+    pub(super) fn shown(&self, last: bool, cx: &App) -> AnyElement {
         shown_box(Some(&self.input), &t!("workspaces.find"), cx)
             .debug_selector(|| "sidebar-menu-find".to_owned())
+            .flex_none()
+            .when(last, |d| d.mb(gpui::Pixels::ZERO).mt(theme::s_4()))
             .into_any_element()
-    }
-
-    /// The least size of the menu now.
-    pub(super) fn least_size(&self, cx: &App) -> Option<Size<Pixels>> {
-        (!self.input.read(cx).text().is_empty()).then(|| self.full.get())
-    }
-
-    /// Notes how large the menu is with all of its rows, drawn in it.
-    pub(super) fn measure(&self, cx: &App) -> Option<impl IntoElement + use<>> {
-        let full = Rc::clone(&self.full);
-        self.input.read(cx).text().is_empty().then(|| {
-            canvas(move |bounds, _, _| full.set(bounds.size), |_, (), _, _| {})
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
-        })
     }
 }
 
 impl SidebarMenu {
+    /// Whether the menu is over its control, so that end of it is the one to find the box at.
+    pub(super) fn opens_up(&self) -> bool {
+        let placed = self.popup.state().and_then(|state| state.opened_up());
+        placed.unwrap_or(matches!(self.from, Some(MenuAt::Above(_))))
+    }
+
     /// The line in place of the rows when what is typed is in none of the names.
     pub(super) fn nothing_found(&self) -> Option<SharedString> {
         (self.find.is_some() && self.items.is_empty()).then(|| t!("list.no_match").into())
@@ -90,7 +77,12 @@ impl SidebarMenu {
     pub(super) fn find_input(&self, window: &Window) -> Option<AnyElement> {
         let find = self.find.as_ref()?;
         let corner = self.popup.state().and_then(|state| state.corner_in(window));
-        let at = corner.unwrap_or(self.position);
+        let mut at = corner.unwrap_or(self.position);
+        if self.opens_up()
+            && let Some(MenuAt::Above(control) | MenuAt::Below(control)) = self.from
+        {
+            at.y = control.top() - theme::h_ctl_md() - theme::s_8();
+        }
         let words = || {
             let row = self.highlighted.and_then(|ix| self.items.get(ix));
             row.map(|(label, _)| label.to_string())
@@ -128,7 +120,6 @@ impl Workspace {
         menu.find = Some(Find {
             input,
             all,
-            full: Rc::default(),
             _heard: heard,
         });
     }

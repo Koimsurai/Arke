@@ -605,6 +605,14 @@ impl Explorer {
             .child(self.render_git_header(menu, place, cx))
             .child(line())
             .child(self.render_git_branches(menu, cx))
+            // Under rows that scroll, where the last one shown may be cut off.
+            .when(self.git_branches().len() as f32 > ROWS, |d| {
+                d.child(
+                    div()
+                        .debug_selector(|| "git-branches-end".to_owned())
+                        .child(line().mt(gpui::Pixels::ZERO)),
+                )
+            })
             .child(self.render_new_git_branch(menu, window, cx))
             .children(server.map(|server| div().child(line()).child(server)))
             .children(stop)

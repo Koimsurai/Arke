@@ -181,6 +181,14 @@ impl Workspace {
                 });
                 cx.notify();
             }
+            RecycleEvent::Explained(why) => {
+                self.pages.recycle_ask = None;
+                self.active_view().update(cx, |explorer, cx| {
+                    explorer.notice.explain(why.to_string());
+                    cx.notify();
+                });
+                cx.notify();
+            }
             RecycleEvent::OpenFolder(path) => {
                 self.close_recycle(window, cx);
                 let path = path.clone();

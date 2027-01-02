@@ -55,7 +55,8 @@ impl Workspace {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let text = if crate::paths::is_portable() {
+        let portable = crate::paths::is_portable();
+        let text = if portable {
             t!("settings.portable").into_owned()
         } else {
             let state = if crate::tray::toggle_takeover(cx) {
@@ -65,7 +66,7 @@ impl Workspace {
             };
             t!("takeover.now", state = state).into_owned()
         };
-        self.say(text, cx);
+        self.say(text, !portable, cx);
     }
 
     /// The active pane's status line, as it is in the window's status bar. A page (Home, Settings,

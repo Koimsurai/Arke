@@ -508,6 +508,8 @@ pub(crate) enum AppEvent {
     ShellCommandDone,
     /// Status bar message (Ok) or error (Err), already as display text.
     Notice(Result<String, String>),
+    /// A notice of something to know rather than of something done, as display text.
+    Explain(String),
     /// Items made by something other than a file operation (its name's locale key), recorded for
     /// Ctrl+Z.
     Made {

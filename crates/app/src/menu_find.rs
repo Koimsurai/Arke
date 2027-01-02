@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! A box at the top of a menu that finds its rows by what is typed: the menu's "Tags"
+//! A box in a menu that finds its rows by what is typed: the menu's "Tags"
 //! (`explorer/menu/tags.rs`) and the list of workspaces (`workspace/sidebar/menu_find.rs`).
 //!
 //! A menu's windows never take the keyboard, so what is typed goes to a text box in the window the

@@ -684,7 +684,7 @@ pub(in crate::workspace) struct SidebarMenu {
     /// Where it was opened.
     pub(super) position: Point<Pixels>,
     /// The control it belongs to, if it isn't a right click's.
-    from: Option<MenuAt>,
+    pub(super) from: Option<MenuAt>,
     pub(super) items: Vec<(SharedString, SidebarAction)>,
     /// The tabs when it opened: rows name tabs by index, so a tab opened or closed meanwhile
     /// would make them act on the wrong one; the menu closes instead.
@@ -1252,7 +1252,7 @@ impl Workspace {
             || self.sub_menu_has_keys(window, cx)
     }
 
-    /// Whether `key` goes to the box at the top of the open menu. Tab doesn't: it leaves the menu,
+    /// Whether `key` goes to the box in the open menu. Tab doesn't: it leaves the menu,
     /// as it does one without the box.
     pub(in crate::workspace) fn menu_box_takes(&self, key: &Keystroke, window: &Window) -> bool {
         self.menu
@@ -1445,7 +1445,7 @@ impl Workspace {
                 .size_0()
                 // The same keys as the file list's menu (`explorer/menu.rs`).
                 .key_context("ContextMenu")
-                // The box at its top has the keyboard itself.
+                // The box in it has the keyboard itself.
                 .when(find.is_none(), |d| d.track_focus(&focus))
                 .children(find)
                 .on_action(cx.listener(|this, _: &MenuUp, _, cx| {
@@ -1746,20 +1746,17 @@ impl Workspace {
                 .child(line)
                 .into_any_element()
         }));
-        let find = menu.find.as_ref();
-        // As wide as the file list's menu at least.
-        let least = find
-            .and_then(|find| find.least_size(cx))
-            .unwrap_or_default();
+        let up = menu.opens_up();
+        let find = menu.find.as_ref().map(|find| find.shown(up, cx));
+        let (over, under) = if up { (None, find) } else { (find, None) };
         Some(
             div()
                 .id("sidebar-menu")
                 .role(gpui::Role::Menu)
                 .occlude()
-                .min_w(theme::menu_min_w().max(least.width))
-                .min_h(least.height)
+                // As wide as the file list's menu at least.
+                .min_w(theme::menu_min_w())
                 .max_h(max_h)
-                .relative()
                 .flex()
                 .flex_col()
                 .py(theme::s_4())
@@ -1769,8 +1766,7 @@ impl Workspace {
                 .ui_font()
                 .text_size(theme::fs_14())
                 .text_color(theme::text())
-                .children(find.and_then(|find| find.measure(cx)))
-                .children(find.map(|find| find.shown(cx).into_any_element()))
+                .children(over)
                 // As in the list's context menu: a menu taller than the screen scrolls its rows,
                 // and only they and the lines between them are in here (`SidebarMenu::highlight`).
                 .child(
@@ -1781,6 +1777,7 @@ impl Workspace {
                         .track_scroll(&menu.scroll)
                         .children(rows),
                 )
+                .children(under)
                 // Like the list's context menu: fades in, again for each new menu.
                 .with_animation(
                     gpui::ElementId::Name(format!("sidebar-menu-{:?}", menu.position).into()),

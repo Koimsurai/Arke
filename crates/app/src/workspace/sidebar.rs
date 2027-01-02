@@ -265,7 +265,7 @@ pub(super) enum SidebarAction {
     RemoveRecent(PathBuf),
     /// Takes a folder off the recent folders (#1779), the path bar's list of them too.
     ForgetRecentFolder(PathBuf),
-    /// Forgets all of them, as "Clear history" of the path bar's list.
+    /// Forgets all of them, as "Clear recent folders" of the path bar's list.
     ClearRecentFolders,
     CopyPath(PathBuf),
     /// Puts the folder itself on the clipboard, to be pasted as a copy of it, beside "Copy path"

@@ -953,7 +953,7 @@ impl Workspace {
         });
         // The pane's notices, which Home covers: one about a drive ejected from its card, a
         // favorite taken off, or anything else done from here shows on Home too.
-        let toasts = view.update(cx, |e, cx| e.render_toast_stack(cx));
+        let toasts = view.update(cx, |e, cx| e.render_toast_stack(false, cx));
         div()
             .relative()
             .flex()

@@ -92,11 +92,12 @@ impl Explorer {
         }
         let count = targets.len();
         let added = ShelfStore::global(cx).update(cx, |s, cx| s.add(targets, cx));
-        self.notice.text = Some(if added == 0 {
-            tn!("shelf.already", count).into_owned()
+        if added == 0 {
+            self.notice
+                .explain(tn!("shelf.already", count).into_owned());
         } else {
-            tn!("shelf.added", added).into_owned()
-        });
+            self.notice.text = Some(tn!("shelf.added", added).into_owned());
+        }
         cx.notify();
     }
 
@@ -118,7 +119,7 @@ impl Explorer {
             .cloned()
             .collect();
         if paths.is_empty() {
-            self.notice.text = Some(t!("shelf.nothing_to_do").into_owned());
+            self.notice.explain(t!("shelf.nothing_to_do").into_owned());
             cx.notify();
             return;
         }

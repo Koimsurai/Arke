@@ -123,29 +123,33 @@ impl Workspace {
     pub(super) fn shelf_command(&mut self, action: &SidebarAction, cx: &mut Context<Self>) {
         let store = ShelfStore::global(cx);
         if store.read(cx).shelf().is_empty() {
-            self.say(t!("shelf.nothing_held").into_owned(), cx);
+            self.say(t!("shelf.nothing_held").into_owned(), false, cx);
             return;
         }
         if let SidebarAction::ShelfToHere { is_move } = *action {
             if self.shelf_destination(cx).is_none() {
-                self.say(t!("shelf.no_folder").into_owned(), cx);
+                self.say(t!("shelf.no_folder").into_owned(), false, cx);
                 return;
             }
             self.shelf_to_folder(is_move, cx);
         } else {
             store.update(cx, ShelfStore::clear);
-            self.say(t!("shelf.cleared").into_owned(), cx);
+            self.say(t!("shelf.cleared").into_owned(), true, cx);
         }
     }
 
-    /// Says `text` on the active tab, or over the page that covers it, which has no place for it
-    /// but a screen reader's.
-    pub(super) fn say(&mut self, text: String, cx: &mut Context<Self>) {
+    /// Says `text` (that it was `done`, or why not) on the active tab, or over the page that covers
+    /// it, which has no place for it but a screen reader's.
+    pub(super) fn say(&mut self, text: String, done: bool, cx: &mut Context<Self>) {
         if self.page_title(self.active_view().entity_id()).is_some() {
             self.status_said.say(text);
         } else {
             self.active_view().update(cx, |view, cx| {
-                view.notice.text = Some(text);
+                if done {
+                    view.notice.text = Some(text);
+                } else {
+                    view.notice.explain(text);
+                }
                 cx.notify();
             });
         }

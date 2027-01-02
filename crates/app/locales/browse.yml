@@ -3279,54 +3279,30 @@ path.no_folders:
   da: Ingen mapper
   el: Δεν υπάρχουν φάκελοι
   sv: Inga mappar
-path.history:
-  en: Recent locations
-  zh-TW: 最近的位置
-  zh-CN: 最近的位置
-  de: Zuletzt besuchte Orte
-  es: Ubicaciones recientes
-  pt-BR: Locais recentes
-  ja: 最近の場所
-  ru: "Недавние расположения"
-  fr: "Emplacements récents"
-  ko: "최근 위치"
-  th: "ตำแหน่งล่าสุด"
-  vi: Vị trí gần đây
-  it: Percorsi recenti
-  pl: Ostatnie lokalizacje
-  uk: Недавні розташування
-  sk: Nedávne umiestnenia
-  cs: Nedávná umístění
-  pt-PT: Localizações recentes
-  tr: Son konumlar
-  hu: Legutóbbi helyek
-  da: Seneste placeringer
-  el: Πρόσφατες θέσεις
-  sv: Senaste platser
 path.no_history:
-  en: No recent locations
-  zh-TW: 沒有最近的位置
-  zh-CN: 没有最近的位置
-  de: Keine zuletzt besuchten Orte
-  es: Sin ubicaciones recientes
-  pt-BR: Nenhum local recente
-  ja: 最近の場所はありません
-  ru: "Нет недавних расположений"
-  fr: "Aucun emplacement récent"
-  ko: "최근 위치 없음"
-  th: "ไม่มีตำแหน่งล่าสุด"
-  vi: Không có vị trí gần đây
-  it: Nessun percorso recente
-  pl: Brak ostatnich lokalizacji
-  uk: Немає недавніх розташувань
-  sk: Žiadne nedávne umiestnenia
-  cs: Žádná nedávná umístění
-  pt-PT: Sem localizações recentes
-  tr: Son konum yok
-  hu: Nincsenek legutóbbi helyek
-  da: Ingen seneste placeringer
-  el: Δεν υπάρχουν πρόσφατες θέσεις
-  sv: Inga senaste platser
+  en: No recent folders
+  zh-TW: 還沒有最近的資料夾
+  zh-CN: 还没有最近的文件夹
+  de: Keine zuletzt besuchten Ordner
+  es: Sin carpetas recientes
+  pt-BR: Nenhuma pasta recente
+  ja: 最近のフォルダーはありません
+  ru: "Нет недавних папок"
+  fr: "Aucun dossier récent"
+  ko: "최근 폴더 없음"
+  th: "ไม่มีโฟลเดอร์ล่าสุด"
+  vi: Không có thư mục gần đây
+  it: Nessuna cartella recente
+  pl: Brak ostatnich folderów
+  uk: Немає недавніх папок
+  sk: Žiadne nedávne priečinky
+  cs: Žádné nedávné složky
+  pt-PT: Sem pastas recentes
+  tr: Son klasör yok
+  hu: Nincsenek legutóbbi mappák
+  da: Ingen seneste mapper
+  el: Δεν υπάρχουν πρόσφατοι φάκελοι
+  sv: Inga senaste mappar
 path.suggest_hint:
   en: "↑↓ choose · Tab complete · Enter go"
   zh-TW: ↑↓ 選擇 · Tab 補完 · Enter 前往

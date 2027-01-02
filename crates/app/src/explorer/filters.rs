@@ -932,7 +932,7 @@ impl Explorer {
             self.filter.content = None;
             self.filter.inflight = None;
             self.filter.result = Some(Filtered::new(key, &query, NameHits::default()));
-            self.notice.text = Some(why.into_owned());
+            self.notice.explain(why.into_owned());
             cx.notify();
             return;
         }

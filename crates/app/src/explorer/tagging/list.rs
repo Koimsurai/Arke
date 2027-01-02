@@ -5,16 +5,16 @@
 //! The list of tags in the corner of the pane: always the same list, in the user's own order.
 //!
 //! - A small pile of bookmarks at the right end of the status row, and there without the row too
-//!   (`explorer/status_chip.rs`); resting on it opens the list
-//!   above it, and it goes again shortly after the pointer left both. A click or F6 opens it to
-//!   stay, with the keyboard in its box, until Esc or a click elsewhere.
+//!   (`explorer/status_chip.rs`); resting on it opens the list above it, and it goes again shortly
+//!   after the pointer left both. A click or F6 opens it to stay, with the keyboard in its box,
+//!   until Esc or a click elsewhere.
 //! - The pointer on a tag lights what has it. A click lists what has it on this PC, as the search
 //!   box's `tag:` term does; Ctrl and Shift take more tags, as they do files. The brush takes the
 //!   tag along to stick on item after item (`tagging/sticking.rs`).
 //! - The numbers are of this PC too, counted from the app-wide list of tagged items: nothing is
 //!   read from the disk for them.
-//! - The box finds a tag, or makes one: what no tag is called is offered in the row below, in a
-//!   color of its own.
+//! - The box, at the bottom, finds a tag or makes one: what no tag is called is offered in the
+//!   last row, in a color of its own.
 //! - A right click, "..." or F2 on a tag shows its name, color and Delete in the list's place.
 
 use std::cell::RefCell;
@@ -993,12 +993,6 @@ impl Explorer {
         div()
             .flex()
             .flex_col()
-            .children(list.find.input().map(|find| {
-                div()
-                    .px(theme::s_8())
-                    .pb(theme::s_4())
-                    .child(crate::components::field(find, window, cx).w_full())
-            }))
             .children(hint)
             .when(count > 0, |d| {
                 d.child(crate::scrollbar::nested(
@@ -1008,7 +1002,10 @@ impl Explorer {
                 ))
             })
             .children(colors)
-            .child(div().my(theme::s_4()).h(px(1.)).bg(theme::line()))
+            .child({
+                let line = div().h(px(1.)).bg(theme::line());
+                line.mx(theme::s_8()).my(theme::s_4())
+            })
             .child(
                 MenuRow::new("tag-names", t!("tag.show_names"))
                     .checked(names)
@@ -1022,6 +1019,14 @@ impl Explorer {
                     .aria_toggled(crate::a11y::toggled(names))
                     .key_stop(),
             )
+            // Last, by the pile the list is over: it stays there while the rows get fewer.
+            .children(list.find.input().map(|find| {
+                div()
+                    .debug_selector(|| "tag-find".to_owned())
+                    .px(theme::s_8())
+                    .pt(theme::s_4())
+                    .child(crate::components::field(find, window, cx).w_full())
+            }))
             .into_any_element()
     }
 
@@ -1297,7 +1302,11 @@ fn tag_row(ix: usize, tag: &Tag, count: usize, (current, chosen): (bool, bool)) 
                 .gap(theme::s_8())
                 // Nothing has it: still there to stick, but quiet.
                 .when(count == 0 && !chosen, |d| d.opacity(0.55))
-                .child(tag_mark(tag.color, theme::scaled_px(8.)))
+                .child({
+                    // As wide as a menu row's icon: the names start where the rows below do.
+                    let column = div().w(theme::icon()).flex_none().flex().justify_center();
+                    column.child(tag_mark(tag.color, theme::scaled_px(8.)))
+                })
                 .child(div().flex_1().min_w_0().truncate().child(tag.name.clone())),
         )
         .child(
@@ -1365,7 +1374,7 @@ impl Explorer {
         if let Some(undo) = undo {
             self.tags_changed(undo.told(tag, &name), undo, cx);
         } else if paths.iter().any(|path| !crate::tags::can_tag(path)) {
-            self.notice.text = Some(t!("tag.not_here").into_owned());
+            self.notice.explain(t!("tag.not_here").into_owned());
             cx.notify();
         }
     }

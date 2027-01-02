@@ -823,7 +823,8 @@ impl Workspace {
         match found {
             Some(item) if item.missing => {
                 let at = arke_core::path::shown(path);
-                self.say(t!("shelf.missing", path = at.display()).into_owned(), cx);
+                let text = t!("shelf.missing", path = at.display()).into_owned();
+                self.say(text, false, cx);
             }
             Some(item) if item.is_dir => {
                 self.open_clicked(item.path, gpui::Modifiers::default(), window, cx);

@@ -304,7 +304,7 @@ impl Workspace {
                 // drives (#31).
                 if hide && item == Item::RecycleBin {
                     self.active_view().update(cx, |e, cx| {
-                        e.notice.text = Some(t!("sidebar.recycle_on_home").into_owned());
+                        e.notice.explain(t!("sidebar.recycle_on_home").into_owned());
                         cx.notify();
                     });
                 }

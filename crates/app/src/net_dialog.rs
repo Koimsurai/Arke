@@ -385,6 +385,11 @@ impl NetDialog {
         self.is_git() && (self.pending_key.is_some() || self.pending_insecure.is_some())
     }
 
+    /// Whether all it asks is whether to trust a server met for the first time.
+    fn meets_server(&self) -> bool {
+        self.asks_trust_only() && self.pending_key.as_ref().is_some_and(|key| !key.changed)
+    }
+
     /// The Git server didn't go on, for the reason `why`: asks for what is missing.
     pub(crate) fn git_asks(
         &mut self,
@@ -1034,9 +1039,20 @@ impl NetDialog {
             NetDialogKind::Git { url, .. } => {
                 let name = RemoteUrl::from_path(url)
                     .map_or_else(|| url.display().to_string(), |u| u.host_port());
+                let (title, intro) = if self.meets_server() {
+                    (
+                        t!("net.first_connection", name = name),
+                        t!("net.key_new_body"),
+                    )
+                } else {
+                    (
+                        t!("net.remote_login_title"),
+                        t!("repo.sign_in", name = name),
+                    )
+                };
                 (
-                    t!("net.remote_login_title").into_owned(),
-                    t!("repo.sign_in", name = name).into_owned(),
+                    title.into_owned(),
+                    intro.into_owned(),
                     t!("net.login_ok").into_owned(),
                 )
             }
@@ -1560,19 +1576,22 @@ impl NetDialog {
         )
     }
 
-    /// First connection or changed key: the fingerprint to check.
+    /// First connection or changed key: the fingerprint to check. Alone where the dialog itself
+    /// says the rest ([`Self::meets_server`]).
     fn render_host_key(&self) -> Option<gpui::Div> {
         let pending = self.pending_key.as_ref()?;
-        let (title, body) = if pending.changed {
-            (
+        let said = if pending.changed {
+            Some((
                 t!("net.key_changed_title").into_owned(),
                 t!("net.key_changed_body", host = pending.key.host.as_str()).into_owned(),
-            )
+            ))
+        } else if self.meets_server() {
+            None
         } else {
-            (
+            Some((
                 t!("net.key_new_title").into_owned(),
                 t!("net.key_new_body").into_owned(),
-            )
+            ))
         };
         let fingerprint = format!("{} {}", pending.key.algorithm, pending.key.fingerprint);
         Some(
@@ -1584,8 +1603,10 @@ impl NetDialog {
                 .rounded(theme::r_8())
                 .when(pending.changed, |d| d.bg(theme::danger_surface()))
                 .when(!pending.changed, |d| d.bg(theme::wash()))
-                .child(warning("net-key-title", title, pending.changed))
-                .child(warning_body("net-key-body", body))
+                .when_some(said, |d, (title, body)| {
+                    d.child(warning("net-key-title", title, pending.changed))
+                        .child(warning_body("net-key-body", body))
+                })
                 .child(
                     theme::type_mono(div())
                         .id("net-key-fingerprint")
@@ -1596,6 +1617,20 @@ impl NetDialog {
                         .child(fingerprint),
                 ),
         )
+    }
+
+    /// The line under the title. A question about a server met for the first time is heard as it
+    /// appears.
+    fn render_intro(&self, title: &str, intro: String) -> gpui::AnyElement {
+        let heard = format!("{title}\n{intro}");
+        let line = div().text_color(theme::text_muted()).child(intro);
+        if self.meets_server() {
+            line.id("net-intro")
+                .a11y_live(gpui::Role::Alert, heard)
+                .into_any_element()
+        } else {
+            line.into_any_element()
+        }
     }
 }
 
@@ -1609,6 +1644,7 @@ impl Render for NetDialog {
         let is_map = matches!(self.kind, NetDialogKind::Map { .. });
         let remote = self.is_remote();
         let trust_only = self.asks_trust_only();
+        let intro = self.render_intro(&title, intro);
         let (ok, ok_danger) = match &self.pending_key {
             Some(p) if p.changed => (t!("net.key_replace").into_owned(), true),
             Some(_) => (t!("net.key_trust").into_owned(), false),
@@ -1665,7 +1701,7 @@ impl Render for NetDialog {
             }))
             .on_dismiss(cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| this.cancel(cx)))
             .when(is_map, |d| d.child(self.render_protocols(cx)))
-            .child(div().text_color(theme::text_muted()).child(intro))
+            .child(intro)
             .when(!remote, |d| d.child(self.render_smb_fields(window, cx)))
             .when(remote && !trust_only, |d| {
                 d.child(self.render_remote_fields(window, cx))

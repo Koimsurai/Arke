@@ -71,7 +71,7 @@ impl Workspace {
                         });
                     } else {
                         this.active_view().update(cx, |e, cx| {
-                            e.notice.text = Some(t!("sidebar.icon_unusable").into_owned());
+                            e.notice.explain(t!("sidebar.icon_unusable").into_owned());
                             cx.notify();
                         });
                     }
@@ -561,6 +561,7 @@ impl Workspace {
                     // Whatever the eject said: the drives are looked at again, so a drive that is
                     // gone without a notice is not left in the lists (#2111).
                     crate::drive_check::ejected(&checker, cx);
+                    let done = result.is_ok();
                     let notice = match result {
                         Ok(true) => {
                             this.reload_all_places(cx);
@@ -591,7 +592,11 @@ impl Workspace {
                         Vec::new()
                     };
                     view.update(cx, |v, cx| {
-                        v.notice.text = Some(notice);
+                        if done {
+                            v.notice.text = Some(notice);
+                        } else {
+                            v.notice.explain(notice);
+                        }
                         v.notice.actions = actions;
                         cx.notify();
                     });
@@ -644,7 +649,7 @@ impl Workspace {
                 Err(error) => {
                     log::info!("disconnect {} failed: {error}", drive.display());
                     view.update(cx, |v, cx| {
-                        v.notice.text = Some(
+                        v.notice.explain(
                             t!(
                                 "net.disconnect_failed",
                                 name = drive.display(),

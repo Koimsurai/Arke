@@ -225,7 +225,7 @@ fn question(ask: &Ask) -> (String, String) {
         _ => String::new(),
     };
     if let ([one], true) = (scan.conflicts.as_slice(), scan.changed_there) {
-        let body = t!("save_back.changed", name = one.rel, dest = dest);
+        let body = t!("save_back.changed", name = one.rel);
         return (
             t!("save_back.changed_title").into_owned(),
             body.into_owned(),
@@ -263,6 +263,23 @@ fn details(side: &Side, time: &dyn Fn(std::time::SystemTime) -> String) -> Strin
         Some(modified) => format!("{what}{}{}", t!("ops.separator"), time(modified)),
         None => what,
     }
+}
+
+/// The lines under an item's name, of its two sides' [`details`]: what comes in and what is there,
+/// or what was saved and what the server has (`changed_there`).
+fn side_lines([incoming, existing]: [String; 2], changed_there: bool) -> [String; 2] {
+    let lines = if changed_there {
+        [
+            t!("save_back.mine", details = incoming),
+            t!("save_back.theirs", details = existing),
+        ]
+    } else {
+        [
+            t!("conflict.incoming", details = incoming),
+            t!("conflict.existing", details = existing),
+        ]
+    };
+    lines.map(std::borrow::Cow::into_owned)
 }
 
 fn choice_label(choice: Choice) -> String {
@@ -776,12 +793,25 @@ impl Explorer {
                     this.conflict_press(press, window, cx);
                 }))
         };
-        let cancel = button("conflict-cancel", Press::Cancel, t!("confirm.cancel"));
+        // What is to be saved back stays unsent without an answer, and is asked about again.
+        let saving = open.ask.scan.changed_there;
+        let cancel = if saving {
+            t!("save_back.later")
+        } else {
+            t!("confirm.cancel")
+        };
+        let cancel = button("conflict-cancel", Press::Cancel, cancel);
         if unanswered == 0 {
             let start = button("conflict-go", Press::Go, t!("conflict.start"));
             return DialogButtons::new(cancel, start).cancel_apart().flex_none();
         }
-        let (keep, skip, replace) = if single {
+        let (keep, skip, replace) = if saving {
+            (
+                t!("save_back.keep_both"),
+                t!("save_back.leave"),
+                t!("conflict.replace"),
+            )
+        } else if single {
             (
                 t!("conflict.keep_both"),
                 t!("conflict.skip"),
@@ -867,16 +897,9 @@ impl Explorer {
                             )
                         })
                 };
-                let incoming = t!(
-                    "conflict.incoming",
-                    details = details(&conflict.incoming, &time)
-                )
-                .into_owned();
-                let existing = t!(
-                    "conflict.existing",
-                    details = details(&conflict.existing, &time)
-                )
-                .into_owned();
+                let sides = [&conflict.incoming, &conflict.existing];
+                let sides = sides.map(|side| details(side, &time));
+                let [incoming, existing] = side_lines(sides, open.ask.scan.changed_there);
                 let label = {
                     let name = conflict.rel.to_string();
                     let (incoming, existing) = (incoming.clone(), existing.clone());

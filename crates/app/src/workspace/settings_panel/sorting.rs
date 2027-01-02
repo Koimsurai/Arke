@@ -15,8 +15,8 @@ use gpui::{
 };
 
 use super::rows::{
-    Flag, card, choice, choice_flagged, needs, readable, row_over, set, sub_row, switch,
-    text_button, two_controls,
+    Flag, card, choice, choice_flagged, needs, readable, row_over, set, sub_row, sub_row_with,
+    switch, text_button, two_controls,
 };
 use super::{Page, SettingsPanel};
 use crate::a11y::A11yExt as _;
@@ -383,8 +383,7 @@ pub(super) fn size_units(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEle
 }
 
 pub(super) fn kb_sizes(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
-    card(
-        Icon::Dimensions,
+    sub_row_with(
         t!("settings.kb_sizes"),
         Some(t!("settings.kb_sizes_desc")),
         switch("kb-sizes", p.s.kb_sizes, |st| st.kb_sizes = !st.kb_sizes),

@@ -1119,7 +1119,7 @@ impl Workspace {
                     then(this, icon, cx);
                 } else {
                     this.active_view().update(cx, |e, cx| {
-                        e.notice.text = Some(t!("sidebar.icon_unusable").into_owned());
+                        e.notice.explain(t!("sidebar.icon_unusable").into_owned());
                         cx.notify();
                     });
                 }

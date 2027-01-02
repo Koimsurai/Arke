@@ -1750,7 +1750,7 @@ impl Explorer {
             .map(|(p, _)| p)
             .collect();
         if !sources.is_empty() && sources.iter().all(|p| p.parent() == Some(dest.as_path())) {
-            self.notice.text = Some(t!("ops.same_folder").into_owned());
+            self.notice.explain(t!("ops.same_folder").into_owned());
             cx.notify();
             return;
         }
@@ -2374,7 +2374,7 @@ impl Explorer {
                 names = super::confirm::some_names(many)
             ),
         };
-        self.notice.text = Some(text.into_owned());
+        self.notice.explain(text.into_owned());
         cx.notify();
     }
 
@@ -2810,7 +2810,8 @@ impl Explorer {
             }
             Ok(OpOutcome::Cancelled) => {
                 self.scroll_to_cursor = None;
-                self.notice.text = Some(t!("ops.cancelled", op = t!(verb)).into_owned());
+                self.notice
+                    .explain(t!("ops.cancelled", op = t!(verb)).into_owned());
             }
             Ok(OpOutcome::Done) if here => {
                 let moved_on = follow.select_if_still

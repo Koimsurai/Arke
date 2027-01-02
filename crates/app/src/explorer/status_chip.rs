@@ -10,9 +10,10 @@
 //!   the list ends above it. Each pane of a split tab has its own; it doesn't reach the sidebar.
 //! - Quiet: small subtle text on the paper itself, starting where the Name column does; on the
 //!   right only the branch a Git project is on (`git/menu.rs`, #268) and the tags' corner
-//!   (`tagging/list.rs`, #312), which a right click on the row turns off. Only spacing sets it off from the list: a hairline sat right under the list's sideways
-//!   scrollbar and looked cramped, in a split pane most of all. It has no background, so the
-//!   paper's rounded bottom corners stay as they are.
+//!   (`tagging/list.rs`, #312), which a right click on the row turns off. Only spacing sets it off
+//!   from the list: a hairline sat right under the list's sideways scrollbar and looked cramped,
+//!   in a split pane most of all. It has no background, so the paper's rounded bottom corners
+//!   stay as they are.
 //! - The size is what the selection's totals already know (`selection_totals.rs`): files, and
 //!   folders once their size has been computed; nothing is computed for it. Where the list
 //!   doesn't work out folder sizes, it says how many selected folders that leaves out, with
@@ -250,6 +251,11 @@ impl Explorer {
                 })
                 .into_any_element(),
         )
+    }
+
+    /// Whether the pane ends in this row, or in the tags' corner alone.
+    pub(super) fn bottom_row_shown(&self, cx: &App) -> bool {
+        self.failed.is_none() && (self.display.status_chip || self.tag_corner_shown(cx))
     }
 
     /// The tags' corner with the row hidden, where the row had it.

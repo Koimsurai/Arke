@@ -241,6 +241,10 @@ impl Explorer {
                 self.notice.text = Some(msg);
                 cx.notify();
             }
+            AppEvent::Explain(msg) => {
+                self.notice.explain(msg);
+                cx.notify();
+            }
             AppEvent::Made { verb, items } => {
                 let undo = crate::shell::Undo::Remove(items);
                 super::ops::UndoHistory::push(cx, verb, undo, None, true);

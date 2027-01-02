@@ -634,13 +634,22 @@ fn typing_in_the_list_finds_a_workspace(cx: &mut TestAppContext) {
     cx.dispatch_action(OpenWorkspaces);
     refresh(cx);
     let mut menu = menu_window(&ws, cx);
-    assert!(menu.debug_bounds("sidebar-menu-find").is_some());
+    // By its button, under the rows, where it stays as they get fewer.
+    let mut box_under = |row: &'static str| {
+        menu.run_until_parked();
+        let find = menu.debug_bounds("sidebar-menu-find").expect("the box");
+        let last = menu.debug_bounds(row).expect("the last row");
+        assert!(find.top() >= last.bottom(), "{find:?} / {last:?}");
+        find.bottom()
+    };
+    let find = box_under("sidebar-menu-item-3");
     let all = side_menus::labels(cx).expect("the list");
     assert_eq!(all.len(), 4, "{all:?}");
 
     let listed = |cx: &mut VisualTestContext| side_menus::labels(cx).expect("still open");
     cx.simulate_input("WORK");
     refresh(cx);
+    assert_eq!(box_under("sidebar-menu-item-1"), find);
     assert_eq!(listed(cx), ["Work", "Homework"]);
     assert_eq!(said(cx), ["Work"], "a screen reader is told the row");
     cx.simulate_keystrokes("down");

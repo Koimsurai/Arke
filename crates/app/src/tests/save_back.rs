@@ -333,6 +333,20 @@ fn a_file_changed_on_the_server_is_asked_about(cx: &mut TestAppContext) {
     server.write("a.txt", "by someone else");
     std::fs::write(&local, "mine").unwrap();
     asked(cx);
+    // The answers say what happens to what was saved, not what a copy does.
+    super::screen::connect(cx);
+    super::kit::settle(cx);
+    let buttons = super::screen::Screen::read(cx).labels("Button");
+    for label in [
+        t!("save_back.later"),
+        t!("save_back.keep_both"),
+        t!("save_back.leave"),
+    ] {
+        assert!(
+            buttons.iter().any(|b| **b == *label),
+            "{label}: {buttons:?}"
+        );
+    }
     // Esc: nothing is written, and it isn't asked again by itself.
     cx.simulate_keystrokes("escape");
     wait(cx, "cancelled", |cx| {

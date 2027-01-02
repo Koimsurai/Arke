@@ -714,8 +714,8 @@ pub(crate) fn save_soon(cx: &mut App) {
     crate::follow_settings::update_jump_list(cx);
 }
 
-/// "Clear history" (the path bar's list and its menu): the recent folders are forgotten, and
-/// written so at once, as any choice the user makes, the jump list's too.
+/// "Clear recent folders" (the path bar's list and its menu): they are forgotten, and written so at
+/// once, as any choice the user makes, the jump list's too.
 pub(crate) fn clear_recent_folders(cx: &mut App) {
     forget_recent(|_| true, cx);
 }

@@ -147,8 +147,9 @@ nothing about programs that draw a file dialog of their own. While it is on, you
   isn't running.
 
 Versions of `xdg-desktop-portal` before 1.20.1 (Ubuntu 24.04 and Linux Mint 22 have 1.18) find
-portals in the system's folder only. There, turning the setting on asks for an administrator's password once, to put `arke.portal` in
-`/usr/share/xdg-desktop-portal/portals`, and turning it off asks again to take it away.
+portals in the system's folder only. There, turning the setting on asks for an administrator's
+password once, to put `arke.portal` in `/usr/share/xdg-desktop-portal/portals`, and turning it off
+asks again to take it away.
 
 The portal is restarted so that it reads the change, which ends screen sharing in progress; you
 needn't sign in again. Turning the setting off, or `arke --restore-explorer`, puts back what was

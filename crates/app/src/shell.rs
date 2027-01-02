@@ -1262,7 +1262,13 @@ impl Drop for PdfTextKept {
 /// Whether anybody still waits for a page of a PDF: until its [`PdfInView`] is dropped. The
 /// default is of no preview.
 #[derive(Clone, Default)]
-pub(crate) struct PdfWanted(Option<flume::Receiver<()>>);
+pub(crate) struct PdfWanted(
+    #[cfg_attr(
+        not(windows),
+        expect(dead_code, reason = "only Windows waits for its PDF process")
+    )]
+    Option<flume::Receiver<()>>,
+);
 
 impl PdfWanted {
     /// Waits for `answers` as long as the page is wanted; `None` once it isn't, or if no preview

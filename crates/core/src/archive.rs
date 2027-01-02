@@ -1764,7 +1764,7 @@ impl<'a> Target<'a> {
     }
 
     /// The files get no mark.
-    #[cfg(all(test, windows))]
+    #[cfg(test)]
     fn unmarked(path: &'a Path) -> Self {
         Self::new(path, &mark::NO_MARK)
     }

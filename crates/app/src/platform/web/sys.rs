@@ -29,7 +29,7 @@ pub(crate) fn clock() -> arke_core::index_query::Clock {
         });
     arke_core::index_query::Clock {
         now,
-        utc_offset: crate::web::utc_offset(),
+        zone: arke_core::time::Zone::fixed(crate::web::utc_offset()),
     }
 }
 

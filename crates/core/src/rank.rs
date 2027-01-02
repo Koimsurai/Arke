@@ -534,6 +534,7 @@ mod tests {
     /// A list that asks for more goes on where it ended: what ranks better further down doesn't
     /// come in between, nor does an item visited move from the place it was put.
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn a_longer_list_starts_with_the_shorter_one() {
         let visited = r"C:\Users\me\deep\README.md";
         let score = |i: usize| 90_000 - i as u32;

@@ -229,7 +229,11 @@ fn hidden_files_stay_hidden_in_the_first_window(cx: &mut TestAppContext) {
     fs.insert_dir(r"C:\w", vec![file(".hidden", 1)]);
     cx.update(|cx| {
         let store = crate::settings::SettingsStore::global(cx);
-        store.update(cx, |store, cx| store.update(|s| s.hide_dotfiles = true, cx));
+        store.update(cx, |store, cx| {
+            store.update(|s| s.hide_dotfiles = true, cx);
+            // As when the file was read: on Linux they are hidden as built, which changes nothing.
+            store.mark_loaded(cx);
+        });
     });
     let shown = show(cx, fs, request(OPEN));
     let listed = shown.view.read_with(shown.cx, |view, _| names(view));

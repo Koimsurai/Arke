@@ -77,6 +77,7 @@ fn home_lists_the_sidebar_favorites(cx: &mut TestAppContext) {
 
 /// With Home on both sides, both follow the favorites, not only the side in use (#3106).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn home_on_both_sides_follows_the_favorites(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     let names = ["a", "b"];

@@ -79,6 +79,7 @@ const NAMES: [&str; 7] = ["w", "one", "two", "three", "four", "five", "six"];
 /// As built there is no such section, and no menu speaks of it. The layout editor has it among
 /// those off, a click there shows it, and resetting the sidebar takes it away again.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_section_is_shown_from_the_layout_editor(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx, &[r"C:\one"]);
     change(cx, |st| {

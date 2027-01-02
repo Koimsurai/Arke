@@ -135,7 +135,10 @@ mod tests {
     #[test]
     fn items_that_swap_names_go_by_a_passing_one() {
         assert_eq!(check(&[("a", "b"), ("b", "a")]).aside.len(), 1);
-        assert_eq!(check(&[("a", "B"), ("b", "C"), ("C", "a")]).aside.len(), 1);
+        // Elsewhere "b" and "B" are two names.
+        if cfg!(windows) {
+            assert_eq!(check(&[("a", "B"), ("b", "C"), ("C", "a")]).aside.len(), 1);
+        }
         // Two rings, and one that waits for a ring.
         let steps = check(&[("a", "b"), ("b", "a"), ("1", "2"), ("2", "1"), ("z", "q")]);
         assert_eq!(steps.aside.len(), 2);

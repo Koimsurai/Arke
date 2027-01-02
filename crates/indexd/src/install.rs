@@ -29,7 +29,7 @@ use arke_core::wide;
 use windows::Win32::Foundation::{ERROR_SERVICE_DOES_NOT_EXIST, ERROR_SERVICE_NOT_ACTIVE, HANDLE};
 use windows::Win32::Security::DACL_SECURITY_INFORMATION;
 use windows::Win32::Storage::FileSystem::{
-    FILE_NAME_NORMALIZED, FILE_SHARE_READ, GETFINALPATHNAMEBYHANDLE_FLAGS,
+    FILE_NAME_NORMALIZED, FILE_NAME_OPENED, FILE_SHARE_READ, GETFINALPATHNAMEBYHANDLE_FLAGS,
     GetFinalPathNameByHandleW, VOLUME_NAME_NT,
 };
 use windows::Win32::System::Com::CoTaskMemFree;
@@ -337,7 +337,8 @@ fn hold_mapped(base: *const c_void) -> std::io::Result<std::fs::File> {
         .share_mode(FILE_SHARE_READ.0)
         .open(from)?;
     // Its name can't change any more. Had it before the open, what was opened is another file.
-    if name_on_device(&file)? != mapped_name(base)? {
+    // Both as they were opened: a program started by a short name (`PROGRA~1`) is mapped as that.
+    if final_name(&file, FILE_NAME_OPENED)? != mapped_name(base)? {
         return Err(std::io::Error::other("the program was moved"));
     }
     Ok(file)
@@ -360,10 +361,18 @@ fn mapped_name(base: *const c_void) -> std::io::Result<OsString> {
     })
 }
 
-/// The path of an open file in the form of [`mapped_name`].
+/// The path of an open file from its device on, the same however it was opened.
 fn name_on_device(file: &std::fs::File) -> std::io::Result<OsString> {
+    final_name(file, FILE_NAME_NORMALIZED)
+}
+
+/// The path of an open file from its device on, in `form`.
+fn final_name(
+    file: &std::fs::File,
+    form: GETFINALPATHNAMEBYHANDLE_FLAGS,
+) -> std::io::Result<OsString> {
     long_name(|buf| {
-        let flags = GETFINALPATHNAMEBYHANDLE_FLAGS(FILE_NAME_NORMALIZED.0 | VOLUME_NAME_NT.0);
+        let flags = GETFINALPATHNAMEBYHANDLE_FLAGS(form.0 | VOLUME_NAME_NT.0);
         // SAFETY: the handle is open for the call; `buf` is writable for the length the wrapper
         // passes.
         unsafe { GetFinalPathNameByHandleW(HANDLE(file.as_raw_handle()), buf, flags) as usize }
@@ -623,6 +632,7 @@ pub(crate) fn uninstall() -> Result<(), InstallError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::Storage::FileSystem::GetShortPathNameW;
 
     /// The update copies over the service's program right after it stops; the file may stay in
     /// use for a moment.
@@ -668,9 +678,33 @@ mod tests {
         );
         drop(held);
 
-        // A file mapped as a program is, under a name that is another file's by now.
-        let dir = tempfile::tempdir().unwrap();
-        let (started, moved) = (dir.path().join("a.exe"), dir.path().join("b.exe"));
+        // A file mapped as a program is, under a name that is another file's by now. Also by the
+        // short name of the folder it is in, where the drive has those.
+        let parent = tempfile::tempdir().unwrap();
+        for short in [false, true] {
+            let dir = tempfile::Builder::new()
+                .prefix("a folder with a long name ")
+                .tempdir_in(&parent)
+                .unwrap();
+            let by = if short {
+                short_path(dir.path())
+            } else {
+                dir.path().to_path_buf()
+            };
+            moved_since_it_was_mapped(&by);
+        }
+    }
+
+    fn short_path(path: &Path) -> PathBuf {
+        let long = wide(path);
+        let mut buf = [0u16; 1024];
+        // SAFETY: both buffers live through the call.
+        let len = unsafe { GetShortPathNameW(PCWSTR(long.as_ptr()), Some(&mut buf)) } as usize;
+        PathBuf::from(OsString::from_wide(&buf[..len]))
+    }
+
+    fn moved_since_it_was_mapped(dir: &Path) {
+        let (started, moved) = (dir.join("a.exe"), dir.join("b.exe"));
         std::fs::write(&started, b"the program").unwrap();
         let mapped = {
             let file = std::fs::File::open(&started).unwrap();
@@ -680,10 +714,10 @@ mod tests {
         std::fs::rename(&started, &moved).unwrap();
         std::fs::write(&started, b"another").unwrap();
         let mut held = hold_mapped(mapped.as_ptr().cast()).unwrap();
-        assert!(std::fs::rename(&moved, dir.path().join("c.exe")).is_err());
-        assert!(std::fs::rename(dir.path(), dir.path().with_extension("away")).is_err());
+        assert!(std::fs::rename(&moved, dir.join("c.exe")).is_err());
+        assert!(std::fs::rename(dir, dir.with_extension("away")).is_err());
         assert!(std::fs::write(&moved, b"changed").is_err());
-        let target = dir.path().join("installed.exe");
+        let target = dir.join("installed.exe");
         for _ in 0..2 {
             copy_from(&mut held, &target).unwrap();
             assert_eq!(std::fs::read(&target).unwrap(), b"the program");

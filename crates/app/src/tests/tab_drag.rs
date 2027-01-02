@@ -244,11 +244,13 @@ fn let_a_tab_go_on_the_files(cx: &mut TestAppContext, layout: TabLayout) {
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_tab_let_go_on_the_files_gets_a_window(cx: &mut TestAppContext) {
     let_a_tab_go_on_the_files(cx, TabLayout::Vertical);
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_tab_on_top_let_go_on_the_files_gets_a_window(cx: &mut TestAppContext) {
     let_a_tab_go_on_the_files(cx, TabLayout::Horizontal);
 }

@@ -16,6 +16,8 @@
 //! - [`EXIT`] (120 ms): a surface leaving after it was dismissed. Shorter than entering, so closing
 //!   never feels like waiting.
 //! - [`FLASH`] (1600 ms): a one-off highlight fading out (a folder that was just pinned).
+//! - [`SHAKE`] (400 ms): what holds something back shaking its head (the pin of a tab that Ctrl+W
+//!   leaves open).
 //!
 //! Entering eases out ([`ease_out`]: fast start, soft landing). A panel sliding by its own width
 //! (the sidebar) eases out more gently ([`drawer`]), so the slide is seen. Leaving moves away
@@ -29,10 +31,12 @@
 //! beside it has its new size) from the first frame.
 //!
 //! Nothing that should be instant is animated: folder switches, tab switches, list navigation,
-//! selection, typing, scrolling, resizing by drag. Hover and press styles are instant too (GPUI has
-//! no style transitions, and Windows list hover is immediate). The one thing that moves with a
-//! switch is the sidebar's highlight of the current folder or tab ([`Glide`]): the switch is done
-//! at once, the highlight travels to it over [`BASE`].
+//! selection, typing, scrolling with the keyboard, the scrollbar, a touchpad or a finger, resizing
+//! by drag. Hover and press styles are instant too (GPUI has no style transitions, and Windows list
+//! hover is immediate). The one thing that moves with a switch is the sidebar's highlight of the
+//! current folder or tab ([`Glide`]): the switch is done at once, the highlight travels to it over
+//! [`BASE`]. A notch of a mouse wheel is a jump of several rows, which the eye loses: what it
+//! scrolls glides there, setting off with the very next frame (`App::set_smooth_wheel`).
 //!
 //! Exits: GPUI drops an element as soon as render stops returning it, so a surface that fades out is
 //! kept as a [`Leaving`] ghost. The real state closes at once (focus, key bindings and every "is it
@@ -41,8 +45,8 @@
 //! button) closes instantly; only dismissing (Escape, clicking outside, the toggle button) fades.
 //!
 //! Reduced motion: the app reads Windows "Animation effects" and hands it to
-//! [`set_system_setting`] (at startup and whenever a window is activated), and mirrors it into
-//! `App::set_reduce_motion`, so every `with_animation` draws its final state at once, and no ghosts
+//! [`set_system_setting`] (at startup and whenever a window is activated), and [`apply`]s it to
+//! GPUI, so every `with_animation` draws its final state at once, the wheel jumps, and no ghosts
 //! are made.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -63,6 +67,8 @@ pub(crate) const BASE: Duration = Duration::from_millis(180);
 pub const EXIT: Duration = Duration::from_millis(120);
 /// A one-off highlight fading out.
 pub const FLASH: Duration = Duration::from_millis(1600);
+/// What holds something back shaking ([`shake`]).
+pub const SHAKE: Duration = Duration::from_millis(400);
 
 /// Entrance offset for flyouts dropping from their button.
 pub const NUDGE: f32 = 4.;
@@ -99,6 +105,13 @@ pub fn enabled() -> bool {
     {
         ENABLED.load(Ordering::Relaxed)
     }
+}
+
+/// Hands [`enabled`] to GPUI: every `with_animation` (including ones that don't check it) skips to
+/// its end state when animations are off, and a notch of the mouse wheel jumps instead of gliding.
+pub fn apply(cx: &mut App) {
+    cx.set_reduce_motion(!enabled());
+    cx.set_smooth_wheel(enabled());
 }
 
 /// Decelerating curve for entering: quick start, soft landing (quintic).
@@ -170,6 +183,23 @@ pub fn slide_in<E: Styled>(el: E, t: f32, dx: f32, dy: f32) -> E {
     el.opacity(t.clamp(0., 1.))
         .left(px(dx * (1. - t)))
         .top(px(dy * (1. - t)))
+}
+
+/// `el` going from side to side twice, less and less, over [`SHAKE`], and coming to rest where it
+/// was. `turn` starts it again; `None`: still. For something the user pressed a key against.
+pub fn shake<E>(el: E, id: &'static str, turn: Option<usize>) -> AnyElement
+where
+    E: Styled + IntoElement + 'static,
+{
+    let Some(turn) = turn.filter(|_| enabled()) else {
+        return el.into_any_element();
+    };
+    el.with_animation((id, turn), Animation::new(SHAKE), |el, t| {
+        el.left(px(NUDGE
+            * (1. - t)
+            * (2. * std::f32::consts::TAU * t).sin()))
+    })
+    .into_any_element()
 }
 
 /// Element at progress `t` (0 to 1): fades in where it is.

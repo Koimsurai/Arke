@@ -50,7 +50,8 @@ fn everything_has_the_systems_icons(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     let mut entries = vec![
         dir("one"),
-        dir("two"),
+        // The system has no picture of what is in this one (#2673).
+        dir("broken two"),
         file("plain", 1),
         file("odd.none", 1),
     ];
@@ -107,6 +108,64 @@ fn everything_has_the_systems_icons(cx: &mut TestAppContext) {
     for of in &icons {
         assert!(!drawn_with(cx, of), "{of:?}");
     }
+}
+
+/// A folder is the system's own picture of it and what it holds in the icons view (#2673), asked
+/// for once and never read here; one the system has none of stays plain, and so do all in Details.
+/// What the system finds nothing in may still show something with Arke's icons, and back.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "the system draws no such folders there")]
+fn folders_show_what_they_hold_as_the_system_draws_them(cx: &mut TestAppContext) {
+    const AT: &str = r"C:\pics2673";
+    let fs = FakeFs::new();
+    fs.insert_dir(AT, vec![dir("Trip"), dir("broken")]);
+    fs.insert_dir(r"C:\pics2673\Trip", vec![file("a.txt", 10)]);
+    fs.insert_dir(r"C:\pics2673\broken", vec![file("b.txt", 10)]);
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), AT);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(AT));
+    use_icons(cx, FileIcons::System);
+    wait_drawn(cx, &[SystemIcon::Folder]);
+    assert!(shell.video_thumbs.lock().is_empty(), "not in Details");
+
+    view.update(cx, |v, cx| v.pick_view_mode(ViewMode::Icons, cx));
+    let drawn = |cx: &mut VisualTestContext, id| cx.debug_bounds(id).is_some();
+    super::kit::draw_until(cx, "the system's folder", |cx| {
+        drawn(cx, "system-folder-pictures") && shell.video_thumbs.lock().len() == 2
+    });
+    wait_drawn(cx, &[SystemIcon::Folder]);
+    for _ in 0..20 {
+        draw(cx);
+    }
+    let mut asked = shell.video_thumbs.lock().clone();
+    asked.sort();
+    assert_eq!(
+        asked,
+        [
+            PathBuf::from(r"C:\pics2673\Trip"),
+            PathBuf::from(r"C:\pics2673\broken")
+        ],
+        "each once"
+    );
+    let size = |cx: &mut VisualTestContext, id| cx.debug_bounds(id).map(|drawn| drawn.size);
+    assert_eq!(
+        size(cx, "system-folder-pictures"),
+        size(cx, "system-icon Folder"),
+        "as big as the plain one"
+    );
+
+    use_icons(cx, FileIcons::Arke);
+    super::kit::draw_until(cx, "Arke's folder, the broken one too", |cx| {
+        drawn(cx, "folder-pictures")
+            && view
+                .update(cx, |v, cx| v.media.read(cx).loaded())
+                .contains(&(
+                    PathBuf::from(r"C:\pics2673\broken"),
+                    crate::media::MediaKind::FolderPictures,
+                ))
+    });
+    assert!(!drawn(cx, "system-folder-pictures"));
 }
 
 /// Kinds that look the same share one picture; another size is another picture.

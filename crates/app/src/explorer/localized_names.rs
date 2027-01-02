@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::Entry;
+use arke_core::path::JoinName as _;
 use gpui::{Context, SharedString};
 
 use super::Explorer;
@@ -130,7 +131,7 @@ impl Explorer {
             .entries
             .iter()
             .filter(|e| e.is_dir_like() && crate::localized::may_have_name(e.attributes))
-            .filter(|e| !self.known.is_vacated(&at.0.join(&*e.name)))
+            .filter(|e| !self.known.is_vacated(&at.0.join_name(&*e.name)))
             .map(|e| Arc::clone(&e.name))
             .collect();
         // The folder itself, once after it is entered (a refresh asks nothing more): its parent
@@ -155,7 +156,7 @@ impl Explorer {
             // Every folder asked and what it gave, a folder with no name of its own included.
             let mut asked: Vec<(PathBuf, Option<Arc<str>>)> = Vec::new();
             for name in candidates {
-                let path = dir.join(&*name);
+                let path = dir.join_name(&*name);
                 let shown: Option<Arc<str>> = crate::localized::read(&*fs, &path)
                     .filter(|shown| *shown != *name)
                     .map(Arc::from);
@@ -259,7 +260,7 @@ impl Explorer {
     /// Renames the folder `name` (named by its desktop.ini) to `shown` as File Explorer does:
     /// its desktop.ini is rewritten, the folder keeps its own name (#370).
     pub(super) fn rename_shown(&mut self, name: Arc<str>, shown: String, cx: &mut Context<Self>) {
-        let Some(dir) = self.current_path().map(|p| p.join(&*name)) else {
+        let Some(dir) = self.current_path().map(|p| p.join_name(&*name)) else {
             return;
         };
         let text = shown.clone();
@@ -291,13 +292,9 @@ impl Explorer {
         .detach();
     }
 
-    /// The name an item is shown by: a folder's localized name (#370), otherwise its own
-    /// (without the extension unless extensions are shown).
+    /// The name an item of the list is shown by ([`Self::shown_name_in`]).
     pub(crate) fn shown_name_of(&self, entry: &Entry) -> SharedString {
-        match &entry.shown {
-            Some(shown) => SharedString::from(shown.to_string()),
-            None => super::view::cells::shown_name(entry, self.display.show_extensions),
-        }
+        self.shown_name_in(entry, None)
     }
 }
 

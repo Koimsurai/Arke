@@ -279,6 +279,11 @@ fn delay_load() {
         println!("cargo:rustc-link-arg-bin=arke=/DELAYLOAD:{dll}");
     }
     println!("cargo:rustc-link-arg-bin=arke=delayimp.lib");
+    // The function that says where they are loaded from (`arke_platform`, `windows/dll.rs`): only
+    // the linker's helper asks for it, so the linker has to be told to keep it.
+    println!("cargo:rustc-link-arg-bin=arke=/INCLUDE:__pfnDliNotifyHook2");
+    // The DLLs loaded at start come from the system folder as well (LOAD_LIBRARY_SEARCH_SYSTEM32).
+    println!("cargo:rustc-link-arg-bin=arke=/DEPENDENTLOADFLAG:0x800");
 }
 
 /// The checkout's git directory: `.git` itself, or in a linked worktree the folder its `.git` file

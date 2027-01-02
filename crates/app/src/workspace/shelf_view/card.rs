@@ -29,7 +29,7 @@ use crate::a11y::{self, A11yExt as _};
 use crate::assets::Icon;
 use crate::components::{Button, ButtonVariant, IconButton, IconButtonSize};
 use crate::explorer::{
-    DragPreview, DraggedFiles, OnRelease, ShelfDrag, TakesDrops as _, kind_icon, path_icon,
+    DraggedFiles, DragsFiles as _, OnRelease, ShelfDrag, TakesDrops as _, kind_icon, path_icon,
     press_selection, release_selection,
 };
 use crate::folder_icon::folder_icon;
@@ -39,7 +39,7 @@ use crate::shelf::{Shelf, ShelfItem, ShelfStore};
 use crate::theme;
 use crate::workspace::Workspace;
 use crate::workspace::sidebar::{Sidebar, SidebarAction};
-use crate::workspace::sidebar_keys::{NavRow, Part};
+use crate::workspace::sidebar_keys::{NavRow, Open, Part};
 
 /// What an item's key among the sidebar's rows starts with; its path follows, so the cursor stays
 /// on it when one before it goes.
@@ -386,10 +386,9 @@ impl Sidebar {
                     this.open_shelf_menu(e.position, cx);
                 }),
             )
-            .drop_target(Workspace::shelf_drop_place(
-                "shelf-card",
-                self.workspace.clone(),
-            ))
+            .drop_target(
+                Workspace::shelf_drop_place("shelf-card", self.workspace.clone()).above(),
+            )
             .child(self.shelf_title(items))
             .map(|d| {
                 if items == 0 {
@@ -586,32 +585,26 @@ impl Sidebar {
                 }),
             );
         let (open, menu) = (item.path.clone(), item.path.clone());
-        let row = self.nav_row(
-            row,
-            item_key(&name),
-            false,
-            move || NavRow {
-                depth: 1,
-                expanded: None,
-                open: Rc::new(move |this, window, cx| this.open_from_shelf(&open, window, cx)),
-                expand: None,
-                menu: Some(Rc::new(move |this, cx| this.shelf_item_menu(&menu, cx))),
-                pin: None,
-                section: None,
-            },
-            self.workspace.clone(),
-        );
+        let row = self.nav_row(row, item_key(&name), false, move || NavRow {
+            // The Shelf has a selection of its own, and only its items in view are here.
+            name: None,
+            depth: 1,
+            expanded: None,
+            open: Open::window(move |this, window, cx| {
+                this.open_from_shelf(&open, window, cx);
+            }),
+            expand: None,
+            menu: Some(Rc::new(move |this, cx| this.shelf_item_menu(&menu, cx))),
+            pin: None,
+            section: None,
+        });
         match self.props.view.as_ref() {
             Some(view) if !item.missing => {
                 let dragged = DraggedFiles::from_shelf(
                     view.downgrade(),
                     self.shelf_drag_from(item, selected),
                 );
-                row.on_drag(dragged, |dragged, grab, _, cx| {
-                    let preview = DragPreview::start(dragged, grab, cx);
-                    cx.new(|_| preview)
-                })
-                .into_any_element()
+                row.drags_files(dragged).into_any_element()
             }
             _ => row.into_any_element(),
         }
@@ -830,7 +823,8 @@ impl Workspace {
         match found {
             Some(item) if item.missing => {
                 let at = arke_core::path::shown(path);
-                self.say(t!("shelf.missing", path = at.display()).into_owned(), cx);
+                let text = t!("shelf.missing", path = at.display()).into_owned();
+                self.say(text, false, cx);
             }
             Some(item) if item.is_dir => {
                 self.open_clicked(item.path, gpui::Modifiers::default(), window, cx);

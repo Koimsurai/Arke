@@ -58,7 +58,10 @@
 //! request says it is unchecked. Arke then looks at it off the UI thread and opens it only if it is
 //! a folder and the request is still awaited; anything else (missing, a file, an unreachable server,
 //! credentials needed) is answered `false`, and the folder goes back to File Explorer, which shows
-//! its own prompt or error. No answer within [`OPEN_TIMEOUT`] counts as a failure for these, too.
+//! its own prompt or error.
+//!
+//! No answer within [`OPEN_TIMEOUT`] counts as a failure for every folder: Arke hangs or is very
+//! slow, and the launcher that would have shown it is gone (#3319).
 //!
 //! Left alone: File Explorer opened on purpose (a window at Home or This PC: the taskbar, Start or a
 //! bare `explorer.exe`), windows opened while Shift is held, windows of elevated processes, windows Arke
@@ -554,7 +557,7 @@ fn above_us(hwnd: HWND) -> bool {
 }
 
 /// The process that owns `hwnd`; 0 for a window that is gone.
-fn window_pid(hwnd: HWND) -> u32 {
+pub(super) fn window_pid(hwnd: HWND) -> u32 {
     let mut pid = 0u32;
     // SAFETY: valid out pointer.
     unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
@@ -671,7 +674,7 @@ fn used_before(opened: HWND) -> Option<HWND> {
 
 /// Whether Windows keeps the window off the screen though it counts as visible (a suspended Store
 /// app, another virtual desktop).
-fn cloaked(hwnd: HWND) -> bool {
+pub(super) fn cloaked(hwnd: HWND) -> bool {
     let mut value = 0u32;
     // SAFETY: value is a valid u32 out buffer of the size passed.
     let read = unsafe {
@@ -963,7 +966,7 @@ impl Watch {
                 // report needs to tell why File Explorer showed before Arke (#2253).
                 log::info!(
                     "takeover: hiding window {:x} (CabinetWClass of explorer.exe {}) showing \
-                     {parsing}, {} ms after it was found; {}",
+                     \"{parsing}\", {} ms after it was found; {}",
                     c.hwnd,
                     window_pid(hwnd),
                     now.duration_since(c.first_seen).as_millis(),
@@ -1249,9 +1252,8 @@ struct Pending {
     select: Vec<String>,
     reply: flume::Receiver<bool>,
     since: Instant,
-    /// A network folder nobody looked at ([`OpenRequest::unchecked`]): no answer in time gives it
-    /// back to File Explorer instead of leaving it to Arke.
-    unchecked: bool,
+    /// The request's [`OpenRequest::explorer_kept`]: set when no answer came in time.
+    kept: Arc<AtomicBool>,
 }
 
 /// Unhooks and drops the state when the takeover thread ends: every exit wait is unregistered
@@ -1792,6 +1794,7 @@ impl Early {
             }
         );
         let (reply, answer) = flume::bounded(1);
+        let kept = Arc::new(AtomicBool::new(false));
         let request = OpenRequest {
             target: target.clone(),
             select: select.clone(),
@@ -1800,8 +1803,7 @@ impl Early {
             early: true,
             unchecked,
             reply,
-            // Never set: no window of File Explorer's waits for the answer.
-            explorer_kept: Arc::default(),
+            explorer_kept: Arc::clone(&kept),
         };
         // Arke shutting down drops the request; `poll` then sees no answer and gives the folder
         // back to File Explorer.
@@ -1811,15 +1813,15 @@ impl Early {
             select,
             reply: answer,
             since: Instant::now(),
-            unchecked,
+            kept,
         });
         true
     }
 
-    /// Takes Arke's answers; returns what Arke could not open. A request with no answer in time is
-    /// dropped (Arke is only slow to open a local folder), unless it is an unchecked network
-    /// folder: that goes back to File Explorer, and dropping its receiver tells Arke not to open
-    /// it any more.
+    /// Takes Arke's answers; returns what goes back to File Explorer: what Arke could not open, and
+    /// what it didn't answer for in time. Its launcher was ended, so while Arke hangs nobody else
+    /// would show the folder (#3319). The request is marked first
+    /// ([`OpenRequest::explorer_kept`]): Arke, once it goes on, then opens nothing for it.
     fn poll(&mut self, now: Instant) -> Vec<(Target, Vec<String>)> {
         if let Some(expected) = &self.expected
             && !still_expected(expected, now)
@@ -1845,15 +1847,15 @@ impl Early {
             }
             Err(flume::TryRecvError::Empty) => {
                 let waiting = now.duration_since(p.since) <= OPEN_TIMEOUT;
-                if !waiting && p.unchecked {
-                    log::info!(
-                        "takeover: early: no answer from Arke in time for network folder {:?}, \
-                         giving it back to File Explorer",
+                if !waiting {
+                    p.kept.store(true, Ordering::SeqCst);
+                    log::warn!(
+                        "takeover: early: no answer from Arke within {} ms for {:?}, giving it \
+                         back to File Explorer",
+                        OPEN_TIMEOUT.as_millis(),
                         p.target
                     );
                     failed.push((p.target.clone(), p.select.clone()));
-                } else if !waiting {
-                    log::info!("takeover: early: no answer from Arke for {:?}", p.target);
                 }
                 waiting
             }
@@ -2878,7 +2880,7 @@ mod tests {
             select: vec!["a.txt".to_owned()],
             reply: answer,
             since,
-            unchecked: false,
+            kept: Arc::default(),
         };
         (pending, reply)
     }
@@ -3012,15 +3014,13 @@ mod tests {
     }
 
     #[test]
-    fn opened_or_unanswered_requests_are_not_given_back() {
+    fn an_opened_request_is_not_given_back_and_a_dropped_one_is() {
         let (mut early, _rx) = early();
         let t0 = Instant::now();
         let opened = Target::RecycleBin;
-        let silent = Target::Folder(PathBuf::from(r"C:\Slow"));
         let gone = Target::Folder(PathBuf::from(r"C:\Gone"));
         let (p, opened_reply) = pending(&opened, t0);
-        early.pending.push(p);
-        let (p, _silent_reply) = pending(&silent, t0);
+        let opened_kept = Arc::clone(&p.kept);
         early.pending.push(p);
         let (p, gone_reply) = pending(&gone, t0);
         early.pending.push(p);
@@ -3030,32 +3030,34 @@ mod tests {
         assert_eq!(failed, vec![(gone.clone(), vec!["a.txt".to_owned()])]);
         assert!(early.pending.is_empty());
         assert!(!early.given_back.take(&opened));
-        assert!(!early.given_back.take(&silent));
+        assert!(!opened_kept.load(Ordering::SeqCst), "Arke has it");
         assert!(early.given_back.take(&gone), "Arke dropped it: given back");
     }
 
-    /// #285: a network folder nobody looked at that Arke doesn't answer in time goes back to File
-    /// Explorer (a sleeping server is then File Explorer's to wait on); a local one is only
-    /// dropped, as before. Dropping the pending request tells Arke not to open it any more.
+    /// #285, #3319: a folder Arke doesn't answer for in time goes back to File Explorer, a local
+    /// one as well as one on a server that is asleep: the launcher was ended, so while Arke hangs
+    /// it would show nowhere. The request says so, and Arke then doesn't open it any more.
     #[test]
-    fn an_unchecked_request_without_an_answer_in_time_is_given_back() {
+    fn a_request_without_an_answer_in_time_is_given_back() {
         let (mut early, _rx) = early();
         let t0 = Instant::now();
-        let network = Target::Folder(PathBuf::from(r"\\nas\share\pic"));
-        let local = Target::Folder(PathBuf::from(r"C:\Slow"));
-        let (mut p, network_reply) = pending(&network, t0);
-        p.unchecked = true;
-        early.pending.push(p);
-        let (p, local_reply) = pending(&local, t0);
-        early.pending.push(p);
-        assert!(early.poll(t0 + OPEN_TIMEOUT).is_empty(), "still waiting");
-        let failed = early.poll(t0 + OPEN_TIMEOUT + Duration::from_millis(1));
-        assert_eq!(failed, vec![(network.clone(), vec!["a.txt".to_owned()])]);
-        assert!(early.pending.is_empty());
-        assert!(early.given_back.take(&network), "given back");
-        assert!(!early.given_back.take(&local), "only dropped");
-        assert!(network_reply.is_disconnected(), "Arke sees nobody waits");
-        assert!(local_reply.is_disconnected());
+        for folder in [r"\\nas\share\pic", r"C:\Slow"] {
+            let target = Target::Folder(PathBuf::from(folder));
+            let (p, reply) = pending(&target, t0);
+            let kept = Arc::clone(&p.kept);
+            early.pending.push(p);
+            assert!(early.poll(t0 + OPEN_TIMEOUT).is_empty(), "still waiting");
+            assert!(!kept.load(Ordering::SeqCst), "{folder}");
+            let failed = early.poll(t0 + OPEN_TIMEOUT + Duration::from_millis(1));
+            assert_eq!(failed, vec![(target.clone(), vec!["a.txt".to_owned()])]);
+            assert!(early.pending.is_empty());
+            assert!(early.given_back.take(&target), "{folder}: given back");
+            assert!(
+                kept.load(Ordering::SeqCst),
+                "{folder}: File Explorer has it"
+            );
+            assert!(reply.is_disconnected(), "{folder}: nobody waits");
+        }
     }
 
     /// #285: shares and mapped network drives are taken without looking; local drives are looked

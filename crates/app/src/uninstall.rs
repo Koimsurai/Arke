@@ -151,22 +151,16 @@ impl Machine {
     }
 }
 
-/// The installer's entry in Settings > Apps (`AppId` in `installer/arke.iss`).
-const SETUP_UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{3593FF9D-559F-4CAF-98F5-21A310C846D4}_is1";
-
 /// Other copies of Arke this user has: installed by the installer (for this user or for all
 /// users), by winget or by Scoop, in the usual per-user folder, or running now in this session
 /// (a portable copy). They share the search service, the folder handler, saved passwords, the
 /// jump list and the data folders with this one. Only reads.
 pub(crate) fn other_copies(exe: &Path) -> Vec<PathBuf> {
-    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
     let env = |name: &str| std::env::var_os(name).map(PathBuf::from);
-    let mut candidates: Vec<PathBuf> = [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE]
+    let mut candidates: Vec<PathBuf> = crate::platform::sys::setup_folders()
         .into_iter()
-        .filter_map(|root| {
-            crate::platform::windows::read_reg_string(root, SETUP_UNINSTALL_KEY, "InstallLocation")
-        })
-        .map(|dir| PathBuf::from(dir).join("arke.exe"))
+        .flatten()
+        .map(|dir| dir.join("arke.exe"))
         .collect();
     if let Some(local) = env("LOCALAPPDATA") {
         candidates.push(local.join(r"Programs\Arke\arke.exe"));

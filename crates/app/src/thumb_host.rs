@@ -20,7 +20,9 @@
 //! - A host with nothing to do for [`IDLE`] exits; the next request starts another.
 //!
 //! Transport is one JSON message per line over stdin/stdout; the picture comes back compressed
-//! ([`arke_core::thumb_cache::encode`]) as hex. Only Arke's background loader thread talks to it.
+//! ([`arke_core::thumb_cache::encode`]) as hex. Only Arke's background loader threads talk to it.
+//!
+//! The pages of a previewed PDF are drawn in such a host too ([`pages`]).
 
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -30,12 +32,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use arke_core::media_info::MediaDetails;
+use arke_core::pdf_text::TextPiece;
 use arke_core::thumbs::Thumbnail;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
-use crate::host_pipe;
-use crate::shell::CloudThumb;
+use crate::host_pipe::{self, Incoming};
+use crate::shell::{CloudThumb, PdfRender, PdfWanted};
+
+pub(crate) mod pages;
 
 /// Starts arke.exe as a thumbnail host only: no window, no tray, no settings.
 pub(crate) const HOST_ARG: &str = "--thumb-host";
@@ -70,6 +75,16 @@ enum Kind {
     Cached,
     /// Such a file's, from the cache or its sync client's provider, which may still be getting it.
     Cloud,
+    /// Page `page` (0-based) of a PDF fitted within `max`, for a preview. Its pixels come in a
+    /// frame before the reply.
+    Page { page: u32, max: (u32, u32) },
+    /// The text on page `page` (0-based) of a PDF, and where it is. The host keeps the file parsed
+    /// for the next page.
+    Text { page: u32 },
+    /// Nothing to make: a PDF is shown, so get ready to draw its pages and stay.
+    Stay,
+    /// Nothing to make: no PDF is shown any more.
+    Rest,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -81,7 +96,16 @@ struct Request {
     max_side: u32,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+/// What a [`Kind::Page`] request got, without its pixels.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+struct Sheet {
+    /// Pages in the document.
+    pages: u32,
+    width: u32,
+    height: u32,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
 struct Reply {
     id: u64,
     /// The compressed picture as hex, `None` when Windows has no thumbnail for the file.
@@ -95,9 +119,19 @@ struct Reply {
     /// [`Kind::Cloud`]: the picture is on its way ([`CloudThumb::pending`]).
     #[serde(default)]
     pending: bool,
-    /// [`Kind::Pdf`]: no picture because Windows has no PDF component, not because of the file.
+    /// [`Kind::Pdf`] and [`Kind::Page`]: no picture because Windows has no PDF component, not
+    /// because of the file.
     #[serde(default)]
     pdf_missing: bool,
+    /// [`Kind::Page`]: the page.
+    #[serde(default)]
+    sheet: Option<Sheet>,
+    /// [`Kind::Text`]: the page's text, `None` where none can be had.
+    #[serde(default)]
+    text: Option<Vec<TextPiece>>,
+    /// Its pixels, from the frame before the reply.
+    #[serde(skip)]
+    pixels: Vec<u8>,
 }
 
 /// What the host says in `why` of a PDF it couldn't draw because Windows has no PDF component
@@ -131,39 +165,34 @@ pub(crate) fn run() {
             }
         });
     let mut out = std::io::stdout().lock();
-    while let Ok(request) = rx.recv_timeout(IDLE) {
-        let mut pending = false;
-        let (picture, details, why) = match request.kind {
-            Kind::Details => (None, details_of(&request.path), None),
-            kind @ (Kind::Cached | Kind::Cloud) => {
-                let cached_only = matches!(kind, Kind::Cached);
-                let made = make_cloud(&request.path, request.max_side, cached_only);
-                pending = made.pending;
-                let bytes = made
-                    .picture
-                    .as_ref()
-                    .and_then(arke_core::thumb_cache::encode);
-                let hex = bytes.map(|bytes| arke_core::format::hex(&bytes));
-                (hex, None, made.why)
+    let mut stays = false;
+    let mut texts = arke_core::pdf_text::Reader::new();
+    loop {
+        let next = if stays {
+            rx.recv().ok()
+        } else {
+            rx.recv_timeout(IDLE).ok()
+        };
+        let Some(request) = next else { break };
+        match request.kind {
+            Kind::Stay => {
+                stays = true;
+                get_ready();
+                continue;
             }
-            kind => match make(kind, &request.path, request.max_side) {
-                Ok(t) => match arke_core::thumb_cache::encode(&t) {
-                    Some(bytes) => (Some(arke_core::format::hex(&bytes)), None, None),
-                    None => (None, None, Some("the picture could not be encoded".into())),
-                },
-                Err(why) => (None, None, Some(why)),
-            },
-        };
-        let pdf_missing =
-            matches!(request.kind, Kind::Pdf) && why.as_deref() == Some(PDF_MISSING_WHY);
-        let reply = Reply {
-            id: request.id,
-            picture,
-            details,
-            why,
-            pending,
-            pdf_missing,
-        };
+            Kind::Rest => {
+                stays = false;
+                texts.forget();
+                continue;
+            }
+            _ => {}
+        }
+        let reply = answer(&request, &mut texts);
+        if reply.sheet.is_some()
+            && host_pipe::write_frame(&mut out, reply.id, &reply.pixels).is_err()
+        {
+            break;
+        }
         let Ok(line) = serde_json::to_string(&reply) else {
             continue;
         };
@@ -173,21 +202,87 @@ pub(crate) fn run() {
     }
 }
 
+/// What `request` asked for; `texts` keeps the PDF whose text was asked for last.
+fn answer(request: &Request, texts: &mut arke_core::pdf_text::Reader) -> Reply {
+    let mut reply = Reply {
+        id: request.id,
+        ..Reply::default()
+    };
+    match request.kind {
+        Kind::Details => reply.details = details_of(&request.path),
+        kind @ (Kind::Cached | Kind::Cloud) => {
+            let cached_only = matches!(kind, Kind::Cached);
+            let made = make_cloud(&request.path, request.max_side, cached_only);
+            reply.pending = made.pending;
+            let bytes = made
+                .picture
+                .as_ref()
+                .and_then(arke_core::thumb_cache::encode);
+            reply.picture = bytes.map(|bytes| arke_core::format::hex(&bytes));
+            reply.why = made.why;
+        }
+        Kind::Page { page, max } => match make_page(&request.path, page, max) {
+            Ok(PdfRender { pages, image }) => {
+                reply.sheet = Some(Sheet {
+                    pages,
+                    width: image.width,
+                    height: image.height,
+                });
+                reply.pixels = image.rgba;
+            }
+            Err(why) => reply.why = Some(why),
+        },
+        Kind::Text { page } => reply.text = texts.text(&request.path, page),
+        kind => match make(kind, &request.path, request.max_side) {
+            Ok(t) => match arke_core::thumb_cache::encode(&t) {
+                Some(bytes) => reply.picture = Some(arke_core::format::hex(&bytes)),
+                None => reply.why = Some("the picture could not be encoded".into()),
+            },
+            Err(why) => reply.why = Some(why),
+        },
+    }
+    reply.pdf_missing = matches!(request.kind, Kind::Pdf | Kind::Page { .. })
+        && reply.why.as_deref() == Some(PDF_MISSING_WHY);
+    reply
+}
+
 #[cfg(not(test))]
 fn make(kind: Kind, path: &Path, max_side: u32) -> Result<Thumbnail, String> {
     match kind {
         Kind::Video => crate::platform::sys::make_video_thumbnail(path, max_side),
-        Kind::Pdf => crate::platform::sys::render_pdf_page(path, 0, (max_side, max_side))
-            .map(|r| r.image)
-            .map_err(|e| match &e {
-                crate::shell::PlatformError::Os(os) if os.is_class_not_registered() => {
-                    PDF_MISSING_WHY.to_owned()
-                }
-                _ => format!("the PDF renderer failed: {e}"),
-            }),
-        Kind::Details | Kind::Cached | Kind::Cloud => Err("not a picture request".to_owned()),
+        Kind::Pdf => make_page(path, 0, (max_side, max_side)).map(|r| r.image),
+        _ => Err("not a picture request".to_owned()),
     }
 }
+
+#[cfg(not(test))]
+fn make_page(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, String> {
+    crate::platform::sys::render_pdf_page(path, page, max).map_err(|e| match &e {
+        crate::shell::PlatformError::Os(os) if os.is_class_not_registered() => {
+            PDF_MISSING_WHY.to_owned()
+        }
+        _ => format!("the PDF renderer failed: {e}"),
+    })
+}
+
+/// In tests: a document of three pages, else as [`make`].
+#[cfg(test)]
+fn make_page(path: &Path, _page: u32, (width, height): (u32, u32)) -> Result<PdfRender, String> {
+    make(Kind::Pdf, path, width.max(height)).map(|_| PdfRender {
+        pages: 3,
+        image: Thumbnail {
+            width,
+            height,
+            rgba: vec![7; (width * height * 4) as usize],
+        },
+    })
+}
+
+#[cfg(not(test))]
+use crate::platform::sys::stay_ready_for_pdfs as get_ready;
+
+#[cfg(test)]
+const fn get_ready() {}
 
 #[cfg(not(test))]
 use crate::platform::sys::make_cloud_thumbnail as make_cloud;
@@ -271,7 +366,17 @@ fn make(_kind: Kind, path: &Path, max_side: u32) -> Result<Thumbnail, String> {
 struct Host {
     child: Child,
     stdin: ChildStdin,
-    replies: flume::Receiver<Reply>,
+    replies: flume::Receiver<Incoming<Reply>>,
+}
+
+impl Host {
+    /// What the host says next, within [`TIMEOUT`]: counted from when it isn't `wanted` any more.
+    fn hear(&self, wanted: &PdfWanted) -> Result<Incoming<Reply>, flume::RecvTimeoutError> {
+        match wanted.wait(&self.replies) {
+            Some(heard) => heard.map_err(|_ended| flume::RecvTimeoutError::Disconnected),
+            None => self.replies.recv_timeout(TIMEOUT),
+        }
+    }
 }
 
 impl Drop for Host {
@@ -287,6 +392,69 @@ struct State {
     next_id: u64,
     /// Until when not to try starting a host again.
     blocked_until: Option<Instant>,
+    /// The PDF it keeps parsed for its text ([`Kind::Text`]).
+    text_of: Option<PathBuf>,
+}
+
+impl State {
+    /// The host, started unless it runs.
+    fn start(&mut self) -> Result<&mut Host, HostError> {
+        if self.host.is_none() {
+            if self.blocked_until.is_some_and(|t| Instant::now() < t) {
+                return Err(HostError::Unavailable("started recently and failed".into()));
+            }
+            match spawn() {
+                Ok(host) => {
+                    self.blocked_until = None;
+                    self.host = Some(host);
+                }
+                Err(err) => {
+                    log::warn!(
+                        "thumbnail host can't start: {err} (code {})",
+                        crate::platform::os_code(&err)
+                    );
+                    self.blocked_until = Some(Instant::now() + SPAWN_COOLDOWN);
+                    return Err(HostError::Unavailable(err.to_string()));
+                }
+            }
+        }
+        self.host
+            .as_mut()
+            .ok_or_else(|| HostError::Unavailable("no host".into()))
+    }
+
+    /// Sends a request to the host that runs, and returns its number. `None`: it has exited while
+    /// idle, or there is none.
+    fn send(&mut self, kind: Kind, path: &Path, max_side: u32) -> Option<u64> {
+        self.next_id += 1;
+        let line = serde_json::to_string(&Request {
+            id: self.next_id,
+            kind,
+            path: path.to_path_buf(),
+            max_side,
+        })
+        .ok()?;
+        let host = self.host.as_mut()?;
+        if writeln!(host.stdin, "{line}")
+            .and_then(|()| host.stdin.flush())
+            .is_err()
+        {
+            self.host = None;
+            return None;
+        }
+        Some(self.next_id)
+    }
+
+    /// Tells the host whether to stay however long nothing is asked of it.
+    fn tell(&mut self, stay: bool) {
+        let kind = if stay {
+            Kind::Stay
+        } else {
+            self.text_of = None;
+            Kind::Rest
+        };
+        let _ = self.send(kind, Path::new(""), 0);
+    }
 }
 
 /// The running video host and its bookkeeping.
@@ -327,7 +495,7 @@ pub(crate) fn cloud_thumbnail(
         Kind::Cloud
     };
     let mut state = CLOUD_STATE.get_or_init(Mutex::default).lock();
-    let reply = exchange(&mut state, kind, path, max_side)?;
+    let reply = exchange(&mut state, kind, path, max_side, &PdfWanted::default())?;
     drop(state);
     Ok(reply.map_or_default(|reply| CloudThumb {
         picture: reply.picture.as_deref().and_then(picture_of),
@@ -373,6 +541,7 @@ pub(crate) fn media_details(path: &Path) -> Result<Option<MediaDetails>, HostErr
         Kind::Details,
         path,
         0,
+        &PdfWanted::default(),
     )?;
     Ok(reply.and_then(|r| r.details))
 }
@@ -384,7 +553,7 @@ fn ask(
     path: &Path,
     max_side: u32,
 ) -> Result<Option<Thumbnail>, HostError> {
-    let reply = exchange(state, kind, path, max_side)?;
+    let reply = exchange(state, kind, path, max_side, &PdfWanted::default())?;
     let why = reply.as_ref().and_then(|r| r.why.clone());
     if reply.as_ref().is_some_and(|r| r.pdf_missing) {
         note_pdf_missing();
@@ -404,7 +573,7 @@ fn ask(
         // that simply has no picture.
         if MADE_PICTURES.has(&case) && NO_LONGER_MADE.first(&case) {
             log::info!(
-                "thumbnail: {case} made pictures earlier in this run but none for {} now; \
+                "thumbnail: {case} made pictures earlier in this run but none for \"{}\" now; \
                  the thumbnail host may need restarting (gave up: {})",
                 path.display(),
                 why.as_deref()
@@ -452,7 +621,7 @@ fn gave_up_note(kind: Kind, path: &Path, why: Option<&str>) -> (String, String) 
         .map_or_default(|e| e.to_string_lossy().to_ascii_lowercase());
     let source = match kind {
         Kind::Pdf => "the PDF renderer",
-        Kind::Video | Kind::Details | Kind::Cached | Kind::Cloud => "Windows' thumbnail providers",
+        _ => "Windows' thumbnail providers",
     };
     let why = why.unwrap_or("it gave no answer (stalled or crashed)");
     (
@@ -473,62 +642,33 @@ fn note_gave_up(kind: Kind, path: &Path, why: Option<&str>) {
     }
 }
 
-/// Sends one request and waits for its reply; `Ok(None)` when the host stalled on it (and was
-/// ended) or crashed on it twice.
+/// Sends one request and waits for its reply, as long as it is `wanted` and [`TIMEOUT`] after
+/// that; `Ok(None)` when the host stalled on it (and was ended) or crashed on it twice.
 fn exchange(
     state: &mut State,
     kind: Kind,
     path: &Path,
     max_side: u32,
+    wanted: &PdfWanted,
 ) -> Result<Option<Reply>, HostError> {
     for attempt in 0..2 {
-        if state.host.is_none() {
-            if state.blocked_until.is_some_and(|t| Instant::now() < t) {
-                return Err(HostError::Unavailable("started recently and failed".into()));
-            }
-            match spawn() {
-                Ok(host) => {
-                    state.blocked_until = None;
-                    state.host = Some(host);
-                }
-                Err(err) => {
-                    log::warn!(
-                        "thumbnail host can't start: {err} (code {})",
-                        crate::platform::os_code(&err)
-                    );
-                    state.blocked_until = Some(Instant::now() + SPAWN_COOLDOWN);
-                    return Err(HostError::Unavailable(err.to_string()));
-                }
-            }
-        }
-        state.next_id += 1;
-        let id = state.next_id;
-        let line = serde_json::to_string(&Request {
-            id,
-            kind,
-            path: path.to_path_buf(),
-            max_side,
-        })
-        .map_err(|e| HostError::Unavailable(e.to_string()))?;
-        let Some(host) = state.host.as_mut() else {
+        state.start()?;
+        // A host that exited while idle: start a new one and send once more.
+        let Some(id) = state.send(kind, path, max_side) else {
             continue;
         };
-        // A host that exited while idle fails the write: start a new one and send once more.
-        if writeln!(host.stdin, "{line}")
-            .and_then(|()| host.stdin.flush())
-            .is_err()
-        {
-            state.host = None;
-            continue;
-        }
-        loop {
-            match host.replies.recv_timeout(TIMEOUT) {
-                Ok(reply) if reply.id == id => return Ok(Some(reply)),
+        let mut pixels = Vec::new();
+        while let Some(host) = &state.host {
+            match host.hear(wanted) {
+                Ok(Incoming::Message(reply)) if reply.id == id => {
+                    return Ok(Some(Reply { pixels, ..reply }));
+                }
+                Ok(Incoming::Bytes { id: of, bytes }) if of == id => pixels = bytes,
                 // A late answer to a request given up on before.
                 Ok(_) => {}
                 Err(flume::RecvTimeoutError::Timeout) => {
                     log::warn!(
-                        "thumbnail host: no thumbnail of {} after {} ms, ending it",
+                        "thumbnail host: no thumbnail of \"{}\" after {} ms, ending it",
                         path.display(),
                         TIMEOUT.as_millis()
                     );
@@ -537,13 +677,16 @@ fn exchange(
                 }
                 Err(flume::RecvTimeoutError::Disconnected) => {
                     // Crashed on this file, or its idle exit raced the request: once more.
+                    let ended = state
+                        .host
+                        .take()
+                        .and_then(|mut host| host.child.wait().ok());
                     log::info!(
-                        "thumbnail host exited reading {} (try {})",
+                        "thumbnail host exited (code {:#x}) reading \"{}\" (try {})",
+                        ended.and_then(|status| status.code()).unwrap_or_default(),
                         path.display(),
                         attempt + 1
                     );
-                    state.host = None;
-                    break;
                 }
             }
         }
@@ -582,7 +725,9 @@ fn spawn() -> std::io::Result<Host> {
         return Err(std::io::Error::other("no pipes to the thumbnail host"));
     };
     // Anything else on a line (the test harness's own output) is skipped.
-    let replies = host_pipe::read_replies::<Reply, _>(stdout, "thumb-host-read")?;
+    let (tx, replies) = flume::unbounded();
+    let each = move |heard| tx.send(heard).is_ok();
+    host_pipe::on_incoming(stdout, "thumb-host-read", each, || {})?;
     Ok(Host {
         child,
         stdin,
@@ -612,7 +757,7 @@ pub(crate) mod tests {
     }
 
     /// The tests share one host (as Arke does); they run one after another.
-    static SERIAL: Mutex<()> = Mutex::new(());
+    pub(super) static SERIAL: Mutex<()> = Mutex::new(());
 
     fn ask_for(name: &str) -> Result<Option<Thumbnail>, HostError> {
         video_thumbnail(&PathBuf::from(format!(r"C:\clips\{name}")), 16)

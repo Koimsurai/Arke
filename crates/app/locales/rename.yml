@@ -1,0 +1,1119 @@
+_version: 2
+# UI text: the page several items are renamed on (`explorer/batch_rename.rs`). See `browse.yml` for
+# how these files work. Its title is `menu.batch_rename`.
+
+# ─── The four ways, and what was used before
+rename_many.mode_name:
+  en: New name
+  zh-TW: 重新取名
+  zh-CN: 重新取名
+  de: Neuer Name
+  es: Nombre nuevo
+  pt-BR: Novo nome
+  ja: 新しい名前
+  ru: Новое имя
+  fr: Nouveau nom
+  ko: 새 이름
+  th: ชื่อใหม่
+  vi: Tên mới
+  it: Nuovo nome
+  pl: Nowa nazwa
+  uk: Нова назва
+  sk: Nový názov
+  cs: Nový název
+  pt-PT: Novo nome
+  tr: Yeni ad
+  hu: Új név
+  da: Nyt navn
+  el: Νέο όνομα
+  sv: Nytt namn
+rename_many.mode_replace:
+  en: Replace text
+  zh-TW: 取代文字
+  zh-CN: 替换文字
+  de: Text ersetzen
+  es: Reemplazar
+  pt-BR: Substituir
+  ja: 文字の置換
+  ru: Замена
+  fr: Remplacer
+  ko: 텍스트 바꾸기
+  th: แทนที่ข้อความ
+  vi: Thay chữ
+  it: Sostituisci
+  pl: Zamień tekst
+  uk: Замінити
+  sk: Nahradiť text
+  cs: Nahradit text
+  pt-PT: Substituir texto
+  tr: Metin değiştir
+  hu: Szöveg cseréje
+  da: Erstat tekst
+  el: Αντικατάσταση
+  sv: Ersätt text
+rename_many.mode_add:
+  en: Add text
+  zh-TW: 加上文字
+  zh-CN: 添加文字
+  de: Text anfügen
+  es: Añadir texto
+  pt-BR: Adicionar
+  ja: 文字の追加
+  ru: Добавить
+  fr: Ajouter
+  ko: 텍스트 추가
+  th: เพิ่มข้อความ
+  vi: Thêm chữ
+  it: Aggiungi
+  pl: Dodaj tekst
+  uk: Додати
+  sk: Pridať text
+  cs: Přidat text
+  pt-PT: Adicionar texto
+  tr: Metin ekle
+  hu: Szöveg hozzáadása
+  da: Tilføj tekst
+  el: Προσθήκη
+  sv: Lägg till text
+rename_many.mode_case:
+  en: Letter case
+  zh-TW: 大小寫
+  zh-CN: 大小写
+  de: Schreibweise
+  es: Mayúsculas
+  pt-BR: Maiúsculas
+  ja: 大文字/小文字
+  ru: Регистр
+  fr: Casse
+  ko: 대/소문자
+  th: ตัวพิมพ์
+  vi: Hoa/thường
+  it: Maiuscole
+  pl: Wielkość liter
+  uk: Регістр
+  sk: Veľkosť písmen
+  cs: Velikost písmen
+  pt-PT: Maiúsculas/minúsculas
+  tr: Büyük/küçük harf
+  hu: Kis- és nagybetűk
+  da: Store/små bogstaver
+  el: Πεζά/κεφαλαία
+  sv: Versaler och gemener
+rename_many.used:
+  en: Recent
+  zh-TW: 最近用過
+  zh-CN: 最近用过
+  de: Zuletzt verwendet
+  es: Recientes
+  pt-BR: Recentes
+  ja: 最近使用
+  ru: Недавние
+  fr: Récents
+  ko: 최근 사용
+  th: ที่ใช้ล่าสุด
+  vi: Dùng gần đây
+  it: Recenti
+  pl: Ostatnio używane
+  uk: Нещодавні
+  sk: Nedávne
+  cs: Nedávné
+  pt-PT: Recentes
+  tr: Son kullanılanlar
+  hu: Legutóbbiak
+  da: Seneste
+  el: Πρόσφατα
+  sv: Senaste
+rename_many.taken_out:
+  en: "%{text} → removed"
+  zh-TW: "%{text} → 刪掉"
+  zh-CN: "%{text} → 删掉"
+  de: "%{text} → entfernt"
+  es: "%{text} → quitado"
+  pt-BR: "%{text} → removido"
+  ja: "%{text} → 削除"
+  ru: "%{text} → убрать"
+  fr: "%{text} → supprimé"
+  ko: "%{text} → 제거"
+  th: "%{text} → ลบออก"
+  vi: "%{text} → bỏ đi"
+  it: "%{text} → rimosso"
+  pl: "%{text} → usunięte"
+  uk: "%{text} → прибрати"
+  sk: "%{text} → odstránené"
+  cs: "%{text} → odstraněno"
+  pt-PT: "%{text} → removido"
+  tr: "%{text} → kaldırıldı"
+  hu: "%{text} → eltávolítva"
+  da: "%{text} → fjernet"
+  el: "%{text} → αφαιρέθηκε"
+  sv: "%{text} → borttaget"
+
+# ─── The boxes
+rename_many.name:
+  en: Name
+  zh-TW: 名稱
+  zh-CN: 名称
+  de: Name
+  es: Nombre
+  pt-BR: Nome
+  ja: 名前
+  ru: Имя
+  fr: Nom
+  ko: 이름
+  th: ชื่อ
+  vi: Tên
+  it: Nome
+  pl: Nazwa
+  uk: Назва
+  sk: Názov
+  cs: Název
+  pt-PT: Nome
+  tr: Ad
+  hu: Név
+  da: Navn
+  el: Όνομα
+  sv: Namn
+rename_many.extension:
+  en: Extension
+  zh-TW: 副檔名
+  zh-CN: 扩展名
+  de: Erweiterung
+  es: Extensión
+  pt-BR: Extensão
+  ja: 拡張子
+  ru: Расширение
+  fr: Extension
+  ko: 확장자
+  th: นามสกุลไฟล์
+  vi: Phần mở rộng
+  it: Estensione
+  pl: Rozszerzenie
+  uk: Розширення
+  sk: Prípona
+  cs: Přípona
+  pt-PT: Extensão
+  tr: Uzantı
+  hu: Kiterjesztés
+  da: Filtypenavn
+  el: Επέκταση
+  sv: Filnamnstillägg
+rename_many.numbers_from:
+  en: Number from
+  zh-TW: 編號從
+  zh-CN: 编号从
+  de: Nummern ab
+  es: Numerar desde
+  pt-BR: Numerar a partir de
+  ja: 番号の開始
+  ru: Номера с
+  fr: Numéroter à partir de
+  ko: 시작 번호
+  th: เริ่มเลขที่
+  vi: Đánh số từ
+  it: Numera da
+  pl: Numeruj od
+  uk: Номери з
+  sk: Číslovať od
+  cs: Číslovat od
+  pt-PT: Numerar a partir de
+  tr: Başlangıç numarası
+  hu: Sorszámozás ettől
+  da: Nummerér fra
+  el: Αρίθμηση από
+  sv: Numrera från
+rename_many.no_numbers:
+  en: No numbers
+  zh-TW: 不編號
+  zh-CN: 不编号
+  de: Keine Nummern
+  es: Sin números
+  pt-BR: Sem números
+  ja: 番号なし
+  ru: Без номеров
+  fr: Sans numéros
+  ko: 번호 없음
+  th: ไม่ใส่เลข
+  vi: Không đánh số
+  it: Nessun numero
+  pl: Bez numerów
+  uk: Без номерів
+  sk: Bez čísel
+  cs: Bez čísel
+  pt-PT: Sem números
+  tr: Numarasız
+  hu: Nincs sorszám
+  da: Ingen numre
+  el: Χωρίς αριθμούς
+  sv: Ingen numrering
+rename_many.find:
+  en: Text to find
+  zh-TW: 要找的字
+  zh-CN: 要查找的文字
+  de: Gesuchter Text
+  es: Texto que buscar
+  pt-BR: Texto a localizar
+  ja: 検索する文字
+  ru: Что найти
+  fr: Texte à rechercher
+  ko: 찾을 텍스트
+  th: ข้อความที่จะค้นหา
+  vi: Chữ cần tìm
+  it: Testo da cercare
+  pl: Szukany tekst
+  uk: Що знайти
+  sk: Hľadaný text
+  cs: Hledaný text
+  pt-PT: Texto a localizar
+  tr: Aranacak metin
+  hu: Keresett szöveg
+  da: Tekst, der søges efter
+  el: Κείμενο για εύρεση
+  sv: Text att söka efter
+rename_many.to:
+  en: Replace with
+  zh-TW: 換成
+  zh-CN: 替换为
+  de: Ersetzen durch
+  es: Reemplazar por
+  pt-BR: Substituir por
+  ja: 置換後の文字
+  ru: Заменить на
+  fr: Remplacer par
+  ko: 바꿀 텍스트
+  th: แทนที่ด้วย
+  vi: Thay bằng
+  it: Sostituisci con
+  pl: Zamień na
+  uk: Замінити на
+  sk: Nahradiť čím
+  cs: Nahradit čím
+  pt-PT: Substituir por
+  tr: Yerine yazılacak
+  hu: Csere erre
+  da: Erstat med
+  el: Αντικατάσταση με
+  sv: Ersätt med
+rename_many.before:
+  en: Add in front
+  zh-TW: 加在前面
+  zh-CN: 加在前面
+  de: Davor einfügen
+  es: Añadir delante
+  pt-BR: Adicionar antes
+  ja: 先頭に追加
+  ru: Добавить в начало
+  fr: Ajouter au début
+  ko: 앞에 추가
+  th: เพิ่มข้างหน้า
+  vi: Thêm vào trước
+  it: Aggiungi prima
+  pl: Dodaj z przodu
+  uk: Додати на початок
+  sk: Pridať dopredu
+  cs: Přidat dopředu
+  pt-PT: Adicionar no início
+  tr: Başa ekle
+  hu: Hozzáadás elé
+  da: Tilføj foran
+  el: Προσθήκη μπροστά
+  sv: Lägg till framför
+rename_many.after:
+  en: Add at the end
+  zh-TW: 加在後面
+  zh-CN: 加在后面
+  de: Dahinter einfügen
+  es: Añadir detrás
+  pt-BR: Adicionar depois
+  ja: 末尾に追加
+  ru: Добавить в конец
+  fr: Ajouter à la fin
+  ko: 뒤에 추가
+  th: เพิ่มข้างหลัง
+  vi: Thêm vào sau
+  it: Aggiungi dopo
+  pl: Dodaj z tyłu
+  uk: Додати в кінець
+  sk: Pridať dozadu
+  cs: Přidat dozadu
+  pt-PT: Adicionar no fim
+  tr: Sona ekle
+  hu: Hozzáadás mögé
+  da: Tilføj til sidst
+  el: Προσθήκη στο τέλος
+  sv: Lägg till i slutet
+rename_many.match_case:
+  en: Match case
+  zh-TW: 大小寫須相符
+  zh-CN: 区分大小写
+  de: Groß-/Kleinschreibung beachten
+  es: Distinguir mayúsculas y minúsculas
+  pt-BR: Diferenciar maiúsculas de minúsculas
+  ja: 大文字と小文字を区別する
+  ru: Учитывать регистр
+  fr: Respecter la casse
+  ko: 대/소문자 구분
+  th: ตรงตามตัวพิมพ์ใหญ่-เล็ก
+  vi: Phân biệt chữ hoa, chữ thường
+  it: Maiuscole/minuscole
+  pl: Uwzględniaj wielkość liter
+  uk: Враховувати регістр
+  sk: Rozlišovať veľkosť písmen
+  cs: Rozlišovat velikost písmen
+  pt-PT: Diferenciar maiúsculas de minúsculas
+  tr: Büyük/küçük harf eşleştir
+  hu: Kis- és nagybetű megkülönböztetése
+  da: Forskel på store/små bogstaver
+  el: Διάκριση πεζών-κεφαλαίων
+  sv: Matcha skiftläge
+rename_many.regex:
+  en: Regular expression
+  zh-TW: 規則運算式
+  zh-CN: 正则表达式
+  de: Regulärer Ausdruck
+  es: Expresión regular
+  pt-BR: Expressão regular
+  ja: 正規表現
+  ru: Регулярное выражение
+  fr: Expression régulière
+  ko: 정규식
+  th: นิพจน์ทั่วไป
+  vi: Biểu thức chính quy
+  it: Espressione regolare
+  pl: Wyrażenie regularne
+  uk: Регулярний вираз
+  sk: Regulárny výraz
+  cs: Regulární výraz
+  pt-PT: Expressão regular
+  tr: Normal ifade
+  hu: Reguláris kifejezés
+  da: Regulært udtryk
+  el: Κανονική έκφραση
+  sv: Reguljärt uttryck
+rename_many.bad_pattern:
+  en: The regular expression isn’t complete
+  zh-TW: 規則運算式還不完整
+  zh-CN: 正则表达式还不完整
+  de: Der reguläre Ausdruck ist unvollständig
+  es: La expresión regular no está completa
+  pt-BR: A expressão regular não está completa
+  ja: 正規表現が完成していません
+  ru: Регулярное выражение не завершено
+  fr: L’expression régulière est incomplète
+  ko: 정규식이 완성되지 않았습니다
+  th: นิพจน์ทั่วไปยังไม่สมบูรณ์
+  vi: Biểu thức chính quy chưa hoàn chỉnh
+  it: L’espressione regolare non è completa
+  pl: Wyrażenie regularne jest niepełne
+  uk: Регулярний вираз не завершено
+  sk: Regulárny výraz nie je úplný
+  cs: Regulární výraz není úplný
+  pt-PT: A expressão regular não está completa
+  tr: Normal ifade tamamlanmamış
+  hu: A reguláris kifejezés hiányos
+  da: Det regulære udtryk er ikke komplet
+  el: Η κανονική έκφραση δεν είναι ολοκληρωμένη
+  sv: Det reguljära uttrycket är inte komplett
+rename_many.pasted_one:
+  en: "%{count} name pasted"
+  zh-TW: 已貼上 %{count} 個名字
+  zh-CN: 已粘贴 %{count} 个名字
+  de: "%{count} Name eingefügt"
+  es: "%{count} nombre pegado"
+  pt-BR: "%{count} nome colado"
+  ja: "%{count} 個の名前を貼り付けました"
+  ru: "Вставлено имён: %{count}"
+  fr: "%{count} nom collé"
+  ko: 이름 %{count}개를 붙여넣음
+  th: วางแล้ว %{count} ชื่อ
+  vi: Đã dán %{count} tên
+  it: "%{count} nome incollato"
+  pl: "Wklejone nazwy: %{count}"
+  uk: "Вставлено назв: %{count}"
+  sk: "Vložené názvy: %{count}"
+  cs: "Vložené názvy: %{count}"
+  pt-PT: "%{count} nome colado"
+  tr: "%{count} ad yapıştırıldı"
+  hu: "%{count} név beillesztve"
+  da: "%{count} navn sat ind"
+  el: Επικολλήθηκε %{count} όνομα
+  sv: "%{count} namn inklistrat"
+rename_many.pasted_other:
+  en: "%{count} names pasted"
+  zh-TW: 已貼上 %{count} 個名字
+  zh-CN: 已粘贴 %{count} 个名字
+  de: "%{count} Namen eingefügt"
+  es: "%{count} nombres pegados"
+  pt-BR: "%{count} nomes colados"
+  ja: "%{count} 個の名前を貼り付けました"
+  ru: "Вставлено имён: %{count}"
+  fr: "%{count} noms collés"
+  ko: 이름 %{count}개를 붙여넣음
+  th: วางแล้ว %{count} ชื่อ
+  vi: Đã dán %{count} tên
+  it: "%{count} nomi incollati"
+  pl: "Wklejone nazwy: %{count}"
+  uk: "Вставлено назв: %{count}"
+  sk: "Vložené názvy: %{count}"
+  cs: "Vložené názvy: %{count}"
+  pt-PT: "%{count} nomes colados"
+  tr: "%{count} ad yapıştırıldı"
+  hu: "%{count} név beillesztve"
+  da: "%{count} navne sat ind"
+  el: Επικολλήθηκαν %{count} ονόματα
+  sv: "%{count} namn inklistrade"
+
+# ─── What can be put in ("Date modified" is `col.modified`)
+rename_many.insert:
+  en: Insert
+  zh-TW: 插入
+  zh-CN: 插入
+  de: Einfügen
+  es: Insertar
+  pt-BR: Inserir
+  ja: 挿入
+  ru: Вставить
+  fr: Insérer
+  ko: 삽입
+  th: แทรก
+  vi: Chèn
+  it: Inserisci
+  pl: Wstaw
+  uk: Вставити
+  sk: Vložiť
+  cs: Vložit
+  pt-PT: Inserir
+  tr: Ekle
+  hu: Beszúrás
+  da: Indsæt
+  el: Εισαγωγή
+  sv: Infoga
+rename_many.taken:
+  en: Date taken
+  zh-TW: 拍攝日期
+  zh-CN: 拍摄日期
+  de: Aufnahmedatum
+  es: Fecha de captura
+  pt-BR: Data da foto
+  ja: 撮影日
+  ru: Дата съёмки
+  fr: Prise de vue
+  ko: 찍은 날짜
+  th: วันที่ถ่าย
+  vi: Ngày chụp
+  it: Data di scatto
+  pl: Data zrobienia
+  uk: Дата зйомки
+  sk: Dátum snímky
+  cs: Datum pořízení
+  pt-PT: Data da fotografia
+  tr: Çekilme tarihi
+  hu: Felvétel dátuma
+  da: Optagelsesdato
+  el: Ημερομηνία λήψης
+  sv: Fotodatum
+rename_many.folder:
+  en: Folder name
+  zh-TW: 資料夾名稱
+  zh-CN: 文件夹名称
+  de: Ordnername
+  es: Nombre de la carpeta
+  pt-BR: Nome da pasta
+  ja: フォルダー名
+  ru: Имя папки
+  fr: Nom du dossier
+  ko: 폴더 이름
+  th: ชื่อโฟลเดอร์
+  vi: Tên thư mục
+  it: Nome della cartella
+  pl: Nazwa folderu
+  uk: Назва папки
+  sk: Názov priečinka
+  cs: Název složky
+  pt-PT: Nome da pasta
+  tr: Klasör adı
+  hu: Mappanév
+  da: Mappenavn
+  el: Όνομα φακέλου
+  sv: Mappnamn
+rename_many.original:
+  en: Original name
+  zh-TW: 原檔名
+  zh-CN: 原文件名
+  de: Bisheriger Name
+  es: Nombre original
+  pt-BR: Nome original
+  ja: 元の名前
+  ru: Прежнее имя
+  fr: Nom d’origine
+  ko: 원래 이름
+  th: ชื่อเดิม
+  vi: Tên gốc
+  it: Nome originale
+  pl: Pierwotna nazwa
+  uk: Попередня назва
+  sk: Pôvodný názov
+  cs: Původní název
+  pt-PT: Nome original
+  tr: Özgün ad
+  hu: Eredeti név
+  da: Oprindeligt navn
+  el: Αρχικό όνομα
+  sv: Ursprungligt namn
+rename_many.none:
+  en: None
+  zh-TW: 沒有
+  zh-CN: 没有
+  de: Keins
+  es: No hay
+  pt-BR: Não há
+  ja: なし
+  ru: Нет
+  fr: Aucune
+  ko: 없음
+  th: ไม่มี
+  vi: Không có
+  it: Assente
+  pl: Brak
+  uk: Немає
+  sk: Žiadny
+  cs: Žádné
+  pt-PT: Não há
+  tr: Yok
+  hu: Nincs
+  da: Intet
+  el: Κανένα
+  sv: Inget
+rename_many.reading:
+  en: Reading…
+  zh-TW: 讀取中…
+  zh-CN: 正在读取…
+  de: Wird gelesen…
+  es: Leyendo…
+  pt-BR: Lendo…
+  ja: 読み取り中…
+  ru: Чтение…
+  fr: Lecture…
+  ko: 읽는 중…
+  th: กำลังอ่าน…
+  vi: Đang đọc…
+  it: Lettura…
+  pl: Odczytywanie…
+  uk: Читання…
+  sk: Číta sa…
+  cs: Čte se…
+  pt-PT: A ler…
+  tr: Okunuyor…
+  hu: Beolvasás…
+  da: Læser…
+  el: Ανάγνωση…
+  sv: Läser in…
+
+# ─── The case of letters
+rename_many.stem_keep:
+  en: Keep the name as it is
+  zh-TW: 名稱不變
+  zh-CN: 名称不变
+  de: Name bleibt
+  es: Nombre sin cambios
+  pt-BR: Nome sem alteração
+  ja: 名前はそのまま
+  ru: Имя без изменений
+  fr: Nom inchangé
+  ko: 이름은 그대로
+  th: คงชื่อไว้ตามเดิม
+  vi: Giữ nguyên tên
+  it: Nome invariato
+  pl: Nazwa bez zmian
+  uk: Назва без змін
+  sk: Názov bez zmeny
+  cs: Název beze změny
+  pt-PT: Manter o nome como está
+  tr: Ad olduğu gibi kalsın
+  hu: A név marad
+  da: Behold navnet, som det er
+  el: Το όνομα ως έχει
+  sv: Behåll namnet som det är
+rename_many.stem_lower:
+  en: Name in lowercase
+  zh-TW: 名稱全部小寫
+  zh-CN: 名称全部小写
+  de: Name in Kleinbuchstaben
+  es: Nombre en minúsculas
+  pt-BR: Nome em minúsculas
+  ja: 名前をすべて小文字に
+  ru: Имя строчными буквами
+  fr: Nom en minuscules
+  ko: 이름을 모두 소문자로
+  th: ชื่อเป็นตัวพิมพ์เล็กทั้งหมด
+  vi: Tên viết thường toàn bộ
+  it: Nome in minuscolo
+  pl: Nazwa małymi literami
+  uk: Назва малими літерами
+  sk: Názov malými písmenami
+  cs: Název malými písmeny
+  pt-PT: Nome em minúsculas
+  tr: Ad küçük harfle
+  hu: Név kisbetűvel
+  da: Navn med små bogstaver
+  el: Όνομα με πεζά
+  sv: Namn med gemener
+rename_many.stem_upper:
+  en: Name in uppercase
+  zh-TW: 名稱全部大寫
+  zh-CN: 名称全部大写
+  de: Name in Großbuchstaben
+  es: Nombre en mayúsculas
+  pt-BR: Nome em maiúsculas
+  ja: 名前をすべて大文字に
+  ru: Имя прописными буквами
+  fr: Nom en majuscules
+  ko: 이름을 모두 대문자로
+  th: ชื่อเป็นตัวพิมพ์ใหญ่ทั้งหมด
+  vi: Tên viết hoa toàn bộ
+  it: Nome in maiuscolo
+  pl: Nazwa wielkimi literami
+  uk: Назва великими літерами
+  sk: Názov veľkými písmenami
+  cs: Název velkými písmeny
+  pt-PT: Nome em maiúsculas
+  tr: Ad büyük harfle
+  hu: Név nagybetűvel
+  da: Navn med store bogstaver
+  el: Όνομα με κεφαλαία
+  sv: Namn med versaler
+rename_many.stem_words:
+  en: Capitalize each word
+  zh-TW: 每個字首大寫
+  zh-CN: 每个单词首字母大写
+  de: Jedes Wort groß beginnen
+  es: Cada palabra con mayúscula inicial
+  pt-BR: Cada palavra com inicial maiúscula
+  ja: 各単語の先頭を大文字に
+  ru: Каждое слово с прописной буквы
+  fr: Majuscule à chaque mot
+  ko: 각 단어의 첫 글자를 대문자로
+  th: ขึ้นต้นทุกคำด้วยตัวพิมพ์ใหญ่
+  vi: Viết hoa chữ cái đầu mỗi từ
+  it: Iniziale maiuscola per ogni parola
+  pl: Każde słowo wielką literą
+  uk: Кожне слово з великої літери
+  sk: Každé slovo veľkým písmenom
+  cs: Každé slovo velkým písmenem
+  pt-PT: Iniciar cada palavra com maiúscula
+  tr: Her Sözcüğün İlk Harfi Büyük
+  hu: Minden szó nagy kezdőbetűvel
+  da: Stort begyndelsesbogstav i hvert ord
+  el: Κεφαλαίο το αρχικό κάθε λέξης
+  sv: Stor begynnelsebokstav i varje ord
+rename_many.ext_keep:
+  en: Keep the extension as it is
+  zh-TW: 副檔名不變
+  zh-CN: 扩展名不变
+  de: Erweiterung bleibt
+  es: Extensión sin cambios
+  pt-BR: Extensão sem alteração
+  ja: 拡張子はそのまま
+  ru: Расширение без изменений
+  fr: Extension inchangée
+  ko: 확장자는 그대로
+  th: คงนามสกุลไฟล์ไว้ตามเดิม
+  vi: Giữ nguyên phần mở rộng
+  it: Estensione invariata
+  pl: Rozszerzenie bez zmian
+  uk: Розширення без змін
+  sk: Prípona bez zmeny
+  cs: Přípona beze změny
+  pt-PT: Manter a extensão como está
+  tr: Uzantı olduğu gibi kalsın
+  hu: A kiterjesztés marad
+  da: Behold filtypenavnet, som det er
+  el: Η επέκταση ως έχει
+  sv: Behåll filnamnstillägget som det är
+rename_many.ext_lower:
+  en: Extension in lowercase
+  zh-TW: 副檔名全部小寫
+  zh-CN: 扩展名全部小写
+  de: Erweiterung in Kleinbuchstaben
+  es: Extensión en minúsculas
+  pt-BR: Extensão em minúsculas
+  ja: 拡張子を小文字に
+  ru: Расширение строчными буквами
+  fr: Extension en minuscules
+  ko: 확장자를 소문자로
+  th: นามสกุลไฟล์เป็นตัวพิมพ์เล็ก
+  vi: Phần mở rộng viết thường
+  it: Estensione in minuscolo
+  pl: Rozszerzenie małymi literami
+  uk: Розширення малими літерами
+  sk: Prípona malými písmenami
+  cs: Přípona malými písmeny
+  pt-PT: Extensão em minúsculas
+  tr: Uzantı küçük harfle
+  hu: Kiterjesztés kisbetűvel
+  da: Filtypenavn med små bogstaver
+  el: Επέκταση με πεζά
+  sv: Filnamnstillägg med gemener
+rename_many.ext_upper:
+  en: Extension in uppercase
+  zh-TW: 副檔名全部大寫
+  zh-CN: 扩展名全部大写
+  de: Erweiterung in Großbuchstaben
+  es: Extensión en mayúsculas
+  pt-BR: Extensão em maiúsculas
+  ja: 拡張子を大文字に
+  ru: Расширение прописными буквами
+  fr: Extension en majuscules
+  ko: 확장자를 대문자로
+  th: นามสกุลไฟล์เป็นตัวพิมพ์ใหญ่
+  vi: Phần mở rộng viết hoa
+  it: Estensione in maiuscolo
+  pl: Rozszerzenie wielkimi literami
+  uk: Розширення великими літерами
+  sk: Prípona veľkými písmenami
+  cs: Přípona velkými písmeny
+  pt-PT: Extensão em maiúsculas
+  tr: Uzantı büyük harfle
+  hu: Kiterjesztés nagybetűvel
+  da: Filtypenavn med store bogstaver
+  el: Επέκταση με κεφαλαία
+  sv: Filnamnstillägg med versaler
+
+# ─── The names, and what becomes of them
+rename_many.new_names:
+  en: New names
+  zh-TW: 新名稱
+  zh-CN: 新名称
+  de: Neue Namen
+  es: Nombres nuevos
+  pt-BR: Novos nomes
+  ja: 新しい名前の一覧
+  ru: Новые имена
+  fr: Nouveaux noms
+  ko: 새 이름 목록
+  th: รายการชื่อใหม่
+  vi: Các tên mới
+  it: Nuovi nomi
+  pl: Nowe nazwy
+  uk: Нові назви
+  sk: Nové názvy
+  cs: Nové názvy
+  pt-PT: Novos nomes
+  tr: Yeni adlar
+  hu: Új nevek
+  da: Nye navne
+  el: Νέα ονόματα
+  sv: Nya namn
+rename_many.new_name:
+  en: New name
+  zh-TW: 新名稱
+  zh-CN: 新名称
+  de: Neuer Name
+  es: Nombre nuevo
+  pt-BR: Novo nome
+  ja: 新しい名前
+  ru: Новое имя
+  fr: Nouveau nom
+  ko: 새 이름
+  th: ชื่อใหม่
+  vi: Tên mới
+  it: Nuovo nome
+  pl: Nowa nazwa
+  uk: Нова назва
+  sk: Nový názov
+  cs: Nový název
+  pt-PT: Novo nome
+  tr: Yeni ad
+  hu: Új név
+  da: Nyt navn
+  el: Νέο όνομα
+  sv: Nytt namn
+rename_many.same:
+  en: Unchanged
+  zh-TW: 不變
+  zh-CN: 不变
+  de: Unverändert
+  es: Sin cambios
+  pt-BR: Sem alteração
+  ja: 変更なし
+  ru: Без изменений
+  fr: Inchangé
+  ko: 변경 없음
+  th: ไม่เปลี่ยน
+  vi: Không đổi
+  it: Invariato
+  pl: Bez zmian
+  uk: Без змін
+  sk: Bez zmeny
+  cs: Beze změny
+  pt-PT: Sem alteração
+  tr: Değişmedi
+  hu: Változatlan
+  da: Uændret
+  el: Αμετάβλητο
+  sv: Oförändrat
+rename_many.numbered:
+  en: Same name, number added
+  zh-TW: 同名，加了編號
+  zh-CN: 同名，加了编号
+  de: Gleicher Name, nummeriert
+  es: Nombre repetido, numerado
+  pt-BR: Nome repetido, numerado
+  ja: 同じ名前のため番号を追加
+  ru: Имя занято, добавлен номер
+  fr: Même nom, numéro ajouté
+  ko: 같은 이름이 있어 번호를 붙임
+  th: ชื่อซ้ำ จึงเติมเลข
+  vi: Trùng tên, đã thêm số
+  it: Stesso nome, numero aggiunto
+  pl: Ta sama nazwa, dodano numer
+  uk: Назва зайнята, додано номер
+  sk: Rovnaký názov, pridané číslo
+  cs: Stejný název, přidáno číslo
+  pt-PT: Nome repetido, numerado
+  tr: Ad aynı, numara eklendi
+  hu: Azonos név, sorszámmal
+  da: Samme navn, nummer tilføjet
+  el: Ίδιο όνομα, με αριθμό
+  sv: Samma namn, nummer tillagt
+rename_many.no_taken:
+  en: No date taken
+  zh-TW: 沒有拍攝日期
+  zh-CN: 没有拍摄日期
+  de: Kein Aufnahmedatum
+  es: Sin fecha de captura
+  pt-BR: Sem data da foto
+  ja: 撮影日なし
+  ru: Нет даты съёмки
+  fr: Pas de date de prise de vue
+  ko: 찍은 날짜 없음
+  th: ไม่มีวันที่ถ่าย
+  vi: Không có ngày chụp
+  it: Nessuna data di scatto
+  pl: Brak daty zrobienia
+  uk: Немає дати зйомки
+  sk: Bez dátumu snímky
+  cs: Bez data pořízení
+  pt-PT: Sem data da fotografia
+  tr: Çekilme tarihi yok
+  hu: Nincs felvételi dátum
+  da: Ingen optagelsesdato
+  el: Χωρίς ημερομηνία λήψης
+  sv: Inget fotodatum
+rename_many.no_modified:
+  en: No date modified
+  zh-TW: 沒有修改日期
+  zh-CN: 没有修改日期
+  de: Kein Änderungsdatum
+  es: Sin fecha de modificación
+  pt-BR: Sem data de modificação
+  ja: 更新日時なし
+  ru: Нет даты изменения
+  fr: Pas de date de modification
+  ko: 수정한 날짜 없음
+  th: ไม่มีวันที่แก้ไข
+  vi: Không có ngày sửa đổi
+  it: Nessuna data di modifica
+  pl: Brak daty modyfikacji
+  uk: Немає дати змінення
+  sk: Bez dátumu úpravy
+  cs: Bez data změny
+  pt-PT: Sem data de modificação
+  tr: Değiştirme tarihi yok
+  hu: Nincs módosítási dátum
+  da: Ingen ændringsdato
+  el: Χωρίς ημερομηνία τροποποίησης
+  sv: Inget ändringsdatum
+rename_many.no_folder:
+  en: No folder name
+  zh-TW: 沒有資料夾名稱
+  zh-CN: 没有文件夹名称
+  de: Kein Ordnername
+  es: Sin nombre de carpeta
+  pt-BR: Sem nome da pasta
+  ja: フォルダー名なし
+  ru: Нет имени папки
+  fr: Pas de nom de dossier
+  ko: 폴더 이름 없음
+  th: ไม่มีชื่อโฟลเดอร์
+  vi: Không có tên thư mục
+  it: Nessun nome di cartella
+  pl: Brak nazwy folderu
+  uk: Немає назви папки
+  sk: Bez názvu priečinka
+  cs: Bez názvu složky
+  pt-PT: Sem nome de pasta
+  tr: Klasör adı yok
+  hu: Nincs mappanév
+  da: Intet mappenavn
+  el: Χωρίς όνομα φακέλου
+  sv: Inget mappnamn
+rename_many.reading_taken:
+  en: Reading the date taken…
+  zh-TW: 讀取拍攝日期中…
+  zh-CN: 正在读取拍摄日期…
+  de: Aufnahmedatum wird gelesen…
+  es: Leyendo la fecha de captura…
+  pt-BR: Lendo a data da foto…
+  ja: 撮影日を読み取り中…
+  ru: Чтение даты съёмки…
+  fr: Lecture de la date de prise de vue…
+  ko: 찍은 날짜를 읽는 중…
+  th: กำลังอ่านวันที่ถ่าย…
+  vi: Đang đọc ngày chụp…
+  it: Lettura della data di scatto…
+  pl: Odczytywanie daty zrobienia…
+  uk: Читання дати зйомки…
+  sk: Číta sa dátum snímky…
+  cs: Čte se datum pořízení…
+  pt-PT: A ler a data da fotografia…
+  tr: Çekilme tarihi okunuyor…
+  hu: Felvételi dátum beolvasása…
+  da: Læser optagelsesdatoen…
+  el: Ανάγνωση της ημερομηνίας λήψης…
+  sv: Läser fotodatum…
+
+# ─── Below the names
+rename_many.left_one:
+  en: "%{count} unchanged"
+  zh-TW: "%{count} 個不變"
+  zh-CN: "%{count} 个不变"
+  de: "%{count} unverändert"
+  es: "%{count} sin cambios"
+  pt-BR: "%{count} sem alteração"
+  ja: "%{count} 個は変更なし"
+  ru: "Без изменений: %{count}"
+  fr: "%{count} inchangé"
+  ko: "%{count}개는 변경 없음"
+  th: ไม่เปลี่ยน %{count} รายการ
+  vi: "%{count} mục không đổi"
+  it: "%{count} invariato"
+  pl: "Bez zmian: %{count}"
+  uk: "Без змін: %{count}"
+  sk: "Bez zmeny: %{count}"
+  cs: "Beze změny: %{count}"
+  pt-PT: "%{count} sem alteração"
+  tr: "%{count} öğe değişmedi"
+  hu: "%{count} változatlan"
+  da: "%{count} uændret"
+  el: "%{count} αμετάβλητο"
+  sv: "%{count} oförändrat"
+rename_many.left_other:
+  en: "%{count} unchanged"
+  zh-TW: "%{count} 個不變"
+  zh-CN: "%{count} 个不变"
+  de: "%{count} unverändert"
+  es: "%{count} sin cambios"
+  pt-BR: "%{count} sem alteração"
+  ja: "%{count} 個は変更なし"
+  ru: "Без изменений: %{count}"
+  fr: "%{count} inchangés"
+  ko: "%{count}개는 변경 없음"
+  th: ไม่เปลี่ยน %{count} รายการ
+  vi: "%{count} mục không đổi"
+  it: "%{count} invariati"
+  pl: "Bez zmian: %{count}"
+  uk: "Без змін: %{count}"
+  sk: "Bez zmeny: %{count}"
+  cs: "Beze změny: %{count}"
+  pt-PT: "%{count} sem alteração"
+  tr: "%{count} öğe değişmedi"
+  hu: "%{count} változatlan"
+  da: "%{count} uændrede"
+  el: "%{count} αμετάβλητα"
+  sv: "%{count} oförändrade"
+rename_many.were_numbered_one:
+  en: "%{count} with the same name, number added"
+  zh-TW: "%{count} 個同名，加了編號"
+  zh-CN: "%{count} 个同名，加了编号"
+  de: "%{count} mit gleichem Namen, nummeriert"
+  es: "%{count} con nombre repetido, numerado"
+  pt-BR: "%{count} com nome repetido, numerado"
+  ja: "%{count} 個は同じ名前のため番号を追加"
+  ru: "Имя занято, добавлен номер: %{count}"
+  fr: "%{count} avec le même nom, numéro ajouté"
+  ko: "%{count}개는 같은 이름이 있어 번호를 붙임"
+  th: ชื่อซ้ำ %{count} รายการ จึงเติมเลข
+  vi: "%{count} mục trùng tên, đã thêm số"
+  it: "%{count} con lo stesso nome, numero aggiunto"
+  pl: "Ta sama nazwa, dodano numer: %{count}"
+  uk: "Назва зайнята, додано номер: %{count}"
+  sk: "Rovnaký názov, pridané číslo: %{count}"
+  cs: "Stejný název, přidáno číslo: %{count}"
+  pt-PT: "%{count} com nome repetido, numerado"
+  tr: "%{count} öğenin adı aynı, numara eklendi"
+  hu: "%{count} azonos nevű, sorszámmal"
+  da: "%{count} med samme navn, nummer tilføjet"
+  el: "%{count} με το ίδιο όνομα, προστέθηκε αριθμός"
+  sv: "%{count} med samma namn, nummer tillagt"
+rename_many.were_numbered_other:
+  en: "%{count} with the same name, numbers added"
+  zh-TW: "%{count} 個同名，加了編號"
+  zh-CN: "%{count} 个同名，加了编号"
+  de: "%{count} mit gleichem Namen, nummeriert"
+  es: "%{count} con nombre repetido, numerados"
+  pt-BR: "%{count} com nome repetido, numerados"
+  ja: "%{count} 個は同じ名前のため番号を追加"
+  ru: "Имя занято, добавлен номер: %{count}"
+  fr: "%{count} avec le même nom, numéros ajoutés"
+  ko: "%{count}개는 같은 이름이 있어 번호를 붙임"
+  th: ชื่อซ้ำ %{count} รายการ จึงเติมเลข
+  vi: "%{count} mục trùng tên, đã thêm số"
+  it: "%{count} con lo stesso nome, numeri aggiunti"
+  pl: "Ta sama nazwa, dodano numer: %{count}"
+  uk: "Назва зайнята, додано номер: %{count}"
+  sk: "Rovnaký názov, pridané číslo: %{count}"
+  cs: "Stejný název, přidáno číslo: %{count}"
+  pt-PT: "%{count} com nome repetido, numerados"
+  tr: "%{count} öğenin adı aynı, numara eklendi"
+  hu: "%{count} azonos nevű, sorszámokkal"
+  da: "%{count} med samme navn, numre tilføjet"
+  el: "%{count} με το ίδιο όνομα, προστέθηκαν αριθμοί"
+  sv: "%{count} med samma namn, nummer tillagda"
+rename_many.go_one:
+  en: Rename %{count}
+  zh-TW: 改名 %{count} 個
+  zh-CN: 改名 %{count} 个
+  de: "%{count} umbenennen"
+  es: Renombrar %{count}
+  pt-BR: Renomear %{count}
+  ja: "%{count} 個の名前を変更"
+  ru: "Переименовать: %{count}"
+  fr: Renommer %{count}
+  ko: "%{count}개 이름 바꾸기"
+  th: เปลี่ยนชื่อ %{count} รายการ
+  vi: Đổi tên %{count} mục
+  it: Rinomina %{count}
+  pl: "Zmień nazwy: %{count}"
+  uk: "Перейменувати: %{count}"
+  sk: "Premenovať: %{count}"
+  cs: "Přejmenovat: %{count}"
+  pt-PT: Mudar o nome (%{count})
+  tr: "%{count} öğeyi yeniden adlandır"
+  hu: "Átnevezés: %{count}"
+  da: Omdøb %{count}
+  el: Μετονομασία %{count}
+  sv: Byt namn på %{count}
+rename_many.go_other:
+  en: Rename %{count}
+  zh-TW: 改名 %{count} 個
+  zh-CN: 改名 %{count} 个
+  de: "%{count} umbenennen"
+  es: Renombrar %{count}
+  pt-BR: Renomear %{count}
+  ja: "%{count} 個の名前を変更"
+  ru: "Переименовать: %{count}"
+  fr: Renommer %{count}
+  ko: "%{count}개 이름 바꾸기"
+  th: เปลี่ยนชื่อ %{count} รายการ
+  vi: Đổi tên %{count} mục
+  it: Rinomina %{count}
+  pl: "Zmień nazwy: %{count}"
+  uk: "Перейменувати: %{count}"
+  sk: "Premenovať: %{count}"
+  cs: "Přejmenovat: %{count}"
+  pt-PT: Mudar o nome (%{count})
+  tr: "%{count} öğeyi yeniden adlandır"
+  hu: "Átnevezés: %{count}"
+  da: Omdøb %{count}
+  el: Μετονομασία %{count}
+  sv: Byt namn på %{count}

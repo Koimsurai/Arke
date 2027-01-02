@@ -673,7 +673,7 @@ fn an_item_left_out_in_settings_is_not_in_the_menu(cx: &mut TestAppContext) {
     let hide = |cx: &mut VisualTestContext| {
         cx.update(|_, cx| {
             crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-                s.update(|st| st.menu_hidden = vec!["item:Sign it".to_owned()], cx);
+                s.update(|st| st.menu_hidden.push("item:Sign it".to_owned()), cx);
             });
         });
     };
@@ -696,12 +696,9 @@ fn an_item_left_out_in_settings_is_not_in_the_menu(cx: &mut TestAppContext) {
 
     // Its pin in the whole menu shows it again.
     view.update(cx, |v, cx| v.toggle_shell_pin("Sign it", cx));
-    let (hidden, pinned) = cx.update(|_, cx| {
-        let s = &crate::settings::SettingsStore::global(cx).read(cx).settings;
-        (s.menu_hidden.clone(), s.menu_pinned.clone())
-    });
-    assert!(hidden.is_empty());
-    assert_eq!(pinned, ["Sign it"]);
+    let now = settings(cx);
+    assert!(turned_off(&now).is_empty());
+    assert_eq!(now.menu_pinned, ["Sign it"]);
 
     hide(cx);
     cx.simulate_modifiers_change(gpui::Modifiers::shift());

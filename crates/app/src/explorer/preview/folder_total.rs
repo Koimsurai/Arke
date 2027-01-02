@@ -31,6 +31,8 @@ pub(super) struct FolderTotal {
     /// "Calculate folder sizes" was off at the last folder: kept from item to item, so the size
     /// row of one whose contents are still read already says "Calculate".
     on_request: bool,
+    /// "Calculate" was clicked for this folder.
+    asked: bool,
 }
 
 impl PreviewPane {
@@ -60,6 +62,7 @@ impl PreviewPane {
             total: Some(Total::Ask),
             walk: Some(walk),
             on_request: true,
+            asked: false,
         };
     }
 
@@ -67,6 +70,7 @@ impl PreviewPane {
     pub(super) fn ask_folder_total(&mut self, cx: &mut gpui::Context<Self>) {
         if self.folder_total() == Some(Total::Ask) {
             self.walk_folder_total(cx);
+            self.previewer.folder_total.asked = true;
             cx.notify();
         }
     }
@@ -92,6 +96,7 @@ impl PreviewPane {
             total: Some(Total::Calculating),
             walk: Some(walk),
             on_request: !enabled(cx),
+            asked: false,
         };
     }
 
@@ -121,11 +126,15 @@ impl PreviewPane {
         cx.notify();
     }
 
-    /// The previewed folder and its size, once known: the list takes it over where it doesn't
-    /// work out sizes itself (`asked_sizes.rs`).
-    pub(in crate::explorer) fn known_folder_total(&self) -> Option<(PathBuf, u64)> {
+    /// The previewed folder and its size, once known, and whether a click asked for it: the list
+    /// takes it over where it doesn't work out sizes itself (`asked_sizes.rs`).
+    pub(in crate::explorer) fn known_folder_total(&self) -> Option<(PathBuf, u64, bool)> {
         match self.folder_total()? {
-            Total::Known(bytes) => Some((self.folder_preview()?.path.clone(), bytes)),
+            Total::Known(bytes) => Some((
+                self.folder_preview()?.path.clone(),
+                bytes,
+                self.previewer.folder_total.asked,
+            )),
             Total::Calculating | Total::Unknown | Total::Ask => None,
         }
     }

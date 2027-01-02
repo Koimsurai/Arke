@@ -48,7 +48,7 @@
 //!   `rev` so the list re-sorts.
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
@@ -57,7 +57,7 @@ use arke_core::EntryKind;
 use arke_core::archive_path::in_archive;
 use arke_core::dirsize::DirSize;
 use arke_core::fs::{Fs, WatchEvent};
-use arke_core::path::{child_key, key, key_within};
+use arke_core::path::{JoinName as _, child_key, key, key_within};
 use arke_core::site::off_disk;
 use gpui::{App, Context, Global};
 use parking_lot::Mutex;
@@ -124,16 +124,15 @@ impl Change {
     /// The change reported at `path`. A name the system gave in its short form (`PROGRA~1`) is not
     /// the name the sizes go by, so everything below the folder holding it may have changed.
     fn at(path: &Path) -> Self {
-        let mut folder = PathBuf::new();
-        for part in path.components() {
-            if let Component::Normal(name) = part
-                && name.to_string_lossy().contains('~')
-            {
-                return Self::Below(key(&folder));
-            }
-            folder.push(part);
+        let short = |at: &&Path| {
+            at.file_name()
+                .is_some_and(|name| name.to_string_lossy().contains('~'))
+        };
+        // The outermost of them.
+        match path.ancestors().filter(short).last().and_then(Path::parent) {
+            Some(folder) => Self::Below(key(folder)),
+            None => Self::At(key(path)),
         }
-        Self::At(key(path))
     }
 
     /// Whether the size of the folder keyed `folder` takes it in.
@@ -172,8 +171,10 @@ impl WalkLog {
     /// changes there are noted once however often they come.
     fn note(&self, change: &Change) {
         let kept = |deep: &str| -> String {
-            let path: PathBuf = Path::new(deep).components().take(self.levels).collect();
-            path.to_string_lossy().into_owned()
+            let path = Path::new(deep);
+            let below = path.components().count().saturating_sub(self.levels);
+            let kept = path.ancestors().nth(below).unwrap_or(path);
+            kept.to_string_lossy().into_owned()
         };
         let noted = match change {
             Change::At(item) => Change::At(kept(item.as_str())),
@@ -1111,7 +1112,7 @@ impl Explorer {
             // times as long (42.7 s against 13.8 s, 12-18). Its row asks again once drawn after.
             if dir
                 .as_ref()
-                .is_some_and(|d| arke_core::watches::held(&d.join(&*name)))
+                .is_some_and(|d| arke_core::watches::held(&d.join_name(&*name)))
             {
                 continue;
             }
@@ -1310,7 +1311,7 @@ impl Explorer {
                     return;
                 }
                 worker.current = Some(Arc::clone(&name));
-                let full = path.join(&*name);
+                let full = path.join_name(&*name);
                 if let Some(&size) = indexed.get(&name.to_lowercase()) {
                     // No walk took any time for it: where changes aren't followed, the index is
                     // asked again next time.
@@ -1450,7 +1451,7 @@ impl Explorer {
         let Some(results) = self.search.results.as_ref().filter(|_| is_folder) else {
             return FolderSize::Unknown;
         };
-        let known = shared.get(&results.root.join(&*hit.rel));
+        let known = shared.get(&results.root.join_name(&*hit.rel));
         known.map_or(FolderSize::Unknown, |known| FolderSize::Known {
             bytes: known.size.bytes,
             // Nothing works it out again here, so one a list would is shown as out of date.

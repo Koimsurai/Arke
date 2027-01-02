@@ -43,7 +43,9 @@ use crate::fs::{Change, ChangeEvent, DirIter, Fs, Listed, Outdated};
 use crate::model::Delta;
 use crate::net::{FailKind, NetProbe};
 use crate::pace::Pace;
+use crate::path::JoinName as _;
 use crate::sort::SortSpec;
+use crate::wildcard::NameFilter;
 
 /// Request generation; bumped by every navigation so stale results can be dropped.
 pub type Gen = u64;
@@ -102,12 +104,13 @@ pub enum IoEvent {
         /// The file.
         path: PathBuf,
     },
-    /// The path leads through an archive file, as places in archives are shown and typed
-    /// (`C:\docs\pack.zip\photos`). The UI goes to the place it means.
-    InArchive {
+    /// The path stands for another place, which the UI goes to: it leads through an archive file,
+    /// as places in archives are shown and typed (`C:\docs\pack.zip\photos`), or it is a disk that
+    /// was mounted now.
+    LeadsTo {
         /// Request this answers.
         generation: Gen,
-        /// The place, as Arke writes it ([`crate::archive_path`]).
+        /// The place; one in an archive as Arke writes it ([`crate::archive_path`]).
         place: PathBuf,
     },
     /// The folder is a Windows folder shortcut (`desktop.ini` + `target.lnk`). The UI resolves
@@ -159,6 +162,8 @@ pub struct DirService {
     watch_stop: Arc<Mutex<Option<watch_hub::WatchId>>>,
     /// The listing this service came with, if it began as a [`ListAhead`].
     ahead: Mutex<ahead::Ahead>,
+    /// See [`Self::show_only`].
+    only: Mutex<Option<Arc<NameFilter>>>,
     /// How often watch and recheck threads woke up (tests check they don't poll).
     #[cfg(test)]
     wakeups: Arc<std::sync::atomic::AtomicUsize>,
@@ -260,8 +265,19 @@ impl DirService {
             recheck: Arc::default(),
             watch_stop: Arc::default(),
             ahead: Mutex::default(),
+            only: Mutex::default(),
             #[cfg(test)]
             wakeups: Arc::default(),
+        }
+    }
+
+    /// Lists only the files `only` takes from the next [`Self::navigate`] on, and every folder.
+    /// What it leaves out isn't counted as hidden.
+    pub fn show_only(&self, only: Option<Arc<NameFilter>>) {
+        let before = std::mem::replace(&mut *self.only.lock(), only.clone());
+        if before != only {
+            // Remembered under the other filter.
+            self.cache.lock().forget();
         }
     }
 
@@ -304,6 +320,7 @@ impl DirService {
             cache: Arc::clone(&self.cache),
             recheck: Arc::clone(&self.recheck),
             watch_stop: Arc::clone(&self.watch_stop),
+            only: self.only.lock().clone(),
             #[cfg(test)]
             wakeups: Arc::clone(&self.wakeups),
             outcome: Arc::new(AtomicU8::new(OUTCOME_PENDING)),
@@ -389,6 +406,8 @@ struct Job {
     cache: Arc<Mutex<NetCache>>,
     recheck: Arc<Mutex<Option<flume::Sender<()>>>>,
     watch_stop: Arc<Mutex<Option<watch_hub::WatchId>>>,
+    /// The files the list is limited to ([`DirService::show_only`]).
+    only: Option<Arc<NameFilter>>,
     #[cfg(test)]
     wakeups: Arc<std::sync::atomic::AtomicUsize>,
     /// Whether probe or listing decided first; if the probe found the server down, the listing is
@@ -399,6 +418,11 @@ struct Job {
 impl Job {
     fn is_stale(&self) -> bool {
         self.current.load(Ordering::Acquire) != self.generation
+    }
+
+    /// Whether the list is limited to other files than `entry`.
+    fn filtered(&self, entry: &Entry) -> bool {
+        (self.only.as_ref()).is_some_and(|only| !entry.is_dir_like() && !only.is_match(&entry.name))
     }
 
     fn send(&self, event: IoEvent) {
@@ -455,7 +479,7 @@ impl Job {
         let generation = self.generation;
         let place = || {
             let place = self.in_archive(path)?;
-            Some(IoEvent::InArchive { generation, place })
+            Some(IoEvent::LeadsTo { generation, place })
         };
         if crate::path::ends_with_separator(path)
             && let Some(place) = place()
@@ -469,7 +493,16 @@ impl Job {
         place()
     }
 
-    /// Reports what the path is instead of a folder to list here, a file or a place in an archive
+    /// Where the disk is mounted whose device file `path` is: opening one that isn't mounted
+    /// mounts it (#1702).
+    fn mounted(&self, path: &Path) -> Option<std::io::Result<PathBuf>> {
+        if self.is_stale() || crate::site::off_disk(path) {
+            return None;
+        }
+        self.probe.as_ref()?.mount(path, &|| self.is_stale())
+    }
+
+    /// Reports what the path is instead of a folder to list here, a file or another place
     /// (unless the probe already failed it).
     fn found(&self, what: IoEvent) {
         if self
@@ -580,7 +613,19 @@ impl Job {
             Err(err) => {
                 let (error, kind) = crate::net::describe(&err, network);
                 let here = kind == FailKind::Other && server.is_none();
-                if let Some(what) = here.then(|| self.instead_of_folder(path)).flatten() {
+                let mounted = here.then(|| self.mounted(path)).flatten();
+                if let Some(mounted) = mounted {
+                    match mounted {
+                        Ok(place) => self.found(IoEvent::LeadsTo {
+                            generation: self.generation,
+                            place,
+                        }),
+                        Err(err) => {
+                            let (error, kind) = crate::net::describe(&err, false);
+                            self.fail(path.to_path_buf(), error, kind);
+                        }
+                    }
+                } else if let Some(what) = here.then(|| self.instead_of_folder(path)).flatten() {
                     self.found(what);
                 } else {
                     self.fail(path.to_path_buf(), error, kind);
@@ -680,6 +725,9 @@ impl Job {
             markers |= crate::folder_shortcut::marker(&entry.name);
             if entry.concealed(opts.show_hidden) {
                 hidden_count += 1;
+                continue;
+            }
+            if self.filtered(&entry) {
                 continue;
             }
             make_room(&mut entries);
@@ -911,7 +959,7 @@ impl Job {
                     broken = true;
                     break;
                 };
-                if entry.concealed(show_hidden) {
+                if entry.concealed(show_hidden) || self.filtered(&entry) {
                     continue;
                 }
                 let fp = fingerprint(&entry);
@@ -952,7 +1000,9 @@ impl Job {
         let mut unnamed = false;
         for change in changes {
             match change {
-                Change::Present(_, entry) if entry.concealed(show_hidden) => {
+                Change::Present(_, entry)
+                    if entry.concealed(show_hidden) || self.filtered(&entry) =>
+                {
                     delta.removed.push(Arc::clone(&entry.name));
                 }
                 Change::Present(_, entry) => delta.upserts.push(entry),
@@ -963,7 +1013,7 @@ impl Job {
                 }
                 Change::Unknown(path) => {
                     if let Some(name) = path.file_name() {
-                        let there = self.stat_into(&dir.join(name), show_hidden, &mut delta);
+                        let there = self.stat_into(&dir.join_name(name), show_hidden, &mut delta);
                         unnamed |= !there && gone_unnamed(name);
                     }
                 }
@@ -985,7 +1035,7 @@ impl Job {
             .file_name()
             .map_or_default(|n| n.to_string_lossy().into_owned());
         match self.fs.stat(full) {
-            Ok(entry) if !entry.concealed(show_hidden) => {
+            Ok(entry) if !entry.concealed(show_hidden) && !self.filtered(&entry) => {
                 // Found under another spelling (the case changed, or a short 8.3 name): the
                 // item goes in under the name it has, and nothing stays under this one (#310).
                 match self.fs.listed_name(full) {
@@ -1868,7 +1918,7 @@ mod tests {
             let place = PathBuf::from(format!("archive://C:/docs/pack.zip!{inner}"));
             assert!(wait_for(&events, Duration::from_secs(2), |e| matches!(
                 e,
-                IoEvent::InArchive { generation: g, place: p } if *g == generation && *p == place
+                IoEvent::LeadsTo { generation: g, place: p } if *g == generation && *p == place
             )));
         }
         for missing in [r"C:\docs\a.txt\photos", r"C:\docs\other.zip\photos"] {
@@ -1878,6 +1928,104 @@ mod tests {
                 IoEvent::ListFailed { generation: g, .. } if *g == generation
             )));
         }
+    }
+
+    /// Opening the device file of a disk mounts it and leads to its folder (#1702); why it
+    /// couldn't be mounted is told, but not that the user said no.
+    #[test]
+    fn a_disk_that_is_opened_is_mounted() {
+        use crate::entry::EntryKind;
+        struct Disks;
+        impl NetProbe for Disks {
+            fn unc(&self, _: &Path) -> Option<PathBuf> {
+                None
+            }
+            fn reach(&self, _: &str) -> crate::net::Reach {
+                crate::net::Reach::Unknown
+            }
+            fn mount(&self, path: &Path, _: &dyn Fn() -> bool) -> Option<std::io::Result<PathBuf>> {
+                match path.file_name()?.to_str()? {
+                    "sdb1" => Some(Ok(PathBuf::from("/media/me/Data"))),
+                    "sdb2" => Some(Err(crate::net::LocationError {
+                        message: "no".to_owned(),
+                        kind: FailKind::Declined,
+                    }
+                    .into_io(std::io::ErrorKind::PermissionDenied))),
+                    _ => None,
+                }
+            }
+        }
+        let file = |name| Entry::new(name, EntryKind::File, 0, None, 0);
+        let fs = FakeFs::new();
+        let dev = PathBuf::from("/dev");
+        fs.insert_dir(&dev, vec![file("sdb1"), file("sdb2"), file("notes")]);
+        let (svc, events) = service(fs);
+        let svc = svc.with_probe(Arc::new(Disks));
+        let answer = |name: &str, right: &dyn Fn(&IoEvent) -> bool| {
+            svc.navigate(dev.join(name), opts(false));
+            assert!(wait_for(&events, Duration::from_secs(2), right), "{name}");
+        };
+        answer(
+            "sdb1",
+            &|e| matches!(e, IoEvent::LeadsTo { place, .. } if place == Path::new("/media/me/Data")),
+        );
+        answer("sdb2", &|e| {
+            matches!(
+                e,
+                IoEvent::ListFailed {
+                    kind: FailKind::Declined,
+                    ..
+                }
+            )
+        });
+        answer("notes", &|e| matches!(e, IoEvent::IsFile { .. }));
+    }
+
+    /// A list limited to some files has them and every folder, also as the folder changes; what
+    /// it leaves out isn't "hidden".
+    #[test]
+    fn a_name_filter_limits_the_list_and_its_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let here = dir.path().to_path_buf();
+        std::fs::create_dir(here.join("sub.txt")).unwrap();
+        for name in ["a.png", "b.txt"] {
+            std::fs::write(here.join(name), "x").unwrap();
+        }
+        let (svc, events) = service(Arc::new(RealFs));
+        svc.show_only(crate::wildcard::NameFilter::new(["*.PNG"]).map(Arc::new));
+        svc.navigate(here.clone(), opts(true));
+        let listed = |names: &[&str]| {
+            let names: Vec<String> = names.iter().map(|n| (*n).to_owned()).collect();
+            move |e: &IoEvent| {
+                matches!(e, IoEvent::Listing { complete: true, entries, hidden_count: 0, .. }
+                    if entries.iter().map(|e| e.name.to_string()).collect::<Vec<_>>() == names)
+            }
+        };
+        assert!(wait_for(
+            &events,
+            Duration::from_secs(5),
+            listed(&["sub.txt", "a.png"])
+        ));
+        for name in ["c.txt", "d.png"] {
+            std::fs::write(here.join(name), "x").unwrap();
+        }
+        assert!(wait_for(&events, Duration::from_secs(5), |e| {
+            matches!(e, IoEvent::Delta { delta, .. }
+                if delta.upserts.iter().any(|e| &*e.name == "d.png"))
+        }));
+        let told = events.lock().iter().any(|e| {
+            matches!(e, IoEvent::Delta { delta, .. }
+                if delta.upserts.iter().any(|e| &*e.name == "c.txt"))
+        });
+        assert!(!told, "a file of another type arrived unseen");
+        // Without it, everything is there again.
+        svc.show_only(None);
+        svc.navigate(here, opts(false));
+        assert!(wait_for(
+            &events,
+            Duration::from_secs(5),
+            listed(&["sub.txt", "a.png", "b.txt", "c.txt", "d.png"])
+        ));
     }
 
     /// `\\server` lists the server's disk shares as folders; `$` shares count as hidden.

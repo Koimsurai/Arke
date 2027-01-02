@@ -421,8 +421,49 @@ fn types_arke_does_not_know_preview_what_they_hold(cx: &mut TestAppContext) {
     }
 }
 
+/// #3365: an AVIF picture previews what Windows makes of it, with the size the file gives.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn an_avif_picture_previews_with_its_own_size(cx: &mut TestAppContext) {
+    let dir = r"C:\pics3365";
+    let bytes = arke_core::photo_header::fixtures::heif_head(4000, 3000, 0);
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        dir,
+        vec![Entry::new(
+            "a.avif",
+            EntryKind::File,
+            bytes.len() as u64,
+            None,
+            0,
+        )],
+    );
+    fs.set_content(format!(r"{dir}\a.avif"), bytes);
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    view.update(cx, |v, cx| {
+        v.display.preview_pane = true;
+        cx.notify();
+    });
+    cx.simulate_keystrokes("down");
+    wait_until_app(cx, &view, "previewed", previewed);
+    assert!(view.update(cx, |v, cx| matches!(
+        v.preview.read(cx).shown().map(|p| &p.body),
+        Some(PreviewBody::Image {
+            width: 4000,
+            height: 3000,
+            ..
+        })
+    )));
+    assert_eq!(
+        info_value(cx, &t!("preview.dimensions")).as_deref(),
+        Some("4000 × 3000")
+    );
+}
+
 /// A HEIC picture, which Arke can't decode, previews the picture Windows' provider for it makes
-/// (#1392), and shows no dimensions (the picture's size isn't the file's).
+/// (#1392). When its own size can't be read it shows no dimensions (the picture's size isn't the
+/// file's).
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_heic_picture_previews_what_windows_makes(cx: &mut TestAppContext) {

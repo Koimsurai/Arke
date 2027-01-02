@@ -7,10 +7,10 @@
 //! - An item's tags are drawn after its name as small bookmarks in the tags' colors
 //!   (`view/tag_marks.rs`), looked up in the app-wide list ([`TagStore`]) as the rows are drawn:
 //!   nothing is read from the disk for them, and with nothing tagged nothing is looked up.
-//! - A tag is lit while the pointer rests on it, in the list in the corner or on an item, and
-//!   for as long as it is pinned by a click there: the items that have it stay as they are and
-//!   the others fade. A folder that has it further down stays too, and says how many.
-//! - Several can be pinned; any of them is enough to be lit.
+//! - A tag is lit while the pointer rests on it, in the list in the corner or on an item: the
+//!   items that have it stay as they are and the others fade. A folder that has it further down
+//!   stays too, and says how many.
+//! - A click in the list is not about this folder: it lists what has the tag on this PC.
 
 mod colors;
 mod finder;
@@ -31,6 +31,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
+use arke_core::path::JoinName as _;
 use arke_core::tags::{Tag, TagColor, TagId, TagItems, row_key};
 use arke_core::{Entry, Gen, Location};
 use gpui::{App, Context, SharedString, Window};
@@ -50,8 +51,6 @@ pub(crate) struct Tagging {
     /// Where the pane was when the pointer came on that tag: going elsewhere takes the tag from
     /// under it, which nothing tells of (#2934).
     over_at: Option<Location>,
-    /// Those clicked in the list, in that order.
-    pinned: Vec<TagId>,
     glow: Glow,
     inside: RefCell<Inside>,
     places: places::LitPlaces,
@@ -67,25 +66,25 @@ pub(crate) struct Tagging {
     carries: bool,
 }
 
-/// The tags lit, and those lit before, which it fades over from.
+/// The tag lit, and the one lit before, which it fades over from.
 #[derive(Default)]
 struct Glow {
-    now: Vec<TagId>,
-    before: Vec<TagId>,
+    now: Option<TagId>,
+    before: Option<TagId>,
     since: Option<Instant>,
 }
 
 impl Glow {
-    /// Lights `tags` from now on.
-    fn turn(&mut self, tags: Vec<TagId>) {
-        if self.now == tags {
+    /// Lights `tag` from now on.
+    fn turn(&mut self, tag: Option<TagId>) {
+        if self.now == tag {
             return;
         }
-        self.before = std::mem::replace(&mut self.now, tags);
+        self.before = std::mem::replace(&mut self.now, tag);
         self.since = crate::motion::enabled().then(Instant::now);
     }
 
-    /// How far it is from the tags lit before to those lit now, from 0 to 1.
+    /// How far it is from the tag lit before to the one lit now, from 0 to 1.
     fn progress(&mut self) -> f32 {
         let Some(since) = self.since else {
             return 1.;
@@ -93,18 +92,18 @@ impl Glow {
         let part = since.elapsed().as_secs_f32() / crate::motion::FAST.as_secs_f32();
         if part >= 1. {
             self.since = None;
-            self.before.clear();
+            self.before = None;
             return 1.;
         }
         part
     }
 }
 
-/// How many items below each folder drawn have a tag that is lit, counted once.
+/// How many items below each folder drawn have the tag that is lit, counted once.
 #[derive(Default)]
 struct Inside {
-    /// Of this state of the list, and these tags.
-    of: (u64, Vec<TagId>),
+    /// Of this state of the list, and this tag.
+    of: (u64, Option<TagId>),
     counts: HashMap<String, usize>,
 }
 
@@ -123,20 +122,19 @@ pub(in crate::explorer) struct ItemTags {
 #[derive(Clone)]
 pub(in crate::explorer) struct Holds {
     pub(in crate::explorer) count: usize,
-    /// Of the first tag lit.
+    /// Of the tag lit, and its name.
     pub(in crate::explorer) color: TagColor,
-    /// Its name, when it is the only one.
-    pub(in crate::explorer) tag: Option<SharedString>,
+    pub(in crate::explorer) tag: SharedString,
 }
 
 impl Holds {
     /// "5 “Later” inside", or where there is little room "5 inside".
     pub(in crate::explorer) fn text(&self, room: bool) -> String {
-        match &self.tag {
-            Some(tag) if room => {
-                t!("tag.holds_named", count = self.count, tag = tag.to_string()).into_owned()
-            }
-            _ => t!("tag.holds", count = self.count).into_owned(),
+        if room {
+            let tag = self.tag.to_string();
+            t!("tag.holds_named", count = self.count, tag = tag).into_owned()
+        } else {
+            t!("tag.holds", count = self.count).into_owned()
         }
     }
 }
@@ -145,6 +143,16 @@ impl Holds {
 pub(crate) fn names_of<'a>(tags: impl IntoIterator<Item = &'a Tag>) -> String {
     let names: Vec<&str> = tags.into_iter().map(|tag| tag.name.as_str()).collect();
     names.join(&t!("tag.between"))
+}
+
+/// The key of the item `name`, its path below the folder `folder` is the key of. Empty: the path
+/// is whole, as a search of the whole PC has it.
+fn key_below(folder: &str, name: &str) -> String {
+    if folder.is_empty() {
+        arke_core::path::key(Path::new(name))
+    } else {
+        row_key(folder, name)
+    }
 }
 
 /// The tags of the items of a folder ([`Explorer::folder_tags`]).
@@ -161,7 +169,7 @@ impl<'a> FolderTags<'a> {
     pub(in crate::explorer) fn of(&self, name: &str) -> Vec<&'a Tag> {
         let known = self.known;
         self.items
-            .of(&row_key(&self.folder, name))
+            .of(&key_below(&self.folder, name))
             .iter()
             .filter_map(|id| known.iter().find(|tag| tag.id == *id))
             .collect()
@@ -193,17 +201,8 @@ impl ItemTags {
     }
 }
 
-impl Tagging {
-    /// The tags lit, or to be lit on the next frame.
-    fn lit(&self) -> Vec<TagId> {
-        let mut lit = self.pinned.clone();
-        lit.extend(self.over.filter(|over| !lit.contains(over)));
-        lit
-    }
-}
-
 impl Explorer {
-    /// Before each render: what is lit moves on, and tags deleted meanwhile are let go of.
+    /// Before each render: what is lit moves on, and a tag deleted meanwhile is let go of.
     pub(super) fn sync_tags(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.follow_outside(cx);
         self.sync_tag_list(window, cx);
@@ -213,18 +212,16 @@ impl Explorer {
             self.tagging.over_at = None;
         }
         let tagging = &mut self.tagging;
-        if !tagging.pinned.is_empty() || tagging.over.is_some() {
+        if tagging.over.is_some() {
             let known = if crate::tags::on(cx) {
                 crate::tags::tags(cx)
             } else {
                 Vec::new()
             };
             let there = |id: &TagId| known.iter().any(|tag| tag.id == *id);
-            tagging.pinned.retain(there);
             tagging.over = tagging.over.filter(there);
         }
-        let lit = tagging.lit();
-        tagging.glow.turn(lit);
+        tagging.glow.turn(tagging.over);
         if tagging.glow.progress() < 1. {
             window.request_animation_frame();
         }
@@ -282,7 +279,10 @@ impl Explorer {
             TagStore::try_global(cx),
         ) && !arke_core::site::off_disk(folder)
         {
-            let paths = delta.upserts.iter().map(|entry| folder.join(&*entry.name));
+            let paths = delta
+                .upserts
+                .iter()
+                .map(|entry| folder.join_name(&*entry.name));
             let paths = paths.collect();
             store.update(cx, |store, cx| store.appeared(paths, cx));
         }
@@ -305,28 +305,6 @@ impl Explorer {
         }
     }
 
-    /// Keeps `tag` lit, or lets go of it.
-    pub(super) fn pin_tag(&mut self, tag: TagId, cx: &mut Context<Self>) {
-        let pinned = &mut self.tagging.pinned;
-        if let Some(at) = pinned.iter().position(|id| *id == tag) {
-            pinned.remove(at);
-        } else {
-            pinned.push(tag);
-        }
-        cx.notify();
-    }
-
-    /// Lets go of every tag pinned; `false` when none was.
-    pub(super) fn unpin_tags(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.tagging.pinned.is_empty() {
-            return false;
-        }
-        self.tagging.pinned.clear();
-        self.tagging.over = None;
-        cx.notify();
-        true
-    }
-
     /// What `entries`, named below `root`, show of tags; empty when none of them shows anything,
     /// as with nothing tagged. An empty `root`: they are named by their whole path.
     pub(in crate::explorer) fn tag_marks<'a>(
@@ -343,7 +321,7 @@ impl Explorer {
         let items = store.read(cx).items();
         let settings = &settings.read(cx).settings;
         let glow = &self.tagging.glow;
-        let dark = glow.now.is_empty() && glow.since.is_none();
+        let dark = glow.now.is_none() && glow.since.is_none();
         if !settings.tags_on || (items.is_empty() && dark) {
             return Vec::new();
         }
@@ -353,7 +331,7 @@ impl Explorer {
         });
         let folder = arke_core::path::key(root);
         let mut inside = self.tagging.inside.borrow_mut();
-        let of = (items.revision(), glow.now.clone());
+        let of = (items.revision(), glow.now);
         if inside.of != of {
             *inside = Inside {
                 of,
@@ -362,11 +340,7 @@ impl Explorer {
         }
         entries
             .map(|entry| {
-                let key = if folder.is_empty() {
-                    arke_core::path::key(Path::new(&*entry.name))
-                } else {
-                    row_key(&folder, &entry.name)
-                };
+                let key = key_below(&folder, &entry.name);
                 let has = items.of(&key);
                 let tags: Vec<Tag> = has.iter().filter_map(|id| known(*id)).cloned().collect();
                 if dark {
@@ -375,33 +349,32 @@ impl Explorer {
                         ..ItemTags::default()
                     };
                 }
-                let own = |lit: &[TagId]| has.iter().any(|id| lit.contains(id));
-                let count = if entry.is_dir_like() && !glow.now.is_empty() && !own(&glow.now) {
-                    *inside
+                let own = |lit: TagId| has.contains(&lit);
+                let count = match glow.now {
+                    Some(lit) if entry.is_dir_like() && !own(lit) => *inside
                         .counts
                         .entry(key)
-                        .or_insert_with_key(|key| items.count_in(key, &glow.now))
-                } else {
-                    0
+                        .or_insert_with_key(|key| items.count_in(key, &[lit])),
+                    _ => 0,
                 };
                 let holds = (count > 0)
-                    .then(|| glow.now.first().and_then(|id| known(*id)))
+                    .then(|| glow.now.and_then(known))
                     .flatten()
                     .map(|tag| Holds {
                         count,
                         color: tag.color,
-                        tag: (glow.now.len() == 1).then(|| tag.name.clone().into()),
+                        tag: tag.name.clone().into(),
                     });
-                let shows = |lit: &[TagId], holds: bool| {
-                    if lit.is_empty() || holds || own(lit) {
+                let shows = |lit: Option<TagId>, holds: bool| {
+                    if holds || lit.is_none_or(own) {
                         1.
                     } else {
                         FADED
                     }
                 };
-                let to = shows(&glow.now, count > 0);
-                // What a folder held of the tags before isn't counted for a tenth of a second.
-                let from = shows(&glow.before, entry.is_dir_like());
+                let to = shows(glow.now, count > 0);
+                // What a folder held of the tag before isn't counted for a tenth of a second.
+                let from = shows(glow.before, entry.is_dir_like());
                 let level = from + (to - from) * part;
                 ItemTags {
                     tags,
@@ -412,17 +385,26 @@ impl Explorer {
             .collect()
     }
 
-    /// What the items of the folder at `root` have of tags after their names, for the List
-    /// view's widths; `None` while none of them is tagged, so the rows aren't looked up.
-    pub(in crate::explorer) fn folder_tags<'a>(root: &Path, cx: &'a App) -> Option<FolderTags<'a>> {
+    /// What the items of the folder at `root`, or with `below` the results found anywhere below
+    /// it, have of tags after their names, for the List view's widths; `None` while none of them
+    /// is tagged, so the rows aren't looked up.
+    pub(in crate::explorer) fn folder_tags<'a>(
+        root: &Path,
+        below: bool,
+        cx: &'a App,
+    ) -> Option<FolderTags<'a>> {
         let settings = &SettingsStore::try_global(cx)?.read(cx).settings;
         if !settings.tags_on {
             return None;
         }
         let items = TagStore::try_global(cx)?.read(cx).items();
         let folder = arke_core::path::key(root);
-        items.directly_in(&folder).next()?;
-        Some(FolderTags {
+        let any = if below {
+            !items.is_empty()
+        } else {
+            items.directly_in(&folder).next().is_some()
+        };
+        any.then_some(FolderTags {
             folder,
             items,
             known: &settings.tags,

@@ -725,11 +725,13 @@ fn describe(
         return None;
     }
     let time = |set: bool, t: &FILETIME| set.then(|| system_time(t)).flatten();
+    // Some sources write -1 for a size they don't know, instead of leaving the flag out.
+    let size = (u64::from(size_high) << 32) | u64::from(size_low);
     Some(Item {
         index: i32::try_from(index).ok()?,
         parts,
         is_dir: has(FD_ATTRIBUTES) && attributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0,
-        size: has(FD_FILESIZE).then(|| (u64::from(size_high) << 32) | u64::from(size_low)),
+        size: (has(FD_FILESIZE) && size != u64::MAX).then_some(size),
         created: time(has(FD_CREATETIME), created),
         accessed: time(has(FD_ACCESSTIME), accessed),
         written: time(has(FD_WRITESTIME), written),

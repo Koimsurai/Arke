@@ -32,7 +32,8 @@
 //! - `archive.rs`: compressing and extracting;
 //! - `side.rs`: the menus of folders and files outside the file list (the sidebar, Home, the path
 //!   bar), made as the list's are, and the submenus of the window's own menus;
-//! - `tags.rs`: "Tags", which puts tags on the items.
+//! - `tags.rs`: "Tags", which puts tags on the items;
+//! - `put_in.rs`: "Copy to" and "Move to", which put them into another folder.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -60,6 +61,8 @@ mod lazy;
 mod new_types;
 mod open_with;
 mod parts;
+mod pin_names;
+mod put_in;
 mod recall;
 mod render;
 mod sample;
@@ -78,13 +81,14 @@ pub(super) use keys::SUBMENU_DELAY;
 pub(crate) use parts::ShellMenuEvent;
 #[cfg(test)]
 pub(crate) use parts::forget_absent;
+pub(crate) use put_in::PutIn;
 #[cfg(any(windows, test))]
 pub(crate) use warmed::learn_warmed_menu;
 
 use render::footer_start;
 pub(crate) use render::{
     access_key_text, access_text, action_label, action_name, action_room, icon_row_holds, pin_look,
-    submenu_chevron, widest,
+    row_label, submenu_chevron, widest,
 };
 pub(crate) use sample::sample as menu_sample;
 pub(crate) use sample::{
@@ -225,6 +229,12 @@ pub(crate) enum MenuCommand {
     Compress,
     /// Move the selection into a new folder.
     MoveToNewFolder,
+    /// The page the selected items are renamed on, two or more (Ctrl+M).
+    BatchRename,
+    /// Copy the selection into another folder (`put_in.rs`).
+    CopyTo(PutIn),
+    /// Move the selection into another folder.
+    MoveTo(PutIn),
     /// Split view: copy the selection to the other pane's folder (Alt+C).
     CopyToPeer,
     /// Split view: move the selection to the other pane's folder (Alt+M).
@@ -254,6 +264,8 @@ pub(crate) enum MenuCommand {
     ViewPhotos,
     /// Background menu "Sort by": sort by this column, as the Sort button's flyout does.
     SortBy(arke_core::SortColumn),
+    /// The same in search results: by this column, or by relevance (`None`).
+    SortResults(Option<arke_core::SearchColumn>),
     /// Background menu "Sort by": ascending (`true`) or descending.
     SortDirection(bool),
     /// "Sort by": where folders go in this folder (#309).
@@ -278,6 +290,8 @@ pub(crate) enum MenuCommand {
     /// Windows Properties dialog, opened in the menu process so third-party property sheets stay
     /// out of Arke.
     Properties,
+    /// Files: their Properties window, at the checksums.
+    Checksums,
     /// Open with the nth app the user added (see [`open_with_list`]).
     OpenWith(usize),
     /// A file's "Open with" submenu: open with the nth app Windows offers for its type, as read
@@ -494,6 +508,9 @@ pub(crate) struct MenuItem {
     /// Drawn in the danger color: an error message, rather than in the faint disabled gray, or a
     /// row that can't be undone.
     danger: bool,
+    /// No command: small words over the rows below it, which the keyboard and the pointer pass
+    /// ([`heading`]).
+    heading: bool,
     /// Windows menu items: key used to pin it to the main menu (see [`pin_key`]).
     pin: Option<String>,
     /// Windows menu items: the canonical verb, which says where it comes from (a registry
@@ -595,6 +612,7 @@ impl MenuEntry {
                     checked,
                     bold: default,
                     danger: false,
+                    heading: false,
                     pin,
                     verb,
                     tag: None,
@@ -712,10 +730,19 @@ const fn text_row(
         checked: false,
         bold: false,
         danger: false,
+        heading: false,
         pin: None,
         verb: None,
         tag: None,
     }
+}
+
+/// Small words over a group of rows, saying what they are.
+fn heading(label: impl Into<SharedString>) -> MenuEntry {
+    MenuEntry::Item(MenuItem {
+        heading: true,
+        ..text_row(label.into(), None, MenuCommand::MoreOptions, false)
+    })
 }
 
 /// One button in the icon row.
@@ -869,6 +896,8 @@ pub(crate) struct ContextMenu {
     pinned_keys: Vec<String>,
     /// Which of two commands of one name each pin is on (`Settings::menu_pin_verbs`).
     pin_verbs: std::collections::BTreeMap<String, String>,
+    /// What else the pinned commands are called (`pin_names.rs`).
+    pin_names: pin_names::PinNames,
     /// Expanded for the first time: a strip at the top says the items can be pinned, and the
     /// first pin flashes.
     pin_tip: bool,
@@ -925,6 +954,8 @@ pub(crate) struct ContextMenu {
     type_apps: Vec<crate::shell::TypeApp>,
     /// Those apps were asked for.
     type_apps_asked: bool,
+    /// The folders "Copy to" and "Move to" list, by place ([`PutIn::Place`]).
+    put_in: Vec<PathBuf>,
     /// What "Tags" needs to know (#312).
     tags: tags::TagMenu,
     /// Differs per menu open; used as the animation id so only a new menu replays the entrance.
@@ -1079,6 +1110,7 @@ impl ContextMenu {
             loading_rows: 1,
             pinned_keys: Vec::new(),
             pin_verbs: std::collections::BTreeMap::new(),
+            pin_names: pin_names::PinNames::default(),
             pin_tip: false,
             pin_flash: false,
             pin_hint: false,
@@ -1103,6 +1135,7 @@ impl ContextMenu {
             moved: std::cell::Cell::new(None),
             type_apps: Vec::new(),
             type_apps_asked: false,
+            put_in: Vec::new(),
             tags: tags::TagMenu::default(),
             serial,
             timeline: Timeline {

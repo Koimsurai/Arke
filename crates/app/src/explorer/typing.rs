@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! Typing in a list of items: it goes to the item whose name starts so, as in File Explorer, in a
-//! folder and in the Recycle Bin alike ([`TypedList`]).
+//! Typing in a list of items: it goes to the item whose name starts so, as in File Explorer, or
+//! else has it further in (`arke_core::TypeAhead`), in a folder, in the Recycle Bin and in the
+//! sidebar alike ([`TypedList`]).
 //!
 //! In Chinese, Japanese or Korean too: while the list has the keyboard it takes text input, so an
 //! input method composes there; what it composes shows in a small box under the cursor item and
@@ -118,7 +119,7 @@ pub(crate) trait TypedList: Sized + 'static {
     fn select_with_space(&mut self, cx: &mut Context<Self>);
 
     /// The system's default sound: nothing has the name typed.
-    fn beep(&self);
+    fn beep(&self, cx: &App);
 
     /// The list lost the keyboard (a click elsewhere): a composition in it ends.
     fn keyboard_left(&mut self, _: &mut Window, cx: &mut Context<Self>) {
@@ -146,8 +147,8 @@ pub(crate) trait TypedList: Sized + 'static {
         }
     }
 
-    /// Goes to the item whose name starts with what was typed, `text` the latest of it, by a key
-    /// or an input method. When there is none, the system's default sound says so, as in File
+    /// Goes to the item whose name starts with what was typed, or else has it further in (#1061),
+    /// `text` the latest of it, by a key or an input method. When there is none, the system's default sound says so, as in File
     /// Explorer (#1693), unless `quiet` (the repeats of a held key). False when typing goes to no
     /// item now, or it is a space outside a name being typed.
     fn type_ahead(&mut self, text: &str, quiet: bool, cx: &mut Context<Self>) -> bool {
@@ -162,7 +163,7 @@ pub(crate) trait TypedList: Sized + 'static {
         if let Some(ix) = ahead.input(text, Instant::now(), &list, cursor) {
             self.go_to_typed(ix, cx);
         } else if !quiet {
-            self.beep();
+            self.beep(cx);
         }
         true
     }
@@ -466,7 +467,7 @@ impl TypedList for Explorer {
         }
     }
 
-    fn beep(&self) {
+    fn beep(&self, _: &App) {
         self.services.shell.beep();
     }
 

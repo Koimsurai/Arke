@@ -9,7 +9,7 @@
 
 use super::*;
 use crate::remote_shell::RemoteShell;
-use crate::shell::OpProgress;
+use crate::shell::{Landing, OpProgress, Placed, Seen, SettledOp};
 use arke_remote::RemoteError;
 use arke_remote::mtp::{Access, Device, Object, Portable};
 use arke_remote::testing_mtp::{FakeDevices, Node, Trip};
@@ -70,6 +70,31 @@ fn local_file(dir: &tempfile::TempDir, name: &str, text: &str) -> PathBuf {
     let path = dir.path().join(name);
     std::fs::write(&path, text).unwrap();
     path
+}
+
+/// A phone says how full it is like a drive (#2637), asked now each time, so what was copied to it
+/// counts; one that doesn't say, or is locked, is left out, and the drives asked with it aren't
+/// kept from answering.
+#[test]
+fn a_phone_says_how_full_it_is() {
+    let (devices, local, shell, dir) = phone();
+    let drive = (PathBuf::from(r"C:\"), (1, 2));
+    local.disk_free.lock().push(drive.clone());
+    let roots = [PathBuf::from("mtp://phone"), drive.0.clone()];
+    let phone = |free| (roots[0].clone(), (free, 100));
+    let ask = || shell.disk_spaces(&roots);
+    assert_eq!(ask(), std::slice::from_ref(&drive), "it doesn't say");
+    devices.set_space(PHONE, 30, 100);
+    assert_eq!(ask(), [drive.clone(), phone(30)]);
+    let op = FileOp::Copy {
+        sources: vec![local_file(&dir, "a.txt", "hello")],
+        dest: PathBuf::from(DOWNLOAD),
+    };
+    let result = run(&shell, &op);
+    assert!(matches!(result, Ok(OpOutcome::Done)), "{result:?}");
+    assert_eq!(ask(), [drive.clone(), phone(25)]);
+    devices.set_locked(PHONE, true);
+    assert_eq!(ask(), [drive]);
 }
 
 #[test]
@@ -324,6 +349,65 @@ fn a_move_off_a_phone_lets_the_original_go_only_once_its_copy_is_whole() {
         b"jpeg bytes"
     );
     assert!(devices.node(PHONE, "/Internal/DCIM/a.jpg").is_none());
+}
+
+/// Cut on the phone and pasted here over a file of the same name: that file stays as it was until
+/// the new one is whole, so a copy that comes out short costs neither of the two (#2684).
+#[test]
+fn a_move_off_a_phone_replaces_a_file_here_only_once_its_copy_is_whole() {
+    let devices = plugged();
+    for (portable, whole) in [
+        (
+            Arc::new(ShortReads(Arc::clone(&devices))) as Arc<dyn Portable>,
+            false,
+        ),
+        (Arc::clone(&devices) as Arc<dyn Portable>, true),
+    ] {
+        let (_local, shell, dir) = phone_as(portable);
+        let folder = dir.path().join("here");
+        std::fs::create_dir(&folder).unwrap();
+        let target = folder.join("a.jpg");
+        std::fs::write(&target, "mine").unwrap();
+        let meta = std::fs::metadata(&target).unwrap();
+        let source = PathBuf::from(DCIM).join("a.jpg");
+        let agreed = SettledOp {
+            items: vec![Placed {
+                source: source.clone(),
+                folder: folder.clone(),
+                landing: Landing::Replaces,
+            }],
+            replaced: vec![Seen {
+                path: target.clone(),
+                size: meta.len(),
+                modified: meta.modified().ok(),
+            }],
+            ..SettledOp::plain(FileOp::Move {
+                sources: vec![source],
+                dest: folder.clone(),
+            })
+        };
+        let result = shell
+            .file_op_settled(&agreed, None, &Arc::new(OpProgress::default()))
+            .0;
+        let here = std::fs::read(&target).unwrap();
+        let on_phone = devices.node(PHONE, "/Internal/DCIM/a.jpg").is_some();
+        if whole {
+            assert!(matches!(result, Ok(OpOutcome::Done)), "{result:?}");
+            assert_eq!(here, b"jpeg bytes");
+        } else {
+            assert!(
+                matches!(result, Err(ShellError::Remote(RemoteError::Incomplete))),
+                "{result:?}"
+            );
+            assert_eq!(here, b"mine");
+        }
+        assert_eq!(on_phone, !whole);
+        assert_eq!(
+            std::fs::read_dir(&folder).unwrap().count(),
+            1,
+            "nothing is left beside it"
+        );
+    }
 }
 
 /// Copies and moves between a phone's folders, and renames, new folders and deletes on it.

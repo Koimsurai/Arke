@@ -160,11 +160,13 @@ fn archives_of_windows_tar_give_back_their_dates() {
             let options = opts(&cancel, &|_| {});
             let kind = ArchiveKind::TarXz;
             let streamed = sb.0.join("streamed");
-            let places = Places::everything(&streamed);
+            let target = Target::unmarked(&streamed);
+            let places = Places::everything(&target);
             bsdtar::extract(&tar, kind, &path, &places, &options).unwrap();
             assert_dates(&streamed, "through tar.exe's stream");
             let staged = sb.0.join("staged");
-            let places = Places::everything(&staged);
+            let target = Target::unmarked(&staged);
+            let places = Places::everything(&target);
             bsdtar::extract_staged(&tar, kind, &path, None, &places, &options).unwrap();
             assert_dates(&staged, "extracted by tar.exe");
         }
@@ -176,7 +178,7 @@ fn archives_of_windows_tar_give_back_their_dates() {
 #[test]
 #[ignore = "benchmark; run manually"]
 #[expect(clippy::print_stderr, reason = "the result")]
-fn dates_cost_next_to_nothing() {
+fn dates_timing() {
     let sb = Sandbox::new("dates-speed");
     let zip = sb.0.join("many.zip");
     let mut writer = zip::ZipWriter::new(File::create(&zip).unwrap());

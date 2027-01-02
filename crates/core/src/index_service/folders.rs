@@ -53,7 +53,8 @@ impl IndexService {
     /// contents). Those walks are one parallel pass ([`crate::dirsize::usage_of_many`]), and
     /// `progress` is called with the running total (the index's part plus what is walked so far)
     /// while that goes on. A walk of a skipped folder that changed is kept for the next count,
-    /// until it changes again. `None`: not covered, inside one of those profiles, or cancelled;
+    /// until it changes again. Partial when a folder in it is one the user may not list, as a
+    /// walk would say. `None`: not covered, inside one of those profiles, or cancelled;
     /// walk instead. Background threads only.
     pub fn usage_below(
         &self,
@@ -149,6 +150,10 @@ impl IndexService {
             && let Some(way) = profiles.way_down(dir)
         {
             self.add_hidden_profiles(&index, profiles, &way, cluster, cancel, &mut space)?;
+        }
+        if !space.usage.partial {
+            let withheld = self.shared.withheld_in(dir);
+            space.usage.partial = self.shared.still_withheld(&withheld);
         }
         Some(space)
     }
@@ -266,6 +271,7 @@ impl IndexService {
         let delta = shared.delta.read().clone()?;
         let sizes = delta.main().child_dir_sizes(dir, Some(&*delta), cancel)?;
         drop(delta);
+        let withheld = shared.withheld_in(dir);
         let mut out = Vec::with_capacity(sizes.len());
         for child in sizes {
             let mut size = child.size;
@@ -295,6 +301,11 @@ impl IndexService {
                     }
                     None => size.partial = true,
                 }
+            }
+            if !size.partial && !withheld.is_empty() {
+                let child = dir.join(&child.name);
+                let inside = |folder: &&PathBuf| crate::path::is_within(folder, &child);
+                size.partial = shared.still_withheld(withheld.iter().filter(inside));
             }
             out.push((child.name, size));
         }

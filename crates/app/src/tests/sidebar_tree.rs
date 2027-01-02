@@ -818,13 +818,13 @@ fn unpinning_the_current_folder_marks_its_row_in_the_tree(cx: &mut TestAppContex
     assert!(expanded(&ws, cx, r"C:\work"), "still open");
 }
 
-/// #1486: a favorite shown as a tile that is the current folder: the tree opens to it, and the
-/// sidebar doesn't scroll the tile out of view to show the row under This PC.
+/// #1486: a favorite shown as a tile that is the current folder: the tree opens to it and the
+/// sidebar scrolls to its row under This PC, as for any other folder, while the tile stays the
+/// only one marked. The tree is open already the second time, so the row coming into view is all
+/// that a click on the tile shows then.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "Windows drive letters")]
-fn a_favorite_tile_that_is_the_current_folder_stays_in_view_while_the_tree_opens(
-    cx: &mut TestAppContext,
-) {
+fn a_favorite_tile_that_is_the_current_folder_has_its_row_scrolled_to(cx: &mut TestAppContext) {
     let (ws, cx) = deep_window(cx);
     change(cx, |st| {
         st.favorites = Some(vec![PathBuf::from(r"C:\work\zeta\deep")]);
@@ -840,15 +840,14 @@ fn a_favorite_tile_that_is_the_current_folder_stays_in_view_while_the_tree_opens
         ws.update(cx, |ws, cx| ws.sidebar().read(cx).places_overflow()) > gpui::px(0.),
         "the places overflow"
     );
-    let frame = cx
-        .debug_bounds("sidebar-places-frame")
-        .expect("the places are drawn");
-    let tile = cx.debug_bounds("tile-slot-0").expect("the tile is drawn");
-    assert!(
-        tile.top() >= frame.top() - gpui::px(1.) && tile.bottom() <= frame.bottom() + gpui::px(1.),
-        "the tile {tile:?} stays in {frame:?}"
-    );
+    settle(cx, "the row of deep is in view", |cx| in_view(cx, "deep"));
     assert_eq!(marked(cx), ["deep"], "the tile, not its twin as well");
+
+    open(&ws, cx, r"C:\work");
+    settle(cx, "the row of work is in view", |cx| in_view(cx, "work"));
+    assert!(!in_view(cx, "deep"), "far from it");
+    open(&ws, cx, r"C:\work\zeta\deep");
+    settle(cx, "the row of deep again", |cx| in_view(cx, "deep"));
 }
 
 /// #424: a favorite's row and the row of the same folder under This PC open and close on their

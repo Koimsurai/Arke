@@ -24,6 +24,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use arke_core::Fs;
+use arke_core::path::JoinName as _;
 use arke_core::tags::{
     Before, CaughtUp, FileId, Line, Mark, Tag, TagColor, TagId, TagItems, clean_name, lines_text,
     named, next_color, same_name,
@@ -93,7 +94,7 @@ impl Follower {
             Undo::PutBack(items) => {
                 let back: Vec<(PathBuf, PathBuf)> = items
                     .iter()
-                    .map(|item| (PathBuf::from(&item.now), item.parent.join(&item.name)))
+                    .map(|item| (PathBuf::from(&item.now), item.parent.join_name(&item.name)))
                     .filter(|(now, home)| !failed.contains(now) && !failed.contains(home))
                     .collect();
                 if done(result) {
@@ -143,7 +144,7 @@ fn went(
         (FileOp::Delete { .. }, Some(Undo::PutBack(items))) => Went::Deleted(
             items
                 .iter()
-                .map(|item| item.parent.join(&item.name))
+                .map(|item| item.parent.join_name(&item.name))
                 .collect(),
         ),
         (FileOp::Delete { paths, recycle }, _) if done(result) => {
@@ -160,7 +161,7 @@ fn went(
         ) => Went::Moved(
             items
                 .iter()
-                .map(|item| (item.parent.join(&item.name), PathBuf::from(&item.now)))
+                .map(|item| (item.parent.join_name(&item.name), PathBuf::from(&item.now)))
                 .collect(),
         ),
         (FileOp::Copy { .. }, undo) => {
@@ -207,7 +208,7 @@ fn renamed<'a>(
     items
         .into_iter()
         .filter(|(path, _)| !failed.contains(*path))
-        .map(|(path, name)| (path.clone(), path.with_file_name(name)))
+        .map(|(path, name)| (path.clone(), path.with_name(name)))
         .collect()
 }
 
@@ -962,8 +963,7 @@ pub(crate) fn find(text: &str, cx: &App) -> (Vec<Tag>, Option<String>) {
         return (tags, None);
     }
     let make = named(&tags, &name).is_none().then_some(name);
-    let typed = text.trim().to_lowercase();
-    tags.retain(|tag| tag.name.to_lowercase().contains(&typed));
+    tags.retain(|tag| crate::menu_find::name_has(&tag.name, text));
     (tags, make)
 }
 

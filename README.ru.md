@@ -38,12 +38,12 @@
 
 Не знаете, что выбрать? Большинство ПК — x64. Требуется Windows 10 версии 1809, Windows Server 2019 или новее.
 
-[Все релизы](https://github.com/Koimsurai/Arke/releases) · [Scoop](#установка) · [Предварительная версия для Linux](#предварительная-версия-для-linux)
+[Все релизы](https://github.com/Koimsurai/Arke/releases) · [winget](#установка) · [Scoop](#установка) · [Предварительная версия для Linux](#предварительная-версия-для-linux)
 
 </div>
 
 > [!IMPORTANT]
-> Arke публикуется только здесь, в [GitHub Releases](https://github.com/Koimsurai/Arke/releases), и в [Scoop bucket](https://github.com/Koimsurai/scoop-bucket), а зеркало находится на [SourceForge](https://sourceforge.net/projects/arke/). [arke.page](https://arke.page/ru) — официальный сайт, и его кнопки загрузки ведут на те же релизы на GitHub. Другие сайты не мои, и их файлы не совпадают с официальными релизами; `arke-explorer.com` и `github.com/arke-file-explorer` [распространяют вредоносное ПО](https://github.com/Koimsurai/Arke/issues/1034). К каждому релизу приложены контрольные суммы SHA-256 для проверки, а при первом запуске Arke никогда не запрашивает права администратора.
+> Arke публикуется только здесь, в [GitHub Releases](https://github.com/Koimsurai/Arke/releases), в winget (`Koimsurai.Arke`) и в [Scoop bucket](https://github.com/Koimsurai/scoop-bucket), а зеркало находится на [SourceForge](https://sourceforge.net/projects/arke/). [arke.page](https://arke.page/ru) — официальный сайт, и его кнопки загрузки ведут на те же релизы на GitHub. Другие сайты не мои, и их файлы не совпадают с официальными релизами; `arke-explorer.com` и `github.com/arke-file-explorer` [распространяют вредоносное ПО](https://github.com/Koimsurai/Arke/issues/1034). К каждому релизу приложены контрольные суммы SHA-256 для проверки, а при первом запуске Arke никогда не запрашивает права администратора.
 
 <table align="center">
   <tr>
@@ -156,6 +156,12 @@ Defender разница меньше: [результаты с другого П
 - **Портативная версия**: один exe, который запускается из любой папки. Параметры › О программе и
   обновления › **Удалить Arke с этого компьютера** удаляет его.
 
+Через winget: запускается тот же установщик, а дальше Arke обновляется сам:
+
+```bash
+winget install Koimsurai.Arke
+```
+
 Через [Scoop](https://scoop.sh), который потом сам обновляет Arke:
 
 ```bash
@@ -169,8 +175,8 @@ SmartScreen может запросить подтверждение ([поша�
 
 ### Предварительная версия для Linux
 
-Arke работает и в Linux, пока как предварительная версия, которая выходит вместе с кандидатами в релизы
-(RC): X11 и Wayland, x86_64 и ARM64. Эта команда устанавливает его в домашнюю папку, без root:
+Arke работает и в Linux. Это пока предварительная версия, она выходит с каждым релизом: X11 и Wayland,
+x86_64 и ARM64. Эта команда устанавливает его в домашнюю папку, без root:
 
 ```bash
 curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh

@@ -344,6 +344,33 @@ pub fn can_handler_thumbnail(entry: &Entry) -> bool {
     (is_other_type(entry) || font) && !entry.is_cloud_placeholder() && entry.size > 0
 }
 
+/// A text or code file has a thumbnail where a program registered a provider for its type (#3089),
+/// such as one that draws the model a `.json` describes: Windows registers none itself. Looked up
+/// as for [`can_handler_thumbnail`]; a preview shows such a file's text all the same. By the
+/// extension alone, as the provider is, and not a `.ts`, whose provider is for videos
+/// ([`maybe_transport_stream`]).
+pub fn can_text_thumbnail(entry: &Entry) -> bool {
+    entry.kind == EntryKind::File
+        && !entry.is_cloud_placeholder()
+        && entry.size > 0
+        && entry.extension() != "ts"
+        && matches!(
+            kind_for_extension(entry.extension()),
+            FileKind::Text | FileKind::Code
+        )
+}
+
+/// Whether the thumbnail of `entry` still says something as small as a row of a list (#1376): a
+/// photo or a drawing does, the page of a PDF or an Office document is a white sheet there, and
+/// its type's icon tells more.
+pub fn is_told_by_small_thumbnail(entry: &Entry) -> bool {
+    use crate::file_look::Art;
+    !matches!(
+        Look::of(named_kind(entry), entry.extension()).art,
+        Art::Pdf | Art::Doc | Art::Sheet | Art::Slides
+    )
+}
+
 /// MPEG transport stream packets are this long; each starts with [`TS_SYNC`].
 const TS_PACKET: usize = 188;
 /// The sync byte that starts every transport stream packet.
@@ -359,6 +386,11 @@ pub fn maybe_transport_stream(entry: &Entry) -> bool {
         && !entry.is_cloud_placeholder()
         && entry.size >= TS_SNIFF
         && entry.extension() == "ts"
+}
+
+/// Whether `entry` is a video, or a `.ts` file that may be one ([`maybe_transport_stream`]).
+pub fn maybe_video(entry: &Entry) -> bool {
+    file_kind(entry) == FileKind::Video || maybe_transport_stream(entry)
 }
 
 /// Whether a file's first [`TS_SNIFF`] bytes are an MPEG transport stream's: the sync byte at the
@@ -656,8 +688,8 @@ fn is_decodable_image_extension(ext: &str) -> bool {
 
 /// Whether `ext` (lowercase, no dot) is a picture format Arke has no decoder for, so only Windows
 /// can make its thumbnail and preview: through the provider registered for it (the Store's image
-/// extensions, or a program that installs one), as File Explorer does (#1392). JPEG XL is one of
-/// them (#1657), whose size Arke does read from the file's start ([`is_jxl_extension`]).
+/// extensions, or a program that installs one), as File Explorer does (#1392, #1657). Their size
+/// Arke does read, from the file's start ([`can_read_photo_header`]).
 pub fn is_shell_image_extension(ext: &str) -> bool {
     matches!(ext, "heic" | "heif" | "avif") || is_jxl_extension(ext)
 }
@@ -702,15 +734,15 @@ pub fn can_raw_thumbnail(entry: &Entry) -> bool {
 }
 
 /// Pictures whose size and day the photo wall reads from their header (#289): the formats Arke
-/// decodes, camera raw files and JPEG XL (#1661). Only a few small reads at the start, whatever
-/// the size; never a cloud placeholder.
+/// decodes, camera raw files, and those only Windows decodes (#1661, #3365). Only a few small
+/// reads at the start, whatever the size; never a cloud placeholder.
 pub fn can_read_photo_header(entry: &Entry) -> bool {
     entry.kind == EntryKind::File
         && !entry.is_cloud_placeholder()
         && entry.size > 0
         && (is_decodable_image_extension(entry.extension())
             || crate::raw::is_raw_extension(entry.extension())
-            || is_jxl_extension(entry.extension()))
+            || is_shell_image_extension(entry.extension()))
 }
 
 /// Whether `entry` is a video or audio file whose length or bitrate is worth asking the system
@@ -866,6 +898,36 @@ mod tests {
             None,
             0x40_0000
         )));
+    }
+
+    /// Text and code by their extension (#3089), but nothing whose extension is a video's too.
+    #[test]
+    fn text_and_code_may_have_a_thumbnail_handler() {
+        for name in ["pig.geo.json", "notes.txt", "a.XML", "main.rs"] {
+            assert!(can_text_thumbnail(&file(name, 100)), "{name}");
+        }
+        for name in ["index.ts", "go.mod", "a.png", "README", "a.qqq"] {
+            assert!(!can_text_thumbnail(&file(name, 1000)), "{name}");
+        }
+        assert!(!can_text_thumbnail(&file("empty.json", 0)));
+        let online = Entry::new("a.json", EntryKind::File, 1000, None, 0x40_0000);
+        assert!(!can_text_thumbnail(&online));
+    }
+
+    /// In a row (#1376) pictures, films and drawings are told by their thumbnail, and a page by the
+    /// icon of its type, also one Office makes with macros in it.
+    #[test]
+    fn pages_say_nothing_as_small_as_a_row() {
+        for name in [
+            "a.jpg", "a.mp4", "a.psd", "a.svg", "a.mp3", "a.epub", "a.qqq",
+        ] {
+            assert!(is_told_by_small_thumbnail(&file(name, 1000)), "{name}");
+        }
+        for name in [
+            "a.PDF", "a.docx", "a.docm", "a.xlsx", "a.pptx", "a.pptm", "a.odt",
+        ] {
+            assert!(!is_told_by_small_thumbnail(&file(name, 1000)), "{name}");
+        }
     }
 
     /// Types the theme has no icon for may have a thumbnail provider, and so may fonts (#777);
@@ -1301,6 +1363,8 @@ mod tests {
             assert!(can_shell_image_thumbnail(&entry), "{name}");
             assert!(!can_thumbnail(&entry), "{name}: Arke has no decoder");
             assert!(!can_oversized_thumbnail(&entry), "{name}: not asked twice");
+            // #3365: the size is in the file's header all the same.
+            assert!(can_read_photo_header(&entry), "{name}");
         }
         for name in [
             "a.png", "a.jpg", "a.webp", "a.svg", "a.cr2", "a.psd", "a.ico",
@@ -1334,10 +1398,6 @@ mod tests {
         assert!(!can_read_photo_header(&file("empty.jxl", 0)));
         let online_only = Entry::new("a.jxl", EntryKind::File, 1000, None, 0x40_0000);
         assert!(!can_read_photo_header(&online_only));
-        assert!(
-            !can_read_photo_header(&file("a.heic", 1000)),
-            "no header reader for it"
-        );
         // A file without an extension is told by the container's signature.
         let container = b"\0\0\0\x0cJXL \r\n\x87\n\0\0\0\x14ftypjxl \0\0\0\0jxl ";
         assert_eq!(kind_of_content(container), FileKind::Image);

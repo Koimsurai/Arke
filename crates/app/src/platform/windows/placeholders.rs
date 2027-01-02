@@ -144,8 +144,8 @@ pub(crate) fn copy_placeholders(paths: &[PathBuf], dest: &Path) -> Option<Result
         }
     };
     log::info!(
-        "placeholder drop: {} empty folders copied through the shell into {} in {:?}: code {}, \
-         aborted {}, {} there afterwards (a copy hook took the others)",
+        "placeholder drop: {} empty folders copied through the shell into \"{}\" in {:?}: code \
+         {}, aborted {}, {} there afterwards (a copy hook took the others)",
         paths.len(),
         dest.display(),
         started.elapsed(),

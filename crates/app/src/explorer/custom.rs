@@ -92,8 +92,9 @@ impl Explorer {
             (vec![here.to_path_buf()], here.to_path_buf())
         };
         let shell = Arc::clone(&self.services.shell);
+        let owner = self.owner;
         spawn_thread("custom-command", move || {
-            if let Err(err) = parsed.run_on(&*shell, &items, &dir) {
+            if let Err(err) = parsed.run_on(&*shell, &items, &dir, owner) {
                 let text = failed(&command.name, &not_started(&err));
                 let _ = tx.send(AppEvent::Notice(Err(text)));
             }

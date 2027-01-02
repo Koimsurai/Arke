@@ -8,7 +8,9 @@
 
 use std::sync::atomic::AtomicBool;
 
-use super::kit::drawn;
+use gpui::px;
+
+use super::kit::{bounds, drawn, key, refresh};
 use super::*;
 use crate::build_info::Channel;
 use crate::op_center::OpCenter;
@@ -223,6 +225,116 @@ fn a_found_update_downloads_quietly_and_the_badge_restarts(cx: &mut TestAppConte
         !settings_open(cx),
         "the click restarts; it doesn't open Settings"
     );
+}
+
+fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut crate::settings::Settings)) {
+    cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
+    refresh(cx);
+}
+
+/// The restart is a button as wide as the row under it. While it is there Settings has no dot for
+/// the same news; the collapsed sidebar has no room for the button, so its dot stays.
+#[gpui::test]
+fn the_restart_button_spans_the_sidebar_and_stands_for_the_dot(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    let host = fake_host(cx);
+    download_ready(&host, cx, "99.0.0");
+    refresh(cx);
+
+    let (button, row) = (
+        bounds(cx, "update-badge-restart"),
+        bounds(cx, "sidebar-foot"),
+    );
+    let inset = crate::theme::s_2();
+    assert!(
+        (button.left() - row.left() - inset).abs() < px(1.)
+            && (row.right() - button.right() - inset).abs() < px(1.),
+        "{button:?} over {row:?}"
+    );
+    assert!(button.bottom() <= row.top(), "over the row");
+    assert!(!drawn(cx, "update-dot"), "said once");
+
+    change(cx, |st| st.sidebar_collapsed = true);
+    assert!(!drawn(cx, "update-badge-restart"));
+    assert!(drawn(cx, "update-dot"), "the collapsed sidebar's");
+}
+
+/// Up from the bottom row goes to the restart button and then to what is above it, Down comes
+/// back, and Enter on it restarts.
+#[gpui::test]
+fn the_restart_button_takes_the_keyboard(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    let host = fake_host(cx);
+    let file = download_ready(&host, cx, "99.0.0");
+    let cursor =
+        |cx: &mut VisualTestContext| ws.update(cx, |ws, cx| ws.sidebar().read(cx).cursor());
+    let restart = Some("restart-to-update");
+
+    key(cx, "f6");
+    refresh(cx);
+    key(cx, "end");
+    refresh(cx);
+    let last = cursor(cx);
+    assert_ne!(last.as_deref(), restart, "the row's last button");
+    key(cx, "up");
+    refresh(cx);
+    assert_eq!(cursor(cx).as_deref(), restart);
+    key(cx, "down");
+    refresh(cx);
+    assert_eq!(cursor(cx).as_deref(), Some("settings"));
+    key(cx, "up");
+    refresh(cx);
+    assert_eq!(cursor(cx).as_deref(), restart);
+    key(cx, "up");
+    refresh(cx);
+    let above = cursor(cx);
+    assert!(
+        above.as_deref() != restart && above.as_deref() != Some("settings"),
+        "leaves it: {above:?}"
+    );
+    key(cx, "down");
+    refresh(cx);
+    assert_eq!(cursor(cx).as_deref(), restart);
+    assert!(host.applied().is_empty(), "only moved over");
+
+    key(cx, "enter");
+    cx.run_until_parked();
+    assert_eq!(host.applied(), [(file, Launch::Window)]);
+}
+
+/// A narrow sidebar cuts the button's text off: all of it shows on hover, and a text that fits
+/// has no tooltip.
+#[gpui::test]
+fn the_restart_button_shows_a_cut_off_text_on_hover(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    let host = fake_host(cx);
+    download_ready(&host, cx, "99.0.0");
+    let hover = |cx: &mut VisualTestContext| {
+        let at = bounds(cx, "update-badge-restart").center();
+        cx.simulate_mouse_move(at, None, gpui::Modifiers::none());
+        cx.executor().advance_clock(Duration::from_millis(800));
+        refresh(cx);
+        drawn(cx, "tooltip-card")
+    };
+
+    change(cx, |st| st.sidebar_width = 420.);
+    assert!(!hover(cx), "it fits");
+    cx.simulate_mouse_move(
+        gpui::point(px(900.), px(300.)),
+        None,
+        gpui::Modifiers::none(),
+    );
+    let (_id, _progress) = cx.update(|_, cx| OpCenter::begin(cx, "copy", None));
+    cx.update(|_, cx| update_quiet::restart_now(cx));
+    change(cx, |st| st.sidebar_width = 180.);
+    assert!(cx.update(|_, cx| update_quiet::restart_waiting(cx)));
+    assert!(hover(cx), "all of it, on hover");
 }
 
 /// Quitting (tray Exit, last window closed) puts the downloaded update in place; quitting for

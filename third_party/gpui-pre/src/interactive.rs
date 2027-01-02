@@ -549,9 +549,25 @@ pub enum ScrollSource {
     /// apart from wheel notches.
     #[default]
     Pointer,
+    /// Arke: whole notches of a mouse wheel, which may glide to where they scroll to
+    /// ([`crate::App::set_smooth_wheel`]).
+    Wheel,
     /// A pan of a finger on a touchscreen, recognized by GPUI, including the
     /// momentum GPUI synthesizes after the finger lifts.
     Touch,
+}
+
+impl ScrollSource {
+    /// Arke: what turned by so many notches. A mouse wheel does by whole ones; parts of one come
+    /// from a trackpad the system takes for a wheel, or from a wheel that turns without notches,
+    /// and move in small steps already.
+    pub fn of_notches(x: f32, y: f32) -> Self {
+        if x.fract() == 0. && y.fract() == 0. {
+            Self::Wheel
+        } else {
+            Self::Pointer
+        }
+    }
 }
 
 impl Sealed for ScrollEvent {}

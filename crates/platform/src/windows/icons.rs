@@ -31,6 +31,8 @@ use windows::core::{Interface as _, Owned, PCWSTR};
 
 use crate::types::CloudThumb;
 use crate::windows::fileops::Com;
+use crate::windows::link_icon::{self, LinkIcon};
+use crate::windows::system_icons::{self, of_type as type_icon};
 use arke_core::wide;
 
 /// `GetDriveTypeW` results (WinBase.h).
@@ -71,9 +73,29 @@ pub fn is_fixed_disk(path: &Path) -> bool {
     drive_type_of(path) == Some(DRIVE_FIXED)
 }
 
-/// System icon for a file as straight-alpha RGBA. `None` means use the theme icon.
+/// System icon for a file as straight-alpha RGBA. `None` means use the theme icon. A shortcut's
+/// is taken from where [`link_icon`] says.
 pub fn file_icon(path: &Path, size: u32) -> Option<Thumbnail> {
     let _com = Com::init().ok()?;
+    let mut icon = match link_icon::of(path) {
+        LinkIcon::Shell => shell_icon(path, size)?,
+        LinkIcon::File(file, index) => match resource_icon(&file, index, size) {
+            Some(icon) => icon,
+            // Comes with its arrow.
+            None => return type_icon(&path.extension()?.to_string_lossy(), size),
+        },
+        LinkIcon::Folder => system_icons::folder(size)?,
+        LinkIcon::Type(ext) if is_link_extension(ext.as_ref()) => return type_icon(&ext, size),
+        LinkIcon::Type(ext) => type_icon(&ext, size)?,
+    };
+    if path.extension().is_some_and(is_link_extension) {
+        add_link_arrow(&mut icon, size);
+    }
+    Some(icon)
+}
+
+/// The icon the shell makes for the file at `path`. COM must be initialized on this thread.
+fn shell_icon(path: &Path, size: u32) -> Option<Thumbnail> {
     let w = wide(path.as_os_str());
     // SAFETY: COM is initialized on this thread; w is NUL-terminated and outlives the call.
     let factory: IShellItemImageFactory =
@@ -83,11 +105,7 @@ pub fn file_icon(path: &Path, size: u32) -> Option<Thumbnail> {
     let bitmap = unsafe { factory.GetImage(SIZE { cx: edge, cy: edge }, SIIGBF_ICONONLY) }.ok()?;
     // SAFETY: GetImage hands us ownership of the HBITMAP; deleted on drop, after it is read.
     let bitmap = unsafe { Owned::new(bitmap) };
-    let mut icon = bitmap_pixels(*bitmap)?;
-    if path.extension().is_some_and(is_link_extension) {
-        add_link_arrow(&mut icon, size);
-    }
-    Some(icon)
+    bitmap_pixels(*bitmap)
 }
 
 /// [`file_icon`] for a file written over since its icon was last read (#2256). The shell keeps the
@@ -211,12 +229,30 @@ pub fn default_app_icon(ext: &str, px: u32) -> Option<Thumbnail> {
         let bytes = std::fs::read(logo).ok()?;
         return decode_thumbnail(&bytes, px.max(16)).ok();
     }
-    let (file, index) = split_icon_reference(&reference);
+    referred_icon(&reference, px)
+}
+
+/// The icon a `file,index` reference names; `None` for File Explorer's.
+fn referred_icon(reference: &str, px: u32) -> Option<Thumbnail> {
+    let (file, index) = split_icon_reference(reference);
     let file = crate::windows::shell_new::expand(file);
     if is_file_explorer(Path::new(&file)) {
         return None;
     }
     resource_icon(Path::new(&file), index, px)
+}
+
+/// The icon a thumbnail of type `ext` (lowercase, no dot) wears in its corner, about `px` pixels
+/// wide, by Windows' own rule (#1864): the one the type names in its `TypeOverlay`, none where
+/// that is empty (Windows' pictures and fonts, and programs that want none), and that of the app
+/// that opens the type where nothing is said ([`default_app_icon`]). Background thread.
+pub fn thumbnail_badge(ext: &str, px: u32) -> Option<Thumbnail> {
+    let _com = Com::init().ok()?;
+    match super::assoc::value(&format!(".{ext}"), "TypeOverlay") {
+        Some(named) if named.trim().is_empty() => None,
+        Some(named) => referred_icon(&named, px),
+        None => default_app_icon(ext, px),
+    }
 }
 
 /// The app is File Explorer itself (its compressed folders open .zip, and on recent Windows .7z
@@ -447,8 +483,12 @@ fn cache_first(
 /// The smallest cached picture taken for `path` asked at `size`: three quarters of it. Windows gives
 /// the one it has at any size asked for, so a file first seen at small icons stayed at 96 px, drawn
 /// blurry at large ones (#1377) and small in a preview (#1392). Any for a video, whose frame can
-/// take seconds to make.
+/// take seconds to make; none smaller for a folder (#2673), which stands beside plain folders drawn
+/// at `size` and is made in milliseconds.
 fn cached_side_wanted(path: &Path, size: u32) -> u32 {
+    if path.is_dir() {
+        return size;
+    }
     let video = path.extension().is_some_and(|ext| {
         let ext = ext.to_string_lossy().to_lowercase();
         arke_core::filetype::kind_for_extension(&ext) == arke_core::filetype::FileKind::Video
@@ -1063,6 +1103,13 @@ mod tests {
     #[test]
     fn an_unregistered_type_has_no_badge() {
         assert!(super::default_app_icon("arke-test-no-such-type", 16).is_none());
+    }
+
+    /// Windows' pictures wear no program's icon, whatever opens them.
+    #[test]
+    fn a_pictures_thumbnail_has_no_badge() {
+        assert!(super::thumbnail_badge("png", 16).is_none());
+        assert!(super::thumbnail_badge("arke-test-no-such-type", 16).is_none());
     }
 
     /// On this machine, whatever opens .zip: when it is File Explorer (Windows' own), no badge.

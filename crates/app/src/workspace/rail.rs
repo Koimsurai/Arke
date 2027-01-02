@@ -607,7 +607,7 @@ impl Sidebar {
     /// active pane (like Arc); the rest is window drag area. The mark sits on the sidebar's icon
     /// column; no name, since the taskbar and Alt+Tab already show it.
     pub(super) fn render_brand_row(&self, cx: &App) -> Option<gpui::Div> {
-        use crate::explorer::{GoForward, Refresh, ghost_button, ghost_button_signal};
+        use crate::explorer::{Refresh, ghost_button, ghost_button_signal};
         let view = self.props.view.clone()?;
         let (can_back, can_forward, can_refresh) = view.read(cx).nav_state();
         // With animations off, a refresh that just landed tints the button instead (#612).
@@ -636,7 +636,7 @@ impl Sidebar {
                         Icon::ArrowRight,
                         can_forward,
                         forward_tip.clone(),
-                        nav(|e, w, cx| e.go_forward(&GoForward, w, cx)),
+                        self.history_step(false),
                     ))
                     .into_any_element(),
                 Item::Refresh => mark(Item::Refresh)
@@ -726,10 +726,10 @@ impl Sidebar {
     }
 
     /// Back in the sidebar's top row: with Settings or a page with nothing before it open, it
-    /// closes the page; otherwise it goes back in the active pane's history, its right click
-    /// listing it.
+    /// closes the page; otherwise it goes back as Alt+Left does, its right click listing the
+    /// active pane's history.
     fn brand_back(&self, can_back: bool, tip: impl std::fmt::Display, cx: &App) -> AnyElement {
-        use crate::explorer::{GoBack, ghost_button};
+        use crate::explorer::ghost_button;
         let props = &self.props;
         let Some(view) = props.view.clone() else {
             return div().into_any_element();
@@ -767,21 +767,19 @@ impl Sidebar {
                 .into_any_element()
         } else {
             // Hovering here during a drag goes back after a countdown, an escape hatch for a
-            // wrong spring-open.
+            // wrong spring-open: in the active pane only, whose folders the drag opened.
             marks::mark(div(), Mark::Item(crate::layout::Item::Back))
                 .on_mouse_down(MouseButton::Right, self.history_menu(true))
                 .child(crate::spring::back_target(
                     "sidebar",
                     crate::spring::Target::Workspace(self.workspace.clone()),
-                    can_back,
+                    view.read(cx).can_go(true),
                     ghost_button(
                         "back",
                         Icon::ArrowLeft,
                         can_back,
                         tip,
-                        move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-                            view.update(cx, |e, cx| e.go_back(&GoBack, window, cx));
-                        },
+                        self.history_step(true),
                     ),
                     cx,
                 ))
@@ -809,7 +807,15 @@ impl Sidebar {
     ) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
         self.on_window(move |this, e: &MouseDownEvent, _, cx| {
             let view = this.active_view().clone();
-            this.open_history_menu(&view, back, e.position, cx);
+            this.open_history_menu(&view, back, false, e.position, cx);
+        })
+    }
+
+    /// A click on a back or forward button outside the panes: the step Alt+Left or Alt+Right
+    /// takes (#2627).
+    fn history_step(&self, back: bool) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+        self.on_window(move |this, _: &ClickEvent, window, cx| {
+            this.go_in_history(back, window, cx);
         })
     }
 
@@ -1436,9 +1442,8 @@ impl Sidebar {
             .collect()
     }
 
-    /// Back and forward for the active tab, dimmed when there is nowhere to go.
+    /// Back and forward, dimmed when there is nowhere to go.
     fn rail_nav(&self, cx: &App) -> Option<gpui::Div> {
-        use crate::explorer::{GoBack, GoForward};
         // Each where it was put in the sidebar's top row (#707), not where it is in the panes'
         // bars, and not when it was hidden (#948).
         let (back_here, forward_here) = SettingsStore::try_global(cx).map_or((true, true), |s| {
@@ -1460,6 +1465,7 @@ impl Sidebar {
         let button = |id: &'static str, glyph: Icon, label: String, enabled: bool| {
             div()
                 .id(id)
+                .debug_selector(move || id.to_owned())
                 .a11y_button(label.clone())
                 .a11y_disabled(!enabled)
                 .size(px(BUTTON))
@@ -1482,7 +1488,6 @@ impl Sidebar {
                 )
                 .tooltip(crate::workspace::tooltip(label))
         };
-        let forward_view = view.clone();
         let (back_tip, forward_tip) = self.props.nav_tips.clone();
         Some(
             div()
@@ -1492,19 +1497,14 @@ impl Sidebar {
                 .when(back_here, |d| {
                     d.child(
                         button("rail-back", Icon::ArrowLeft, back_tip, can_back)
-                            .on_click(move |_, window, cx| {
-                                view.update(cx, |e, cx| e.go_back(&GoBack, window, cx));
-                            })
+                            .on_click(self.history_step(true))
                             .on_mouse_down(MouseButton::Right, self.history_menu(true)),
                     )
                 })
                 .when(forward_here, |d| {
                     d.child(
                         button("rail-forward", Icon::ArrowRight, forward_tip, can_forward)
-                            .on_click(move |_, window, cx| {
-                                forward_view
-                                    .update(cx, |e, cx| e.go_forward(&GoForward, window, cx));
-                            })
+                            .on_click(self.history_step(false))
                             .on_mouse_down(MouseButton::Right, self.history_menu(false)),
                     )
                 }),
@@ -1526,19 +1526,11 @@ impl Sidebar {
             let custom = self.tab_icons(tab, cx).get(tab.active_pane).cloned();
             Self::tab_icon(tab, tab.active_pane, custom.flatten())
         };
-        rail_button(("rail-tab", ix), icon_el, &title, active)
-            .on_click(self.on_window(move |this, _: &ClickEvent, window, cx| {
-                this.activate(ix, window, cx);
-            }))
-            .on_mouse_down(
-                MouseButton::Middle,
-                self.on_window(move |this, _: &MouseDownEvent, window, cx| {
-                    // Pinned tabs don't close by accident, as in the full sidebar.
-                    if !this.tabs.get(ix).is_some_and(|t| t.pinned) {
-                        this.close_tab(ix, window, cx);
-                    }
-                }),
-            )
+        // No pin here: the icon itself shakes when Ctrl+W leaves the tab open.
+        let icon_el = div().relative().child(icon_el);
+        let icon_el = crate::motion::shake(icon_el, "rail-tab-shake", tab.shake);
+        let button = rail_button(("rail-tab", ix), icon_el, &title, active);
+        self.tab_clicks(ix, Self::pin_said(button, tab.shake))
             .into_any_element()
     }
 
@@ -1641,17 +1633,16 @@ impl Sidebar {
 }
 
 /// The new-version dot on the Settings button.
-pub(super) fn update_dot(cx: &App) -> Option<AnyElement> {
-    crate::update::UpdateState::has_news(cx).then(|| {
-        div()
-            .absolute()
-            .top(crate::theme::scaled_px(6.))
-            .right(crate::theme::scaled_px(6.))
-            .size(crate::theme::scaled_px(7.))
-            .rounded(theme::R_FULL)
-            .bg(theme::signal())
-            .into_any_element()
-    })
+pub(super) fn update_dot() -> AnyElement {
+    div()
+        .debug_selector(|| "update-dot".to_owned())
+        .absolute()
+        .top(crate::theme::scaled_px(6.))
+        .right(crate::theme::scaled_px(6.))
+        .size(crate::theme::scaled_px(7.))
+        .rounded(theme::R_FULL)
+        .bg(theme::signal())
+        .into_any_element()
 }
 
 #[cfg(test)]

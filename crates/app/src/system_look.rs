@@ -58,9 +58,10 @@ pub(crate) fn set(on: bool, cx: &mut App) {
 
 /// The sizes pictures are kept at; one is drawn from the next larger. An icon file has most of
 /// these; for the others a larger one is shrunk.
-const SIDES: [u32; 10] = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
+pub(crate) const SIDES: [u32; 10] = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
 
-fn side_for(px: u32) -> u32 {
+/// The size of [`SIDES`] that an icon drawn `px` wide is taken from.
+pub(crate) fn side_for(px: u32) -> u32 {
     SIDES
         .into_iter()
         .find(|side| *side >= px)

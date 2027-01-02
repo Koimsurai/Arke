@@ -1083,18 +1083,46 @@ fn extract_zip_from_context_menu(cx: &mut TestAppContext) {
 #[gpui::test]
 fn extract_here_asks_about_names_taken(cx: &mut TestAppContext) {
     use std::io::Write as _;
-    let tmp_dir = tempfile::tempdir().unwrap();
-    let sandbox = tmp_dir.path().to_path_buf();
-    {
-        let file = std::fs::File::create(sandbox.join("notes.zip")).unwrap();
+    asks_about_names_taken(cx, "notes.zip", |file, files| {
         let mut zip = zip::ZipWriter::new(file);
         let opts = zip::write::SimpleFileOptions::default();
-        for (name, body) in [("readme.txt", "new"), ("docs/other.txt", "other")] {
-            zip.start_file(name, opts).unwrap();
+        for (name, body) in files {
+            zip.start_file(*name, opts).unwrap();
             zip.write_all(body.as_bytes()).unwrap();
         }
         zip.finish().unwrap();
-    }
+    });
+}
+
+/// The same from an archive that is read from front to back.
+#[gpui::test]
+fn extract_here_from_a_tar_asks_about_names_taken(cx: &mut TestAppContext) {
+    asks_about_names_taken(cx, "notes.tar.gz", |file, files| {
+        let packed = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
+        let mut tar = tar::Builder::new(packed);
+        for (name, body) in files {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(body.len() as u64);
+            header.set_mode(0o644);
+            tar.append_data(&mut header, name, body.as_bytes()).unwrap();
+        }
+        tar.into_inner().unwrap().finish().unwrap();
+    });
+}
+
+/// Extracts the archive `name`, which `write` makes, into its own folder, where one of its names
+/// is taken.
+fn asks_about_names_taken(
+    cx: &mut TestAppContext,
+    name: &str,
+    write: impl FnOnce(std::fs::File, &[(&str, &str)]),
+) {
+    let tmp_dir = tempfile::tempdir().unwrap();
+    let sandbox = tmp_dir.path().to_path_buf();
+    write(
+        std::fs::File::create(sandbox.join(name)).unwrap(),
+        &[("readme.txt", "new"), ("docs/other.txt", "other")],
+    );
     std::fs::write(sandbox.join("readme.txt"), "user").unwrap();
     // Another computer's Arke may be at work in the same folder on the network.
     let other_computers =
@@ -1112,10 +1140,8 @@ fn extract_here_asks_about_names_taken(cx: &mut TestAppContext) {
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(&shown));
 
-    let zip_row = view.update(cx, |v, _| {
-        view_names(v).iter().position(|n| n == "notes.zip")
-    });
-    right_click(&view, cx, zip_row);
+    let row = view.update(cx, |v, _| view_names(v).iter().position(|n| n == name));
+    right_click(&view, cx, row);
     run_command(&view, cx, MenuCommand::ExtractHere);
     wait_until(cx, &view, "asks about readme.txt alone", |v| {
         v.conflict_rows()

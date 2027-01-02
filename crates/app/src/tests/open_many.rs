@@ -6,7 +6,7 @@
 //! the pure grouping behind it.
 
 use super::*;
-use crate::shell::{open_groups, runs_itself};
+use crate::shell::{open_groups, opens_alone, runs_itself};
 
 fn paths(names: &[&str]) -> Vec<PathBuf> {
     names.iter().map(PathBuf::from).collect()
@@ -149,6 +149,29 @@ fn programs_and_shortcuts_are_never_opened_together() {
     }
 }
 
+/// #3415: a path counts as long by its UTF-16 units, as Windows counts it, not by its bytes: a
+/// name in Chinese takes three times as many.
+#[test]
+fn only_paths_past_the_limit_open_alone() {
+    let limit = arke_core::path::MAX_PATH;
+    let video = |letter: &str, units: usize| {
+        let (folder, extension) = (r"C:\v\", ".mp4");
+        let name = letter.repeat(units - folder.len() - extension.len());
+        PathBuf::from(format!("{folder}{name}{extension}"))
+    };
+    for letter in ["a", "\u{5f71}"] {
+        let fits = [
+            video(letter, 104),
+            video(letter, limit - 1),
+            video(letter, 20),
+        ];
+        let groups = open_groups(&fits, |p| (!opens_alone(p)).then(|| by_extension(p)));
+        assert_eq!(groups, [fits.to_vec()], "{letter}");
+        assert!(opens_alone(&video(letter, limit)), "{letter}");
+    }
+    assert!(opens_alone(Path::new(r"C:\v\setup.exe")));
+}
+
 fn three_videos() -> (Arc<FakeFs>, Arc<FakeShell>) {
     let fs = FakeFs::new();
     fs.insert_dir(
@@ -210,4 +233,68 @@ fn one_file_still_opens_on_its_own(cx: &mut TestAppContext) {
     wait_shell_in(cx, "opened", || !shell.opened.lock().is_empty());
     assert_eq!(shell.opened.lock().len(), 1);
     assert!(shell.opened_batches.lock().is_empty());
+}
+
+/// #3453: what a pane opens or starts is handed over with the window the pane is in, which
+/// decides the screen the program opens on. Without it, that was always the main one.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn what_is_opened_is_opened_from_this_window(cx: &mut TestAppContext) {
+    let (fs, shell) = three_videos();
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\v");
+    wait_until(cx, &view, "load", loaded(r"C:\v"));
+    let window = Some(WindowRef::from_raw(7));
+    view.update(cx, |v, _| v.owner = window);
+    let mut started = 0;
+    let mut from_here = |cx: &mut VisualTestContext, what: &str| {
+        started += 1;
+        wait_shell_in(cx, what, || shell.started_from.lock().len() == started);
+        assert_eq!(shell.started_from.lock().last(), Some(&window), "{what}");
+    };
+
+    cx.simulate_keystrokes("down enter");
+    from_here(cx, "one file");
+    select_three(&view, cx);
+    cx.simulate_keystrokes("enter");
+    from_here(cx, "several files");
+    cx.dispatch_action(FocusPathBar);
+    cx.simulate_input("code .");
+    cx.simulate_keystrokes("enter");
+    from_here(cx, "a command typed in the path bar");
+    view.update(cx, |v, cx| {
+        v.run_with_dropped(r"C:\t\p.exe".into(), vec![r"C:\v\a.mp4".into()], cx);
+    });
+    from_here(cx, "a program files are dropped on");
+}
+
+/// Programs on a disk that marks every file as one are asked about, one after another: only the
+/// one agreed to runs, and what isn't a program opens meanwhile.
+#[gpui::test]
+#[cfg_attr(windows, ignore = "written with Linux paths")]
+fn programs_a_disk_cannot_vouch_for_are_asked_about(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let names = ["game", "notes.txt", "tool"];
+    fs.insert_dir("/s", names.iter().map(|n| file(n, 1)).collect());
+    let shell = Arc::new(FakeShell::default());
+    let at = |name: &str| Path::new("/s").join(name);
+    shell.asks_to_run.lock().extend([at("game"), at("tool")]);
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), "/s");
+    wait_until(cx, &view, "load", loaded("/s"));
+    view.update(cx, |v, cx| v.open_files(names.map(at).to_vec(), cx));
+    for (name, key) in [("game", "escape"), ("tool", "enter")] {
+        let body = t!("confirm.run_body", name = name).into_owned();
+        wait_until(cx, &view, name, |v| {
+            v.confirm_body().as_ref() == Some(&body)
+        });
+        assert!(shell.programs_run.lock().is_empty(), "before the answer");
+        cx.simulate_keystrokes(key);
+    }
+    wait_until(cx, &view, "the program", |_| {
+        !shell.programs_run.lock().is_empty()
+    });
+    assert_eq!(*shell.programs_run.lock(), [(at("tool"), Vec::new())]);
+    assert_eq!(*shell.opened.lock(), [at("notes.txt")]);
+    view.update(cx, |v, _| {
+        assert!(v.confirm_title().is_none() && v.error.is_none());
+    });
 }

@@ -473,6 +473,11 @@ impl WinHttp {
                 return Err(RemoteError::Cancelled);
             }
         }
+        // A connection that ends early may read as the end of the body.
+        if exchange.content_length().is_some_and(|whole| done < whole) {
+            log::warn!("{method}: the connection ended after {done} bytes");
+            return Err(RemoteError::Lost);
+        }
         Ok((status, None))
     }
 }

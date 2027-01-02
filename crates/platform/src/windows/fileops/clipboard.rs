@@ -114,20 +114,37 @@ pub(crate) fn parse_hdrop(hdrop: HDROP) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Asks the clipboard again for about 0.5 s while `ask` fails, as it does while another program
+/// holds the clipboard; the last failure after that.
+pub(crate) fn retry_while_held<T>(
+    mut ask: impl FnMut() -> windows::core::Result<T>,
+) -> windows::core::Result<T> {
+    for _ in 1..25 {
+        if let Ok(answer) = ask() {
+            return Ok(answer);
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    ask()
+}
+
 /// Open clipboard, closed on drop.
-pub(super) struct OpenedClipboard;
+pub(crate) struct OpenedClipboard;
 
 impl OpenedClipboard {
     /// Retries for about 0.5 s while another app holds the clipboard.
     pub(super) fn open(owner: Option<HWND>) -> Result<Self, PlatformError> {
-        for _ in 0..25 {
-            // SAFETY: owner is None or a window created on this thread.
-            if unsafe { OpenClipboard(owner) }.is_ok() {
-                return Ok(Self);
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        Err(PlatformError::ClipboardBusy)
+        // SAFETY: owner is None or a window created on this thread.
+        retry_while_held(|| unsafe { OpenClipboard(owner) })
+            .map_err(|_held| PlatformError::ClipboardBusy)?;
+        Ok(Self)
+    }
+
+    /// Fails at once while another program holds the clipboard.
+    pub(crate) fn try_open() -> windows::core::Result<Self> {
+        // SAFETY: no owner window.
+        unsafe { OpenClipboard(None) }?;
+        Ok(Self)
     }
 }
 
@@ -386,6 +403,22 @@ pub fn clipboard_files() -> Result<Option<(ClipboardFiles, u32)>, PlatformError>
         })
         .is_some_and(|effect| effect & DROPEFFECT_MOVE != 0);
     Ok((!paths.is_empty()).then_some((ClipboardFiles { paths, cut }, seq)))
+}
+
+/// Whether the clipboard's program lists its files by their paths alone, and through a data object
+/// it is asked for them by, so that they may only be brought over once they are pasted (#678,
+/// #3399). Files copied in File Explorer come as shell items too: those are what they are. Only
+/// checks formats; the clipboard isn't opened.
+pub fn clipboard_files_may_come_later() -> bool {
+    let offered = |name: PCWSTR| {
+        // SAFETY: a constant, NUL-terminated name.
+        let format = unsafe { RegisterClipboardFormatW(name) };
+        // SAFETY: only queries the format; the clipboard isn't opened.
+        unsafe { IsClipboardFormatAvailable(format) }.is_ok()
+    };
+    lazy_clipboard::own_files().is_none()
+        && offered(w!("DataObject"))
+        && !offered(w!("Shell IDList Array"))
 }
 
 /// The `u32` at the start of a block of global memory, `None` when the block is shorter (any

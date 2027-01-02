@@ -1554,7 +1554,7 @@ fn reason(error: &io::Error) -> FailReason {
             io::ErrorKind::NotFound => FailReason::Gone,
             io::ErrorKind::PermissionDenied => FailReason::AccessDenied,
             io::ErrorKind::AlreadyExists => FailReason::NameTaken,
-            io::ErrorKind::ReadOnlyFilesystem => FailReason::ReadOnly,
+            io::ErrorKind::ReadOnlyFilesystem => FailReason::WriteProtected,
             io::ErrorKind::StorageFull => FailReason::DiskFull,
             _ => FailReason::Other,
         };
@@ -1562,7 +1562,7 @@ fn reason(error: &io::Error) -> FailReason {
     match errno {
         libc::ENOENT => FailReason::Gone,
         libc::EACCES | libc::EPERM => FailReason::AccessDenied,
-        libc::EROFS => FailReason::ReadOnly,
+        libc::EROFS => FailReason::WriteProtected,
         libc::ENOSPC | libc::EDQUOT => FailReason::DiskFull,
         libc::EFBIG => FailReason::TooBigForDrive,
         libc::ENAMETOOLONG => FailReason::PathTooLong,
@@ -2313,7 +2313,7 @@ mod tests {
         );
         assert_eq!(reason(&errno(libc::EEXIST)), FailReason::NameTaken);
         assert_eq!(reason(&errno(libc::ENOSPC)), FailReason::DiskFull);
-        assert_eq!(reason(&errno(libc::EROFS)), FailReason::ReadOnly);
+        assert_eq!(reason(&errno(libc::EROFS)), FailReason::WriteProtected);
         assert_eq!(
             reason(&io::ErrorKind::PermissionDenied.into()),
             FailReason::AccessDenied

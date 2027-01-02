@@ -65,8 +65,8 @@ the front matter nothing reads, an issue number in a text, or a text of more tha
 
 ## Highlights
 
-Up to four changes of a feature release are its highlights: cards at the top of What's new, the
-first one large and the others under it. `highlight` is the card's place (1 to 4), `media` the
+Up to six changes of a feature release are its highlights: cards at the top of What's new, the
+first one large and the others under it. `highlight` is the card's place (1 to 6), `media` the
 name of its picture, and each language starts with the card's title as a `# Title` line (the
 changelog lists the text alone, as usual). The text is one sentence here too, drawn on the
 picture. A version with highlights folds its areas on the release page; without any, as in a fix
@@ -97,7 +97,8 @@ The picture is two files in `.changeset/media/`, `top-layout.webp` for the light
 `top-layout-dark.webp` for the dark, each at most 500 KB. It is the whole card's background, drawn
 at 1.5x: 1426 x 630 for the first card, 702 x 668 for the second, 700 x 322 for the third and
 fourth. The card's text goes on the left 34% of the first and 41% of the third and fourth, so leave
-that calm, and on a plate along the bottom of the second. In a small window the left side is cut
+that calm, and on a plate along the bottom of the second. That layout is for four; with any other
+number the ones after the first are a row of small cards, the text under each. In a small window the left side is cut
 off and the text goes under the picture. `media` is optional.
 
 ### In steps
@@ -126,7 +127,7 @@ highlight's "Try it" button does goes by its picture's name (`try_it` in
 `crates/app/src/workspace/highlights_page.rs`); without an entry there it has none.
 
 `cargo xtask change minor "..." --area views --highlight 1 --media top-layout` writes the front
-matter; `cargo xtask status` checks the titles, the pictures and that there are at most four,
+matter; `cargo xtask status` checks the titles, the pictures and that there are at most six,
 and `cargo xtask version` adds a `### Highlights` section to the version in the changelogs and
 moves the pictures into `crates/app/assets/whats_new/` in place of the last ones. A version
 without highlights keeps them: someone who updates past the feature release to a fix release

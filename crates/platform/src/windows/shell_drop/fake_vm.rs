@@ -39,7 +39,8 @@ use crate::windows::fileops::clipboard::{Global, hdrop_bytes};
 pub(super) struct FakeVm {
     /// The files' names, and what each holds once brought over.
     pub(super) files: Vec<(String, Vec<u8>)>,
-    /// The batch folder they are listed in until brought over (they are never there).
+    /// The batch folder they are listed in until brought over. They are never written there; one
+    /// of the same name from an earlier copy may be there (#3399).
     pub(super) listed_in: PathBuf,
     /// The batch folder they are written to.
     pub(super) written_to: PathBuf,

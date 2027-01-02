@@ -48,6 +48,11 @@ impl SearchServiceJournal {
     pub(crate) fn new() -> Self {
         Self
     }
+
+    /// As on Windows; there is no service to tell it anything.
+    pub(crate) fn as_administrator(self, _on: bool) -> Self {
+        self
+    }
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -153,6 +158,11 @@ pub(crate) fn user_locale_name() -> String {
     "en-US".to_owned()
 }
 
+/// How numbers are written: a neutral default, the system's isn't read here.
+pub(crate) fn number_style() -> arke_core::format::NumberStyle {
+    arke_core::format::NumberStyle::default()
+}
+
 /// The language the system shows its own texts in: not known here.
 #[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
 pub(crate) fn system_display_locale() -> Option<&'static str> {
@@ -210,7 +220,7 @@ pub(crate) fn refresh_ui_settings() {}
 #[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
 pub(crate) fn sync_ui_settings(cx: &mut gpui::App) {
     refresh_ui_settings();
-    cx.set_reduce_motion(!crate::motion::enabled());
+    crate::motion::apply(cx);
 }
 
 /// Gives a window a dark or light frame: the frame is the system's here, left as it is.
@@ -248,6 +258,20 @@ pub(crate) fn on_current_desktop(windows: &[WindowRef]) -> Vec<bool> {
 /// Whether the window in front is one of Arke's: GPUI's active window says it here.
 pub(crate) const fn owns_foreground() -> bool {
     true
+}
+
+/// Another program's Open or Save window: none can be reached here.
+pub(crate) enum FileDialog {}
+
+impl FileDialog {
+    pub(crate) fn go_to(&self, _folder: &Path) -> Result<(), ShellError> {
+        match *self {}
+    }
+}
+
+/// The Open or Save window in use: other programs' windows can't be told apart here.
+pub(crate) const fn file_dialog_in_use() -> Option<FileDialog> {
+    None
 }
 
 /// Shows file operations' progress on `window`'s taskbar button: there is no such bar here.
@@ -325,7 +349,10 @@ pub(crate) fn clock() -> arke_core::index_query::Clock {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
-    arke_core::index_query::Clock { now, utc_offset: 0 }
+    arke_core::index_query::Clock {
+        now,
+        zone: arke_core::time::Zone::fixed(0),
+    }
 }
 
 /// Lowers this thread's I/O priority: left as it is here.
@@ -341,6 +368,11 @@ pub(crate) fn open_in_explorer(_target: &str) -> bool {
 #[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
 pub(crate) fn run_elevated(_exe: &Path, _args: &str) -> io::Result<u32> {
     Err(io::ErrorKind::Unsupported.into())
+}
+
+/// The folders the installer has Arke down as installed in: it is for Windows only.
+pub(crate) fn setup_folders() -> [Option<std::path::PathBuf>; 2] {
+    [None, None]
 }
 
 /// Whether running something as administrator failed because the answer was no.
@@ -419,6 +451,12 @@ pub(crate) fn mount_point_of(_path: &Path) -> Option<PathBuf> {
 #[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
 pub(crate) fn is_network_path(_path: &Path) -> bool {
     false
+}
+
+/// Whether `file`, which something in the folder `dir` names, is read for showing that folder:
+/// here a path names no other computer.
+pub(crate) fn is_within_reach(_file: &Path, _dir: &Path) -> bool {
+    true
 }
 
 /// The room left on the drive holding `dir`: not known here.
@@ -664,6 +702,11 @@ pub(crate) enum ElevationPlan {
 /// The plan for this process: as usual, elevation isn't looked at here.
 pub(crate) fn elevation_plan() -> ElevationPlan {
     ElevationPlan::Normal
+}
+
+/// Whether Arke runs as administrator: as usual, elevation isn't looked at here.
+pub(crate) const fn is_elevated() -> bool {
+    false
 }
 
 /// Starts Arke again without administrator rights: never needed here, so it runs on.

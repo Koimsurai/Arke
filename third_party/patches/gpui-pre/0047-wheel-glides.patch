@@ -1,0 +1,404 @@
+Arke (#826): a notch of a mouse wheel glides to where it scrolls to (`App::set_smooth_wheel`, off unless set).
+
+diff --git a/src/app.rs b/src/app.rs
+index 4488b0631d78366abe6e9b5d774c10c6399c6ec7..4bb16dc1f4cfcac84ee3038db90284847aec0542 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -975,6 +975,7 @@ pub struct App {
+     pub(crate) mode: GpuiMode,
+     pub(crate) cursor_hide_mode: CursorHideMode,
+     pub(crate) reduce_motion: bool,
++    smooth_wheel: bool,
+     /// Origin of the shared clock that phase-locks synced repeating animations.
+     pub(crate) synced_animation_epoch: Instant,
+     power_mode: PowerMode,
+@@ -1093,6 +1094,7 @@ impl App {
+                 quitting: false,
+                 cursor_hide_mode: CursorHideMode::default(),
+                 reduce_motion: false,
++                smooth_wheel: false,
+                 synced_animation_epoch,
+                 power_mode,
+                 accessibility_force_disabled: false,
+@@ -1437,6 +1439,17 @@ impl App {
+         }
+     }
+ 
++    /// Arke: whether a notch of a mouse wheel glides to where it scrolls to.
++    pub fn smooth_wheel(&self) -> bool {
++        self.smooth_wheel
++    }
++
++    /// Arke: sets whether a notch of a mouse wheel glides to where it scrolls to, or jumps there
++    /// (as it does unless set). Trackpads, touch and everything else that scrolls are as they are.
++    pub fn set_smooth_wheel(&mut self, smooth_wheel: bool) {
++        self.smooth_wheel = smooth_wheel;
++    }
++
+     /// Schedules all windows in the application to be redrawn. This can be called
+     /// multiple times in an update cycle and still result in a single redraw.
+     pub fn refresh_windows(&mut self) {
+diff --git a/src/elements/div.rs b/src/elements/div.rs
+index 2576cf772f338f98cc6870ad762e241cdacabe2b..50c308a6d3fd130cd49f0e685aecd29240d0cc5d 100644
+--- a/src/elements/div.rs
++++ b/src/elements/div.rs
+@@ -23,7 +23,7 @@ use crate::{
+     KeyboardButton, KeyboardClickEvent, LayoutId, LongPressEvent, ModifiersChangedEvent,
+     MouseButton, MouseClickEvent, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
+     MousePressureEvent, MouseUpEvent, OngoingScroll, Overflow, ParentElement, PinchEvent, Pixels,
+-    Point, Render, ScrollEvent, SharedString, Size, Style, StyleRefinement, Styled, Task,
++    Point, Render, ScrollEvent, ScrollSource, SharedString, Size, Style, StyleRefinement, Styled, Task,
+     TooltipId, TouchPhase, Visibility, Window, WindowControlArea, point, px, size,
+ };
+ use collections::HashMap;
+@@ -42,7 +42,7 @@ use std::{
+     time::Duration,
+ };
+ 
+-use super::ImageCacheProvider;
++use super::{ImageCacheProvider, wheel_glide::WheelGlide};
+ 
+ #[cfg(feature = "stacker")]
+ type StackSafe<T> = stacksafe::StackSafe<T>;
+@@ -2291,6 +2291,8 @@ pub struct Interactivity {
+     pub(crate) scroll_anchor: Option<ScrollAnchor>,
+     pub(crate) scroll_offset: Option<Rc<RefCell<Point<Pixels>>>>,
+     pub(crate) ongoing_scroll: Option<Rc<RefCell<OngoingScroll>>>,
++    /// Arke: what the wheel has still to scroll.
++    pub(crate) glide: Option<Rc<RefCell<WheelGlide>>>,
+     pub(crate) group: Option<SharedString>,
+     /// The base style of the element, before any modifications are applied
+     /// by focus, active, etc.
+@@ -2424,6 +2426,7 @@ impl Interactivity {
+                     let scroll_handle_state = scroll_handle.0.borrow();
+                     self.scroll_offset = Some(scroll_handle_state.offset.clone());
+                     self.ongoing_scroll = Some(scroll_handle_state.ongoing_scroll.clone());
++                    self.glide = Some(scroll_handle_state.glide.clone());
+                 } else if (self.base_style.overflow.x == Some(Overflow::Scroll)
+                     || self.base_style.overflow.y == Some(Overflow::Scroll))
+                     && let Some(element_state) = element_state.as_mut()
+@@ -2440,6 +2443,7 @@ impl Interactivity {
+                             .get_or_insert_with(|| Rc::new(RefCell::new(OngoingScroll::default())))
+                             .clone(),
+                     );
++                    self.glide = Some(element_state.glide.get_or_insert_default().clone());
+                 }
+ 
+                 let style = self.compute_style_internal(None, element_state.as_mut(), window, cx);
+@@ -2665,6 +2669,13 @@ impl Interactivity {
+             let scroll_max = Point::from(padded_content_size - bounds.size)
+                 .map(round_to_two_decimals)
+                 .max(&Default::default());
++            if let Some(glide) = &self.glide {
++                let mut glide = glide.borrow_mut();
++                glide.max = scroll_max;
++                if scroll_to_bottom {
++                    glide.stop();
++                }
++            }
+             // Clamp scroll offset in case scroll max is smaller now (e.g., if children
+             // were removed or the bounds became larger).
+             let mut scroll_offset = scroll_offset.borrow_mut();
+@@ -3570,8 +3581,9 @@ impl Interactivity {
+         window: &mut Window,
+         _cx: &mut App,
+     ) {
+-        if let Some(scroll_offset) = self.scroll_offset.clone() {
++        if let Some(offset) = self.scroll_offset.clone() {
+             let ongoing_scroll = self.ongoing_scroll.clone();
++            let glide = self.glide.clone();
+             let overflow = style.overflow;
+             let allow_concurrent_scroll = style.allow_concurrent_scroll;
+             let restrict_scroll_to_axis = style.restrict_scroll_to_axis;
+@@ -3580,7 +3592,7 @@ impl Interactivity {
+             let current_view = window.current_view();
+             window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                 if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
+-                    let mut scroll_offset = scroll_offset.borrow_mut();
++                    let mut scroll_offset = offset.borrow_mut();
+                     let old_scroll_offset = *scroll_offset;
+                     // Arke: a wheel set to scroll one screen at a time keeps a line of the last one
+                     // in view. It goes along x where only that way scrolls (below).
+@@ -3626,6 +3638,16 @@ impl Interactivity {
+                             delta_x = Pixels::ZERO;
+                         }
+                     }
++                    // Arke: a notch of a wheel glides there (`wheel_glide`).
++                    if let Some(glide) = &glide {
++                        if event.source == ScrollSource::Wheel && cx.smooth_wheel() {
++                            drop(scroll_offset);
++                            let delta = point(delta_x, delta_y);
++                            WheelGlide::add(glide, &offset, delta, current_view, window, cx);
++                            return;
++                        }
++                        glide.borrow_mut().stop();
++                    }
+                     scroll_offset.y += delta_y;
+                     scroll_offset.x += delta_x;
+                     if *scroll_offset != old_scroll_offset {
+@@ -3875,6 +3897,7 @@ pub struct InteractiveElementState {
+     pub(crate) pending_keyboard_down: Option<Rc<RefCell<Option<u64>>>>,
+     pub(crate) scroll_offset: Option<Rc<RefCell<Point<Pixels>>>>,
+     ongoing_scroll: Option<Rc<RefCell<OngoingScroll>>>,
++    glide: Option<Rc<RefCell<WheelGlide>>>,
+     pub(crate) active_tooltip: Option<Rc<RefCell<Option<ActiveTooltip>>>>,
+     long_press_tooltip_active: Option<Rc<Cell<bool>>>,
+ }
+@@ -4463,6 +4486,7 @@ impl ScrollAnchor {
+ struct ScrollHandleState {
+     offset: Rc<RefCell<Point<Pixels>>>,
+     ongoing_scroll: Rc<RefCell<OngoingScroll>>,
++    glide: Rc<RefCell<WheelGlide>>,
+     bounds: Bounds<Pixels>,
+     max_offset: Point<Pixels>,
+     child_bounds: Vec<Bounds<Pixels>>,
+@@ -4591,6 +4615,7 @@ impl ScrollHandle {
+ 
+         let active_item = match state.child_bounds.get(active_item.index) {
+             Some(bounds) => {
++                state.glide.borrow_mut().stop();
+                 let mut scroll_offset = state.offset.borrow_mut();
+ 
+                 match active_item.strategy {
+@@ -4641,9 +4666,22 @@ impl ScrollHandle {
+     /// As you scroll further down the offset becomes more negative.
+     pub fn set_offset(&self, position: Point<Pixels>) {
+         let state = self.0.borrow();
++        state.glide.borrow_mut().stop();
+         *state.offset.borrow_mut() = position;
+     }
+ 
++    /// Arke: as [`Self::set_offset`], for keeping what is on screen in its place when something
++    /// before it changed its length: a wheel that glides goes on from there instead of stopping.
++    pub fn correct_offset(&self, position: Point<Pixels>) {
++        let state = self.0.borrow();
++        *state.offset.borrow_mut() = position;
++    }
++
++    /// Arke: whether a notch of the wheel is still on its way here.
++    pub fn is_gliding(&self) -> bool {
++        self.0.borrow().glide.borrow().is_moving()
++    }
++
+     /// Get the logical scroll top, based on a child index and a pixel offset.
+     pub fn logical_scroll_top(&self) -> (usize, Pixels) {
+         let ix = self.top_item();
+diff --git a/src/elements/mod.rs b/src/elements/mod.rs
+index 8a2a1b70a7bf28464547009020efa9caff8f0cff..e97b4b86accf453ba8a4fd502555bebbeef0548b 100644
+--- a/src/elements/mod.rs
++++ b/src/elements/mod.rs
+@@ -11,6 +11,7 @@ mod surface;
+ mod svg;
+ mod text;
+ mod uniform_list;
++mod wheel_glide;
+ 
+ pub use anchored::*;
+ pub use animation::*;
+diff --git a/src/elements/uniform_list.rs b/src/elements/uniform_list.rs
+index ad31cda493de9cbd6b7bc9a8bca60fa7288ac48e..55713db4764929e868204623c8bba1e56c579cef 100644
+--- a/src/elements/uniform_list.rs
++++ b/src/elements/uniform_list.rs
+@@ -377,6 +377,12 @@ impl Element for UniformList {
+             });
+             handle.deferred_scroll_to_item.take()
+         });
++        // Arke: a wheel that glides doesn't take the item away again.
++        if shared_scroll_to_item.is_some()
++            && let Some(glide) = &self.interactivity.glide
++        {
++            glide.borrow_mut().stop();
++        }
+ 
+         self.interactivity.prepaint(
+             global_id,
+diff --git a/src/elements/wheel_glide.rs b/src/elements/wheel_glide.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..cad5b72e248d259f662fa7beb5f65605c4da8cbb
+--- /dev/null
++++ b/src/elements/wheel_glide.rs
+@@ -0,0 +1,152 @@
++//! Arke (#826): a notch of a mouse wheel glides to where it scrolls to instead of jumping there,
++//! drawn at the rate of the screen.
++
++use std::{cell::RefCell, rc::Rc, time::Duration};
++
++use scheduler::Instant;
++
++use crate::{App, EntityId, Pixels, Point, Window, px};
++
++/// How fast what is left to scroll runs out, per second: half of a notch is through after about
++/// 25 ms and nearly all of it after 100 ms.
++const RATE: f32 = 45.;
++
++/// How much of its speed a notch starts with: at 0 it sets off gently, at 1 at its fastest. In
++/// between the first frame moves visibly, and notches in a row run into each other.
++const START: f32 = 0.5;
++
++/// How far into its way a notch sets off: a frame of a 60 Hz screen. The first frame often comes
++/// right after the notch, and would show it where it was: a frame later than a jump is seen.
++const HEAD_START: Duration = Duration::from_micros(16_667);
++
++/// Along one axis, in pixels.
++#[derive(Clone, Copy, Debug, Default)]
++struct Along {
++    /// Still to scroll
++    left: f32,
++    /// How fast `left` changes, per second
++    speed: f32,
++    /// Drawn this far past where the glide is, for being drawn on whole device pixels
++    ahead: f32,
++}
++
++impl Along {
++    /// Scrolls `by` more, from `offset`, which goes from `-max` to 0. The other way than it goes, it
++    /// turns at once.
++    fn add(&mut self, by: f32, offset: f32, max: f32) {
++        if self.left * by < 0. {
++            *self = Self::default();
++        }
++        self.left += by;
++        self.speed -= RATE * START * by;
++        // Where it would end lies within what there is to scroll.
++        let at = offset - self.ahead;
++        let left = (at + self.left).clamp(-max, 0.) - at;
++        if left == 0. {
++            *self = Self::default();
++        } else if left != self.left {
++            // In step with the shorter way.
++            self.speed *= left / self.left;
++            self.left = left;
++        }
++    }
++
++    /// How far to move from `offset` after `seconds`. `snap` puts an offset on a device pixel,
++    /// `least` of which make up one.
++    fn step(&mut self, seconds: f32, offset: f32, least: f32, snap: impl Fn(f32) -> f32) -> f32 {
++        if self.left == 0. {
++            return 0.;
++        }
++        let end = offset - self.ahead + self.left;
++        // A spring damped just enough not to swing, solved exactly: the way is the same however
++        // often it is drawn.
++        let pull = self.speed + RATE * self.left;
++        let fade = (-RATE * seconds).exp();
++        let left = (self.left + pull * seconds) * fade;
++        self.speed = pull * fade - RATE * left;
++        self.left = left;
++        if left.abs() < least / 2. {
++            *self = Self::default();
++            return end - offset;
++        }
++        let drawn = snap(end - left);
++        self.ahead = drawn - (end - left);
++        drawn - offset
++    }
++}
++
++/// What the wheel has still to scroll in a scroll area.
++#[derive(Debug, Default)]
++pub(crate) struct WheelGlide {
++    x: Along,
++    y: Along,
++    /// How far the area can scroll, as last laid out
++    pub(crate) max: Point<Pixels>,
++    /// When it was moved last, while a frame is asked for
++    moved: Option<Instant>,
++}
++
++impl WheelGlide {
++    /// Whether the wheel has still something to scroll.
++    pub(crate) fn is_moving(&self) -> bool {
++        self.x.left != 0. || self.y.left != 0.
++    }
++
++    /// Stops where it is: something else scrolls now.
++    pub(crate) fn stop(&mut self) {
++        self.x = Along::default();
++        self.y = Along::default();
++    }
++
++    /// Scrolls the area at `offset` by `delta` more, and has `view` drawn until it is there.
++    pub(crate) fn add(
++        this: &Rc<RefCell<Self>>,
++        offset: &Rc<RefCell<Point<Pixels>>>,
++        delta: Point<Pixels>,
++        view: EntityId,
++        window: &Window,
++        cx: &App,
++    ) {
++        let mut glide = this.borrow_mut();
++        let (at, max) = (*offset.borrow(), glide.max);
++        glide.x.add(delta.x.as_f32(), at.x.as_f32(), max.x.as_f32());
++        glide.y.add(delta.y.as_f32(), at.y.as_f32(), max.y.as_f32());
++        if glide.is_moving() && glide.moved.is_none() {
++            let now = cx.background_executor().now();
++            glide.moved = Some(now.checked_sub(HEAD_START).unwrap_or(now));
++            Self::next_frame(this.clone(), offset.clone(), view, window);
++        }
++    }
++
++    fn next_frame(
++        this: Rc<RefCell<Self>>,
++        offset: Rc<RefCell<Point<Pixels>>>,
++        view: EntityId,
++        window: &Window,
++    ) {
++        window.on_next_frame(move |window, cx| {
++            let mut glide = this.borrow_mut();
++            let now = cx.background_executor().now();
++            let since = glide.moved.take().map_or(Duration::ZERO, |moved| {
++                now.saturating_duration_since(moved)
++            });
++            if !glide.is_moving() {
++                return;
++            }
++            let (seconds, least) = (since.as_secs_f32(), 1. / window.scale_factor());
++            let snap = |offset: f32| window.pixel_snap(px(offset)).as_f32();
++            {
++                let mut offset = offset.borrow_mut();
++                let (x, y) = (offset.x.as_f32(), offset.y.as_f32());
++                offset.x += px(glide.x.step(seconds, x, least, snap));
++                offset.y += px(glide.y.step(seconds, y, least, snap));
++            }
++            cx.notify(view);
++            if glide.is_moving() {
++                glide.moved = Some(now);
++                drop(glide);
++                Self::next_frame(this, offset, view, window);
++            }
++        });
++    }
++}
+diff --git a/src/interactive.rs b/src/interactive.rs
+index 09f61e88d0e3feb2c367bcf0406a7355f98370fe..27e27b4899be058f057791c42c42ac3574dad20f 100644
+--- a/src/interactive.rs
++++ b/src/interactive.rs
+@@ -549,11 +549,27 @@ pub enum ScrollSource {
+     /// apart from wheel notches.
+     #[default]
+     Pointer,
++    /// Arke: whole notches of a mouse wheel, which may glide to where they scroll to
++    /// ([`crate::App::set_smooth_wheel`]).
++    Wheel,
+     /// A pan of a finger on a touchscreen, recognized by GPUI, including the
+     /// momentum GPUI synthesizes after the finger lifts.
+     Touch,
+ }
+ 
++impl ScrollSource {
++    /// Arke: what turned by so many notches. A mouse wheel does by whole ones; parts of one come
++    /// from a trackpad the system takes for a wheel, or from a wheel that turns without notches,
++    /// and move in small steps already.
++    pub fn of_notches(x: f32, y: f32) -> Self {
++        if x.fract() == 0. && y.fract() == 0. {
++            Self::Wheel
++        } else {
++            Self::Pointer
++        }
++    }
++}
++
+ impl Sealed for ScrollEvent {}
+ impl InputEvent for ScrollEvent {
+     fn to_platform_input(self) -> PlatformInput {

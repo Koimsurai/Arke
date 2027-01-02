@@ -23,6 +23,7 @@
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 
+use arke_core::path::JoinName as _;
 use gpui::{App, Global};
 use sha2::{Digest, Sha256};
 
@@ -400,8 +401,8 @@ fn pick_from_feed_for(
             .split_once("<content type=\"html\">")
             .and_then(|(_, rest)| rest.split_once("</content>"))
             .map_or("", |(content, _)| content);
-        // A release can ship for Windows alone (Linux is in RCs only until it leaves preview):
-        // a tarball is there only when the page's download table links it.
+        // A release can be out before its Linux files, or without them when their build failed: a
+        // tarball is there only when the page's download table links it.
         if suffix.ends_with(TARBALL_EXTENSION) && !content.contains(&exe_name) {
             continue;
         }
@@ -519,7 +520,7 @@ pub(crate) fn download_to(
     progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
 ) -> Result<PathBuf, UpdateError> {
     std::fs::create_dir_all(dir)?;
-    let target = dir.join(&release.exe_name);
+    let target = dir.join_name(&release.exe_name);
     let part = part_path(&target);
     for entry in std::fs::read_dir(dir)?.flatten() {
         let path = entry.path();
@@ -1659,23 +1660,52 @@ pub(crate) fn setup_flags(per_user: bool) -> Vec<&'static str> {
     flags
 }
 
-/// The installer `setup` with [`setup_flags`], as both [`run_setup`] and an update going in by
-/// itself start it. Says in the log which copy it updates and how, for a report of an update that
-/// didn't go in (#2165): the installer goes by the install it finds, which may be in a folder
-/// this user can't write to without approval.
+/// Tells the installer which copy to update: the one in `folder`, in the mode it was installed in.
+/// Left to itself it goes by the install Windows has listed, and with one listed for this user and
+/// one for all users, or with none, it takes the usual folder for this user: the copy that asked
+/// stays old and a second one appears.
+///
+/// `listed`: the folders listed for this user and for all users. A copy that is in neither, or in
+/// both, goes by whether its folder can be written without approval (`per_user`).
+fn setup_place(folder: &Path, listed: &[Option<PathBuf>; 2], per_user: bool) -> [String; 2] {
+    let [user, all] = listed.each_ref().map(|listed| {
+        listed
+            .as_deref()
+            .is_some_and(|listed| crate::instance::same_file(listed, folder))
+    });
+    let for_user = if user == all { per_user } else { user };
+    let mode = if for_user {
+        "/CURRENTUSER"
+    } else {
+        "/ALLUSERS"
+    };
+    [mode.to_owned(), format!("/DIR={}", folder.display())]
+}
+
+/// The installer `setup` with [`setup_args`], as both [`run_setup`] and an update going in by
+/// itself start it.
 pub(crate) fn setup_command(setup: &Path, per_user: bool) -> std::process::Command {
     let mut command = std::process::Command::new(setup);
     command.args(setup_args(setup, per_user, false));
     command
 }
 
-/// [`setup_flags`] for running `setup`, said in the log with the copy it updates, as this user or
-/// as administrator (`elevated`, "Update as administrator"). Every way of running the installer
-/// for an update goes through here, so a report shows how it ran.
-pub(crate) fn setup_args(setup: &Path, per_user: bool, elevated: bool) -> Vec<&'static str> {
-    let flags = setup_flags(per_user);
-    let exe =
-        std::env::current_exe().map_or_else(|_| "?".to_owned(), |exe| exe.display().to_string());
+/// [`setup_flags`] and [`setup_place`] for running `setup`, said in the log with the copy it
+/// updates, as this user or as administrator (`elevated`, "Update as administrator"), for a report
+/// of an update that didn't go in (#2165). Every way of running the installer for an update goes
+/// through here, so a report shows how it ran. `installer/arke.iss` (`CopyThatAsked`) reads the
+/// line too, for the versions that didn't say the place.
+pub(crate) fn setup_args(setup: &Path, per_user: bool, elevated: bool) -> Vec<String> {
+    let mut flags: Vec<String> = setup_flags(per_user)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    let exe = crate::paths::own_exe();
+    if let Some(folder) = exe.as_ref().ok().and_then(|exe| exe.parent()) {
+        let listed = crate::platform::sys::setup_folders();
+        flags.extend(setup_place(folder, &listed, per_user));
+    }
+    let exe = exe.map_or_else(|_| "?".to_owned(), |exe| exe.display().to_string());
     log::info!(
         "update: running {} {} {} for the copy at {exe} (installed by the installer: {}, its \
          folder writable without approval: {per_user}); a failure is kept in {}",
@@ -2066,6 +2096,30 @@ mod tests {
         );
     }
 
+    /// The installer is told the folder of the copy that updates, and the mode it is listed in.
+    #[test]
+    fn an_update_goes_where_the_running_copy_is() {
+        let ours = Path::new("/apps/Arke");
+        let other = || Some(PathBuf::from("/home/Arke"));
+        let us = || Some(ours.to_path_buf());
+        let mode = |listed: [Option<PathBuf>; 2], per_user| {
+            let [mode, folder] = setup_place(ours, &listed, per_user);
+            assert_eq!(folder, "/DIR=/apps/Arke");
+            mode
+        };
+        assert_eq!(mode([us(), None], true), "/CURRENTUSER");
+        assert_eq!(mode([None, us()], false), "/ALLUSERS");
+        // An administrator can write to an all-users copy too: the list says what it is, also
+        // beside another copy for this user.
+        assert_eq!(mode([None, us()], true), "/ALLUSERS");
+        assert_eq!(mode([other(), us()], true), "/ALLUSERS");
+        // A folder of this user's own that needs approval stays this user's.
+        assert_eq!(mode([us(), other()], false), "/CURRENTUSER");
+        // Not listed: whoever may write there.
+        assert_eq!(mode([None, None], true), "/CURRENTUSER");
+        assert_eq!(mode([other(), None], false), "/ALLUSERS");
+    }
+
     #[test]
     fn versions_order_like_semver() {
         assert!(v("0.2.0-nightly.20261110") < v("0.2.0-nightly.20261111"));
@@ -2114,6 +2168,31 @@ mod tests {
             "already up to date"
         );
         assert!(pick("not json", Channel::Stable, &current).is_none());
+    }
+
+    /// Who has an RC on Linux gets the newest release with a tarball, a stable one too, and none
+    /// of those that are out for Windows alone.
+    #[test]
+    fn a_release_candidate_on_linux_moves_on_to_a_stable_release() {
+        let release = |version: &str, suffixes: &[&str]| {
+            let assets: Vec<_> = suffixes
+                .iter()
+                .map(|s| {
+                    let name = format!("arke-{version}{s}");
+                    serde_json::json!({ "name": name, "browser_download_url": name, "size": 1 })
+                })
+                .collect();
+            serde_json::json!({ "tag_name": format!("v{version}"), "draft": false, "assets": assets })
+        };
+        let linux = "-linux-x86_64.tar.gz";
+        let next = |releases: &[serde_json::Value]| {
+            let json = serde_json::Value::from(releases).to_string();
+            pick_for(&json, Channel::Rc, &v("0.15.0-rc.1"), linux).map(|r| r.version)
+        };
+        let windows_alone = release("0.15.4", &[".exe"]);
+        assert_eq!(next(std::slice::from_ref(&windows_alone)), None);
+        let both = release("0.15.3", &[".exe", linux]);
+        assert_eq!(next(&[windows_alone, both]).as_deref(), Some("0.15.3"));
     }
 
     /// With the API's hourly limit used up, the releases feed gives the same choice; the files'

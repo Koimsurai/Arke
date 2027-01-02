@@ -88,8 +88,9 @@ pub(crate) fn default_path() -> Option<PathBuf> {
     crate::paths::settings_file()
 }
 
-/// Turns "Open folders in Arke" off in the settings file (for `--restore-explorer`, which runs
-/// without the UI). A missing file counts as off; an unreadable one is left untouched.
+/// Turns "Open folders in Arke" and "Choose files in Arke" off in the settings file (for
+/// `--restore-explorer`, which runs without the UI). A missing file counts as off; an unreadable
+/// one is left untouched.
 pub(crate) fn turn_off_takeover(path: &Path) -> bool {
     let bytes = match json_store::bytes(path) {
         Ok(Some(bytes)) => bytes,
@@ -99,10 +100,11 @@ pub(crate) fn turn_off_takeover(path: &Path) -> bool {
     let Some((mut settings, unread)) = parse_noting(&bytes, path) else {
         return false;
     };
-    if !settings.open_folders_in_arke {
+    if !settings.open_folders_in_arke && !settings.choose_files_in_arke {
         return true;
     }
     settings.open_folders_in_arke = false;
+    settings.choose_files_in_arke = false;
     // What can't be read of it isn't in what is written.
     if !unread.is_empty() && json_store::keep_aside(path).is_err() {
         return false;

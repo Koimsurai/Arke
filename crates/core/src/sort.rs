@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::entry::{Entry, EntryKind};
 use crate::search::SearchHit;
-use crate::time::civil_from_days;
+use crate::time::{Zone, civil_from_days};
 
 /// Column a listing is sorted by. The settings and the folder views store it by name, and the menu
 /// host gets it to open a file from the view's order ("Open with", #2172).
@@ -232,13 +232,13 @@ pub const fn size_bucket(size: u64) -> u8 {
 }
 
 /// The day the date sections (today, yesterday, ..., years) are counted from: the local day
-/// number and the local offset from UTC in seconds.
+/// number, and the zone the items' own days are told in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DayBuckets {
     /// Today's local day number (days since 1970-01-01).
     pub day: i64,
-    /// Local offset from UTC, in seconds.
-    pub offset: i64,
+    /// The local time zone.
+    pub zone: Zone,
 }
 
 /// A date section, in time order (oldest first): unknown dates, then years, then the relative
@@ -274,7 +274,7 @@ impl DayBuckets {
         let Some(t) = t else {
             return DateSection::Unknown;
         };
-        let day = (unix_secs(t) + self.offset).div_euclid(86_400);
+        let day = self.zone.day_of(unix_secs(t));
         let now = self.day;
         let week_start = now - (now + 3).rem_euclid(7);
         let (y, m, _) = civil_from_days(day);
@@ -1151,9 +1151,67 @@ impl SearchSort {
 
 /// The folder part of a hit's path, lowercase, for the Location column.
 fn hit_location(hit: &SearchHit) -> String {
-    hit.rel
-        .rsplit_once(['\\', '/'])
+    path_location(&hit.rel)
+}
+
+/// The folder part of `path`, lowercase, by which the Location column orders.
+pub(crate) fn path_location(path: &str) -> String {
+    path.rsplit_once(['\\', '/'])
         .map_or_else(String::new, |(parent, _)| parent.to_lowercase())
+}
+
+/// `folder` as [`path_location`] gives it for what is in it.
+pub(crate) fn folder_location(folder: &str) -> String {
+    folder.trim_end_matches(['\\', '/']).to_lowercase()
+}
+
+/// The place of each of `folders` ([`folder_location`]) among them in the order of the Location
+/// column; the same text has the same place.
+pub(crate) fn location_places(folders: &[String]) -> Vec<u32> {
+    let mut order: Vec<usize> = (0..folders.len()).collect();
+    order.sort_unstable_by(|&a, &b| natural_cmp(&folders[a], &folders[b]));
+    let mut places = vec![0; folders.len()];
+    let mut place = 0;
+    for pair in order.windows(2) {
+        place += u32::from(folders[pair[0]] != folders[pair[1]]);
+        places[pair[1]] = place;
+    }
+    places
+}
+
+/// The first `upto` of `len` places in the order `cmp` has them (turned round when not `up`), equal
+/// ones as they come: what a stable sort puts first, without sorting the rest.
+pub(crate) fn first_by(
+    len: usize,
+    upto: usize,
+    up: bool,
+    cmp: impl Fn(usize, usize) -> Ordering,
+) -> Vec<usize> {
+    let cmp = |&a: &usize, &b: &usize| {
+        let ord = cmp(a, b);
+        let ord = if up { ord } else { ord.reverse() };
+        ord.then(a.cmp(&b))
+    };
+    let mut order: Vec<usize> = (0..len).collect();
+    if upto < len {
+        order.select_nth_unstable_by(upto, cmp);
+        order.truncate(upto);
+    }
+    order.sort_unstable_by(cmp);
+    order
+}
+
+/// [`first_by`] for items called `names`, in the order of the Name column ([`text_cmp`]).
+pub(crate) fn first_by_name<S: AsRef<str> + Sync>(
+    names: &[S],
+    upto: usize,
+    up: bool,
+) -> Vec<usize> {
+    let keys = NameKey::of_each(names, AsRef::as_ref);
+    first_by(names.len(), upto, up, |a, b| {
+        let same = || names[a].as_ref().cmp(names[b].as_ref());
+        keys[a].cmp(&keys[b]).then_with(same)
+    })
 }
 
 /// `hits` ordered by `sort`. Hits that tie keep the order they came in (relevance), in either
@@ -1433,10 +1491,10 @@ mod tests {
         // 2026-11-10 is a Tuesday.
         let days = DayBuckets {
             day: days_from_civil(2026, 11, 10),
-            offset: 8 * 3600,
+            zone: Zone::fixed(8 * 3600),
         };
         let day = |n: i64| {
-            let secs = n * 86_400 - days.offset + 12 * 3600;
+            let secs = days.zone.start_of(n) + 12 * 3600;
             Some(UNIX_EPOCH + Duration::from_secs(u64::try_from(secs).unwrap()))
         };
         let mut last = DateSection::Unknown;
@@ -1450,6 +1508,21 @@ mod tests {
         assert_eq!(days.section(None), DateSection::Unknown);
     }
 
+    /// #3110: half past midnight on 1 October is that day in November too, when the clocks are an
+    /// hour behind the summer's.
+    #[test]
+    fn a_summer_file_keeps_its_day_in_winter() {
+        use std::time::{Duration, UNIX_EPOCH};
+        // 2026-09-30 22:30 UTC, in Vienna 2026-10-01 00:30.
+        let secs = days_from_civil(2026, 10, 1) * 86_400 - 5400;
+        let file = Some(UNIX_EPOCH + Duration::from_secs(u64::try_from(secs).unwrap()));
+        let november = DayBuckets {
+            day: days_from_civil(2026, 11, 10),
+            zone: Zone::local(3600, crate::time::tests::vienna),
+        };
+        assert_eq!(november.section(file), DateSection::LastMonth);
+    }
+
     /// #286, #499: grouped by a date, folders go into their date's section. Within it they lead
     /// when oldest first and trail when newest first (before files), or lead either way (always
     /// first); mixed with files, the sections change nothing.
@@ -1458,7 +1531,7 @@ mod tests {
         use std::time::{Duration, UNIX_EPOCH};
         let days = DayBuckets {
             day: days_from_civil(2026, 11, 10),
-            offset: 0,
+            zone: Zone::fixed(0),
         };
         let at = |name: &str, kind, ago: u64| {
             let today = u64::try_from(days.day).unwrap() * 86_400 + 12 * 3600;
@@ -1573,7 +1646,7 @@ mod tests {
         use std::time::{Duration, UNIX_EPOCH};
         let days = DayBuckets {
             day: days_from_civil(2026, 11, 10),
-            offset: 0,
+            zone: Zone::fixed(0),
         };
         let at = |name: &str, kind, size: u64, ago: u64| {
             let today = u64::try_from(days.day).unwrap() * 86_400 + 12 * 3600;
@@ -1702,7 +1775,10 @@ mod tests {
                 column: SortColumn::Name,
                 ascending,
                 folders_own,
-                days: DayBuckets { day: 0, offset: 0 },
+                days: DayBuckets {
+                    day: 0,
+                    zone: Zone::fixed(0),
+                },
             }),
             ..SortSpec::by(SortColumn::Name, ascending, mixed).with_always_first(always_first)
         };
@@ -1810,7 +1886,10 @@ mod tests {
                     column: SortColumn::Name,
                     ascending: true,
                     folders_own,
-                    days: DayBuckets { day: 0, offset: 0 },
+                    days: DayBuckets {
+                        day: 0,
+                        zone: Zone::fixed(0),
+                    },
                 }),
                 ..SortSpec::default()
             };
@@ -2481,7 +2560,7 @@ mod tests {
             .collect();
         let days = DayBuckets {
             day: 100,
-            offset: 0,
+            zone: Zone::fixed(0),
         };
         let by_name = SortSpec::by(SortColumn::Name, true, false);
         let specs = [

@@ -206,8 +206,14 @@ fn a_late_recycle_bin_window_shows_in_the_page_opened_early(cx: &mut TestAppCont
     assert!(!merge(cx, &Target::Folder(PathBuf::from(r"C:\home"))));
     // Marked again (another launch), then the page closes: the mark goes with it.
     cx.update(|_, cx| ws.update(cx, |ws, cx| ws.mark_early(&Target::RecycleBin, cx)));
-    // The page has a tab of its own and nothing before it: Back closes it.
+    // Back goes to the tab before, as Alt+Left does; the page stays in its own (#2627).
     click_drawn(cx, "back");
+    cx.run_until_parked();
+    ws.update(cx, |ws, _| {
+        assert_eq!((ws.tab_views().count(), ws.active), (tabs, 0));
+    });
+    cx.update(|window, cx| ws.update(cx, |ws, cx| ws.activate(1, window, cx)));
+    cx.simulate_keystrokes("ctrl-w");
     cx.run_until_parked();
     assert!(
         !merge(cx, &Target::RecycleBin),
@@ -879,12 +885,7 @@ fn scroll_bin_to_end(cx: &mut VisualTestContext) {
         .debug_bounds("recycle-list")
         .expect("the list is drawn")
         .center();
-    cx.simulate_event(gpui::ScrollEvent {
-        position: list,
-        delta: gpui::ScrollDelta::Lines(gpui::point(0., -1_000_000.)),
-        ..gpui::ScrollEvent::default()
-    });
-    cx.run_until_parked();
+    kit::wheel_to_end(cx, list);
 }
 
 /// #660: a bin of 20,000 items, big folders among them, read slowly. The first items show as
@@ -2008,6 +2009,52 @@ fn the_bin_menu_has_access_keys(cx: &mut TestAppContext) {
     }
     assert!(shell.purged.lock().is_empty());
     assert!(shell.undone.lock().is_empty(), "nothing restored");
+}
+
+/// #3237: right-clicking the empty space under the items has Restore all and Empty Recycle Bin,
+/// which ask as the bar's buttons do, and selects nothing. The menu key has it when no item is
+/// picked; Enter, which opens an item's menu, doesn't.
+#[gpui::test]
+fn the_bins_empty_space_has_a_menu_for_the_whole_bin(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (_, cx) = open_recycle_page(cx, &shell, &["a.txt", "b.txt"]);
+    let whole = [
+        t!("recycle.restore_all").into_owned(),
+        t!("recycle.empty_bin").into_owned(),
+    ];
+    let list = cx.debug_bounds("recycle-list").expect("the list is drawn");
+    let below = list.origin + gpui::point(gpui::px(60.), crate::theme::h_row() * 5.);
+    assert!(list.contains(&below));
+
+    click_row(cx, "a.txt");
+    assert_eq!(bin_selected(cx), ["a.txt"]);
+    kit::right_click_at(cx, below);
+    assert_eq!(super::side_menus::labels(cx).as_deref(), Some(&whole[..]));
+    assert!(bin_selected(cx).is_empty(), "as in a folder");
+    super::side_menus::pick(cx, &whole[1]);
+    assert!(asking(cx), "asked first");
+    assert!(shell.purged.lock().is_empty());
+    answer(cx, false);
+    assert_eq!(bin_rows(cx), ["a.txt", "b.txt"]);
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+
+    cx.simulate_keystrokes("enter");
+    assert_eq!(super::side_menus::labels(cx), None);
+    cx.simulate_keystrokes("shift-f10");
+    assert_eq!(super::side_menus::labels(cx).as_deref(), Some(&whole[..]));
+    super::side_menus::pick(cx, &whole[0]);
+    assert!(asking(cx), "asked first");
+    answer(cx, true);
+    wait_screen(cx, "restored", |cx| bin_rows(cx).is_empty());
+    assert_eq!(
+        *shell.undone.lock(),
+        [put_back(&["a.txt", "b.txt"], r"C:\o")]
+    );
+
+    // Nothing left to do it with.
+    kit::right_click_at(cx, below);
+    assert_eq!(super::side_menus::labels(cx), None);
 }
 
 /// The bin's menu is for the items it was opened on: one that comes in above them while it is open

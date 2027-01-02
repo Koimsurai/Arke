@@ -21,6 +21,15 @@
 //! Text lines follow the text's vertical position. Words set apart only by positioning (no space
 //! character, no large gap in a `TJ` array) run together, so a single word is always found but a
 //! phrase may not be.
+//!
+//! A preview's text is read the same way, with where on the page it is ([`Pages`]).
+
+mod kept;
+mod placed;
+mod unlocked;
+
+pub use placed::{Pages, Reader, TextPiece};
+pub use unlocked::Unlocked;
 
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -79,19 +88,10 @@ pub fn search_text<T>(
     if stop(At::Step) {
         return Searched::Cut;
     }
-    let options = LoadOptions {
-        filter: Some(drop_images),
-        max_decompressed_size: Some(MAX_STREAM),
-        ..LoadOptions::default()
-    };
-    let Ok(doc) = Document::load_mem_with_options(&bytes, options) else {
+    let Some(doc) = open(&bytes) else {
         return Searched::Broken;
     };
     drop(bytes);
-    // Still encrypted after loading: the empty password didn't open it.
-    if doc.is_encrypted() {
-        return Searched::Broken;
-    }
     let mut broken = false;
     let mut fonts = FontCache::default();
     for page in doc.get_pages().into_values() {
@@ -119,6 +119,25 @@ pub fn search_text<T>(
     } else {
         Searched::Nothing
     }
+}
+
+/// The PDF `bytes` are, without its images. `None` if it can't be read, or not without a password.
+fn open(bytes: &[u8]) -> Option<Document> {
+    let options = LoadOptions {
+        filter: Some(drop_images),
+        max_decompressed_size: Some(MAX_STREAM),
+        ..LoadOptions::default()
+    };
+    let doc = Document::load_mem_with_options(bytes, options).ok()?;
+    // Still encrypted after loading: the empty password didn't open it.
+    (!doc.is_encrypted()).then_some(doc)
+}
+
+/// Whether a PDF of `size` bytes may be read with `free` bytes of memory (0: not known). It is in
+/// memory twice at worst, as it is in the file and as parsed: it may take up to half of what is
+/// free, or the rest of the PC would have to make room.
+pub(crate) const fn has_room(size: u64, free: u64) -> bool {
+    free == 0 || size <= free / 4
 }
 
 /// A PDF header in the first kilobyte (some writers put junk before it).
@@ -162,14 +181,15 @@ fn page_text<'a>(
     cache: &mut FontCache<'a>,
     stop: &mut dyn FnMut() -> bool,
 ) -> PageText {
-    read_page(doc, page, cache, stop).unwrap_or_else(|| PageText::Partly(String::new()))
+    read_page(doc, page, cache, None, stop).unwrap_or_else(|| PageText::Partly(String::new()))
 }
 
-/// `None` if the page can't be read.
+/// `None` if the page can't be read. `placer` gets where its text is.
 fn read_page<'a>(
     doc: &'a Document,
     page: ObjectId,
     cache: &mut FontCache<'a>,
+    placer: Option<&mut placed::Placer<'a>>,
     stop: &mut dyn FnMut() -> bool,
 ) -> Option<PageText> {
     cache.next_page();
@@ -196,6 +216,7 @@ fn read_page<'a>(
         fonts: vec![fonts],
         text: String::new(),
         state: TextState::default(),
+        placer,
         ops: 0,
         stop,
         stopped: false,
@@ -212,7 +233,14 @@ fn read_page<'a>(
 }
 
 /// Fonts by resource name.
-type Fonts<'a> = BTreeMap<Vec<u8>, Rc<Font<'a>>>;
+type Fonts<'a> = BTreeMap<Vec<u8>, Rc<Face<'a>>>;
+
+/// A font: how its text reads, and how wide it is once that is asked.
+struct Face<'a> {
+    reads: Font<'a>,
+    dict: &'a Dictionary,
+    widths: std::cell::OnceCell<placed::Widths>,
+}
 
 /// Where text is being set, as far as line breaks go.
 #[derive(Default)]
@@ -234,6 +262,8 @@ struct Walker<'a, 's> {
     fonts: Vec<Fonts<'a>>,
     text: String,
     state: TextState,
+    /// Follows where the text is, for whoever wants that.
+    placer: Option<&'s mut placed::Placer<'a>>,
     ops: usize,
     stop: &'s mut dyn FnMut() -> bool,
     stopped: bool,
@@ -252,6 +282,11 @@ impl<'a> Walker<'a, '_> {
                 return;
             }
             let float = |i: usize| op.operands.get(i).and_then(|o| o.as_float().ok());
+            if let Some(placer) = &mut self.placer {
+                let font = |name: &[u8]| self.fonts.iter().rev().find_map(|f| f.get(name)).cloned();
+                placer.step(self.doc, op, &font);
+                self.stopped |= placer.full();
+            }
             match op.operator.as_str() {
                 "BT" => {
                     self.state.y = 0.0;
@@ -344,15 +379,8 @@ impl<'a> Walker<'a, '_> {
             .as_ref()
             .and_then(|name| self.fonts.iter().rev().find_map(|f| f.get(name)));
         match font {
-            Some(font) => font.decode(bytes, &mut self.text),
-            // No usable font: plain bytes are most likely Latin text.
-            None => self.text.extend(bytes.iter().map(|&b| {
-                if b.is_ascii_graphic() {
-                    char::from(b)
-                } else {
-                    ' '
-                }
-            })),
+            Some(font) => font.reads.decode(bytes, &mut self.text),
+            None => self.text.extend(bytes.iter().map(|b| plain(*b))),
         }
     }
 
@@ -383,10 +411,26 @@ impl<'a> Walker<'a, '_> {
         // A form's text is its own text object; the page's position resumes after it.
         let saved = std::mem::take(&mut self.state);
         self.line_break();
+        let outside = self
+            .placer
+            .as_mut()
+            .map(|placer| placer.enter_form(self.doc, &stream.dict));
         self.walk(&content.operations, &scope, depth + 1);
+        if let (Some(placer), Some(outside)) = (&mut self.placer, outside) {
+            placer.leave_form(outside);
+        }
         self.state = saved;
         self.state.shown_y = None;
         self.fonts.pop();
+    }
+}
+
+/// What a byte says without a usable font: it is most likely Latin text.
+fn plain(byte: u8) -> char {
+    if byte.is_ascii_graphic() {
+        char::from(byte)
+    } else {
+        ' '
     }
 }
 
@@ -716,8 +760,8 @@ fn cmap_token<'a>(rest: &mut &'a [u8]) -> Option<CMapToken<'a>> {
 /// document holds each dictionary in place, so its address tells it.
 #[derive(Default)]
 struct FontCache<'a> {
-    page: BTreeMap<*const Dictionary, Option<Rc<Font<'a>>>>,
-    last: BTreeMap<*const Dictionary, Option<Rc<Font<'a>>>>,
+    page: BTreeMap<*const Dictionary, Option<Rc<Face<'a>>>>,
+    last: BTreeMap<*const Dictionary, Option<Rc<Face<'a>>>>,
 }
 
 impl<'a> FontCache<'a> {
@@ -726,15 +770,22 @@ impl<'a> FontCache<'a> {
         self.last = std::mem::take(&mut self.page);
     }
 
-    fn get(&mut self, doc: &'a Document, font: &'a Dictionary) -> Option<Rc<Font<'a>>> {
-        let key = std::ptr::from_ref(font);
+    fn get(&mut self, doc: &'a Document, dict: &'a Dictionary) -> Option<Rc<Face<'a>>> {
+        let key = std::ptr::from_ref(dict);
         if let Some(font) = self.page.get(&key) {
             return font.clone();
         }
-        let font = self
-            .last
-            .remove(&key)
-            .unwrap_or_else(|| Font::read(doc, font).map(Rc::new));
+        let read = || {
+            let widths = std::cell::OnceCell::new();
+            Font::read(doc, dict).map(|reads| {
+                Rc::new(Face {
+                    reads,
+                    dict,
+                    widths,
+                })
+            })
+        };
+        let font = self.last.remove(&key).unwrap_or_else(read);
         self.page.insert(key, font.clone());
         font
     }
@@ -777,6 +828,35 @@ pub mod fixtures {
     /// password (the text itself stays plain).
     pub fn protected_pdf(pages: &[&[&str]]) -> Vec<u8> {
         build(pages, false, true)
+    }
+
+    /// Like [`pdf`], encrypted with AES-256 and only an owner password: it opens without asking,
+    /// but lets nobody print it, nor copy from it unless `copyable`.
+    pub fn locked_pdf(pages: &[&[&str]], copyable: bool) -> Vec<u8> {
+        use lopdf::encryption::crypt_filters::{Aes256CryptFilter, CryptFilter};
+        use lopdf::{Document, EncryptionState, EncryptionVersion, Object, Permissions};
+
+        let mut doc = Document::load_mem(&pdf(pages, false)).expect("a PDF");
+        let id = Object::string_literal("0123456789abcdef");
+        doc.trailer.set("ID", vec![id.clone(), id]);
+        let filter: std::sync::Arc<dyn CryptFilter> = std::sync::Arc::new(Aes256CryptFilter);
+        let mut permissions = Permissions::all() - Permissions::PRINTABLE;
+        permissions.set(Permissions::COPYABLE, copyable);
+        let version = EncryptionVersion::V5 {
+            encrypt_metadata: true,
+            crypt_filters: [(b"StdCF".to_vec(), filter)].into(),
+            file_encryption_key: &[7; 32],
+            stream_filter: b"StdCF".to_vec(),
+            string_filter: b"StdCF".to_vec(),
+            owner_password: "owner",
+            user_password: "",
+            permissions,
+        };
+        let state = EncryptionState::try_from(version).expect("a key");
+        doc.encrypt(&state).expect("encrypted");
+        let mut out = Vec::new();
+        doc.save_to(&mut out).expect("written");
+        out
     }
 
     /// Characters not set in Helvetica get CIDs from 1 in order of appearance.

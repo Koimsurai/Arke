@@ -47,9 +47,15 @@ pub(crate) struct PasswordAsk {
     pub(crate) as_admin: bool,
 }
 
+/// Asks for the password of what is called this, in the window used last, and waits for the answer:
+/// whether the last one was wrong, and whether the answer isn't wanted any more. `None`: no
+/// password.
+pub(crate) type AskPassword =
+    Box<dyn Fn(String, bool, &dyn Fn() -> bool) -> Option<String> + Send + Sync>;
+
 /// Something in the background that stopped for a password and waits for the answer.
 pub(crate) struct PasswordQuestion {
-    /// The archive's file name.
+    /// The archive's file name, or the disk's.
     pub(crate) name: String,
     /// The last password didn't open it.
     pub(crate) wrong: bool,

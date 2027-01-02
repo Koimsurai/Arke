@@ -12,6 +12,11 @@ Nothing unless you ask. This page lists what each choice changes and how it is u
   menu" one in your Start menu folder.
 - Passwords for SFTP, WebDAV and FTP locations go to Windows Credential Manager, and only when you tick
   "Remember".
+- Files you preview from a server, or open from a phone, are downloaded to `Arke\remote` in your
+  temporary folder, on Linux to `~/.cache/arke/remote`. Files you open from a server are in
+  `%LOCALAPPDATA%\Arke\opened`, on Linux in `~/.local/state/arke/opened`, where Arke sends what you
+  save in them back to the server from. Copies not used for a while are deleted, unless something in
+  them isn't on the server yet.
 - Tags you put on a file or folder are kept in `%APPDATA%\Arke\tags.jsonl`, and their names and colors
   with the item itself, so they are found again when another program moves it: on NTFS and ReFS drives
   and most file servers in a stream beside its data, `arke.tags`, on Linux in the attribute
@@ -34,6 +39,13 @@ reads only the file system's change journal and master file table, never file co
 reports names inside other users' profile folders. Windows keeps it under
 `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\ArkeIndex`. You can remove it from the same
 place.
+
+It answers only the account it was installed for, and gives that account only the names, sizes and
+dates of files in folders it could list itself, as Arke without the service does. It therefore
+reads who may list each folder; for folders that keep even Windows' own account out it has the
+privilege backup programs use, and uses it for nothing else. Arke running as administrator finds
+what an administrator may list. A service installed by Arke 0.15 or older doesn't look at
+permissions yet: Settings › Search offers to update it.
 
 ## Open folders in Arke
 
@@ -90,6 +102,14 @@ it again. The same Windows change sends the taskbar's File Explorer icon straigh
 which Arke does not work around: Settings › Integration says so under the setting, and the way to
 have the icon open Arke is to unpin File Explorer from the taskbar and pin Arke instead.
 
+The keys you can set in Settings › Keyboard shortcuts to work in every program are registered with
+Windows. Windows has no way to register Ctrl pressed twice, so if you choose that one, Arke looks for
+it with the same keyboard hook, from when you choose it until you change the key or quit Arke. The
+hook then notices two quick presses of a Ctrl key with no other key between them; it keeps no other
+key from any program, records nothing, and isn't there at all unless you chose this key or your PC
+needs it for Win+E as above. While a program running as administrator is in front, Windows doesn't
+pass keys to the hook, so the double press does nothing there.
+
 ## Folders you have no permission to open
 
 A folder whose permissions refuse your account says so, with **Get access permanently…**, as File
@@ -112,6 +132,30 @@ GNOME's Home folder key (Super+E) opens whatever app opens folders, so it opens 
 setting on. KDE Plasma's Meta+E is a shortcut of Dolphin itself and keeps opening it. To have it
 open Arke: System Settings › Keyboard › Shortcuts, find Dolphin and remove Meta+E from it, then
 Add New › Application, choose Arke, and give it Meta+E.
+
+## Choose files in Arke (Linux)
+
+The optional "Choose files in Arke" setting, off by default, shows Arke's own window when a program
+asks the desktop's portal (`xdg-desktop-portal`) for a file, a folder or where to save. It changes
+nothing about programs that draw a file dialog of their own. While it is on, your home folder has:
+
+- `~/.config/xdg-desktop-portal/<desktop>-portals.conf` with Arke as the `FileChooser`. A file of
+  yours there keeps everything else it says; without one, Arke copies what the system uses for your
+  desktop, so that screen sharing and the rest go on as before.
+- `arke.portal` and `arke-portal.sh` under `~/.local/share/xdg-desktop-portal`, and an activation
+  file under `~/.local/share/dbus-1/services`: how the desktop finds Arke, and starts it when it
+  isn't running.
+
+Versions of `xdg-desktop-portal` before 1.20.1 (Ubuntu 24.04 and Linux Mint 22 have 1.18) find
+portals in the system's folder only. There, turning the setting on asks for an administrator's
+password once, to put `arke.portal` in `/usr/share/xdg-desktop-portal/portals`, and turning it off
+asks again to take it away.
+
+The portal is restarted so that it reads the change, which ends screen sharing in progress; you
+needn't sign in again. Turning the setting off, or `arke --restore-explorer`, puts back what was
+there before. If Arke is deleted with the setting on, the next program to ask for a file has the
+script put it back; only the file in `/usr/share` stays, which does nothing by itself on a desktop
+that names its portals.
 
 ## Network access
 

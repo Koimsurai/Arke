@@ -44,6 +44,8 @@ impl KeptPane {
 
 /// A closed tab: its panes, its index, and which pane was active.
 pub(super) struct ClosedTab {
+    /// The id it had, but for one side of a tab that stayed open.
+    id: Option<u64>,
     panes: Vec<KeptPane>,
     at: usize,
     active_pane: usize,
@@ -92,6 +94,15 @@ enum ClosedPage {
     Home,
     Settings,
     Recycle,
+}
+
+/// A pinned tab's pin shaking.
+pub(super) struct PinShake {
+    tab: u64,
+    /// How many times it was asked for while still shaking: each starts anew.
+    turn: usize,
+    /// Puts it to rest.
+    _over: gpui::Task<()>,
 }
 
 /// Where the item at `ix` ends up after moving an item from `from` to `to`.
@@ -247,6 +258,33 @@ impl Workspace {
         self.tab_flash
             .filter(|&(flashing, _)| flashing == id)
             .map(|(_, serial)| serial)
+    }
+
+    /// The pin of tab `ix` shakes once: Ctrl+W leaves a pinned tab open, and says why.
+    fn shake_pin(&mut self, ix: usize, cx: &mut Context<Self>) {
+        let Some(id) = self.tabs.get(ix).map(|t| t.id) else {
+            return;
+        };
+        let turn = self.pin_shake.as_ref().map_or(0, |s| s.turn + 1);
+        let over = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(crate::motion::SHAKE).await;
+            let _ = this.update(cx, |this, cx| {
+                this.pin_shake = None;
+                cx.notify();
+            });
+        });
+        self.pin_shake = Some(PinShake {
+            tab: id,
+            turn,
+            _over: over,
+        });
+        cx.notify();
+    }
+
+    /// Which time in a row the pin of tab `ix` shakes, if it does.
+    pub(super) fn pin_shake(&self, ix: usize) -> Option<usize> {
+        let shake = self.pin_shake.as_ref()?;
+        (self.tabs.get(ix)?.id == shake.tab).then_some(shake.turn)
     }
 
     pub(super) fn one_tab_per_folder(cx: &App) -> bool {
@@ -487,6 +525,7 @@ impl Workspace {
             }
         };
         Some(ClosedTab {
+            id: Some(tab.id),
             page,
             active_pane: tab.active_pane.min(panes.len() - 1),
             pair: Pair {
@@ -525,6 +564,13 @@ impl Workspace {
             }
             self.take_tab(ix, cx);
         }
+    }
+
+    /// Takes the closed tabs `ids` back from Ctrl+Shift+T, in the order they closed: they come
+    /// back another way. None when it brought them back before.
+    pub(super) fn take_closed(&mut self, ids: &[u64]) -> Vec<ClosedTab> {
+        let of_them = |tab: &mut ClosedTab| tab.id.is_some_and(|id| ids.contains(&id));
+        self.closed.extract_if(.., of_them).collect()
     }
 
     /// Closes the tabs `ids`, which their workspace keeps: they come back with it, not with
@@ -954,14 +1000,20 @@ impl Workspace {
     }
 
     /// Ctrl+W: in split view closes only the active side, the other staying on as the tab's
-    /// one pane; otherwise closes the tab.
+    /// one pane; otherwise closes the tab. A pinned tab doesn't close by accident (#2537), as with
+    /// the middle button: its pin shakes, and its menu closes it.
     pub(super) fn close_active(
         &mut self,
         _: &CloseTab,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.close_side(self.active, window, cx);
+        let tab = &self.tabs[self.active];
+        if tab.pinned && !tab.is_split() {
+            self.shake_pin(self.active, cx);
+        } else {
+            self.close_side(self.active, window, cx);
+        }
     }
 
     /// Closes the active side of a split tab (Ctrl+Shift+T brings it back as a tab of its own),
@@ -999,6 +1051,7 @@ impl Workspace {
         if let Some(kept) = KeptPane::of(tab.panes[side].view.read(cx)) {
             // Reopens next to the tab, on the side it was on.
             self.closed.push(ClosedTab {
+                id: None,
                 panes: vec![kept],
                 at: tab_ix + side,
                 active_pane: 0,
@@ -1124,8 +1177,7 @@ impl Workspace {
         tab.keeps(tab.active_pane) && !released
     }
 
-    /// Middle click on a folder in the sidebar: a new tab in the background, in front with Ctrl
-    /// (#591).
+    /// Middle click on a folder in the sidebar, as on any folder (`instance::middle_clicked`).
     pub(super) fn open_middle_clicked(
         &mut self,
         path: PathBuf,
@@ -1136,8 +1188,10 @@ impl Workspace {
         if self.open_favorite_file(&path, cx) {
             return;
         }
-        let at = self.end_of_tabs();
-        self.open_folder_tab(path, at, modifiers.control, window, cx);
+        if let Some(activate) = crate::instance::middle_clicked(&path, modifiers) {
+            let at = self.end_of_tabs();
+            self.open_folder_tab(path, at, activate, window, cx);
+        }
     }
 
     /// A favorite that is a file (#348): opened with its program, as a double-click in the list
@@ -1160,7 +1214,8 @@ impl Workspace {
     }
 
     /// A click on a folder in the sidebar: opens it here, or with Ctrl in a new tab, in the
-    /// background or with Shift too in front, as a link in a browser (#291).
+    /// background or with Shift too in front, as a link in a browser (#291). With Home shown it
+    /// does what a pick on Home does: a tab already on the folder comes forward (#3099).
     pub(super) fn open_clicked(
         &mut self,
         path: PathBuf,
@@ -1174,6 +1229,8 @@ impl Workspace {
         if modifiers.control {
             let at = self.end_of_tabs();
             self.open_folder_tab(path, at, modifiers.shift, window, cx);
+        } else if self.home_open() {
+            self.run_home_event(&crate::home::HomeEvent::OpenFolder(path), window, cx);
         } else {
             self.navigate_active(path, window, cx);
         }

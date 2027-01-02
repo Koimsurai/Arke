@@ -5,6 +5,8 @@
 //! The marks next to what the programs themselves say: Git's repositories are made with `git`, and
 //! Subversion's database in the form Subversion 1.14 writes it.
 
+mod branches;
+
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
@@ -369,7 +371,7 @@ fn a_file_with_another_date_is_compared() {
     age(dir, "kept.txt", 50);
     let mut compared = Compared::default();
     assert_eq!(marks_with(dir, &mut compared), told([]));
-    assert_eq!(compared.0.len(), 1);
+    assert_eq!(compared.files.len(), 1);
     // As long as before, and another text.
     write(dir, "kept.txt", "tpek\n");
     age(dir, "kept.txt", 40);
@@ -638,9 +640,9 @@ fn only_new_folders_are_looked_into() {
     let outer = PathBuf::from(if cfg!(windows) { r"C:\all" } else { "/all" });
     for name in ["new", "same", "plain", "none"] {
         let records = outer.join(name).join(".git");
-        let index = vec![listed("index", EntryKind::File)];
+        let listing = ["HEAD", "index"].map(|name| listed(name, EntryKind::File));
         if name != "none" {
-            fs.insert_dir(&records, index);
+            fs.insert_dir(&records, listing.to_vec());
             fs.set_content(records.join("index"), index_of(&["a.txt"]));
         }
         fs.insert_dir(outer.join(name), vec![listed("a.txt", EntryKind::File)]);
@@ -914,7 +916,13 @@ fn scan_with_none_known(fs: &FakeFs, dir: &Path, entries: &[Entry]) -> VcsScan {
 fn records_that_cant_be_read_now_are_told_from_none() {
     let fs = FakeFs::new();
     let records = top().join(".git");
-    fs.insert_dir(&records, vec![listed("index", EntryKind::File)]);
+    fs.insert_dir(
+        &records,
+        vec![
+            listed("HEAD", EntryKind::File),
+            listed("index", EntryKind::File),
+        ],
+    );
     let entries = [listed("a.txt", EntryKind::File)];
     let look = || scan(&*fs, &top(), &entries, &mut Compared::default());
     assert_eq!(look().unwrap_err(), Unread);
@@ -1000,10 +1008,26 @@ fn subversion(rows: &[String], actual: &[&str]) -> tempfile::TempDir {
          properties BLOB, conflict_data BLOB, PRIMARY KEY (wc_id, local_relpath))"
             .into(),
     );
+    run(
+        "CREATE UNIQUE INDEX i_nodes_parent ON nodes (wc_id, parent_relpath, local_relpath, \
+         op_depth)"
+            .into(),
+    );
+    run(
+        "CREATE TABLE wc_lock (wc_id INTEGER, local_dir_relpath TEXT, locked_levels INTEGER, \
+         PRIMARY KEY (wc_id, local_dir_relpath))"
+            .into(),
+    );
     for row in rows {
+        let path = row.split('\'').nth(1).unwrap();
+        let parent = if path.is_empty() {
+            "NULL".to_owned()
+        } else {
+            format!("'{}'", split(path).0)
+        };
         run(format!(
-            "INSERT INTO nodes (wc_id, local_relpath, op_depth, presence, kind, translated_size, \
-             last_mod_time, checksum, properties) VALUES (1, {row})"
+            "INSERT INTO nodes (wc_id, parent_relpath, local_relpath, op_depth, presence, kind, \
+             translated_size, last_mod_time, checksum, properties) VALUES (1, {parent}, {row})"
         ));
     }
     for row in actual {
@@ -1013,6 +1037,138 @@ fn subversion(rows: &[String], actual: &[&str]) -> tempfile::TempDir {
         ));
     }
     made
+}
+
+/// Subversion changes the database of the working copy `made`.
+fn svn_writes(made: &Path, change: &std::ffi::CStr) {
+    let database = Database::create(&made.join(".svn/wc.db")).unwrap();
+    database.rows(change, &[], |_| Some(())).expect("runs");
+}
+
+/// The rows of `count` files at the top.
+fn many(count: usize) -> Vec<String> {
+    (0..count)
+        .map(|n| versioned(&format!("f{n:03}.txt"), 0, "text\n", SystemTime::now()))
+        .collect()
+}
+
+/// Subversion waits ten seconds for whoever reads its database, then it gives up. Reading a large
+/// one takes longer, so a change gets in before all is read, and nothing is left out or told twice.
+#[test]
+fn a_change_gets_in_while_a_large_database_is_read() {
+    let made = subversion(&many(60), &[]);
+    let database = Database::open(&made.path().join(".svn/wc.db")).unwrap();
+    let written = std::sync::atomic::AtomicBool::new(false);
+    let mut paths = Vec::new();
+    let mut before_the_end = false;
+    std::thread::scope(|scope| {
+        let query = c"SELECT local_relpath FROM nodes WHERE local_relpath >= ?1 AND \
+                      local_relpath < ?2 ORDER BY local_relpath";
+        let read = database.rows_from(query, "", "\u{10ffff}", |row| {
+            if paths.is_empty() {
+                scope.spawn(|| {
+                    svn_writes(made.path(), c"UPDATE nodes SET last_mod_time = 1");
+                    written.store(true, std::sync::atomic::Ordering::Relaxed);
+                });
+            }
+            std::thread::sleep(Duration::from_millis(20));
+            before_the_end = written.load(std::sync::atomic::Ordering::Relaxed);
+            paths.push(row.text(0)?.to_owned());
+            Some(())
+        });
+        assert_eq!(read, Some(()));
+    });
+    assert!(before_the_end, "the change waited until all was read");
+    let all: Vec<String> = (0..60).map(|n| format!("f{n:03}.txt")).collect();
+    assert_eq!(paths, all);
+}
+
+/// No query goes through the whole database for a part of it: it may be of any size, and nobody
+/// can write to it meanwhile.
+#[test]
+fn a_part_of_the_database_is_found_without_reading_all() {
+    let made = subversion(&many(1), &[]);
+    let database = Database::open(&made.path().join(".svn/wc.db")).unwrap();
+    for query in svn::OF_SOME {
+        let explain = format!("EXPLAIN QUERY PLAN {}", query.to_str().unwrap());
+        let explain = std::ffi::CString::new(explain).unwrap();
+        let mut steps = Vec::new();
+        let told = database.rows(&explain, &[], |row| {
+            steps.push(row.text(3)?.to_owned());
+            Some(())
+        });
+        assert_eq!(told, Some(()), "{query:?}");
+        // Which working copy it is comes from the first row there is.
+        let of = |what: &str| steps.iter().filter(|step| step.starts_with(what)).count();
+        assert!(of("SEARCH") > 0, "{query:?}: {steps:?}");
+        assert_eq!(of("SCAN"), of("SCALAR SUBQUERY"), "{query:?}: {steps:?}");
+    }
+}
+
+/// While Subversion updates the working copy, its database changes with every file: the marks are
+/// read again when it is done. A lock it left behind when it was cut short holds up nothing.
+#[test]
+fn the_marks_wait_for_subversion_to_finish() {
+    let folder = |path: &str| format!("'{path}', 0, 'normal', 'dir', NULL, NULL, NULL, NULL");
+    let made = subversion(&[folder("")], &[]);
+    let dir = made.path();
+    let compared = std::cell::RefCell::new(Compared::default());
+    let look = || scan(&RealFs, dir, &[], &mut compared.borrow_mut()).map(|_| ());
+    let file = c"INSERT INTO nodes (wc_id, local_relpath, op_depth, presence, kind) \
+                 VALUES (1, lower(hex(randomblob(8))), 0, 'normal', 'file')";
+    assert_eq!(look(), Ok(()));
+    svn_writes(dir, c"INSERT INTO wc_lock VALUES (1, '', -1)");
+    assert_eq!(look(), Err(Unread));
+    svn_writes(dir, file);
+    assert_eq!(look(), Err(Unread));
+    // Nothing happens any more.
+    assert_eq!(look(), Ok(()));
+    svn_writes(dir, file);
+    assert_eq!(look(), Err(Unread));
+    // In another tab, nothing was read yet.
+    let first = scan(&RealFs, dir, &[], &mut Compared::default());
+    assert!(first.is_ok());
+    svn_writes(dir, file);
+    compared.borrow_mut().marks_gone();
+    assert_eq!(look(), Ok(()));
+    svn_writes(dir, c"DELETE FROM wc_lock");
+    assert_eq!(look(), Ok(()));
+    svn_writes(dir, file);
+    assert_eq!(look(), Ok(()), "a change without a lock is read");
+}
+
+/// The folder looked at may be spelled in another letter case than Subversion has it in, and one
+/// it doesn't know has nothing under version control; neither is one whose name goes on.
+#[test]
+#[cfg_attr(not(windows), ignore = "names match in one letter case only")]
+fn a_subversion_folder_is_found_in_any_case() {
+    let folder = |path: &str| format!("'{path}', 0, 'normal', 'dir', NULL, NULL, NULL, NULL");
+    let now = SystemTime::now();
+    let made = subversion(
+        &[
+            folder(""),
+            folder("Src"),
+            folder("Src/Deep"),
+            versioned("Src/Deep/gone.txt", 0, "gone\n", now),
+            versioned("Src/Deep/one.txt", 1, "one\n", now),
+            folder("Src/Deep too"),
+            versioned("Src/Deep too/one.txt", 0, "one\n", now),
+        ],
+        &[],
+    );
+    let dir = made.path();
+    write(dir, "src/deep/one.txt", "one\n");
+    write(dir, "src/deep/new.txt", "new\n");
+    write(dir, "src/other/one.txt", "one\n");
+    let marks_of = |path: &str| marks(&dir.join(path));
+    assert_eq!(
+        marks_of("src/deep"),
+        told([
+            ("one.txt", VcsStatus::Added),
+            ("new.txt", VcsStatus::Untracked)
+        ])
+    );
+    assert_eq!(marks_of("src/other"), told([]));
 }
 
 /// The row of a file with `text`, last seen `age` seconds ago, in the layer `layer`.

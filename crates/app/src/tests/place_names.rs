@@ -116,7 +116,7 @@ fn row_menu(cx: &mut VisualTestContext, row: &str) -> Vec<String> {
 }
 
 /// The menu of the sidebar row named `row`, as drawn ([`side_menus::drawn`]).
-fn row_menu_drawn(cx: &mut VisualTestContext, row: &str) -> Vec<String> {
+pub(super) fn row_menu_drawn(cx: &mut VisualTestContext, row: &str) -> Vec<String> {
     open_menu(cx, &format!("sidebar {row}"));
     side_menus::drawn(cx).expect("the row's menu opens")
 }
@@ -487,7 +487,7 @@ fn the_collapsed_sidebar_lists_the_distributions_and_phones(cx: &mut TestAppCont
             Place {
                 label: "GFY-AL00".into(),
                 path: PathBuf::from("mtp://phone1"),
-                kind: PlaceKind::Phone,
+                kind: PlaceKind::Phone { space: None },
             },
         ],
     );
@@ -873,8 +873,7 @@ fn a_folders_menu_has_the_windows_items_in_it(cx: &mut TestAppContext) {
     // Windows Terminal's own "Open in Terminal", read on its own as a packaged command: the menu
     // has Arke's.
     let terminal = "{9F156763-7844-4DC4-B2B1-901F640F5155}";
-    // (The fake shell says every item's kind is `.txt`.)
-    *shell.packaged_types.lock() = vec![(terminal.into(), vec![".txt".into()])];
+    *shell.packaged_types.lock() = vec![(terminal.into(), vec!["Directory".into()])];
     shell.extensions.lock().push((
         crate::shell::MenuHandler::command(terminal),
         vec![crate::shell::ShellMenuEntry::Item {

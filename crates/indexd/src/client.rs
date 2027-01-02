@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use arke_core::journal::{Cursor, Journal, JournalCallback, JournalEvent, ListSink};
+use arke_core::journal::{Cursor, Journal, JournalCallback, JournalEvent, ListSink, Sight};
 use arke_core::wide;
 use windows::Win32::Foundation::{
     ERROR_FILE_NOT_FOUND, ERROR_PIPE_BUSY, ERROR_SERVICE_ALREADY_RUNNING, GENERIC_READ,
@@ -408,6 +408,11 @@ pub struct ServiceJournal {
     custom: Option<String>,
     /// Ask the service to read the MFT at very low I/O priority (see [`Request::List`]).
     background: bool,
+    /// This Arke runs as administrator, who may list more folders ([`Self::as_administrator`]).
+    administrator: bool,
+    /// Whether the service that answered last leaves out what the user couldn't list
+    /// ([`Agreed::withheld`]).
+    limited: Arc<AtomicBool>,
 }
 
 impl ServiceJournal {
@@ -415,8 +420,16 @@ impl ServiceJournal {
     pub fn new() -> Self {
         Self {
             custom: dev_pipe(),
-            background: false,
+            ..Self::default()
         }
+    }
+
+    /// Says whether this Arke runs as administrator: the service tells it more then, so an index
+    /// built without is built again ([`Journal::sight`]).
+    #[must_use]
+    pub fn as_administrator(mut self, on: bool) -> Self {
+        self.administrator = on;
+        self
     }
 
     /// Lists at very low I/O priority. Only for a rescan with an older index to show, and only
@@ -432,7 +445,7 @@ impl ServiceJournal {
     pub fn at(pipe: &str) -> Self {
         Self {
             custom: Some(pipe.to_string()),
-            background: false,
+            ..Self::default()
         }
     }
 }
@@ -442,8 +455,10 @@ impl Journal for ServiceJournal {
         let root = root.to_path_buf();
         let custom = self.custom.clone();
         let asked = root.display().to_string();
+        let limited = Arc::clone(&self.limited);
         let answer = with_timeout(CONNECT_TIMEOUT * 2, move || {
-            let (pipe, _) = session(custom.as_deref())?;
+            let (pipe, agreed) = session(custom.as_deref())?;
+            limited.store(agreed.withheld(), Ordering::Relaxed);
             log::debug!(
                 "index service: asking the journal position of {}",
                 root.display()
@@ -460,6 +475,18 @@ impl Journal for ServiceJournal {
             log::debug!("index service: no journal position for {asked} (no answer, or none)");
         }
         answer
+    }
+
+    fn sight(&self) -> Sight {
+        match (self.limited.load(Ordering::Relaxed), self.administrator) {
+            (false, _) => Sight::Unlimited,
+            (true, false) => Sight::User,
+            (true, true) => Sight::Administrator,
+        }
+    }
+
+    fn keeps_out_of(&self, path: &Path) -> bool {
+        profiles().is_some_and(|profiles| profiles.hidden(path))
     }
 
     fn list(&self, root: &Path, sink: ListSink) -> io::Result<()> {
@@ -545,10 +572,12 @@ impl Journal for ServiceJournal {
     ) -> io::Result<Box<dyn Send>> {
         let root = root.to_path_buf();
         let custom = self.custom.clone();
+        let limited = Arc::clone(&self.limited);
         let pipe = with_timeout(CONNECT_TIMEOUT * 2, move || {
             // Changes come as this side reads them whatever was agreed: the service sends only
             // what both can do.
-            let (pipe, _) = session(custom.as_deref())?;
+            let (pipe, agreed) = session(custom.as_deref())?;
+            limited.store(agreed.withheld(), Ordering::Relaxed);
             log::debug!("index service: following {} from {from:?}", root.display());
             send(&pipe, &Request::Follow { root, from }).ok()?;
             Some(pipe)

@@ -5,13 +5,16 @@
 //! The list of tags in the corner of the pane: always the same list, in the user's own order.
 //!
 //! - A small pile of bookmarks at the right end of the status row, and there without the row too
-//!   (`explorer/status_chip.rs`); resting on it opens the list
-//!   above it, and it goes again shortly after the pointer left both. A click or F6 opens it to
-//!   stay, with the keyboard in its box, until Esc or a click elsewhere.
-//! - The pointer on a tag lights what has it, a click pins it, a double click takes it along to
-//!   stick on item after item (`tagging/sticking.rs`).
-//! - The box finds a tag, or makes one: what no tag is called is offered in the row below, in a
-//!   color of its own.
+//!   (`explorer/status_chip.rs`); resting on it opens the list above it, and it goes again shortly
+//!   after the pointer left both. A click or F6 opens it to stay, with the keyboard in its box,
+//!   until Esc or a click elsewhere.
+//! - The pointer on a tag lights what has it. A click lists what has it on this PC, as the search
+//!   box's `tag:` term does; Ctrl and Shift take more tags, as they do files. The brush takes the
+//!   tag along to stick on item after item (`tagging/sticking.rs`).
+//! - The numbers are of this PC too, counted from the app-wide list of tagged items: nothing is
+//!   read from the disk for them.
+//! - The box, at the bottom, finds a tag or makes one: what no tag is called is offered in the
+//!   last row, in a color of its own.
 //! - A right click, "..." or F2 on a tag shows its name, color and Delete in the list's place.
 
 use std::cell::RefCell;
@@ -20,12 +23,13 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
-use arke_core::tags::{Tag, TagColor, TagId};
+use arke_core::tags::{Tag, TagColor, TagId, same_name};
+use arke_core::{Entry, EntryKind, Selection};
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, Entity, ExternalPaths, FocusHandle,
-    Focusable as _, KeyBinding, MouseButton, MouseDownEvent, Pixels, Point, Render, ScrollHandle,
-    SharedString, Stateful, StyleRefinement, Subscription, Task, Window, actions, anchored,
-    deferred, div, prelude::*, px, svg,
+    Focusable as _, KeyBinding, Modifiers, MouseButton, MouseDownEvent, Pixels, Point, Render,
+    ScrollHandle, SharedString, Stateful, StyleRefinement, Subscription, Task, Window, actions,
+    anchored, deferred, div, prelude::*, px, svg,
 };
 
 use super::super::dnd::{Added, DropPlace, TakesDrops as _};
@@ -61,7 +65,11 @@ actions!(
         /// Shift+Tab: the one before.
         TagPrev,
         /// Escape on a control of the list: back to the list, or out of it.
-        TagLeave
+        TagLeave,
+        /// Ctrl+Enter, Ctrl+Space: the tag joins those listed, or leaves them.
+        TagToggle,
+        /// Shift+Enter: the tags from the last one picked to this one.
+        TagSpan
     ]
 );
 
@@ -76,6 +84,9 @@ pub(in crate::explorer) fn bind_keys(cx: &mut App) {
         KeyBinding::new("tab", TagNext, list),
         KeyBinding::new("shift-tab", TagPrev, list),
         KeyBinding::new("escape", TagLeave, list),
+        KeyBinding::new("ctrl-enter", TagToggle, list),
+        KeyBinding::new("ctrl-space", TagToggle, list),
+        KeyBinding::new("shift-enter", TagSpan, list),
     ]);
     key_reorder::bind_keys(cx, CONTEXT, key_reorder::Layout::Column);
 }
@@ -123,6 +134,9 @@ pub(in crate::explorer) enum Part {
     List,
 }
 
+/// How many items have each tag.
+type Totals = Rc<HashMap<TagId, usize>>;
+
 /// The list of tags, and the box in it.
 #[derive(Default)]
 pub(super) struct TagList {
@@ -143,39 +157,19 @@ pub(super) struct TagList {
     edit: Option<Edit>,
     scroll: ScrollHandle,
     bar: crate::scrollbar::ScrollbarDrag,
-    counts: RefCell<Counts>,
+    /// How many items have each tag, of this state of the list of tagged items.
+    counts: RefCell<Option<(u64, Totals)>>,
     /// What screen readers were told last, and how often they were told anything.
     said: (usize, Option<String>),
+    /// The tags picked, by name, with where a Shift span starts: the file list's own selection.
+    picks: Selection,
 }
 
-/// A state of the list of tagged items, and a folder of it (all of it, if none).
-type Place = (u64, Option<String>);
-
-/// How many items have which tags, counted anew only when something changed.
-#[derive(Default)]
-struct Counts {
-    /// Each tag, below the folder shown.
-    here: Option<(Place, Rc<HashMap<TagId, usize>>)>,
-    /// Each tag, everywhere.
-    all: Option<(Place, Rc<HashMap<TagId, usize>>)>,
-    /// Any of those pinned, in the folder last asked about.
-    pinned: Option<((Place, Vec<TagId>), usize)>,
-}
-
-/// What `kept` holds if it is of `of`, else what `count` finds, which is kept.
-fn counted<K: PartialEq, T: Clone>(
-    kept: &mut Option<(K, T)>,
-    of: K,
-    count: impl FnOnce(&K) -> T,
-) -> T {
-    if let Some((was, found)) = kept
-        && *was == of
-    {
-        return found.clone();
-    }
-    let found = count(&of);
-    *kept = Some((of, found.clone()));
-    found
+/// `tags` as a list of files, so that Ctrl and Shift pick among them as among files.
+fn as_files<'a>(tags: impl IntoIterator<Item = &'a Tag>) -> Vec<Entry> {
+    tags.into_iter()
+        .map(|tag| Entry::new(tag.name.as_str(), EntryKind::File, 0, None, 0))
+        .collect()
 }
 
 impl TagList {
@@ -262,7 +256,9 @@ impl Explorer {
                         this.say_tag_row(cx);
                         cx.notify();
                     }
-                    InputEvent::Confirm => this.take_tag_row(None, window, cx),
+                    InputEvent::Confirm => {
+                        this.take_tag_row(None, Modifiers::none(), window, cx);
+                    }
                     InputEvent::Cancel => this.leave_tag_list(window, cx),
                 },
             );
@@ -404,32 +400,43 @@ impl Explorer {
             return;
         };
         let text = match row {
-            Row::Tag(tag) => {
-                let mut text = self.tag_row_label(tag, cx);
-                if self.tagging.pinned.contains(&tag.id) {
-                    text.push_str(", ");
-                    text.push_str(&t!("tag.pinned"));
-                }
-                text
-            }
+            Row::Tag(tag) => self.tag_said(tag, cx),
             Row::Make(name) => t!("tag.make", name = name).into_owned(),
         };
         self.tagging.list.say(text);
     }
 
-    /// How many items below the folder keyed `folder` have a tag that is pinned; `None` for
-    /// anywhere.
-    fn pinned_count(&self, folder: Option<String>, cx: &App) -> usize {
-        let Some(store) = TagStore::try_global(cx) else {
-            return 0;
+    /// "Work, 12 items", and that it is selected while what has it is listed.
+    fn tag_said(&self, tag: &Tag, cx: &App) -> String {
+        let mut text = self.tag_row_label(tag, cx);
+        if self
+            .listed_tags(cx)
+            .iter()
+            .any(|listed| listed.id == tag.id)
+        {
+            text.push_str(", ");
+            text.push_str(&t!("tag.chosen"));
+        }
+        text
+    }
+
+    /// The tags whose items are listed: those of the box's query while it asks this PC (or the
+    /// shelf) for tags and nothing else.
+    fn listed_tags(&self, cx: &App) -> Vec<Tag> {
+        if !(self.search.mode && (self.search.global || self.shows_shelf())) {
+            return Vec::new();
+        }
+        let (terms, rest) = arke_core::index_query::take_conditions(&self.query, false);
+        let [term] = terms.as_slice() else {
+            return Vec::new();
         };
-        let items = store.read(cx).items();
-        let of = ((items.revision(), folder), self.tagging.pinned.clone());
-        let kept = &mut self.tagging.list.counts.borrow_mut().pinned;
-        counted(kept, of, |((_, folder), ids)| match folder {
-            Some(folder) => items.count_in(folder, ids),
-            None => items.with_any(ids, None).len(),
-        })
+        if !rest.is_empty() {
+            return Vec::new();
+        }
+        let names = arke_core::index_query::tag_term_names(term).unwrap_or_default();
+        let mut tags = crate::tags::tags(cx);
+        tags.retain(|tag| names.iter().any(|name| same_name(&tag.name, name)));
+        tags
     }
 
     /// "Work, 12 items".
@@ -438,24 +445,30 @@ impl Explorer {
         format!("{}, {}", tag.name, tn!("info.items", count))
     }
 
-    /// Enter, or a click on row `at`: the tag is pinned or let go of, or made.
-    fn take_tag_row(&mut self, at: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+    /// Enter, or a click on row `at`: what has the tag is listed ([`Self::list_tags`]), or the
+    /// tag is made. `held`: Ctrl and Shift, as on a file.
+    fn take_tag_row(
+        &mut self,
+        at: Option<usize>,
+        held: Modifiers,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let find = &self.tagging.list.find;
         let rows = find.rows(cx);
         let Some(row) = at.or_else(|| find.current(&rows, cx)) else {
             return;
         };
+        // The row that makes a tag is the last: the tags' rows are where they are among these.
+        let files = as_files(rows.iter().filter_map(|row| match row {
+            Row::Tag(tag) => Some(tag),
+            Row::Make(_) => None,
+        }));
         match rows.into_iter().nth(row) {
             Some(Row::Tag(tag)) => {
-                self.pin_tag(tag.id, cx);
-                if self.tagging.pinned.contains(&tag.id) {
-                    // What is highlighted now: with several pinned, what has any of them.
-                    let matches = tn!("tag.matches", self.pinned_count(self.tag_folder(), cx));
-                    let text = format!("{}, {}, {matches}", tag.name, t!("tag.pinned"));
-                    self.tagging.list.say(text);
-                } else {
-                    self.say_tag_row(cx);
-                }
+                self.list_tags(&files, row, held, window, cx);
+                let text = self.tag_said(&tag, cx);
+                self.tagging.list.say(text);
             }
             Some(Row::Make(name)) => {
                 let list = &mut self.tagging.list;
@@ -469,6 +482,67 @@ impl Explorer {
             None => {}
         }
         cx.notify();
+    }
+
+    /// Enter with Ctrl or Shift, on the row the keyboard is on. Not while a tag is edited.
+    fn add_tag_row(&mut self, held: Modifiers, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tagging.list.edit.is_some() {
+            cx.propagate();
+            return;
+        }
+        self.take_tag_row(None, held, window, cx);
+    }
+
+    /// Lists everything on this PC that has a tag picked: the search box asks for them. `ix` of
+    /// `rows` was picked, with Ctrl and Shift in `held` doing what they do to a selection of
+    /// files. With none left the folder is back.
+    fn list_tags(
+        &mut self,
+        rows: &[Entry],
+        ix: usize,
+        held: Modifiers,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let known = crate::tags::tags(cx);
+        let listed = self.listed_tags(cx);
+        let picks = &mut self.tagging.list.picks;
+        // The query was changed or left since: what it lists now is what is picked.
+        if picks.len() != listed.len() || !listed.iter().all(|tag| picks.contains(&tag.name)) {
+            *picks = Selection::default();
+            let all = as_files(&known);
+            for tag in &listed {
+                if let Some(at) = all.iter().position(|file| *file.name == *tag.name) {
+                    picks.toggle(&all, at);
+                }
+            }
+        }
+        if held.shift {
+            picks.extend_to(rows, ix, held.control);
+        } else if held.control {
+            picks.toggle(rows, ix);
+        } else {
+            picks.select_only(rows, ix);
+        }
+        let picked = known.iter().filter(|tag| picks.contains(&tag.name));
+        let names: Vec<&str> = picked.map(|tag| tag.name.as_str()).collect();
+        if names.is_empty() {
+            self.reset_filter(cx);
+        } else {
+            let query = arke_core::index_query::tag_term(&t!("tag.word"), names);
+            self.search_everywhere(query, cx);
+        }
+        // Enter alone is done with the list, and goes to what it listed. A list held open keeps
+        // the keyboard for the next tag.
+        let done = window.last_input_was_keyboard() && !held.control && !held.shift;
+        if done {
+            self.close_tag_list(window, cx);
+        }
+        if done || !self.tag_list_held(window, cx) {
+            window.focus(&self.list_focus, cx);
+        } else {
+            self.refocus_tag_list(window, cx);
+        }
     }
 
     /// After a click on one of its controls the keyboard stays in the list's text field, if it
@@ -625,51 +699,25 @@ impl Explorer {
         cx.notify();
     }
 
-    /// How many items below the folder shown have each tag; everywhere, where no folder is.
+    /// How many items on this PC have each tag. From the list of tagged items in memory, once for
+    /// each state of it.
     fn tag_counts(&self, cx: &App) -> Rc<HashMap<TagId, usize>> {
         let Some(store) = TagStore::try_global(cx) else {
             return Rc::default();
         };
         let items = store.read(cx).items();
-        let kept = &mut self.tagging.list.counts.borrow_mut().here;
-        counted(
-            kept,
-            (items.revision(), self.tag_folder()),
-            |(_, folder)| {
-                Rc::new(match folder {
-                    Some(folder) => items.totals_in(folder),
-                    None => items.totals(),
-                })
-            },
-        )
-    }
-
-    /// How many items have `tag`, wherever they are.
-    fn tagged_anywhere(&self, tag: TagId, cx: &App) -> usize {
-        let Some(store) = TagStore::try_global(cx) else {
-            return 0;
-        };
-        let items = store.read(cx).items();
-        let kept = &mut self.tagging.list.counts.borrow_mut().all;
-        let totals = counted(kept, (items.revision(), None), |_| Rc::new(items.totals()));
-        totals.get(&tag).copied().unwrap_or(0)
-    }
-
-    /// The folder what is counted is in, as the list of tagged items keys it; `None` for
-    /// everything (This PC, a search of all of it).
-    pub(super) fn tag_folder(&self) -> Option<String> {
-        if self.search.global {
-            return None;
+        let mut kept = self.tagging.list.counts.borrow_mut();
+        if let Some((of, totals)) = &*kept
+            && *of == items.revision()
+        {
+            return Rc::clone(totals);
         }
-        self.current_path().map(arke_core::path::key)
+        let totals = Rc::new(items.totals());
+        *kept = Some((items.revision(), Rc::clone(&totals)));
+        totals
     }
 
-    /// Whether the corner has more to show than its pile.
-    pub(in crate::explorer) fn tags_pinned(&self) -> bool {
-        !self.tagging.pinned.is_empty()
-    }
-
-    /// The right end of the status row: what is pinned, and the pile the list opens from.
+    /// The right end of the status row: the tag carried, and the pile the list opens from.
     pub(in crate::explorer) fn render_tag_corner(
         &self,
         window: &Window,
@@ -680,10 +728,7 @@ impl Explorer {
         }
         let tags = crate::tags::tags(cx);
         let said = self.tagging.list.said.clone();
-        let beside = match super::carried(cx) {
-            Some(tag) => Some(Self::render_sticking(&tag, cx)),
-            None => self.render_pinned_tags(&tags, cx),
-        };
+        let beside = super::carried(cx).map(|tag| Self::render_sticking(&tag, cx));
         Some(
             div()
                 .id("tag-corner")
@@ -697,83 +742,6 @@ impl Explorer {
                 .child(self.render_tag_pile(&tags, window, cx))
                 .into_any_element(),
         )
-    }
-
-    /// "List all 12" and "Work ×", while tags are pinned.
-    fn render_pinned_tags(&self, tags: &[Tag], cx: &mut Context<Self>) -> Option<AnyElement> {
-        let pinned: Vec<&Tag> = self
-            .tagging
-            .pinned
-            .iter()
-            .filter_map(|id| tags.iter().find(|tag| tag.id == *id))
-            .collect();
-        let first = pinned.first()?;
-        // All of them, wherever they are: tagged in one folder, they are looked for from another
-        // (#312).
-        let count = self.pinned_count(None, cx);
-        let label = if pinned.len() == 1 {
-            first.name.clone()
-        } else {
-            tn!("tag.several", pinned.len()).into_owned()
-        };
-        let color = first.color;
-        let all = Button::new("tag-list-all", tn!("tag.list_all", count))
-            .variant(ButtonVariant::Subtle)
-            .disabled(count == 0)
-            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                this.list_pinned(window, cx);
-            }));
-        let unpin = div()
-            .id("tag-unpin")
-            .debug_selector(|| "tag-unpin".to_owned())
-            .a11y_button(t!("tag.unpin", tag = label))
-            .flex()
-            .items_center()
-            .gap(theme::s_4())
-            .h(theme::s_20())
-            .px(theme::s_6())
-            .rounded(theme::r_4())
-            .bg(theme::tag_wash(color))
-            .text_color(theme::text())
-            .cursor_pointer()
-            .hover(|s| s.opacity(0.8))
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.unpin_tags(cx);
-            }))
-            .child(
-                div()
-                    .max_w(theme::width_for_text(120.))
-                    .truncate()
-                    .child(label),
-            )
-            .child(
-                svg()
-                    .path(Icon::Close.path())
-                    .size(theme::icon_sm())
-                    .flex_none()
-                    .text_color(theme::text_muted()),
-            );
-        Some(
-            div()
-                .flex()
-                .items_center()
-                .gap(theme::s_4())
-                .child(all)
-                .child(unpin)
-                .into_any_element(),
-        )
-    }
-
-    /// Lists everything that has a tag pinned, wherever it is: the search box asks for them, on
-    /// this PC. Clearing the box goes back, with the tags still pinned.
-    fn list_pinned(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let tags = crate::tags::tags(cx);
-        let names = self.tagging.pinned.iter().filter_map(|id| {
-            let tag = tags.iter().find(|tag| tag.id == *id)?;
-            Some(tag.name.as_str())
-        });
-        let query = arke_core::index_query::tag_term(&t!("tag.word"), names);
-        self.search_everywhere(query, window, cx);
     }
 
     /// The pile of bookmarks, and the list above it while it is open.
@@ -934,6 +902,12 @@ impl Explorer {
             .on_action(cx.listener(|this, _: &TagLeave, window, cx| {
                 this.leave_tag_list(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &TagToggle, window, cx| {
+                this.add_tag_row(Modifiers::control(), window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &TagSpan, window, cx| {
+                this.add_tag_row(Modifiers::shift(), window, cx);
+            }))
             .on_action(cx.listener(|this, to: &MoveEarlier, _, cx| {
                 this.move_tag_row(to.into(), cx);
             }))
@@ -972,6 +946,7 @@ impl Explorer {
         let rows = list.find.rows(cx);
         let current = list.find.current(&rows, cx);
         let counts = self.tag_counts(cx);
+        let listed = self.listed_tags(cx);
         let making = matches!(rows.last(), Some(Row::Make(_)));
         let count = rows.len();
         let hint = (tags.is_empty() && !making).then(|| {
@@ -985,11 +960,11 @@ impl Explorer {
         let drawn = rows.into_iter().enumerate().map(|(ix, row)| match row {
             Row::Tag(tag) => {
                 let count = counts.get(&tag.id).copied().unwrap_or(0);
+                let chosen = listed.iter().any(|listed| listed.id == tag.id);
                 if aside {
-                    let pinned = self.tagging.pinned.contains(&tag.id);
-                    return tag_row(ix, &tag, count, (false, pinned)).into_any_element();
+                    return tag_row(ix, &tag, count, (false, chosen)).into_any_element();
                 }
-                self.render_tag_row(ix, tag, count, current == Some(ix), cx)
+                self.render_tag_row(ix, tag, count, (current == Some(ix), chosen), cx)
             }
             Row::Make(name) => {
                 let color = list.find.new_color(tags);
@@ -1018,12 +993,6 @@ impl Explorer {
         div()
             .flex()
             .flex_col()
-            .children(list.find.input().map(|find| {
-                div()
-                    .px(theme::s_8())
-                    .pb(theme::s_4())
-                    .child(crate::components::field(find, window, cx).w_full())
-            }))
             .children(hint)
             .when(count > 0, |d| {
                 d.child(crate::scrollbar::nested(
@@ -1033,7 +1002,10 @@ impl Explorer {
                 ))
             })
             .children(colors)
-            .child(div().my(theme::s_4()).h(px(1.)).bg(theme::line()))
+            .child({
+                let line = div().h(px(1.)).bg(theme::line());
+                line.mx(theme::s_8()).my(theme::s_4())
+            })
             .child(
                 MenuRow::new("tag-names", t!("tag.show_names"))
                     .checked(names)
@@ -1047,6 +1019,14 @@ impl Explorer {
                     .aria_toggled(crate::a11y::toggled(names))
                     .key_stop(),
             )
+            // Last, by the pile the list is over: it stays there while the rows get fewer.
+            .children(list.find.input().map(|find| {
+                div()
+                    .debug_selector(|| "tag-find".to_owned())
+                    .px(theme::s_8())
+                    .pt(theme::s_4())
+                    .child(crate::components::field(find, window, cx).w_full())
+            }))
             .into_any_element()
     }
 
@@ -1094,11 +1074,10 @@ impl Explorer {
         ix: usize,
         tag: Tag,
         count: usize,
-        current: bool,
+        (current, chosen): (bool, bool),
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id = tag.id;
-        let pinned = self.tagging.pinned.contains(&id);
         let label = crate::a11y::active().then(|| self.tag_row_label(&tag, cx));
         let color = tag.color;
         let drag = TagDrag {
@@ -1114,16 +1093,16 @@ impl Explorer {
                     let _ = this.update(cx, |this, cx| this.put_tag(id, &paths, cx));
                 }
             });
-        tag_row(ix, &tag, count, (current, pinned))
+        tag_row(ix, &tag, count, (current, chosen))
             .debug_selector(move || format!("tag-row-{ix}"))
             .a11y_lazy(gpui::Role::ListBoxOption, move || label.unwrap_or_default())
-            .aria_selected(pinned)
+            .aria_selected(chosen)
             .when(
                 current,
                 gpui::StatefulInteractiveElement::aria_active_descendant,
             )
             .cursor_pointer()
-            .when(!pinned, |d| d.hover(|s| s.bg(theme::wash())))
+            .when(!chosen, |d| d.hover(|s| s.bg(theme::wash())))
             .child(Self::render_tag_tools(ix, id, current, cx))
             .drop_target(place)
             .on_drag(drag, |drag, grab, _, cx| {
@@ -1144,14 +1123,10 @@ impl Explorer {
             .on_hover(cx.listener(move |this, on: &bool, _, cx| {
                 this.point_at_tag(id, *on, cx);
             }))
+            // The press would take the keyboard into a list only pointed at, which then stays.
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                // The first click of the two pinned it, or let go of it.
-                this.take_tag_row(Some(ix), window, cx);
-                if event.click_count() == 2 {
-                    this.start_sticking(id, window, cx);
-                } else {
-                    this.refocus_tag_list(window, cx);
-                }
+                this.take_tag_row(Some(ix), event.modifiers(), window, cx);
             }))
             .on_mouse_down(
                 MouseButton::Right,
@@ -1175,7 +1150,7 @@ impl Explorer {
             .icon_element(tag_mark(color, theme::scaled_px(8.)))
             .highlighted(current)
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.take_tag_row(Some(ix), window, cx);
+                this.take_tag_row(Some(ix), Modifiers::none(), window, cx);
             }))
             .into_any_element()
     }
@@ -1223,7 +1198,7 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id = tag.id;
-        let on = self.tagged_anywhere(id, cx);
+        let on = self.tag_counts(cx).get(&id).copied().unwrap_or(0);
         let delete = if on == 0 {
             t!("tag.delete").into_owned()
         } else {
@@ -1301,9 +1276,9 @@ fn group_name(ix: usize) -> SharedString {
     format!("tag-row-{ix}").into()
 }
 
-/// A tag's row as it looks: its color and name, and how many items here have it. `current`: the
-/// keyboard is on it.
-fn tag_row(ix: usize, tag: &Tag, count: usize, (current, pinned): (bool, bool)) -> Stateful<Div> {
+/// A tag's row as it looks: its color and name, and how many items on this PC have it.
+/// `current`: the keyboard is on it; `chosen`: what has it is listed.
+fn tag_row(ix: usize, tag: &Tag, count: usize, (current, chosen): (bool, bool)) -> Stateful<Div> {
     div()
         .id(("tag-row", ix))
         .group(group_name(ix))
@@ -1316,8 +1291,8 @@ fn tag_row(ix: usize, tag: &Tag, count: usize, (current, pinned): (bool, bool)) 
         .items_center()
         .gap(theme::s_8())
         .rounded(theme::r_8())
-        .when(pinned, |d| d.bg(theme::tag_wash(tag.color)))
-        .when(current && !pinned, |d| d.bg(theme::wash_strong()))
+        .when(chosen, |d| d.bg(theme::tag_wash(tag.color)))
+        .when(current && !chosen, |d| d.bg(theme::wash_strong()))
         .child(
             div()
                 .flex()
@@ -1325,9 +1300,13 @@ fn tag_row(ix: usize, tag: &Tag, count: usize, (current, pinned): (bool, bool)) 
                 .min_w_0()
                 .items_center()
                 .gap(theme::s_8())
-                // None here: still there to pin or stick, but quiet.
-                .when(count == 0 && !pinned, |d| d.opacity(0.55))
-                .child(tag_mark(tag.color, theme::scaled_px(8.)))
+                // Nothing has it: still there to stick, but quiet.
+                .when(count == 0 && !chosen, |d| d.opacity(0.55))
+                .child({
+                    // As wide as a menu row's icon: the names start where the rows below do.
+                    let column = div().w(theme::icon()).flex_none().flex().justify_center();
+                    column.child(tag_mark(tag.color, theme::scaled_px(8.)))
+                })
                 .child(div().flex_1().min_w_0().truncate().child(tag.name.clone())),
         )
         .child(
@@ -1395,7 +1374,7 @@ impl Explorer {
         if let Some(undo) = undo {
             self.tags_changed(undo.told(tag, &name), undo, cx);
         } else if paths.iter().any(|path| !crate::tags::can_tag(path)) {
-            self.notice.text = Some(t!("tag.not_here").into_owned());
+            self.notice.explain(t!("tag.not_here").into_owned());
             cx.notify();
         }
     }

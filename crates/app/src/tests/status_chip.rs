@@ -261,6 +261,46 @@ fn the_row_offers_to_calculate_the_selected_folders(cx: &mut TestAppContext) {
     );
 }
 
+/// #3230: sorted by size, the list is in the order of the sizes asked for, once the last of them is
+/// in; the folders it wasn't asked for stay as they are.
+#[gpui::test]
+fn a_list_sorted_by_size_goes_by_the_sizes_asked_for(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let folders = [("a", 10), ("b", 3000), ("c", 200)];
+    fs.insert_dir(DIR, folders.iter().map(|(name, _)| dir(name)).collect());
+    for (name, bytes) in folders {
+        // Joined as the walk joins them: on Linux `C:\chip` is a folder name of its own.
+        fs.insert_dir(Path::new(DIR).join(name), vec![file("x.bin", bytes)]);
+    }
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), DIR);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .update(cx, |s, cx| s.update(|st| st.folder_sizes = false, cx));
+    });
+    wait_until(cx, &view, "load", loaded(DIR));
+    cx.simulate_resize(size(px(1200.), px(650.)));
+    let order = |v: &Explorer| -> Vec<String> {
+        let list = v.view().expect("a list");
+        list.iter().map(|e| e.name.to_string()).collect()
+    };
+    let by_size = |ascending| SortSpec::by(SortColumn::Size, ascending, false);
+    view.update(cx, |v, cx| v.set_sort(by_size(false), cx));
+    settle(cx);
+    // Without sizes, by name; and the last first, as the largest are to be.
+    assert_eq!(view.read_with(cx, |v, _| order(v)), ["c", "b", "a"]);
+
+    select(cx, &view, &["a", "b", "c"]);
+    click_drawn(cx, "status-row-calculate");
+    wait_until(cx, &view, "largest first", |v| order(v) == ["b", "c", "a"]);
+    view.update(cx, |v, cx| v.set_sort(by_size(true), cx));
+    wait_until(cx, &view, "smallest first", |v| order(v) == ["a", "c", "b"]);
+
+    // F5 forgets the sizes, and the order they gave.
+    cx.simulate_keystrokes("f5");
+    wait_until(cx, &view, "by name again", |v| order(v) == ["a", "b", "c"]);
+}
+
 /// A folder's size asked for in the preview pane shows in the Size column and the status row
 /// too, and the other way round: neither place offers what the other has worked out (#991). The
 /// pane's summary of several items says what its total leaves out only while it does.

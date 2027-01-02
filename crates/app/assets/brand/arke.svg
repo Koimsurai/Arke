@@ -60,9 +60,17 @@
     <filter id="castBlur" x="-20%" y="-20%" width="140%" height="140%">
       <feGaussianBlur stdDeviation="3.2"/>
     </filter>
-    <!-- Soft shadow under the whole icon -->
+    <!-- Soft shadow under the whole icon: feDropShadow step by step. The librsvg
+         of Ubuntu 22.04 (2.52) doesn't know that one, and drew no icon at all for it (#3254). -->
     <filter id="ground" x="-20%" y="-20%" width="140%" height="150%">
-      <feDropShadow dx="0" dy="4" stdDeviation="4.5" flood-color="#3A1408" flood-opacity="0.2"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4.5"/>
+      <feOffset dx="0" dy="4" result="fallen"/>
+      <feFlood flood-color="#3A1408" flood-opacity="0.2"/>
+      <feComposite in2="fallen" operator="in" result="shadow"/>
+      <feMerge>
+        <feMergeNode in="shadow"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
     </filter>
   </defs>
 

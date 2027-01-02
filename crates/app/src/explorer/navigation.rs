@@ -118,6 +118,17 @@ impl Explorer {
         }
     }
 
+    /// [`Self::tab_title`] with the folder's whole path for its name, as the path bar gives it to
+    /// be edited. What has no path, and search results, are called what they are.
+    pub(crate) fn full_title(&self) -> SharedString {
+        match self.display_path() {
+            Some(path) if !self.shows_shelf() && self.search_place().is_none() => {
+                arke_core::path::shown_text(path).into()
+            }
+            _ => self.tab_title(),
+        }
+    }
+
     /// The folder's name for its tab: the folder name (`C:\` for drive roots, the share name for
     /// `\server\share`), the name given to a mapped drive or network place, or a known folder's
     /// own name wherever it was moved to (#1820). The shelf's list is named after the shelf.
@@ -299,6 +310,12 @@ impl Explorer {
         // A network location was opened, so the NAS is awake and global search can refresh its
         // index.
         crate::global_search::GlobalSearch::wake(&path, cx);
+        // Before the folder on screen takes on the target's view. One already being left for
+        // somewhere else was noted then.
+        let left = match self.pending.as_ref().filter(|p| p.kind != NavKind::Refresh) {
+            Some(pending) => pending.left.clone(),
+            None => self.left_at(),
+        };
         // Before the request: the listing is sorted the way the target folder is shown.
         let folder_view = self.folder_view_on_navigate(&path, kind, cx);
         let generation = self.dir_service.navigate(
@@ -334,6 +351,7 @@ impl Explorer {
             self.error_action = None;
             self.notice.text = None;
             self.renaming = None;
+            self.left_on_drive = None;
             self.awaited.forget();
             // Filter and search belong to the old folder, and so does a folder comparison. The
             // shelf's list gives way too, to a move the tab can't refuse.
@@ -356,6 +374,7 @@ impl Explorer {
             kind,
             select,
             folder_view,
+            left,
             fresh: false,
         });
         self.typing.reset();
@@ -468,6 +487,11 @@ impl Explorer {
             ErrorAction::RetryOp(op) => self.retry_op(*op, cx),
             ErrorAction::OpenDefault(path) => self.open_file(path, cx),
             ErrorAction::ArchivePassword(path) => self.give_password(path),
+            ErrorAction::GitTerminal(root) => self.open_terminal(&[(root, true)]),
+            ErrorAction::SaveBack => {
+                let opened = self.services.remotes.opened();
+                opened.wake(arke_remote::hub::opened::Wake::All);
+            }
             ErrorAction::Login(path) => {
                 // Arke's own dialog (opened by Workspace) asks for credentials and reopens this tab
                 // on success. The message and button stay as they are, to be used again after a
@@ -606,7 +630,7 @@ impl Explorer {
 
     /// Refreshes sidebar disk capacity (after delete or copy, on returning to Arke, after emptying
     /// the recycle bin): the local drives with capacity bars (fixed and removable), and the
-    /// network drives on threads of their own with a time limit (`net_space.rs`).
+    /// network drives and phones on threads of their own (`net_space.rs`).
     pub(crate) fn refresh_disk_space(&self) {
         self.refresh_network_space();
         let roots: Vec<PathBuf> = self
@@ -633,40 +657,25 @@ impl Explorer {
         });
     }
 
-    /// Reads the network drives' free space for their usage bars (#939, #863), on a background
-    /// thread that waits at most [`crate::net_space::WAIT`] for them: a server that doesn't
-    /// answer leaves its drive without a bar and holds up nothing else. Whether each is within
-    /// reach shows by the same question, whenever its answer comes (#3029).
+    /// Asks the network drives and the phones how full they are, for their usage bars (#939, #863,
+    /// #2637): each bar follows when its answer comes, and one that doesn't answer holds up
+    /// nothing. Whether a server is within reach shows by the same question (#3029).
     pub(crate) fn refresh_network_space(&self) {
-        let roots = crate::net_space::network_drives(&self.places);
-        if roots.is_empty() {
-            return;
-        }
-        let shell = Arc::clone(&self.services.shell);
-        let tx = self.events_tx.clone();
-        let reached = tx.clone();
-        let read: crate::net_space::ReadSpace = Arc::new(move |root: &std::path::Path| {
-            // It has none to tell until it is connected, and the list is read again then.
-            if shell.is_drive_unconnected(root) {
-                return None;
-            }
-            let space = shell
-                .disk_spaces(std::slice::from_ref(&root.to_path_buf()))
-                .into_iter()
-                .next()
-                .map(|(_, space)| space);
-            let _ = reached.send(AppEvent::DriveReached {
-                root: root.to_path_buf(),
-                reached: space.is_some() || !shell.is_connection_lost(root),
+        use crate::net_space;
+        for place in self.places.iter().filter(|p| net_space::asked_here(p.kind)) {
+            let tx = self.events_tx.clone();
+            let tell: net_space::Tell = Box::new(move |root, answer| {
+                let root = root.to_path_buf();
+                if let Some(space) = answer.space {
+                    let _ = tx.send(AppEvent::DiskSpace(vec![(root.clone(), space)]));
+                }
+                if let Some(reached) = answer.reached {
+                    let _ = tx.send(AppEvent::DriveReached { root, reached });
+                }
             });
-            space
-        });
-        spawn_thread("net-space-wait", move || {
-            let spaces = crate::net_space::read_all(&roots, &read, crate::net_space::WAIT);
-            if !spaces.is_empty() {
-                let _ = tx.send(AppEvent::DiskSpace(spaces));
-            }
-        });
+            let question = net_space::question(Arc::clone(&self.services.shell), place);
+            net_space::ask(place.path.clone(), question, tell);
+        }
     }
 
     /// Where a read of the places is delivered for this pane, see [`reload_places_of`].
@@ -677,24 +686,44 @@ impl Explorer {
         }
     }
 
-    /// State for the sidebar nav buttons: (can go back, can go forward, can refresh).
+    /// State for the nav buttons: (can go back, can go forward, can refresh).
     pub(crate) const fn nav_state(&self) -> (bool, bool, bool) {
-        (self.can_go(true), self.can_go(false), self.model.is_some())
+        (
+            self.can_step(true),
+            self.can_step(false),
+            self.model.is_some(),
+        )
+    }
+
+    /// Whether the back (or forward) button has somewhere to go: across tabs, what the window's
+    /// steps lead to (#2627); beside another folder, this pane's own history too, which its
+    /// buttons go through first.
+    const fn can_step(&self, back: bool) -> bool {
+        match self.global_nav {
+            Some((behind, ahead)) => {
+                (back && self.renaming_many())
+                    || (self.pane.split && self.can_go(back))
+                    || if back { behind } else { ahead }
+            }
+            None => self.can_go(back),
+        }
     }
 
     /// Whether this pane's own history can go back (or forward). Never in a pinned tab: its
-    /// folder stays, and back from a tab opened out of it returns to it across tabs.
+    /// folder stays, and back from a tab opened out of it returns to it across tabs. From the
+    /// rename page back is the list, in a pinned tab too.
     pub(crate) const fn can_go(&self, back: bool) -> bool {
-        !self.locked
-            && if back {
-                self.history.can_go_back()
-            } else {
-                self.history.can_go_forward()
-            }
+        (back && self.renaming_many())
+            || !self.locked
+                && if back {
+                    self.history.can_go_back()
+                } else {
+                    self.history.can_go_forward()
+                }
     }
 
-    pub(crate) fn go_back(&mut self, _: &GoBack, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.locked {
+    pub(crate) fn go_back(&mut self, _: &GoBack, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.close_batch_rename(window, cx) && !self.locked {
             self.step_history(NavKind::Back, cx);
         }
     }
@@ -737,12 +766,57 @@ impl Explorer {
         }
     }
 
-    /// The drive this pane was on is gone: opens `home` with nothing of the old folder left, no
-    /// way back to it in the history.
-    pub(crate) fn leave_removed_drive(&mut self, home: PathBuf, cx: &mut Context<Self>) {
-        self.navigate_unlocked(home, NavKind::New, cx);
+    /// The drive this pane is on is being removed: goes to `home`, a pinned tab too, as nothing may
+    /// keep the drive busy. Under a page (`covered`) nothing of the old folder is left, no way back
+    /// to it in the history. Until the pane goes elsewhere it knows the folder it left
+    /// ([`Self::left_on_drive`]).
+    pub(crate) fn leave_drive(&mut self, home: PathBuf, covered: bool, cx: &mut Context<Self>) {
+        let left = self.display_path().map(Path::to_path_buf);
+        self.move_by_drive(home, NavKind::New, covered, cx);
+        self.left_on_drive = left;
+    }
+
+    /// The folder [`Self::leave_drive`] took this pane from, while it is still where it was put.
+    pub(crate) fn left_on_drive(&self) -> Option<&Path> {
+        self.left_on_drive.as_deref()
+    }
+
+    pub(crate) const fn take_left_on_drive(&mut self) -> Option<PathBuf> {
+        self.left_on_drive.take()
+    }
+
+    /// The drive stays after all: back to `folder`, which [`Self::leave_drive`] left, as Back does
+    /// where the history has that step.
+    pub(crate) fn return_to_drive(
+        &mut self,
+        folder: PathBuf,
+        covered: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let back = self
+            .history
+            .back_target()
+            .and_then(Location::as_folder)
+            .is_some_and(|last| same_folder(last, &folder));
+        let kind = if back && !covered {
+            NavKind::Back
+        } else {
+            NavKind::New
+        };
+        self.move_by_drive(folder, kind, covered, cx);
+    }
+
+    /// A move the user didn't ask for. Under a page it starts the history over, and the page stays.
+    fn move_by_drive(
+        &mut self,
+        path: PathBuf,
+        kind: NavKind,
+        covered: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.navigate_unlocked(path, kind, cx);
         if let Some(pending) = self.pending.as_mut() {
-            pending.fresh = true;
+            pending.fresh = covered;
         }
     }
 
@@ -792,9 +866,11 @@ impl Explorer {
                 }
             }
             Location::Page(page) => {
-                let from = self.here();
-                self.history.commit(kind, from, &Location::Page(page));
+                let (from, left) = (self.here(), self.left_at());
+                self.history
+                    .commit_leaving(kind, from, left, &Location::Page(page));
                 self.page = Some(page);
+                self.rename_page = None;
                 cx.emit(ExplorerEvent::PageShown { page, kind });
                 cx.notify();
             }
@@ -823,14 +899,21 @@ impl Explorer {
             self.page
                 .map_or_else(|| Location::Folder(path.to_path_buf()), Location::Page)
         });
+        let left = self.left_at().filter(|_| {
+            let here = from.as_ref().and_then(Location::as_folder);
+            here.is_some() && here == self.current_path()
+        });
         self.page = Some(page);
+        // Coming back is to the folder.
+        self.rename_page = None;
+        self.left_on_drive = None;
         if start {
             self.history = History::default();
             return false;
         }
         let stepped = from.is_some();
         self.history
-            .commit(NavKind::New, from, &Location::Page(page));
+            .commit_leaving(NavKind::New, from, left, &Location::Page(page));
         stepped
     }
 

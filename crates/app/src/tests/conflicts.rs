@@ -22,9 +22,209 @@ fn settled(shell: &FakeShell) -> Vec<SettledOp> {
     shell.settled.lock().clone()
 }
 
-fn rows(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> Vec<(String, bool, Choice)> {
+fn rows(
+    view: &Entity<Explorer>,
+    cx: &mut VisualTestContext,
+) -> Vec<(String, bool, Option<Choice>)> {
     view.update(cx, |v, _| v.conflict_rows())
         .unwrap_or_default()
+}
+
+fn choices(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> Vec<Option<Choice>> {
+    rows(view, cx).into_iter().map(|(_, _, c)| c).collect()
+}
+
+fn click_on(cx: &mut VisualTestContext, id: &'static str) {
+    let bounds = cx
+        .debug_bounds(id)
+        .unwrap_or_else(|| panic!("{id} is drawn"));
+    cx.simulate_click(bounds.center(), gpui::Modifiers::none());
+}
+
+/// `C:\src\a.txt` and `C:\dst\a.txt`, asked about as it is copied, with a screen reader connected.
+fn one_name(cx: &mut TestAppContext) -> (Arc<FakeShell>, Entity<Explorer>, &mut VisualTestContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\src", vec![dated("a.txt", 5, 2_000)]);
+    fs.insert_dir(r"C:\dst", vec![dated("a.txt", 4, 1_000)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\src");
+    wait_until(cx, &view, "load", loaded(r"C:\src"));
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
+    super::screen::connect(cx);
+    ask_one(&view, cx);
+    (shell, view, cx)
+}
+
+fn ask_one(view: &Entity<Explorer>, cx: &mut VisualTestContext) {
+    view.update(cx, |v, cx| {
+        v.run_transfer(
+            vec![PathBuf::from(r"C:\src\a.txt")],
+            PathBuf::from(r"C:\dst"),
+            false,
+            cx,
+        );
+    });
+    wait_until(cx, view, "asks", |v| v.conflict_rows().is_some());
+}
+
+/// [`two_folders`] asked about as everything is copied: three names are taken.
+fn three_names(
+    cx: &mut TestAppContext,
+) -> (Arc<FakeShell>, Entity<Explorer>, &mut VisualTestContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, two_folders(), Arc::clone(&shell), r"C:\src");
+    wait_until(cx, &view, "load", loaded(r"C:\src"));
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
+    super::screen::connect(cx);
+    view.update(cx, |v, cx| {
+        v.run_transfer(everything(), PathBuf::from(r"C:\dst"), false, cx);
+    });
+    wait_until(cx, &view, "asks", |v| v.conflict_rows().is_some());
+    (shell, view, cx)
+}
+
+/// Where the files that met a name landed, once the copy ran.
+fn landed(shell: &FakeShell, view: &Entity<Explorer>, cx: &mut VisualTestContext) -> Vec<Placed> {
+    wait_until(cx, view, "runs", |v| v.running.count() == 0);
+    assert!(!asking(view, cx));
+    settled(shell).pop().expect("it ran").items
+}
+
+/// One item: the buttons answer and run at once, with no choice on the row and no Start.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn one_conflict_is_answered_with_one_click(cx: &mut TestAppContext) {
+    let (shell, view, cx) = one_name(cx);
+    let (title, _, _) = view.update(cx, |v, _| v.conflict_text()).unwrap();
+    assert_eq!(title, t!("conflict.title_one"));
+    assert!(cx.debug_bounds("conflict-0-0").is_none(), "no row choice");
+    assert!(cx.debug_bounds("conflict-go").is_none(), "no second step");
+    click_on(cx, "conflict-replace");
+    assert_eq!(
+        landed(&shell, &view, cx),
+        [placed(r"C:\src\a.txt", r"C:\dst", Landing::Replaces)]
+    );
+}
+
+/// The keyboard on one item: it starts on Keep both, Tab and the arrows go round the buttons, the
+/// key of a choice goes to its button without running it, and Esc runs nothing.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn one_conflict_from_the_keyboard(cx: &mut TestAppContext) {
+    let (shell, view, cx) = one_name(cx);
+    let button = |name: &str| ("Button".to_owned(), name.to_owned());
+    let keep = button(&t!("conflict.keep_both"));
+    assert_eq!(reads(cx), keep, "the keyboard starts on what loses nothing");
+    for next in [
+        button(&t!("conflict.skip")),
+        button(&t!("conflict.replace")),
+        button(&t!("confirm.cancel")),
+        keep.clone(),
+    ] {
+        cx.simulate_keystrokes("tab");
+        assert_eq!(reads(cx), next);
+    }
+    cx.simulate_keystrokes("right");
+    assert_eq!(reads(cx), button(&t!("conflict.skip")));
+    cx.simulate_keystrokes("left");
+    assert_eq!(reads(cx), keep);
+    cx.simulate_keystrokes("2");
+    assert_eq!(reads(cx), button(&t!("conflict.replace")));
+    assert!(asking(&view, cx), "a key of a choice doesn't run it");
+    cx.simulate_keystrokes("escape");
+    wait_until(cx, &view, "cancelled", |v| v.running.count() == 0);
+    assert!(settled(&shell).is_empty());
+
+    ask_one(&view, cx);
+    cx.simulate_keystrokes("enter");
+    assert_eq!(
+        landed(&shell, &view, cx),
+        [placed(
+            r"C:\src\a.txt",
+            r"C:\dst",
+            Landing::Renamed("a (2).txt".into())
+        )]
+    );
+}
+
+/// Several items with nothing chosen: a button for all answers every one and runs.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_button_for_all_answers_every_item_and_runs(cx: &mut TestAppContext) {
+    let (shell, view, cx) = three_names(cx);
+    assert_eq!(choices(&view, cx), [None; 3], "nothing chosen at first");
+    let keep = t!("conflict.all_keep_both").into_owned();
+    assert_eq!(reads(cx), ("Button".to_owned(), keep));
+    click_on(cx, "conflict-skip");
+    let items = landed(&shell, &view, cx);
+    assert_eq!(
+        items,
+        [
+            placed(r"C:\src\b.txt", r"C:\dst", Landing::Free),
+            placed(r"C:\src\Docs\new.txt", r"C:\dst\docs", Landing::Free),
+        ]
+    );
+}
+
+/// With a choice made for some items, the buttons read "for the rest" and leave those as chosen;
+/// a choice clicked again is taken back.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_button_for_the_rest_leaves_the_chosen_ones(cx: &mut TestAppContext) {
+    let (shell, view, cx) = three_names(cx);
+    click_on(cx, "conflict-0-2");
+    assert_eq!(choices(&view, cx), [Some(Choice::Skip), None, None]);
+    click_on(cx, "conflict-0-2");
+    assert_eq!(choices(&view, cx), [None; 3], "taken back");
+    click_on(cx, "conflict-0-2");
+    let screen = super::screen::Screen::read(cx);
+    let buttons = screen.labels("Button");
+    assert!(
+        buttons.contains(&t!("conflict.rest_replace").into_owned()),
+        "{buttons:?}"
+    );
+    click_on(cx, "conflict-replace");
+    let items = landed(&shell, &view, cx);
+    assert_eq!(
+        items,
+        [
+            placed(r"C:\src\b.txt", r"C:\dst", Landing::Free),
+            placed(r"C:\src\Docs\new.txt", r"C:\dst\docs", Landing::Free),
+            placed(
+                r"C:\src\Docs\sub\deep.txt",
+                r"C:\dst\docs\Sub",
+                Landing::Replaces
+            ),
+            placed(
+                r"C:\src\Report",
+                r"C:\dst",
+                Landing::Renamed("Report (2)".into())
+            ),
+        ],
+        "a.txt stays skipped; Report can't be replaced, so both are kept"
+    );
+}
+
+/// Once every item has a choice only Start is left beside Cancel, and the keyboard goes to it
+/// from a button that went away.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn start_is_left_once_every_item_has_its_choice(cx: &mut TestAppContext) {
+    let (shell, view, cx) = three_names(cx);
+    cx.simulate_keystrokes("2 down 3 down");
+    tab_to(cx, "Button", &t!("conflict.rest_keep_both"));
+    cx.simulate_keystrokes("1");
+    let start = ("Button".to_owned(), t!("conflict.start").into_owned());
+    assert_eq!(reads(cx), start, "the keyboard stays on a button");
+    for gone in ["conflict-keep", "conflict-skip", "conflict-replace"] {
+        assert!(cx.debug_bounds(gone).is_none(), "{gone}");
+    }
+    click_on(cx, "conflict-go");
+    let replaced = landed(&shell, &view, cx)
+        .iter()
+        .filter(|item| item.landing == Landing::Replaces)
+        .count();
+    assert_eq!(replaced, 1, "a.txt alone");
 }
 
 fn asking(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> bool {
@@ -107,9 +307,9 @@ fn each_rows_choice_reaches_the_engine(cx: &mut TestAppContext) {
     assert_eq!(
         rows(&view, cx),
         [
-            ("a.txt".to_owned(), true, Choice::KeepBoth),
-            (r"Docs\sub\deep.txt".to_owned(), true, Choice::KeepBoth),
-            ("Report".to_owned(), false, Choice::KeepBoth),
+            ("a.txt".to_owned(), true, None),
+            (r"Docs\sub\deep.txt".to_owned(), true, None),
+            ("Report".to_owned(), false, None),
         ]
     );
     let (_, body, cursor) = view.update(cx, |v, _| v.conflict_text()).unwrap();
@@ -119,16 +319,12 @@ fn each_rows_choice_reaches_the_engine(cx: &mut TestAppContext) {
     let detail = cx.update(|_, cx| OpCenter::jobs(cx).last().unwrap().detail());
     assert_eq!(detail, t!("ops.state_asking"));
 
-    // a.txt: Replace (Right from Keep both). The deep file: Skip, then Keep both again with
-    // Left. Report: Replace isn't offered, so "2" leaves it, and Skip takes.
-    cx.simulate_keystrokes("right down 3 left down 2");
+    // a.txt: Replace. The deep file: Skip, then Replace with Left. Report: Replace isn't offered,
+    // so "2" leaves it, and Skip takes.
+    cx.simulate_keystrokes("2 down 3 left down 2");
     assert_eq!(
-        rows(&view, cx),
-        [
-            ("a.txt".to_owned(), true, Choice::Replace),
-            (r"Docs\sub\deep.txt".to_owned(), true, Choice::Replace),
-            ("Report".to_owned(), false, Choice::KeepBoth),
-        ],
+        choices(&view, cx),
+        [Some(Choice::Replace), Some(Choice::Replace), None],
         "Left from Skip is Replace; Report has no Replace"
     );
     cx.simulate_keystrokes("3 up 1 enter");
@@ -168,8 +364,8 @@ fn each_rows_choice_reaches_the_engine(cx: &mut TestAppContext) {
     assert!(shell.unsettled.lock().is_empty());
 }
 
-/// The buttons above the list set every row (Replace only where it is offered), and so do
-/// Ctrl+1, 2, 3; Esc then cancels and nothing runs. A paste asks the same way.
+/// Ctrl+1, 2, 3 set every row (Replace only where it is offered); Esc then cancels and nothing
+/// runs. A paste asks the same way.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn apply_to_all_and_escape_runs_nothing(cx: &mut TestAppContext) {
@@ -186,21 +382,15 @@ fn apply_to_all_and_escape_runs_nothing(cx: &mut TestAppContext) {
     wait_until(cx, &view, "load", loaded(r"C:\dst"));
     cx.simulate_keystrokes("ctrl-v");
     wait_until(cx, &view, "asks", |v| v.conflict_rows().is_some());
-    let choices = |view: &Entity<Explorer>, cx: &mut VisualTestContext| -> Vec<Choice> {
-        rows(view, cx).into_iter().map(|(_, _, c)| c).collect()
-    };
-    let replace_all = cx
-        .debug_bounds("conflict-all-replace")
-        .expect("Replace all is drawn");
-    cx.simulate_click(replace_all.center(), gpui::Modifiers::none());
+    cx.simulate_keystrokes("ctrl-2");
     assert_eq!(
         choices(&view, cx),
-        [Choice::Replace, Choice::Replace, Choice::KeepBoth]
+        [Choice::Replace, Choice::Replace, Choice::KeepBoth].map(Some)
     );
     cx.simulate_keystrokes("ctrl-3");
-    assert_eq!(choices(&view, cx), [Choice::Skip; 3]);
+    assert_eq!(choices(&view, cx), [Some(Choice::Skip); 3]);
     cx.simulate_keystrokes("ctrl-1");
-    assert_eq!(choices(&view, cx), [Choice::KeepBoth; 3]);
+    assert_eq!(choices(&view, cx), [Some(Choice::KeepBoth); 3]);
 
     cx.simulate_keystrokes("escape");
     wait_until(cx, &view, "cancelled", |v| v.running.count() == 0);
@@ -310,7 +500,7 @@ fn a_merging_move_asks_inside_and_empties_its_folders(cx: &mut TestAppContext) {
     wait_until(cx, &view, "asks", |v| v.conflict_rows().is_some());
     assert_eq!(
         rows(&view, cx),
-        [(r"Docs\sub\deep.txt".to_owned(), true, Choice::KeepBoth)]
+        [(r"Docs\sub\deep.txt".to_owned(), true, None)]
     );
     cx.simulate_keystrokes("2 enter");
     wait_until(cx, &view, "runs", |v| v.running.count() == 0);
@@ -391,22 +581,13 @@ fn a_large_conflicting_paste_asks_once_and_applies_to_all(cx: &mut TestAppContex
     ));
     let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\dst");
     wait_until(cx, &view, "load", loaded(r"C:\dst"));
-    let choices = |view: &Entity<Explorer>, cx: &mut VisualTestContext| -> Vec<Choice> {
-        rows(view, cx).into_iter().map(|(_, _, c)| c).collect()
-    };
-
     cx.simulate_keystrokes("ctrl-v");
     wait_until(cx, &view, "asks", |v| v.conflict_rows().is_some());
     let asked = rows(&view, cx);
     assert_eq!(asked.len(), TAKEN, "every taken name, in one question");
     assert_eq!(asked[0].0, r"Pics\IMG_0000.jpg");
     assert!(asked.iter().all(|(_, replaceable, _)| *replaceable));
-    let replace_all = cx
-        .debug_bounds("conflict-all-replace")
-        .expect("Replace all is drawn");
-    cx.simulate_click(replace_all.center(), gpui::Modifiers::none());
-    assert_eq!(choices(&view, cx), [Choice::Replace; TAKEN]);
-    cx.simulate_keystrokes("enter");
+    click_on(cx, "conflict-replace");
     wait_until(cx, &view, "pasted", |v| v.running.count() == 0);
     assert!(!asking(&view, cx));
     let [op] = settled(&shell).try_into().unwrap();
@@ -433,7 +614,7 @@ fn a_large_conflicting_paste_asks_once_and_applies_to_all(cx: &mut TestAppContex
     cx.simulate_keystrokes("ctrl-v");
     wait_until(cx, &view, "asks again", |v| v.conflict_rows().is_some());
     cx.simulate_keystrokes("ctrl-3");
-    assert_eq!(choices(&view, cx), [Choice::Skip; TAKEN]);
+    assert_eq!(choices(&view, cx), [Some(Choice::Skip); TAKEN]);
     cx.simulate_keystrokes("enter");
     wait_until(cx, &view, "pasted again", |v| v.running.count() == 0);
     let ops = settled(&shell);
@@ -498,7 +679,7 @@ fn tab_to(cx: &mut VisualTestContext, role: &str, name: &str) {
 
 /// Every choice in the dialog is read out, the same one again too (a new line each time, which a
 /// screen reader always reads), and after one for all also what starts it, with the keyboard on
-/// it. "Replace all" and Enter then replace everything that can be.
+/// it. Ctrl+2 and Enter then replace everything that can be.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_screen_reader_hears_every_choice(cx: &mut TestAppContext) {
@@ -527,24 +708,22 @@ fn a_screen_reader_hears_every_choice(cx: &mut TestAppContext) {
             "conflict.said_all",
             count = count,
             choice = choice,
-            go = t!("conflict.go")
+            go = t!("conflict.start")
         )
         .into_owned()
     };
     let replaced = all("2 / 3", &t!("conflict.replace"));
 
-    tab_to(cx, "Button", &t!("conflict.all_replace"));
-    cx.simulate_keystrokes("enter");
+    cx.simulate_keystrokes("ctrl-2");
     let first = said(cx).expect("a choice is read out");
     assert_eq!(first.0, replaced, "a file against a folder isn't counted");
-    let go = ("Button".to_owned(), t!("conflict.go").into_owned());
-    assert_eq!(reads(cx), go, "the next Enter starts it");
-    tab_to(cx, "Button", &t!("conflict.all_replace"));
-    space(cx);
+    let start = ("Button".to_owned(), t!("conflict.start").into_owned());
+    assert_eq!(reads(cx), start, "the next Enter starts it");
+    cx.simulate_keystrokes("ctrl-2");
     let second = said(cx).unwrap();
     assert_eq!(second.0, replaced);
     assert_ne!(first.1, second.1, "the same choice again is a new line");
-    assert_eq!(reads(cx), go);
+    assert_eq!(reads(cx), start);
     cx.simulate_keystrokes("ctrl-3");
     assert_eq!(said(cx).unwrap().0, all("3", &t!("conflict.skip")));
 
@@ -565,10 +744,13 @@ fn a_screen_reader_hears_every_choice(cx: &mut TestAppContext) {
         v.run_transfer(everything(), PathBuf::from(r"C:\dst"), false, cx);
     });
     wait_until(cx, &view, "asks again", |v| v.conflict_rows().is_some());
-    tab_to(cx, "Button", &t!("conflict.all_replace"));
-    cx.simulate_keystrokes("enter");
+    // A row that can't take what was asked, with nothing chosen yet: how many have none.
+    cx.simulate_keystrokes("end 2");
+    let none = tn!("conflict.unanswered", 3).into_owned();
+    assert_eq!(said(cx).unwrap().0, one(&last, &none));
+    cx.simulate_keystrokes("ctrl-2");
     assert_eq!(said(cx).unwrap().0, replaced);
-    assert!(asking(&view, cx), "only another Enter starts it");
+    assert!(asking(&view, cx), "only Enter starts it");
     cx.simulate_keystrokes("enter");
     wait_until(cx, &view, "runs", |v| v.running.count() == 0);
     let ran = settled(&shell);
@@ -681,34 +863,30 @@ fn space(cx: &mut VisualTestContext) {
 }
 
 /// The dialog from the keyboard, as a screen reader user has it (#795): it opens with the
-/// keyboard on Continue; Tab and Shift+Tab go round every button, each row's choices included
-/// (only the ones the row allows), and stay in the dialog; Enter and Space press the button with
-/// the keyboard as a click does. Up and Down take the keyboard back to the list's rows.
+/// keyboard on Keep both for all; Tab and Shift+Tab go round every button, each row's choices
+/// included (only the ones the row allows), and stay in the dialog; Enter and Space press the
+/// button with the keyboard as a click does. Up and Down take the keyboard back to the list's
+/// rows.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn every_button_of_the_conflict_dialog_works_from_the_keyboard(cx: &mut TestAppContext) {
-    let fs = two_folders();
-    let shell = Arc::new(FakeShell::default());
-    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\src");
-    wait_until(cx, &view, "load", loaded(r"C:\src"));
-    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
-    super::screen::connect(cx);
-    view.update(cx, |v, cx| {
-        v.run_transfer(everything(), PathBuf::from(r"C:\dst"), false, cx);
-    });
-    wait_until(cx, &view, "asks", |v| v.conflict_rows().is_some());
+    let (shell, view, cx) = three_names(cx);
     let button = |name: &str| ("Button".to_owned(), name.to_owned());
     let radio = |name: &str| ("RadioButton".to_owned(), name.to_owned());
-    let go = button(&t!("conflict.go"));
+    let first = button(&t!("conflict.all_keep_both"));
     let cancel = button(&t!("confirm.cancel"));
-    assert_eq!(reads(cx), go, "the keyboard starts on Continue");
+    assert_eq!(
+        reads(cx),
+        first,
+        "the keyboard starts on what loses nothing"
+    );
 
-    // Round once: every button, then back on Continue.
+    // Round once: every button, then back on the first.
     let mut stops = Vec::new();
     for _ in 0..20 {
         cx.simulate_keystrokes("tab");
         let on = reads(cx);
-        if on == go {
+        if on == first {
             break;
         }
         stops.push(on);
@@ -721,9 +899,8 @@ fn every_button_of_the_conflict_dialog_works_from_the_keyboard(cx: &mut TestAppC
     assert_eq!(
         stops,
         [
-            button(&t!("conflict.all_keep_both")),
-            button(&t!("conflict.all_replace")),
             button(&t!("conflict.all_skip")),
+            button(&t!("conflict.all_replace")),
             radio(&keep),
             radio(&replace),
             radio(&skip),
@@ -739,35 +916,23 @@ fn every_button_of_the_conflict_dialog_works_from_the_keyboard(cx: &mut TestAppC
     cx.simulate_keystrokes("shift-tab");
     assert_eq!(reads(cx), cancel, "Shift+Tab goes back");
     cx.simulate_keystrokes("tab");
-    assert_eq!(reads(cx), go);
+    assert_eq!(reads(cx), first);
 
-    let choices = |cx: &mut VisualTestContext| -> Vec<Choice> {
-        rows(&view, cx).into_iter().map(|(_, _, c)| c).collect()
-    };
-    // Enter and Space on the buttons above the list.
-    tab_to(cx, "Button", &t!("conflict.all_replace"));
-    cx.simulate_keystrokes("enter");
-    assert_eq!(
-        choices(cx),
-        [Choice::Replace, Choice::Replace, Choice::KeepBoth]
-    );
-    assert!(asking(&view, cx), "Enter on a button doesn't run Continue");
-    tab_to(cx, "Button", &t!("conflict.all_skip"));
-    space(cx);
-    assert_eq!(choices(cx), [Choice::Skip; 3]);
-
-    // A row's choices: the first row's Keep both, then its Replace.
+    // A row's choices: the first row's Keep both, then its Replace, and that one taken back.
     tab_to(cx, "RadioButton", &keep);
     cx.simulate_keystrokes("enter");
-    assert_eq!(choices(cx)[0], Choice::KeepBoth);
+    assert_eq!(choices(&view, cx), [Some(Choice::KeepBoth), None, None]);
+    assert!(asking(&view, cx), "Enter on a choice doesn't run it");
     cx.simulate_keystrokes("tab");
     assert_eq!(reads(cx), radio(&replace));
     space(cx);
     assert_eq!(
-        choices(cx),
-        [Choice::Replace, Choice::Skip, Choice::Skip],
+        choices(&view, cx),
+        [Some(Choice::Replace), None, None],
         "Space presses the row's choice, and only that row's"
     );
+    space(cx);
+    assert_eq!(choices(&view, cx), [None; 3]);
 
     // Down takes the keyboard to the list: the row it reaches is read.
     cx.simulate_keystrokes("down");
@@ -782,14 +947,19 @@ fn every_button_of_the_conflict_dialog_works_from_the_keyboard(cx: &mut TestAppC
     assert!(!asking(&view, cx));
     assert!(settled(&shell).is_empty());
 
-    // Asked again: Space on Continue (where the keyboard starts) goes on.
-    view.update(cx, |v, cx| {
-        v.run_transfer(everything(), PathBuf::from(r"C:\dst"), false, cx);
-    });
-    wait_until(cx, &view, "asks again", |v| v.conflict_rows().is_some());
-    assert_eq!(reads(cx), go);
+    // Asked again: Enter and Space on a button answer and run.
+    let ask = |cx: &mut VisualTestContext| {
+        view.update(cx, |v, cx| {
+            v.run_transfer(everything(), PathBuf::from(r"C:\dst"), false, cx);
+        });
+        wait_until(cx, &view, "asks again", |v| v.conflict_rows().is_some());
+    };
+    ask(cx);
+    assert_eq!(reads(cx), first);
     space(cx);
-    wait_until(cx, &view, "runs", |v| v.running.count() == 0);
-    assert!(!asking(&view, cx));
-    assert_eq!(settled(&shell).len(), 1);
+    assert_eq!(landed(&shell, &view, cx).len(), 5, "all kept");
+    ask(cx);
+    tab_to(cx, "Button", &t!("conflict.all_skip"));
+    cx.simulate_keystrokes("enter");
+    assert_eq!(landed(&shell, &view, cx).len(), 2, "the free items alone");
 }

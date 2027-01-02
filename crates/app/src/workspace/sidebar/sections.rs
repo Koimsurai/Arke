@@ -13,16 +13,27 @@ use gpui::{
     SharedString, Stateful, div, prelude::*, px, svg,
 };
 
+use super::picking::Fold;
 use super::{Sidebar, SidebarAction, SidebarEvent, SidebarRow, row};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::layout::Item;
 use crate::layout::marks::Mark;
-use crate::settings::{SettingsStore, SidebarSection};
+use crate::settings::{Settings, SettingsStore, SidebarSection};
 use crate::theme;
 use crate::workspace::Workspace;
 use crate::workspace::arrange;
-use crate::workspace::sidebar_keys::NavRow;
+use crate::workspace::sidebar_keys::{Expand, NavRow, Open};
+
+/// The buttons at a heading's right edge: a click on one isn't a click on the heading as well,
+/// which would collapse the section, or list the workspaces on the tabs' (#3393).
+pub(super) fn heading_end(buttons: impl IntoIterator<Item = AnyElement>) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .children(buttons)
+}
 
 impl Sidebar {
     /// The rows of `section` from `start` on: just expanded by its heading, they drop in under it
@@ -96,16 +107,7 @@ impl Sidebar {
                             .child(glyph),
                     ),
             )
-            .when(!buttons.is_empty(), |d| {
-                d.child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        // A click on a button doesn't collapse the section too.
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .children(buttons),
-                )
-            })
+            .when(!buttons.is_empty(), |d| d.child(heading_end(buttons)))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.toggle_section(section, cx);
             }))
@@ -128,19 +130,38 @@ impl Sidebar {
             SharedString::from(format!("section-{id}")),
             false,
             move || heading_row(section, collapsed),
-            self.workspace.clone(),
         )
     }
 
     /// Collapses a section or expands it again (remembered). This PC expanded again catches up
     /// with the current folder.
-    pub(super) fn toggle_section(&mut self, section: SidebarSection, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn toggle_section(
+        &mut self,
+        section: SidebarSection,
+        cx: &mut Context<Self>,
+    ) {
         self.section_cue.0 = Some(section);
         self.section_cue.1.fire();
-        SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.toggle_collapsed(section), cx);
-        });
+        if let Some(pick) = &mut self.pick {
+            pick.folds.toggle(Fold::Section(section), cx);
+        } else {
+            SettingsStore::global(cx).update(cx, |s, cx| {
+                s.update(|st| st.toggle_collapsed(section), cx);
+            });
+        }
         cx.notify();
+    }
+
+    /// Whether a section is collapsed to its heading: as `settings` remember it, or as it was left
+    /// in this picker.
+    pub(in crate::workspace) fn is_collapsed(
+        &self,
+        section: SidebarSection,
+        settings: &Settings,
+    ) -> bool {
+        (self.pick.as_ref())
+            .and_then(|pick| pick.folds.of(&Fold::Section(section)))
+            .unwrap_or_else(|| settings.is_collapsed(section))
     }
 }
 
@@ -236,6 +257,7 @@ pub(super) fn section_id(section: SidebarSection) -> (&'static str, SharedString
         SidebarSection::Shelf => ("shelf-row", t!("shelf.title")),
         // The Recycle Bin's row, not a heading, as for the Shelf.
         SidebarSection::RecycleBin => ("open-recycle", t!("recycle.title")),
+        SidebarSection::RecentFolders => ("recent-header", t!("sidebar.recent_folders")),
     };
     (id, title.into_owned().into())
 }
@@ -250,24 +272,23 @@ const fn section_icon(section: SidebarSection) -> Icon {
         SidebarSection::Network => Icon::Globe,
         SidebarSection::Shelf => Icon::Shelf,
         SidebarSection::RecycleBin => Icon::Trash,
+        SidebarSection::RecentFolders => Icon::History,
     }
 }
 
 /// What a heading does for the keyboard and screen readers: Enter collapses or expands it,
 /// Shift+F10 opens its menu and Shift+Alt with Up or Down moves its section (R-2).
 fn heading_row(section: SidebarSection, collapsed: bool) -> NavRow {
+    let item = Item::of_section(section);
     NavRow {
+        name: Some(item.name().into_owned().into()),
         depth: 0,
         expanded: Some(!collapsed),
-        open: Rc::new(move |this, _, cx| this.toggle_section(section, cx)),
-        expand: Some(Rc::new(move |this, want, cx| {
-            if want == collapsed {
-                this.toggle_section(section, cx);
-            }
-        })),
+        open: Open::Section(section),
+        expand: Some(Expand::Section(section)),
         menu: Some(Rc::new(move |_, cx| section_menu(section, cx))),
         pin: None,
-        section: Some(Item::of_section(section)),
+        section: Some(item),
     }
 }
 
@@ -305,6 +326,14 @@ pub(in crate::workspace) fn item_menu(item: Item, cx: &App) -> Vec<SidebarRow> {
             ));
         }
     }
+    if item == Item::RecentFolders
+        && SettingsStore::try_global(cx).is_some_and(|s| !s.read(cx).state.get().recent.is_empty())
+    {
+        items.push(row(
+            t!("menu.clear_history"),
+            SidebarAction::ClearRecentFolders,
+        ));
+    }
     items.extend(arrange::item_rows(item, &shown));
     items.extend(arrange::foot_row(item, cx));
     items.extend(Workspace::sidebar_space_menu(cx));
@@ -330,13 +359,5 @@ impl Workspace {
             SidebarAction::ToggleFollow(follow),
         ));
         items
-    }
-
-    /// Collapses a section or expands it again. This PC expanded again catches up with the
-    /// current folder.
-    fn toggle_section(&mut self, section: SidebarSection, cx: &mut Context<Self>) {
-        self.sidebar
-            .update(cx, |sidebar, cx| sidebar.toggle_section(section, cx));
-        cx.notify();
     }
 }

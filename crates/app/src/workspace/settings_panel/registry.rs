@@ -315,10 +315,10 @@ pub(super) static GROUPS: &[GroupDef] = &[
         GroupId::WindowsShell,
         PageId::Integration,
         // Opening folders and the application menu: Windows' there, the desktop's on Linux.
-        Some(if cfg!(windows) {
-            "settings.group_windows_shell"
-        } else {
+        Some(if cfg!(target_os = "linux") {
             "settings.group_desktop_linux"
+        } else {
+            "settings.group_windows_shell"
         }),
     ),
     GroupDef::boxed(
@@ -813,6 +813,15 @@ pub(super) static ROWS: &[Row] = &[
     .words(&["cache"])
     .holds(on_off!(show_thumbnails)),
     Row::new(
+        (P::Browsing, G::Shown, 55),
+        "list-thumbnails",
+        "settings.list_thumbnails",
+        files::list_thumbnails,
+    )
+    .sub()
+    .words(&["details", "columns", "rows"])
+    .holds(on_off!(list_thumbnails)),
+    Row::new(
         (P::Browsing, G::Shown, 60),
         "network-thumbnails",
         "settings.network_thumbnails",
@@ -1009,6 +1018,14 @@ pub(super) static ROWS: &[Row] = &[
     )
     .holds(on_off!(remember_folder_views)),
     Row::new(
+        (P::Browsing, G::ViewSort, 60),
+        "media-icons",
+        "settings.media_icons",
+        sorting::media_icons,
+    )
+    .sub()
+    .holds(on_off!(media_icons)),
+    Row::new(
         (P::Browsing, G::Details, 10),
         "columns",
         "settings.columns",
@@ -1051,6 +1068,15 @@ pub(super) static ROWS: &[Row] = &[
         },
     })),
     Row::new(
+        (P::Browsing, G::Details, 15),
+        "stripe-rows",
+        "settings.stripe_rows",
+        sorting::stripe_rows,
+    )
+    .sub()
+    .words(&["stripes", "striped", "zebra", "alternate", "lines"])
+    .holds(on_off!(stripe_rows)),
+    Row::new(
         (P::Browsing, G::Details, 20),
         "dates",
         "settings.dates",
@@ -1066,17 +1092,20 @@ pub(super) static ROWS: &[Row] = &[
         "settings.size_units",
         sorting::size_units,
     )
-    .words(&["kb", "bytes"])
-    .holds(plain!(decimal_sizes, |s| label_of(
-        &sorting::size_units_options(),
-        &s.decimal_sizes
-    ))),
+    .words(&["kb", "kib", "bytes"])
+    .holds(Holds::Value(Value {
+        differs: |s, d| s.size_units() != d.size_units(),
+        copy: |to, from| to.set_size_units(from.size_units()),
+        words: |s| label_of(&sorting::size_units_options(), &s.size_units()),
+        report: |s| Some(said(s.size_units())),
+    })),
     Row::new(
         (P::Browsing, G::Details, 35),
         "kb-sizes",
         "settings.kb_sizes",
         sorting::kb_sizes,
     )
+    .sub()
     .words(&["kb", "kilobytes", "explorer"])
     .holds(on_off!(kb_sizes)),
     Row::new(
@@ -1512,6 +1541,16 @@ pub(super) static ROWS: &[Row] = &[
     .words(&["file explorer", "default"])
     .windows()
     .holds(on_off!(open_folders_in_arke)),
+    #[cfg(target_os = "linux")]
+    Row::new(
+        (P::Integration, G::WindowsShell, 15),
+        "choose-files",
+        "settings.choose_files",
+        startup::choose_files,
+    )
+    .words(&["file chooser", "file picker", "dialog", "portal"])
+    .windows()
+    .holds(on_off!(choose_files_in_arke)),
     Row::new(
         (P::Integration, G::WindowsShell, 20),
         "win-e",
@@ -2021,6 +2060,7 @@ mod tests {
         let defaults = Settings::default();
         let s = Settings {
             open_folders_in_arke: !defaults.open_folders_in_arke,
+            choose_files_in_arke: !defaults.choose_files_in_arke,
             win_e_opens_arke: !defaults.win_e_opens_arke,
             start_menu: !defaults.start_menu,
             autostart: !defaults.autostart,
@@ -2030,10 +2070,10 @@ mod tests {
         };
         let keys = |rows: Vec<&'static Row>| rows.iter().map(|r| r.key).collect::<Vec<_>>();
         assert_eq!(keys(changed(&s, None)), ["show-hidden"]);
-        assert_eq!(
-            keys(changed(&s, Some(PageId::Integration))),
-            ["takeover", "win-e", "start-menu"]
-        );
+        // The file dialogs are Linux's alone.
+        let own = keys(changed(&s, Some(PageId::Integration)));
+        let own: Vec<_> = own.into_iter().filter(|k| *k != "choose-files").collect();
+        assert_eq!(own, ["takeover", "win-e", "start-menu"]);
     }
 
     /// "Reset all" leaves the user's own data: the favorites, the context menu, the shortcuts,

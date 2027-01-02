@@ -181,6 +181,14 @@ impl Workspace {
                 });
                 cx.notify();
             }
+            RecycleEvent::Explained(why) => {
+                self.pages.recycle_ask = None;
+                self.active_view().update(cx, |explorer, cx| {
+                    explorer.notice.explain(why.to_string());
+                    cx.notify();
+                });
+                cx.notify();
+            }
             RecycleEvent::OpenFolder(path) => {
                 self.close_recycle(window, cx);
                 let path = path.clone();
@@ -282,7 +290,7 @@ impl Workspace {
             let middle = Self::page_title_middle(
                 t!("recycle.title").into_owned(),
                 Icon::Trash,
-                search.map(IntoElement::into_any_element),
+                search.and_then(|s| crate::page_filter::in_title(&s, window, cx)),
                 ["recycle-drag", "recycle-drag-end"],
                 &cx.entity().downgrade(),
                 window,

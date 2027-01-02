@@ -17,7 +17,11 @@ use super::storage::{NAME_CHUNK, PoolEntry, name_entry, node_entry, pool_entry};
 use super::{
     Delta, FLAG_DIR, FLAG_HIDDEN, Index, IndexHit, NO_PARENT, is_cloud_file, to_system_time,
 };
-use crate::index_query::{BestBy, NameMatch, Query, exact_text, fuzzy_text};
+use crate::index_query::{BestBy, NameMatch, Query, exact_text, fuzzy_text, plain_text, terms};
+use crate::sort::{
+    SearchColumn, SearchSort, first_by, first_by_name, folder_location, location_places,
+    path_location,
+};
 
 /// Items taken per chunk when querying.
 const CHUNK: usize = 16 * 1024;
@@ -58,8 +62,8 @@ pub struct SearchResult {
     pub hits: Vec<IndexHit>,
     /// All matching ids, ascending; only with `collect_matched`.
     pub matched: Option<Vec<u32>>,
-    /// How many items match, also past `limit`. `None` with a folder condition, which only the
-    /// best candidates are held to.
+    /// How many items match, also past `limit`. `None` when more may than are in `hits` and a
+    /// folder condition, which only the best candidates are held to, keeps that from being told.
     pub count: Option<usize>,
     /// Stopped early through [`Search::cancel`]: `hits` and `matched` are incomplete.
     pub cancelled: bool,
@@ -143,11 +147,14 @@ impl Index {
         let pattern = (!name_part.is_empty()).then(|| name_pattern(name_part, query.names));
         let exact = ExactMatch::of(dir_part, name_part, query.names);
         // With a folder condition, keep more candidates and filter by path afterwards.
-        let keep = if dir_part.is_some() {
-            s.limit * 20
+        let most = if dir_part.is_some() {
+            s.limit.saturating_mul(20)
         } else {
             s.limit
         };
+        // Names and folders order the matches once they are all known.
+        let text_order = query.best.by_text();
+        let keep = text_order.map_or(most, |_| usize::MAX);
         let total = s.within.map_or(self.nodes.len(), <[u32]>::len);
         let threads = s.threads.max(1).min(total.div_ceil(CHUNK).max(1));
         let matching = Matching {
@@ -202,20 +209,63 @@ impl Index {
             m.sort_unstable();
         }
         candidates.sort_unstable_by(|a, b| b.cmp(a));
-        let hits = self.finish(
-            candidates,
-            pattern.as_ref(),
-            dir_part.map(|d| (d, query.names)),
-            exact.as_ref().filter(|e| e.dir.is_some()),
-            s.limit,
-            delta.filter(|d| d.has_moves()),
-        );
+        let moved = delta.filter(|d| d.has_moves());
+        if let Some(sort) = text_order {
+            candidates = self.first_by_text(&candidates, sort, most, moved);
+        }
+        let left_out = count > candidates.len();
+        let exact = exact.as_ref().filter(|e| e.dir.is_some());
+        let (hits, tried_all) =
+            self.finish(s, candidates, pattern.as_ref(), dir_part, exact, moved);
+        let count = if dir_part.is_none() {
+            Some(count)
+        } else {
+            (tried_all && !left_out).then_some(hits.len())
+        };
         SearchResult {
             hits,
             matched,
-            count: dir_part.is_none().then_some(count),
-            cancelled: false,
+            count,
+            cancelled: cancelled(),
         }
+    }
+
+    /// The first `upto` of `ranks` by name or by folder, as `sort` says; those that tie as they
+    /// come.
+    fn first_by_text(
+        &self,
+        ranks: &[Rank],
+        sort: SearchSort,
+        upto: usize,
+        moved: Option<&Delta>,
+    ) -> Vec<Rank> {
+        let nodes = || ranks.iter().map(|rank| &self.nodes[rank.id() as usize]);
+        let order = if sort.column == SearchColumn::Name {
+            let names: Vec<&str> = nodes().map(|node| self.name(node)).collect();
+            first_by_name(&names, upto, sort.ascending)
+        } else {
+            let mut known: HashMap<u32, usize> = HashMap::new();
+            let mut folders = Vec::new();
+            let of: Vec<usize> = nodes()
+                .map(|node| {
+                    let parent = node.parent();
+                    *known.entry(parent).or_insert_with(|| {
+                        folders.push(if parent == NO_PARENT {
+                            String::new()
+                        } else {
+                            let path = self.parent_path_now(parent, moved);
+                            folder_location(&path.to_string_lossy())
+                        });
+                        folders.len() - 1
+                    })
+                })
+                .collect();
+            let places = location_places(&folders);
+            first_by(of.len(), upto, sort.ascending, |a, b| {
+                places[of[a]].cmp(&places[of[b]])
+            })
+        };
+        order.into_iter().map(|at| ranks[at]).collect()
     }
 
     /// The pass over the nodes (`total` ids, or positions in `within`), split over `threads`:
@@ -245,6 +295,8 @@ impl Index {
                     self.scan(s, range, m, work, &mut out);
                 }
                 out.top = work.top.drain().map(|Reverse(x)| x).collect();
+                // The scratch is kept: not grown to a query that wanted every match.
+                work.top.shrink_to(CHUNK);
                 out
             })
         };
@@ -376,13 +428,7 @@ impl Index {
         if let Some(forced) = FORCE_FIRST_PASS.get() {
             return forced;
         }
-        let short = name_part.split_whitespace().all(|term| {
-            term.trim_start_matches(['!', '^', '\''])
-                .trim_end_matches('$')
-                .chars()
-                .count()
-                <= SHORT_TERM
-        });
+        let short = terms(name_part).all(|term| term.text.chars().count() <= SHORT_TERM);
         let Some(needle) = needle.filter(|_| short) else {
             return true;
         };
@@ -496,18 +542,20 @@ impl Index {
     }
 
     /// Builds paths for the selected candidates, applies the folder condition (`dir`: the folder
-    /// part and how it matches), leaves out `exact` matches, computes highlights. `moved`: the
-    /// delta when folders moved since the build, whose paths count.
+    /// part of the query), leaves out `exact` matches, computes highlights. `moved`: the
+    /// delta when folders moved since the build, whose paths count. Also whether every candidate
+    /// was tried.
     fn finish(
         &self,
+        s: &Search,
         candidates: Vec<Rank>,
         pattern: Option<&Pattern>,
-        dir: Option<(&str, NameMatch)>,
+        dir: Option<&str>,
         exact: Option<&ExactMatch>,
-        limit: usize,
         moved: Option<&Delta>,
-    ) -> Vec<IndexHit> {
-        let dir_pattern = dir.map(|(d, names)| dir_pattern(d, names));
+    ) -> (Vec<IndexHit>, bool) {
+        let cancelled = || s.cancel.is_some_and(|c| c.load(Ordering::Relaxed));
+        let dir_pattern = dir.map(|d| dir_pattern(d, s.query.names));
         let mut matcher = Matcher::new(nucleo::Config::DEFAULT.match_paths());
         let mut buf = Vec::new();
         let mut indices = Vec::new();
@@ -517,8 +565,8 @@ impl Index {
         let mut dir_exact: HashMap<u32, bool> = HashMap::new();
         for rank in candidates {
             let (score, id) = (rank.0, rank.id());
-            if hits.len() >= limit {
-                break;
+            if hits.len() >= s.limit || cancelled() {
+                return (hits, false);
             }
             let node = &self.nodes[id as usize];
             if let Some(dp) = &dir_pattern {
@@ -571,8 +619,35 @@ impl Index {
                 attrs: self.attrs[id as usize],
             });
         }
-        hits
+        (hits, true)
     }
+}
+
+/// The first `limit` of `hits` picked by `best`, joined from several lists that each come in that
+/// order (a main index's and its delta's, several drives'); those that tie as they come.
+pub fn best_hits(mut hits: Vec<IndexHit>, best: BestBy, limit: usize) -> Vec<IndexHit> {
+    let Some(sort) = best.by_text() else {
+        // Stable: equal scores keep their order.
+        hits.sort_by_key(|hit| Reverse(hit.score));
+        hits.truncate(limit);
+        return hits;
+    };
+    let order = if sort.column == SearchColumn::Name {
+        let name = |hit: &IndexHit| {
+            let name = hit.path.file_name().unwrap_or(hit.path.as_os_str());
+            name.to_string_lossy().into_owned()
+        };
+        let names: Vec<String> = hits.iter().map(name).collect();
+        first_by_name(&names, limit, sort.ascending)
+    } else {
+        let folder = |hit: &IndexHit| path_location(&hit.path.to_string_lossy());
+        let places = location_places(&hits.iter().map(folder).collect::<Vec<_>>());
+        first_by(hits.len(), limit, sort.ascending, |a, b| {
+            places[a].cmp(&places[b])
+        })
+    };
+    let mut hits: Vec<Option<IndexHit>> = hits.into_iter().map(Some).collect();
+    order.into_iter().filter_map(|at| hits[at].take()).collect()
 }
 
 /// Matching state shared by a query.
@@ -808,9 +883,8 @@ impl Needle {
     pub(super) fn new(name_part: &str) -> Self {
         let mut need = 0;
         let mut non_ascii = false;
-        for atom in name_part.split_whitespace().filter(|a| !a.starts_with('!')) {
-            let atom = atom.trim_start_matches(['^', '\'']).trim_end_matches('$');
-            for c in atom.chars() {
+        for term in terms(name_part).filter(|term| !term.excludes()) {
+            for c in term.text.chars() {
                 if c.is_ascii() {
                     need |= char_bit(c as u8);
                 } else if !c.is_lowercase() && !c.is_uppercase() {
@@ -849,7 +923,8 @@ pub(super) fn dir_pattern(dir_part: &str, names: NameMatch) -> Pattern {
             Normalization::Smart,
         ),
         NameMatch::Any | NameMatch::Similar => {
-            Pattern::parse(dir_part, CaseMatching::Ignore, Normalization::Smart)
+            let text = plain_text(dir_part);
+            Pattern::parse(&text, CaseMatching::Ignore, Normalization::Smart)
         }
     }
 }

@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 mod caja;
 mod thunar;
 
-use super::apps::{self, DesktopEntry};
+use super::apps::{self, DesktopEntry, is_runnable};
 use super::file_manager::file_uri;
 use super::mime::glob_match;
 
@@ -130,7 +130,7 @@ impl Catalog {
         });
         for (path, text) in files_in(kde_dirs, "desktop") {
             // Plasma runs the user's own only when they are marked executable, as a script is.
-            if own(&path) && !is_executable(&path) {
+            if own(&path) && !is_runnable(&path) {
                 continue;
             }
             kde.extend(parse_service_menu(&text, &path, &locales, &installed));
@@ -244,13 +244,8 @@ fn files_in(dirs: impl Iterator<Item = PathBuf>, ext: &str) -> Vec<(PathBuf, Str
         .collect()
 }
 
-fn is_executable(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt as _;
-    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-}
-
 /// The groups of a desktop-entry-style file, in order: each `[name]` and its `key=value` lines.
-fn groups(text: &str) -> Vec<(&str, Vec<(&str, &str)>)> {
+pub(super) fn groups(text: &str) -> Vec<(&str, Vec<(&str, &str)>)> {
     let mut out: Vec<(&str, Vec<(&str, &str)>)> = Vec::new();
     for line in text.lines().map(str::trim) {
         if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
@@ -1146,7 +1141,7 @@ fn read_scripts(dir: &Path, depth: usize) -> Vec<Script> {
                 let children = read_scripts(&path, depth + 1);
                 (!children.is_empty()).then_some(Script::Folder { name, children })
             } else {
-                is_executable(&path).then_some(Script::File { name, path })
+                is_runnable(&path).then_some(Script::File { name, path })
             }
         })
         .collect();

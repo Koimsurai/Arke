@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use arke_core::archive::{self, ExtractProgress, ExtractSummary, archive_kind, folder_name_for};
 use arke_core::archive_path::{ArchivePath, in_archive};
+use arke_core::path::JoinName;
 use gpui::Context;
 use parking_lot::Mutex;
 
@@ -43,6 +44,33 @@ pub(crate) struct ExtractJob {
     /// The folder it makes its new folder or zip in, and that name (lowercase): taken for the jobs
     /// queued after it, before it exists.
     claim: Option<(PathBuf, String)>,
+}
+
+impl ExtractJob {
+    /// How the job ends when its thread panicked: failed, as with any other error. Without an end
+    /// its card and the jobs waiting behind it would stay for ever.
+    fn crashed(&self) -> AppEvent {
+        let error = archive::ArchiveError::Crashed {
+            source: std::io::Error::other(t!("ops.crashed").into_owned()),
+        };
+        if self.compress {
+            AppEvent::CompressDone {
+                job: self.job,
+                result: Err(error),
+                name: self.name.clone(),
+                dest: self.pack.parent().join_name(&self.name),
+                placed: Placed::There,
+            }
+        } else {
+            AppEvent::ExtractDone {
+                job: self.job,
+                result: Err(error),
+                folder: None,
+                placed: Placed::There,
+                undo: ExtractUndo::Nothing,
+            }
+        }
+    }
 }
 
 /// What is compressed, and where to.
@@ -245,15 +273,26 @@ impl Explorer {
         let Some(parent) = self.peer_on_disk().map(Path::to_path_buf) else {
             return;
         };
-        for (path, dir) in targets {
-            if !dir && is_archive(path) && !in_archive(path) {
-                let work = Extraction {
-                    archive: path.clone(),
-                    here: false,
-                    parent: parent.clone(),
-                };
-                self.run_extraction(work, None, None, cx);
-            }
+        let files = targets.iter().filter(|(_, dir)| !dir);
+        self.extract_each_into(files.map(|(path, _)| path), false, &parent, cx);
+    }
+
+    /// Extracts the archives among `files` into `parent`, one after another: each into a new
+    /// folder of its own, or `here`, into `parent` itself.
+    pub(super) fn extract_each_into<'a>(
+        &mut self,
+        files: impl Iterator<Item = &'a PathBuf>,
+        here: bool,
+        parent: &Path,
+        cx: &mut Context<Self>,
+    ) {
+        for path in files.filter(|path| is_archive(path) && !in_archive(path)) {
+            let work = Extraction {
+                archive: path.clone(),
+                here,
+                parent: parent.to_path_buf(),
+            };
+            self.run_extraction(work, None, None, cx);
         }
     }
 
@@ -451,6 +490,7 @@ impl Explorer {
         if !self.archives.jobs.is_empty() {
             ops.queued.store(true, Ordering::Relaxed);
         }
+        let crashed = job.crashed();
         self.archives.jobs.push(job);
         self.notice.text = None;
         let tab = self.archives.line;
@@ -481,12 +521,14 @@ impl Explorer {
                     });
                 }
             };
-            let done = work(On {
-                shell: shell.as_ref(),
-                progress: &progress,
-                ops: &ops,
-            });
-            crate::finish_first::deliver(&tx, done);
+            let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                work(On {
+                    shell: shell.as_ref(),
+                    progress: &progress,
+                    ops: &ops,
+                })
+            }));
+            crate::finish_first::deliver(&tx, done.unwrap_or(crashed));
         });
         cx.notify();
     }
@@ -560,7 +602,7 @@ impl Explorer {
                 self.error = Some(t!("compress.failed", name = name, error = e).into_owned());
             }
             Ok(s) if s.cancelled => {
-                self.notice.text = Some(t!("compress.cancelled").into_owned());
+                self.notice.explain(t!("compress.cancelled").into_owned());
             }
             Ok(s) => {
                 let mut msg = tn!(
@@ -573,8 +615,8 @@ impl Explorer {
                 // toast, and in an archive, where the zip doesn't show, it is said that it is done.
                 if s.skipped > 0 {
                     msg.push_str(&t!("compress.skipped", count = s.skipped));
-                }
-                if s.skipped > 0 || self.current_path().is_some_and(in_archive) {
+                    self.notice.explain(msg);
+                } else if self.current_path().is_some_and(in_archive) {
                     self.notice.text = Some(msg);
                 }
                 // Ctrl+Z moves the new archive to the recycle bin.
@@ -697,10 +739,19 @@ impl Explorer {
                         usize::try_from(s.skipped_unsafe).unwrap_or(usize::MAX)
                     ));
                 }
+                if s.skipped_nameless > 0 {
+                    msg.push_str(&tn!(
+                        "extract.skipped_nameless",
+                        usize::try_from(s.skipped_nameless).unwrap_or(usize::MAX)
+                    ));
+                }
                 // A clean, complete run is in the operation center only (#266). In the archive,
                 // where the new folder doesn't show, it is said.
                 let inside = self.current_path().is_some_and(in_archive);
-                if s.cancelled || s.skipped_existing > 0 || s.skipped_unsafe > 0 || inside {
+                let skipped = s.skipped_existing + s.skipped_unsafe + s.skipped_nameless;
+                if s.cancelled || skipped > 0 {
+                    self.notice.explain(msg);
+                } else if inside {
                     self.notice.text = Some(msg);
                 }
                 if let Some(folder) = folder.filter(|_| !inside) {

@@ -8,17 +8,21 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use arke_core::path::JoinName as _;
 use arke_core::{Entry, NavKind, SearchHit, Selection};
 use gpui::{App, Context, KeyDownEvent, MouseDownEvent, Pixels, ScrollStrategy, Window};
 
+use super::checks::CheckList as _;
 use super::enter::{EnterIn, as_folder, folder_shortcut_target, is_shortcut_file, opens_here};
 use super::packed::say_copies_stay_copies;
+use super::search_more::Then;
 use super::{
     AppEvent, Escape, Explorer, ExplorerEvent, GoUp, HoverPick, InvertSelection, Landing, Lines,
     MarqueeList as _, OpenInNewTab, OpenInSplit, OpenLocation, OpenSelected, PointList, SelectAll,
     ShowProperties, SpacePreview, Step, ToggleCursor, TypedList as _, ViewColumns, ViewDetails,
     ViewMode, preview, spawn_thread, stays_picked, typed_text,
 };
+use crate::folder_views::ListLook;
 use crate::press_guard::is_double_click;
 use crate::theme;
 
@@ -84,77 +88,40 @@ impl Explorer {
         self.model.as_ref().map_or(0, |m| m.entries.len())
     }
 
-    /// Length of the displayed list (filter or search results).
-    pub(super) fn list_len(&self) -> usize {
-        if self.search.mode {
-            self.search.results.as_ref().map_or(0, |r| r.hits.len())
-        } else {
-            self.view().map_or(0, |v| v.len())
-        }
+    /// Item `ix`, or the last one, for a key to go to. `None` when there is none, and while
+    /// renaming, when the keys belong to the input.
+    fn key_target(&self, ix: usize) -> Option<usize> {
+        let last = self.list_len().checked_sub(1)?;
+        self.renaming.is_none().then_some(ix.min(last))
     }
 
-    pub(super) const fn current_cursor(&self) -> Option<usize> {
-        if self.search.mode {
-            self.search.cursor
-        } else {
-            self.cursor
-        }
-    }
-
+    /// Selects only item `ix`.
     pub(crate) fn select_index(&mut self, ix: usize, cx: &mut Context<Self>) {
-        // While renaming, arrow keys belong to the input.
-        if self.renaming.is_some() {
+        let Some(ix) = self.key_target(ix) else {
             return;
-        }
-        let len = self.list_len();
-        if len == 0 {
-            return;
-        }
-        let ix = ix.min(len - 1);
-        if self.search.mode {
-            self.search_select_only(ix);
-            let row = self.search_row_of(ix);
-            self.search
-                .scroll
-                .scroll_to_item(row, ScrollStrategy::Nearest);
-        } else if let Some(view) = self.view() {
+        };
+        if !self.search.mode {
             // Arrow keys never land in a collapsed section; type to select and the like open it.
             self.reveal_item(ix);
-            self.similar.unfocus();
-            self.selection.select_only(&view, ix);
-            self.cursor = Some(ix);
-            self.scroll_to_cursor = None;
-            self.follow_current();
-            self.scroll_to_index(ix, ScrollStrategy::Nearest);
         }
+        self.pick_only(ix);
+        self.show_item(ix);
         cx.notify();
     }
 
     /// Shift+arrow: select from the anchor to `ix`.
     pub(super) fn extend_index(&mut self, ix: usize, cx: &mut Context<Self>) {
-        if self.renaming.is_some() {
+        let Some(ix) = self.key_target(ix) else {
             return;
-        }
-        if self.search.mode {
-            self.search_extend(ix, cx);
-            return;
-        }
-        let Some(view) = self.view() else { return };
-        if view.is_empty() {
-            return;
-        }
-        let ix = ix.min(view.len() - 1);
-        self.similar.unfocus();
-        self.selection.extend_to(&view, ix, false);
-        self.drop_hidden_selection();
-        self.cursor = Some(ix);
-        self.follow_current();
-        self.scroll_to_index(ix, ScrollStrategy::Nearest);
+        };
+        self.pick(ix, |selection, rows| selection.extend_to(rows, ix, false));
+        self.leave_out_collapsed();
+        self.show_item(ix);
         cx.notify();
     }
 
     pub(super) fn grid_active(&self) -> bool {
-        self.view_mode == ViewMode::Icons && !self.search.mode
+        self.shown_view() == ViewMode::Icons
     }
 
     /// Scrolls to item `ix` (converted to a row in grid view).
@@ -169,7 +136,7 @@ impl Explorer {
             self.flow_reveal(ix, strategy);
             return;
         }
-        self.scroll.scroll_to_item(self.row_at(ix), strategy);
+        self.list_scroll().scroll_to_item(self.row_at(ix), strategy);
     }
 
     /// The row of the list, as laid out, that item `ix` is in.
@@ -184,33 +151,28 @@ impl Explorer {
         }
     }
 
-    /// The user picked a view mode: show it and remember it for this folder.
+    /// The user picked a view mode: show it and remember it for this folder, or for searches.
+    /// Search results have no levels to show in columns.
     pub(crate) fn pick_view_mode(&mut self, mode: ViewMode, cx: &mut Context<Self>) {
-        if self.view_mode == mode {
+        let no_levels = self.search.mode && mode == ViewMode::Columns;
+        if self.shown_view() == mode || no_levels {
             return;
         }
         self.view_cue.fire();
-        self.set_view_mode(mode, cx);
-        self.remember_folder_view(cx);
+        let icons = self.shown_icon_size();
+        self.pick_look(ListLook { view: mode, icons }, cx);
     }
 
-    /// Shows `mode` without recording it anywhere (defaults, remembered views).
+    /// Shows the folder in `mode` without recording it anywhere (defaults, remembered views).
+    /// Search results in its place stay as they are drawn.
     pub(super) fn set_view_mode(&mut self, mode: ViewMode, cx: &mut Context<Self>) {
-        if self.view_mode == mode {
+        let was = self.view_mode;
+        if was == mode {
             return;
         }
-        // The List view scrolls sideways and the others down (Details only sideways when its
-        // columns are wider than the pane): either starts from the list's corner in the other.
-        if (mode == ViewMode::List) != (self.view_mode == ViewMode::List) {
-            let handle = self.scroll.0.borrow().base_handle.clone();
-            handle.set_offset(gpui::Point::default());
-        }
         self.view_mode = mode;
-        self.photos_view_changed(mode);
-        self.rename_view_changed(cx);
         // Grouped by a date, folders go into the date sections only outside column view.
         self.ensure_sorted(cx);
-        self.icons.recenter |= mode == ViewMode::Icons;
         if mode != ViewMode::Details {
             self.tree_clear();
         }
@@ -218,20 +180,35 @@ impl Explorer {
             // Stops the columns' watches, also in a tab not drawn right now.
             self.column_view.close();
         }
-        if let Some(ix) = self.cursor {
-            self.scroll_to_index(ix, ScrollStrategy::Center);
+        if self.search.mode {
+            // Where the folder was scrolled to was in the other view.
+            let handle = self.scroll.0.borrow().base_handle.clone();
+            handle.set_offset(gpui::Point::default());
+            cx.notify();
         } else {
-            self.scroll_to_top();
+            self.list_view_changed(was, cx);
         }
-        cx.notify();
     }
 
-    /// Scrolls the folder's list back to its start (in the List view, sideways).
+    /// Another folder's list takes the list's place: it is at its start before anything scrolls it.
+    /// Columns wider than the pane stay scrolled sideways as they were.
+    pub(super) fn start_of_list(&self) {
+        let handle = self.scroll.0.borrow().base_handle.clone();
+        let mut offset = handle.offset();
+        if self.flow_active() {
+            offset.x = Pixels::ZERO;
+        } else {
+            offset.y = Pixels::ZERO;
+        }
+        handle.set_offset(offset);
+    }
+
+    /// Scrolls the list back to its start (in the List view, sideways).
     pub(super) fn scroll_to_top(&self) {
         if self.flow_active() {
             self.flow_reveal(0, ScrollStrategy::Top);
         } else {
-            self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+            self.list_scroll().scroll_to_item(0, ScrollStrategy::Top);
         }
     }
 
@@ -324,6 +301,19 @@ impl Explorer {
         super::row_height(self.display.density, self.pane.split)
     }
 
+    /// Where a row has its icon or thumbnail.
+    pub(super) fn icon_slot(&self) -> gpui::Size<Pixels> {
+        super::icon_slot(self.row_height(), self.display.row_thumbnails)
+    }
+
+    /// The thumbnails the rows show, if they do.
+    pub(super) fn row_thumbs(&self) -> Option<crate::media::Thumbs> {
+        let slot = self.icon_slot();
+        self.display
+            .row_thumbnails
+            .then(|| super::slot_thumbs(slot, self.measured.ui_scale))
+    }
+
     pub(super) fn page_rows(&self, window: &Window) -> usize {
         let height: Pixels = window.viewport_size().height - Self::list_chrome();
         ((height / self.row_height()).floor() as usize).max(1)
@@ -402,10 +392,20 @@ impl Explorer {
             Step::Last => Some(preview::PageTurn::Last),
             Step::Prev | Step::Next | Step::Left | Step::Right => None,
         };
-        if turn.is_some_and(|turn| self.turn_pdf_page(turn, cx)) || self.search_move(step, w, cx) {
+        if turn.is_some_and(|turn| self.turn_pdf_page(turn, cx)) {
             return;
         }
-        self.select_index(self.target(self.vertical_step(step), w), cx);
+        if !self.search_move(step, w, cx) {
+            self.select_index(self.target(self.vertical_step(step), w), cx);
+        }
+        self.last_of_all(step, Landing::Select, cx);
+    }
+
+    /// End went to the last item listed. It goes on to the last there is, once that is listed.
+    fn last_of_all(&mut self, step: Step, landing: Landing, cx: &mut Context<Self>) {
+        if step == Step::Last {
+            self.once_all_listed(Then::Last(landing), cx);
+        }
     }
 
     /// Up or Down (`step`): in Quick Look over icons or the photo wall, the previous or next item
@@ -432,6 +432,7 @@ impl Explorer {
             return;
         }
         self.extend_index(self.target(step, w), cx);
+        self.last_of_all(step, Landing::Extend, cx);
     }
 
     /// Items sit side by side, so Left and Right move between them: the icons grid, the photo
@@ -450,39 +451,23 @@ impl Explorer {
         if matches!(step, Step::Left | Step::Right) && !self.side_by_side() {
             return;
         }
-        if self.search_cursor_move(step, w, cx) {
-            return;
+        if !self.search_cursor_move(step, w, cx) {
+            self.move_cursor_to(self.target(step, w), cx);
         }
-        self.move_cursor_to(self.target(step, w), cx);
+        self.last_of_all(step, Landing::Cursor, cx);
     }
 
     /// Puts the cursor on item `ix` without touching the selection.
     pub(super) fn move_cursor_to(&mut self, ix: usize, cx: &mut Context<Self>) {
-        // While renaming, arrow keys belong to the input.
-        if self.renaming.is_some() {
+        let Some(ix) = self.key_target(ix) else {
             return;
-        }
-        let len = self.list_len();
-        if len == 0 {
-            return;
-        }
-        let ix = ix.min(len - 1);
-        if self.search.mode {
-            self.search_move_cursor(ix);
-            let row = self.search_row_of(ix);
-            self.search
-                .scroll
-                .scroll_to_item(row, ScrollStrategy::Nearest);
-        } else if let Some(view) = self.view() {
+        };
+        if !self.search.mode {
             self.reveal_item(ix);
-            self.similar.unfocus();
             self.drop_level_pick();
-            self.selection.move_cursor(&view, ix);
-            self.cursor = Some(ix);
-            self.scroll_to_cursor = None;
-            self.follow_current();
-            self.scroll_to_index(ix, ScrollStrategy::Nearest);
         }
+        self.pick(ix, |selection, rows| selection.move_cursor(rows, ix));
+        self.show_item(ix);
         cx.notify();
     }
 
@@ -500,16 +485,14 @@ impl Explorer {
             self.preview
                 .update(cx, |preview, cx| preview.drop_pane_selection(cx));
         }
-        if self.search.mode {
-            self.search_select_all();
-            cx.notify();
-            return;
-        }
-        if let Some(view) = self.view() {
-            self.selection.select_all(&view);
-            self.drop_hidden_selection();
-            cx.notify();
-        }
+        self.pick_everything(cx);
+        cx.notify();
+    }
+
+    /// Selects every item; those of a search's results that aren't listed yet once they are.
+    pub(super) fn pick_everything(&mut self, cx: &mut Context<Self>) {
+        self.pick_all(Selection::select_all);
+        self.once_all_listed(Then::SelectAll, cx);
     }
 
     /// "Invert selection" (#879): every item that isn't selected, and none of the ones that are.
@@ -519,19 +502,10 @@ impl Explorer {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.search.mode {
-            if let Some(keys) = self.search_keys() {
-                self.search_pick.picked = true;
-                self.search_pick.selection.invert(&keys);
-                cx.notify();
-            }
-            return;
+        if !self.once_all_listed(Then::Invert, cx) {
+            self.pick_all(Selection::invert);
         }
-        if let Some(view) = self.view() {
-            self.selection.invert(&view);
-            self.drop_hidden_selection();
-            cx.notify();
-        }
+        cx.notify();
     }
 
     pub(super) fn toggle_cursor(
@@ -543,11 +517,8 @@ impl Explorer {
         if self.stick_selected(cx) {
             return;
         }
-        if self.search.mode {
-            self.search_toggle_cursor();
-            cx.notify();
-        } else if let (Some(ix), Some(view)) = (self.cursor, self.view()) {
-            self.selection.toggle(&view, ix);
+        if let Some(ix) = self.current_cursor() {
+            self.pick(ix, |selection, rows| selection.toggle(rows, ix));
             cx.notify();
         }
     }
@@ -599,10 +570,12 @@ impl Explorer {
             return;
         }
         if self.query.is_empty() && self.shows_shelf() {
-            self.search_check_all(false);
+            self.check_all(false, cx);
         } else if !self.query.is_empty() || self.search.mode {
             self.reset_filter(cx);
             self.resolve_cursor();
+        } else if self.picking.is_some() {
+            cx.emit(ExplorerEvent::PickCancel);
         } else {
             self.selection.clear();
             self.drop_level_pick();
@@ -631,7 +604,9 @@ impl Explorer {
                 .map(|(path, _)| path)
                 .collect();
             if files.len() > 1 {
-                self.open_files(files, cx);
+                if !self.accept_pick(cx) {
+                    self.open_files(files, cx);
+                }
                 return;
             }
         }
@@ -749,12 +724,12 @@ impl Explorer {
         if self.search.mode {
             let results = self.search.results.as_ref()?;
             let hit = results.hits.get(ix)?;
-            Some((results.root.join(&*hit.rel), hit.entry.is_dir_like()))
+            Some((results.root.join_name(&*hit.rel), hit.entry.is_dir_like()))
         } else {
             let model = self.model.as_ref()?;
             let view = self.view()?;
             let entry = view.get(ix)?;
-            Some((model.path.join(&*entry.name), entry.is_dir_like()))
+            Some((model.path.join_name(&*entry.name), entry.is_dir_like()))
         }
     }
 
@@ -769,6 +744,8 @@ impl Explorer {
         }
         if is_dir {
             self.navigate(path, NavKind::New, cx);
+        } else if self.picking.is_some() {
+            self.pick_index(ix, &path, cx);
         } else if cfg!(target_family = "wasm")
             && !arke_core::archive_path::in_archive(&path)
             && path
@@ -802,6 +779,10 @@ impl Explorer {
     }
 
     fn open_file_sorted(&self, path: PathBuf, sort: Option<arke_core::SortSpec>, cx: &mut App) {
+        // Nothing starts a program from a picker.
+        if self.picking.is_some() {
+            return;
+        }
         if arke_core::archive_path::in_archive(&path) {
             self.open_packed(vec![path], cx);
             return;
@@ -811,6 +792,7 @@ impl Explorer {
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
         let archive = as_folder(&path);
+        let owner = self.owner;
         spawn_thread("shell-open", move || {
             if let Some(folder) = archive
                 && opens_here(&*shell, &path)
@@ -836,11 +818,23 @@ impl Explorer {
                 let _ = tx.send(AppEvent::OpenFailed { path, error });
                 return;
             }
-            match shell.open(&path, sort) {
+            match shell.open(&path, sort, owner) {
                 Ok(()) => say_copies_stay_copies(&path, &tx),
                 Err(error) => {
                     let _ = tx.send(AppEvent::OpenFailed { path, error });
                 }
+            }
+        });
+    }
+
+    /// Runs the program at `path`, which the user was asked about.
+    pub(super) fn run_program(&self, path: PathBuf) {
+        let shell = Arc::clone(&self.services.shell);
+        let tx = self.events_tx.clone();
+        let owner = self.owner;
+        spawn_thread("shell-open", move || {
+            if let Err(error) = shell.run_with_files(&path, &[], owner) {
+                let _ = tx.send(AppEvent::OpenFailed { path, error });
             }
         });
     }
@@ -867,6 +861,9 @@ impl Explorer {
     /// window. Shortcuts open one by one (one to a folder opens it in Arke). A single file
     /// takes [`Self::open_file`]'s way.
     pub(crate) fn open_files(&self, mut paths: Vec<PathBuf>, cx: &mut App) {
+        if self.picking.is_some() {
+            return;
+        }
         if paths.len() < 2 {
             if let Some(path) = paths.pop() {
                 self.open_file(path, cx);
@@ -894,7 +891,7 @@ impl Explorer {
         }
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
-        let sort = self.sort;
+        let (sort, owner) = (self.sort, self.owner);
         spawn_thread("shell-open", move || {
             // Archives Arke goes into, each in a tab.
             let (folders, files): (Vec<PathBuf>, Vec<PathBuf>) = files
@@ -915,7 +912,7 @@ impl Explorer {
             if files.is_empty() {
                 return;
             }
-            let failed = shell.open_many(&files, Some(sort));
+            let failed = shell.open_many(&files, Some(sort), owner);
             for path in &files {
                 if failed.iter().all(|(not, _)| not != path) {
                     say_copies_stay_copies(path, &tx);
@@ -963,33 +960,26 @@ impl Explorer {
             && !event.first_mouse
             && !(m.control || m.shift || m.alt || m.platform)
             && self.renaming.is_none()
+            && self.picking.is_none()
             && !crate::prefs::single_click()
             && let Some(name) = self.hover_key(ix)
             && self.is_only_selected(&name)
         {
             self.press.rename = Some(name);
         }
-        if self.search.mode {
-            self.search_press(ix, m, event.click_count);
-        } else if let Some(view) = self.view() {
-            self.similar.unfocus();
-            self.press.on_release =
-                press_selection(&mut self.selection, &view, ix, m, event.click_count)
-                    .map(|what| (ix, what));
-            if m.shift {
-                self.drop_hidden_selection();
-            }
-            self.cursor = Some(ix);
-            self.scroll_to_cursor = None;
+        self.press.on_release = self
+            .pick(ix, |selection, rows| {
+                press_selection(selection, rows, ix, m, event.click_count)
+            })
+            .flatten()
+            .map(|what| (ix, what));
+        if m.shift {
+            self.leave_out_collapsed();
         }
         // Double-click opens. In single-click mode, opening happens on release (`on_row_click`), so
         // don't open again here: the second click would land on whatever is under the cursor in
         // the new folder. Only the even clicks of a quick run are double-clicks.
-        if is_double_click(event.click_count)
-            && !m.control
-            && !m.shift
-            && !crate::prefs::single_click()
-        {
+        if is_double_click(event.click_count) && !m.control && !m.shift && !self.opens_on_click() {
             if m.alt {
                 // Alt+double-click: Properties of the selection it is in, as in File Explorer
                 // (#337). Not again if its first click already opened them (#493).
@@ -1047,15 +1037,8 @@ impl Explorer {
     /// Whether the item `name` (as [`Self::hover_key`] has it), and nothing else, is selected: by
     /// the user, not because the results' first hit counts as selected.
     fn is_only_selected(&self, name: &str) -> bool {
-        let selection = if self.search.mode {
-            if !self.search_pick.picked {
-                return false;
-            }
-            &self.search_pick.selection
-        } else {
-            &self.selection
-        };
-        selection.len() == 1 && selection.contains(name)
+        self.chosen()
+            .is_some_and(|chosen| chosen.len() == 1 && chosen.contains(name))
     }
 
     /// Records a press on an item's name; the item's own press handler runs next.
@@ -1074,12 +1057,7 @@ impl Explorer {
     ) -> bool {
         let m = event.modifiers();
         let previous = self.press.last_open.take();
-        if crate::prefs::single_click()
-            && m.alt
-            && !m.control
-            && !m.shift
-            && self.renaming.is_none()
-        {
+        if self.opens_on_click() && m.alt && !m.control && !m.shift && self.renaming.is_none() {
             // Alt+click: Properties of the selection the press made, not opening it, as in File
             // Explorer. Its double-click is two clicks, and the first one already opened the
             // window (#493).
@@ -1090,8 +1068,7 @@ impl Explorer {
             }
             return true;
         }
-        if !crate::prefs::single_click() || m.control || m.shift || m.alt || self.renaming.is_some()
-        {
+        if !self.opens_on_click() || m.control || m.shift || m.alt || self.renaming.is_some() {
             return false;
         }
         self.press.on_release = None;
@@ -1123,21 +1100,34 @@ impl Explorer {
         let Some((_, what)) = self.press.on_release.filter(|(on, _)| *on == ix) else {
             return false;
         };
-        let changed = if self.search.mode {
-            self.search_release(ix, what, clicks)
-        } else {
-            self.view()
-                .is_none_or(|view| release_selection(&mut self.selection, &view, ix, what, clicks))
-        };
+        let changed = self
+            .list_rows()
+            .is_none_or(|rows| release_selection(self.chosen_mut(), &rows, ix, what, clicks));
         if changed {
             self.press.on_release = None;
         }
         changed
     }
 
-    /// Middle click on a folder: a new tab in the background, in front with Ctrl (#591).
-    pub(super) fn on_row_middle_down(&mut self, ix: usize, activate: bool, cx: &mut Context<Self>) {
-        self.open_row_in_tab(ix, activate, cx);
+    /// Middle click on item `ix`, as on any folder (`instance::middle_clicked`).
+    pub(super) fn on_row_middle_down(
+        &mut self,
+        ix: usize,
+        modifiers: gpui::Modifiers,
+        cx: &mut Context<Self>,
+    ) {
+        match self.path_at(ix) {
+            // What it leads to is only known once it is read.
+            Some((path, false)) if crate::instance::middle_wants_window(modifiers) => {
+                self.open_archives_in(&[path], EnterIn::Window);
+            }
+            Some((path, _)) => {
+                if let Some(activate) = crate::instance::middle_clicked(&path, modifiers) {
+                    self.open_row_in_tab(ix, activate, cx);
+                }
+            }
+            None => {}
+        }
     }
 
     /// Opens item `ix` in a new tab when it is a folder, an archive Arke goes into or a shortcut
@@ -1211,22 +1201,14 @@ impl PointList for Explorer {
         if self.hover_key(ix).is_none_or(|now| &*now != key) {
             return;
         }
-        if self.search.mode {
-            // Search results: the same pick, on the hits' own selection.
-            let at_cursor = self.search.cursor == Some(ix);
-            if self.search_pick.picked && stays_picked(&self.search_pick.selection, key, at_cursor)
-            {
-                return;
-            }
-            self.search_select_only(ix);
-        } else {
-            let Some(view) = self.view() else { return };
-            if stays_picked(&self.selection, key, self.cursor == Some(ix)) {
-                return;
-            }
-            self.selection.select_only(&view, ix);
-            self.cursor = Some(ix);
+        let at_cursor = self.current_cursor() == Some(ix);
+        if self
+            .chosen()
+            .is_some_and(|chosen| stays_picked(chosen, key, at_cursor))
+        {
+            return;
         }
+        self.pick_only(ix);
         self.press.on_release = None;
         cx.notify();
     }

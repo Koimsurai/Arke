@@ -18,7 +18,8 @@ use super::archive::is_archive;
 use super::side::RunBy;
 use super::{MenuCommand, open_with_list};
 use crate::explorer::ops::{
-    CutFiles, DeleteFiles, DeletePermanently, NewFolder, PasteFiles, PasteShortcut, RenameFile,
+    BatchRenameFiles, CutFiles, DeleteFiles, DeletePermanently, NewFolder, PasteFiles,
+    PasteShortcut, RenameFile,
 };
 use crate::explorer::preview::PreviewPane;
 use crate::explorer::{
@@ -162,6 +163,14 @@ impl Explorer {
                 }
             }
             C::ExtractAll => self.extract_all(cx),
+            C::ExtractToFolder | C::ExtractHere if pending_drop.is_some() => {
+                if let Some(drop) = pending_drop
+                    && let Some(dest) = &drop.dest
+                {
+                    let here = command == C::ExtractHere;
+                    self.extract_each_into(drop.sources.iter(), here, dest, cx);
+                }
+            }
             C::ExtractToFolder | C::ExtractHere => {
                 // Several selected: each in turn, in the order of the selection (#407).
                 for (path, dir) in &targets {
@@ -181,11 +190,13 @@ impl Explorer {
             C::SelectAllText => {
                 self.preview.update(cx, PreviewPane::select_all_text);
             }
-            // From a folder's menu: into that folder; from the background's: into this one.
-            C::Paste | C::PasteInto => match targets.first() {
-                Some((folder, true)) => self.paste_into(folder.clone(), cx),
-                _ => self.paste_files(&PasteFiles, window, cx),
-            },
+            // Into the folder shown, also from the selection's menu with the button folded into it.
+            C::Paste => self.paste_files(&PasteFiles, window, cx),
+            C::PasteInto => {
+                if let Some((folder, true)) = targets.first() {
+                    self.paste_into(folder.clone(), cx);
+                }
+            }
             C::PasteShortcut => self.paste_shortcut(&PasteShortcut, window, cx),
             C::Rename => self.rename_file(&RenameFile, window, cx),
             C::Delete => self.delete_files(&DeleteFiles, window, cx),
@@ -218,6 +229,18 @@ impl Explorer {
             C::ViewColumns => self.view_columns(&crate::explorer::ViewColumns, window, cx),
             C::ViewPhotos => self.view_photos(&crate::explorer::ViewPhotos, window, cx),
             C::SortBy(column) => self.pick_sort_column(column, cx),
+            C::SortResults(column) => {
+                let sort = column.map(|column| match self.search.sort {
+                    Some(sort) if sort.column == column => sort.flipped(),
+                    _ => arke_core::SearchSort::new(column),
+                });
+                self.sort_results(sort, cx);
+            }
+            C::SortDirection(ascending) if self.search.mode => {
+                let sort = self.search.sort;
+                let sort = sort.map(|sort| arke_core::SearchSort { ascending, ..sort });
+                self.sort_results(sort, cx);
+            }
             C::SortDirection(ascending) => self.pick_sort_direction(ascending, cx),
             C::FolderOrder(order) => self.pick_folder_order(order, cx),
             C::GroupOff => self.pick_group_off(cx),
@@ -255,6 +278,9 @@ impl Explorer {
             C::OpenTerminal => self.open_terminal(&targets),
             C::Compress => self.start_compress(&targets, cx),
             C::MoveToNewFolder => self.move_into_new_folder(cx),
+            C::BatchRename => self.batch_rename(&BatchRenameFiles, window, cx),
+            C::CopyTo(to) => self.put_in(to, false, targets, &menu.put_in, window, cx),
+            C::MoveTo(to) => self.put_in(to, true, targets, &menu.put_in, window, cx),
             C::CopyToPeer | C::MoveToPeer => self.transfer_to_peer(command == C::MoveToPeer, cx),
             C::OpenInNewWindow => {
                 // Several folders: as many windows as "Open in new tab" opens tabs.
@@ -295,7 +321,7 @@ impl Explorer {
                 if let (Some((path, false)), Some(app)) =
                     (targets.first().cloned(), menu.type_apps.get(ix))
                 {
-                    self.open_with_type_app(path, app.id.clone(), Self::owner_from(window));
+                    self.open_with_type_app(path, app.id.clone());
                 }
             }
             C::Properties => {
@@ -308,6 +334,7 @@ impl Explorer {
                 }
                 self.open_properties(targets, cx);
             }
+            C::Checksums => self.open_checksums(targets, cx),
             // Windows' "Choose another app" dialog, with "Always", as Explorer opens it.
             C::ChooseApp => {
                 if let Some((path, false)) = targets.first().cloned() {
@@ -651,6 +678,9 @@ impl Explorer {
 
     /// Windows' own "Open with" dialog for `path`, owned by this window.
     pub(crate) fn choose_app(&self, path: PathBuf, window: &Window, cx: &mut gpui::App) {
+        if self.picking().is_some() {
+            return;
+        }
         let owner = Self::owner_from(window);
         if in_archive(&path) {
             self.choose_app_for_packed(path, owner, cx);
@@ -699,14 +729,31 @@ impl Explorer {
     /// and read their pictures, which means downloading them. Of items in an archive it shows what
     /// the archive says (`properties/archived.rs`).
     pub(crate) fn open_properties(&self, targets: Vec<(PathBuf, bool)>, cx: &mut Context<Self>) {
+        self.open_properties_at(targets, false, cx);
+    }
+
+    /// "Checksums": the Properties window of `targets`, at their checksums.
+    fn open_checksums(&self, targets: Vec<(PathBuf, bool)>, cx: &mut Context<Self>) {
+        self.open_properties_at(targets, true, cx);
+    }
+
+    fn open_properties_at(
+        &self,
+        targets: Vec<(PathBuf, bool)>,
+        checksums: bool,
+        cx: &mut Context<Self>,
+    ) {
         let outside = |path: &PathBuf| off_disk(path) && !in_archive(path);
-        if targets.iter().any(|(path, _)| outside(path)) {
+        if self.picking().is_some() || targets.iter().any(|(path, _)| outside(path)) {
             return;
         }
         let services = self.services.clone();
         // Opened once the menu or key press that asked for it is done with this window.
         cx.defer(move |cx| {
-            crate::properties::open(services, targets, cx);
+            let opened = crate::properties::open(services, targets, cx);
+            if let Some(window) = opened.filter(|_| checksums) {
+                let _ = window.update(cx, |properties, _, cx| properties.start_at_hashes(cx));
+            }
         });
     }
 }

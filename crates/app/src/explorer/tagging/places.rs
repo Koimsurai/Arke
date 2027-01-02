@@ -26,8 +26,8 @@ type Lit = Rc<Vec<(usize, TagColor)>>;
 
 #[derive(Default)]
 pub(super) struct LitPlaces {
-    /// The list, state of the tags and tags lit it is worked out for, or being.
-    of: Option<(ListOf, u64, Vec<TagId>)>,
+    /// The list, state of the tags and tag lit it is worked out for, or being.
+    of: Option<(ListOf, u64, TagId)>,
     lit: Lit,
     task: Option<Task<()>>,
     laid: RefCell<Option<LaidOut>>,
@@ -72,13 +72,11 @@ impl Layout {
 impl Explorer {
     /// Before each render: works out which items are lit, when that changed.
     pub(super) fn sync_lit_places(&mut self, cx: &mut Context<Self>) {
-        let lit = &self.tagging.glow.now;
-        let wanted = if lit.is_empty() || self.search.mode || self.flow_active() {
-            None
-        } else {
-            self.view().zip(TagStore::try_global(cx))
-        };
-        let Some((entries, store)) = wanted else {
+        let lit = self.tagging.glow.now;
+        let wanted = lit
+            .filter(|_| !self.search.mode && !self.flow_active())
+            .and_then(|lit| Some((lit, self.view()?, TagStore::try_global(cx)?)));
+        let Some((lit, entries, store)) = wanted else {
             if self.tagging.places.of.is_some() {
                 self.tagging.places = LitPlaces::default();
             }
@@ -87,16 +85,18 @@ impl Explorer {
         let items = store.read(cx).items();
         let revision = items.revision();
         let places = &self.tagging.places;
-        if places.of.as_ref().is_some_and(|(of, at, tags)| {
-            of.is(&entries) && *at == revision && *tags == self.tagging.glow.now
-        }) {
+        if places
+            .of
+            .as_ref()
+            .is_some_and(|(of, at, tag)| of.is(&entries) && *at == revision && *tag == lit)
+        {
             return;
         }
         let Some(folder) = self.current_path().map(arke_core::path::key) else {
             return;
         };
-        let tagged = items.lit_below(&folder, lit);
-        self.tagging.places.of = Some((ListOf::new(&entries), revision, lit.clone()));
+        let tagged = items.lit_below(&folder, &[lit]);
+        self.tagging.places.of = Some((ListOf::new(&entries), revision, lit));
         if tagged.is_empty() {
             self.tagging.places.lit = Lit::default();
             self.tagging.places.task = None;
@@ -134,7 +134,7 @@ impl Explorer {
     /// The marks beside the scrollbar, by how far down the list they are.
     pub(in crate::explorer) fn lit_marks(&self) -> Option<Rc<Vec<(f32, TagColor)>>> {
         let places = &self.tagging.places;
-        if places.lit.is_empty() || self.tagging.glow.now.is_empty() {
+        if places.lit.is_empty() || self.tagging.glow.now.is_none() {
             return None;
         }
         let of = Layout {

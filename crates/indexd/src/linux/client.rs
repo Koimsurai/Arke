@@ -80,6 +80,12 @@ impl ServiceJournal {
         self
     }
 
+    /// For Windows' sake: root can list everything, and has an index of its own.
+    #[must_use]
+    pub const fn as_administrator(self, _on: bool) -> Self {
+        self
+    }
+
     /// The service listening on `socket` (tests).
     pub fn at(socket: impl Into<PathBuf>) -> Self {
         Self {

@@ -19,8 +19,10 @@ use super::{
 };
 use crate::entry::EntryKind;
 use crate::fs::WatchEvent;
-use crate::index::{PrunedFolders, Recorded, RootFailure, Seen, descends_into, is_indexable};
-use crate::journal::Cursor;
+use crate::index::{
+    BuildRules, PrunedFolders, Recorded, RootFailure, Seen, descends_into, is_indexable,
+};
+use crate::journal::{Cursor, Sight};
 
 /// What a stat saw at a path, `None` for nothing there: a change to record.
 type Change = (PathBuf, Option<Seen>);
@@ -488,7 +490,9 @@ impl Shared {
             }
             self.record_changes(&changes, &mut told);
             drop(changes);
-            self.forget_what_is_gone(&dirs, &listed, &mut told);
+            let found = self.forget_what_is_gone(&dirs, &listed, &mut told);
+            self.record_found(&found, &mut told);
+            self.save_withheld();
             // All of it is in the delta now, so a search asked again finds it.
             self.opts.searches.tell(&told);
             drop(told);
@@ -552,6 +556,20 @@ impl Shared {
         kept
     }
 
+    /// Whether `rules` leave out what is in the folder at `path` by its own name (not by those
+    /// above it).
+    fn left_out_by_name(&self, rules: &BuildRules, path: &Path) -> bool {
+        let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+            return false;
+        };
+        let name = name.to_string_lossy().to_lowercase();
+        rules.skips_folder(
+            &name,
+            || path.to_path_buf(),
+            |marks| self.has_project_file(dir, &name, marks),
+        )
+    }
+
     /// Records the folders renamed or moved ([`Delta::record_move`]), in the order they came,
     /// under one hold of the delta's lock, each stat'ed where it is now beforehand: by its id,
     /// with everything below it, nothing listed. The ones that can't be (not in the index where
@@ -566,24 +584,14 @@ impl Shared {
             return by_path;
         }
         let rules = self.rules();
-        // A folder the rules leave out by its own name keeps nothing of what it holds: recorded
-        // by path, as one made there.
-        let left_out = |path: &Path| {
-            let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
-                return false;
-            };
-            let name = name.to_string_lossy().to_lowercase();
-            rules.skips_folder(
-                &name,
-                || path.to_path_buf(),
-                |marks| self.has_project_file(dir, &name, marks),
-            )
-        };
+        // A folder the rules leave out keeps nothing of what it holds: recorded by path, as one
+        // made there.
         let seen: Vec<Option<Seen>> = renames
             .iter()
             .map(|(_, _, now)| {
                 let entry = self.fs.stat(now).ok()?;
-                (descends_into(&entry) && !left_out(now)).then(|| Seen::of(&entry))
+                (descends_into(&entry) && !self.left_out_by_name(&rules, now))
+                    .then(|| Seen::of(&entry))
             })
             .collect();
         // In this order everywhere: the delta's lock, the changes kept by path, the log's.
@@ -604,6 +612,7 @@ impl Shared {
             };
             if let Recorded::Moved { id, .. } = recorded {
                 moved.push(id);
+                self.withheld_moved(&from, &now);
                 unsaved.note(&recorded, seen.as_ref());
                 if let Some(seen) = seen.filter(|_| telling) {
                     told.push(Told {
@@ -908,36 +917,24 @@ impl Shared {
     /// that's no longer there is taken out. A folder deleted and made again (or replaced by one
     /// moved in) is reported only as the folder itself, so this is where its old contents go.
     /// Folders that can't be listed are left as they are. What is taken out goes into `told`.
+    ///
+    /// With a service that gives what the user may list ([`Sight`]), a folder they may not list
+    /// any more keeps nothing, and those the index doesn't have the contents of although they may
+    /// list them now are returned ([`Self::record_found`]).
     fn forget_what_is_gone(
         self: &Arc<Self>,
         dirs: &[PathBuf],
         listed: &HashMap<PathBuf, HashSet<String>>,
         told: &mut Vec<Told>,
-    ) {
+    ) -> Vec<PathBuf> {
+        let mut found: Vec<PathBuf> = Vec::new();
+        let dirs = self.due_now(dirs, listed);
         if dirs.is_empty() {
-            return;
+            return found;
         }
         let Some(delta) = self.delta.read().clone() else {
-            return;
+            return found;
         };
-        // The same folder can come in many times (once per change inside it).
-        let mut seen: HashSet<&Path> = HashSet::with_capacity(dirs.len());
-        let dirs: Vec<PathBuf> = dirs
-            .iter()
-            .map(PathBuf::as_path)
-            .filter(|d| seen.insert(*d))
-            .map(Path::to_path_buf)
-            .collect();
-        // A folder listed a moment ago waits its turn (#884), unless its contents were just
-        // walked anyway: listing it on every change inside costs far more than the change.
-        let now = Instant::now();
-        let dirs: Vec<PathBuf> = dirs
-            .into_iter()
-            .filter(|dir| listed.contains_key(dir) || self.relist_due(dir, now))
-            .collect();
-        if dirs.is_empty() {
-            return;
-        }
         // What the index and the delta have in each, as they are now: through the children
         // table and the delta's own (#2006), not a pass over the index.
         let epoch = delta.version().0;
@@ -946,32 +943,37 @@ impl Shared {
             .filter_map(|dir| delta.names_in(dir).map(|names| (dir.as_path(), names)))
             .collect();
         drop(delta);
+        let limited = self.journal_sight() != Sight::Unlimited;
+        let rules = self.rules();
         let mut gone: Vec<u32> = Vec::new();
         for (dir, names) in known {
-            if names.is_empty() || self.stopped.load(Ordering::Relaxed) {
+            if self.stopped.load(Ordering::Relaxed) {
                 continue;
             }
-            let here: HashSet<String> = if let Some(here) = listed.get(dir) {
-                here.clone()
-            } else {
-                let start = Instant::now();
-                let Ok(iter) = self.fs.read_dir(dir) else {
-                    continue;
-                };
-                let here = iter
-                    .filter_map(Result::ok)
-                    .map(|e| e.name.to_lowercase())
-                    .collect();
-                let wait = start.elapsed().saturating_mul(RELIST_COST_FACTOR);
-                let now = Instant::now();
-                let mut after = self.relist_after.lock();
-                // Only folders still waiting matter: the rest go once there are many.
-                if after.len() >= RELIST_KEPT {
-                    after.retain(|_, at| *at > now);
-                }
-                after.insert(dir.to_path_buf(), now + wait.min(RELIST_WAIT_MAX));
-                here
+            // The index can have some of what is in a folder opened to the user: a folder in it
+            // got its own permissions changed with it, and came first.
+            let find = limited
+                && !listed.contains_key(dir)
+                && (names.is_empty() || self.is_withheld(dir))
+                && !self.left_out_by_name(&rules, dir)
+                && !(self.opts.journal.as_ref()).is_some_and(|j| j.keeps_out_of(dir));
+            if names.is_empty() && !find {
+                continue;
+            }
+            let here = match listed.get(dir) {
+                Some(here) => here.clone(),
+                None => match self.names_now(dir) {
+                    Ok(here) => here,
+                    Err(err) if limited && err.kind() == io::ErrorKind::PermissionDenied => {
+                        self.withhold(dir, true);
+                        HashSet::new()
+                    }
+                    Err(_) => continue,
+                },
             };
+            if find && !here.is_empty() {
+                found.push(dir.to_path_buf());
+            }
             gone.extend(
                 names
                     .into_iter()
@@ -980,17 +982,19 @@ impl Shared {
             );
         }
         if gone.is_empty() {
-            return;
+            return found;
         }
         // Taken out with what was below them, noted for the log and kept by path for an index
-        // being made; not if the delta was made again meanwhile (its ids are others).
+        // being made. If the delta was made again meanwhile its ids are others: looked at again.
         let mut current = self.delta_mut();
         let Some(delta) = current
             .as_mut()
             .filter(|d| d.version().0 == epoch)
             .map(Arc::make_mut)
         else {
-            return;
+            drop(current);
+            self.enqueue(dirs.into_iter().map(|dir| (dir, false)));
+            return found;
         };
         let mut replay = self.replay.lock();
         let mut unsaved = self.unsaved.lock();
@@ -1017,5 +1021,71 @@ impl Shared {
         drop(unsaved);
         drop(replay);
         drop(current);
+        found
+    }
+
+    /// Those of `dirs` to look at now, each once (the same folder can come in many times, once
+    /// per change inside it). One listed a moment ago waits its turn (#884), unless its contents
+    /// were just walked anyway: listing it on every change inside costs far more than the change.
+    fn due_now(
+        self: &Arc<Self>,
+        dirs: &[PathBuf],
+        listed: &HashMap<PathBuf, HashSet<String>>,
+    ) -> Vec<PathBuf> {
+        let mut seen: HashSet<&Path> = HashSet::with_capacity(dirs.len());
+        let now = Instant::now();
+        dirs.iter()
+            .filter(|dir| seen.insert(dir.as_path()))
+            .filter(|dir| listed.contains_key(*dir) || self.relist_due(dir, now))
+            .cloned()
+            .collect()
+    }
+
+    /// What `dir` holds now (lowercase names), and when it may be listed for that again
+    /// ([`Self::relist_due`]).
+    fn names_now(&self, dir: &Path) -> io::Result<HashSet<String>> {
+        let start = Instant::now();
+        let here = self
+            .fs
+            .read_dir(dir)?
+            .filter_map(Result::ok)
+            .map(|e| e.name.to_lowercase())
+            .collect();
+        let wait = start.elapsed().saturating_mul(RELIST_COST_FACTOR);
+        let now = Instant::now();
+        let mut after = self.relist_after.lock();
+        // Only folders still waiting matter: the rest go once there are many.
+        if after.len() >= RELIST_KEPT {
+            after.retain(|_, at| *at > now);
+        }
+        after.insert(dir.to_path_buf(), now + wait.min(RELIST_WAIT_MAX));
+        drop(after);
+        Ok(here)
+    }
+
+    /// Records what is in `folders`, which the index doesn't have the contents of
+    /// ([`Self::forget_what_is_gone`]), all the way down, as for folders moved in.
+    fn record_found(self: &Arc<Self>, folders: &[PathBuf], told: &mut Vec<Told>) {
+        if folders.is_empty() {
+            return;
+        }
+        let mut inside: Vec<PathBuf> = Vec::new();
+        let mut listed: HashMap<PathBuf, HashSet<String>> = HashMap::new();
+        let mut changes: Vec<Change> = Vec::new();
+        for folder in folders {
+            self.withhold(folder, false);
+            // One of the others can hold it.
+            if !listed.contains_key(folder)
+                && let Err(limit) = self.record_tree(folder, &mut inside, &mut listed, &mut changes)
+            {
+                self.request_build(Rebuild::LargeMoveIn(limit));
+            }
+        }
+        self.record_changes(&changes, told);
+        for folder in inside.iter().filter(|folder| !listed.contains_key(*folder)) {
+            if self.still_withheld([folder]) {
+                self.withhold(folder, true);
+            }
+        }
     }
 }

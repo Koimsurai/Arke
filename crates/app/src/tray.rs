@@ -53,8 +53,6 @@ pub(crate) fn install_tray(
         }
         if !platform::tray::set_visible(on) {
             log::warn!("cannot add notification area icon");
-        } else if on {
-            log::info!("notification area icon added");
         }
     };
     show(store.read(cx).settings.tray_icon);

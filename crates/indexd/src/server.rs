@@ -8,7 +8,8 @@
 //!   creating instances). The first instance uses `FILE_FLAG_FIRST_PIPE_INSTANCE`, so startup
 //!   fails if someone already squatted on the name.
 //! - Local clients only. Each client is identified (identification only, never acting with its
-//!   rights) to decide which profiles' changes it may receive ([`crate::changes::Privacy`]).
+//!   rights) to decide what it may be told: nothing from other people's profiles
+//!   ([`crate::changes::Privacy`]) or from folders it couldn't list itself ([`crate::access`]).
 //! - Exits after a period without connections (the service is demand-started).
 
 use parking_lot::Mutex;
@@ -21,9 +22,11 @@ use std::time::{Duration, Instant};
 
 use crate::proto::{self, Agreed, Reply, Request};
 use crate::sec::{OwnedHandle, SecurityDescriptor, is_plain_sid, token_user_sid};
-use arke_core::journal::Cursor;
+use arke_core::journal::{Cursor, Listed};
 use arke_core::wide;
-use windows::Win32::Foundation::{ERROR_PIPE_CONNECTED, HANDLE, INVALID_HANDLE_VALUE};
+use windows::Win32::Foundation::{
+    ERROR_NO_DATA, ERROR_PIPE_CONNECTED, HANDLE, INVALID_HANDLE_VALUE,
+};
 use windows::Win32::Security::{RevertToSelf, SECURITY_ATTRIBUTES, TOKEN_QUERY};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAGS_AND_ATTRIBUTES, FILE_GENERIC_READ,
@@ -40,6 +43,7 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::Shell::{GetProfilesDirectoryW, GetUserProfileDirectoryW};
 use windows::core::{PCWSTR, PWSTR};
 
+use crate::access::{Access, ListedAccess};
 use crate::changes::{Cached, Privacy, to_changes};
 use crate::removal::Lent;
 use crate::usn::{ReadError, Volume, Wait, Waiter};
@@ -206,16 +210,11 @@ impl Server {
         self.watch_idle()?;
         log::info!("listening on {}", self.config.pipe_name);
         loop {
-            // SAFETY: current is a valid pipe handle in synchronous mode.
-            let connected = unsafe { ConnectNamedPipe(current.0, None) };
+            let came = client_came(&current);
             if self.stopped() {
                 return Ok(());
             }
-            if let Err(err) = connected
-                && err.code() != ERROR_PIPE_CONNECTED.to_hresult()
-            {
-                log::warn!("connect failed: {err}");
-                std::thread::sleep(Duration::from_millis(50));
+            if !came {
                 continue;
             }
             let next = self
@@ -308,10 +307,13 @@ impl Server {
         if client.profile.is_none() {
             log::warn!("cannot find the profile folder of {}", client.sid);
         }
-        let privacy = Privacy {
-            profiles: profiles_dir(),
-            mine: client.profile,
-            everything: false,
+        let sight = Sight {
+            privacy: Privacy {
+                profiles: profiles_dir(),
+                mine: client.profile,
+                everything: false,
+            },
+            access: client.access,
         };
         // With no version both speak still send ours so the client knows, then disconnect.
         let (reply, agreed) = proto::answer(&hello, proto::CAPS);
@@ -332,23 +334,25 @@ impl Server {
                     write_reply(&mut io, &Reply::Cursor(cursor))?;
                 }
                 Request::Follow { root, from } => {
-                    return self.follow(&mut io, &root, from, &privacy, agreed);
+                    return self.follow(&mut io, &root, from, &sight, agreed);
                 }
                 Request::List { root, background } => {
-                    return self.list(&mut io, &root, background, &privacy);
+                    return self.list(&mut io, &root, background, &sight, agreed);
                 }
                 Request::Hello { .. } => return Ok(()),
             }
         }
     }
 
-    /// Reads the MFT and sends the whole root listing in batches, minus other users' profiles.
+    /// Reads the MFT and sends the whole root listing in batches, minus other users' profiles and
+    /// what is in folders the user couldn't list.
     fn list(
         &self,
         io: &mut PipeIo,
         root: &Path,
         background: bool,
-        privacy: &Privacy,
+        sight: &Sight,
+        agreed: Agreed,
     ) -> io::Result<()> {
         let _one = self.listing.lock();
         // A client that has given up (Arke counted the folder another way, the window closed)
@@ -370,10 +374,24 @@ impl Server {
                     return write_reply(io, &Reply::ListFailed(why.to_string()));
                 }
             };
+        let volume = match Volume::open(root) {
+            Ok(volume) => volume,
+            Err(err) => return write_reply(io, &Reply::ListFailed(err.message())),
+        };
+        let mut access = ListedAccess::new(&volume, &sight.access);
+        if !access.may_list(table.folder(crate::mft::ROOT)) {
+            log::info!("{}: not the user's to list", root.display());
+            return write_reply(io, &Reply::ListFailed("no permission to list it".into()));
+        }
         let mut batch = Vec::with_capacity(LIST_BATCH);
         let mut bytes = 0usize;
         let mut failed = None;
-        let complete = crate::mft::listing(&mut table, root, privacy, |item| {
+        let may_list = |folder| access.may_list(folder);
+        let complete = crate::mft::listing(&mut table, root, &sight.privacy, may_list, |item| {
+            let item = Listed {
+                withheld: item.withheld && agreed.withheld(),
+                ..item
+            };
             bytes += item.name.len() + 32;
             batch.push(item);
             if batch.len() >= LIST_BATCH || bytes >= LIST_BATCH_BYTES {
@@ -410,7 +428,7 @@ impl Server {
         io: &mut PipeIo,
         root: &Path,
         from: Cursor,
-        privacy: &Privacy,
+        sight: &Sight,
         agreed: Agreed,
     ) -> io::Result<()> {
         let Ok(volume) = Volume::open(root) else {
@@ -442,7 +460,8 @@ impl Server {
             log::info!("{}: let go, Windows wants the drive", root.display());
             io::Error::other("the drive is wanted back")
         };
-        let mut resolve = Cached::new(|frn| drive.with(|f| f.volume.path_of(frn)).flatten());
+        let mut resolve =
+            Cached::new(|frn| drive.with(|f| f.volume.place(frn, &sight.access)).flatten());
         let mut empty_wakes = 0u32;
         loop {
             if self.stopped() {
@@ -482,7 +501,7 @@ impl Server {
             }
             empty_wakes = 0;
             usn = next;
-            let changes = to_changes(&records, &mut resolve, privacy, agreed.renames());
+            let changes = to_changes(&records, &mut resolve, &sight.privacy, agreed.renames());
             // Let go halfway through these: some have no path, so they are read again later.
             if drive.with(|_| ()).is_none() {
                 return Err(asked_back());
@@ -558,6 +577,13 @@ struct Followed {
 struct Client {
     sid: String,
     profile: Option<PathBuf>,
+    access: Access,
+}
+
+/// What a client may be told.
+struct Sight {
+    privacy: Privacy,
+    access: Access,
 }
 
 /// Identifies the user on the other end of the pipe, reverting to the service's own identity
@@ -580,7 +606,11 @@ fn identify(pipe: &OwnedHandle) -> Option<Client> {
     let token = OwnedHandle(token);
     let sid = token_user_sid(token.0)?;
     let profile = user_profile(token.0);
-    Some(Client { sid, profile })
+    Some(Client {
+        sid,
+        profile,
+        access: Access::new(token),
+    })
 }
 
 fn read_wide_path(f: impl Fn(PWSTR, *mut u32) -> bool) -> Option<PathBuf> {
@@ -611,6 +641,31 @@ pub(crate) fn profiles_dir() -> Option<PathBuf> {
         // SAFETY: buf is null or holds at least *len u16s; len is a valid pointer.
         unsafe { GetProfilesDirectoryW(Some(buf), len) }.is_ok()
     })
+}
+
+/// Waits for a client on `pipe`: whether one is there to be served.
+fn client_came(pipe: &OwnedHandle) -> bool {
+    // SAFETY: pipe is a valid pipe handle in synchronous mode.
+    let Err(err) = (unsafe { ConnectNamedPipe(pipe.0, None) }) else {
+        return true;
+    };
+    if err.code() == ERROR_PIPE_CONNECTED.to_hresult() {
+        return true;
+    }
+    if err.code() == ERROR_NO_DATA.to_hresult() {
+        // A client connected and left before this. The instance reports it until it is
+        // disconnected, and takes nobody else meanwhile.
+        log::debug!("a client left before it was served");
+        // SAFETY: pipe is a valid pipe handle.
+        match unsafe { DisconnectNamedPipe(pipe.0) } {
+            Ok(()) => return false,
+            Err(err) => log::warn!("disconnect failed: {err}"),
+        }
+    } else {
+        log::warn!("connect failed: {err}");
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    false
 }
 
 struct PipeIo<'a>(&'a OwnedHandle);
@@ -787,6 +842,84 @@ mod tests {
         server.stop();
     }
 
+    /// Needs an elevated run (it reads the drive): a folder the client couldn't list comes empty
+    /// and marked, and a change in it isn't sent, while those beside it come; and the client
+    /// knows the service looks at permissions.
+    #[test]
+    fn a_folder_the_client_may_not_list_is_kept_to_itself() {
+        use crate::access::tests::set_permissions;
+        let me = current_user_sid().unwrap();
+        let (server, pipe) = start("sight", vec![me.clone()], true);
+        let journal = ServiceJournal::at(&pipe);
+        let dir = tempfile::Builder::new()
+            .prefix("arke-sight-")
+            .tempdir()
+            .unwrap();
+        let root: PathBuf = dir.path().components().take(2).collect();
+        let (closed, open) = (dir.path().join("arke-closed"), dir.path().join("arke-open"));
+        let (hidden, shown) = (closed.join("arke-hidden.txt"), open.join("arke-shown.txt"));
+        for (folder, file) in [(&closed, &hidden), (&open, &shown)] {
+            std::fs::create_dir(folder).unwrap();
+            std::fs::write(file, "1").unwrap();
+        }
+        set_permissions(&closed, "D:P(A;;FA;;;SY)");
+        let Some(cursor) = journal.cursor(&root) else {
+            server.stop();
+            return;
+        };
+        assert_eq!(journal.sight(), arke_core::journal::Sight::User);
+
+        let mut listed: Vec<(String, bool)> = Vec::new();
+        journal
+            .list(&root, &mut |batch| {
+                let ours = batch.iter().filter(|item| {
+                    [
+                        "arke-closed",
+                        "arke-open",
+                        "arke-hidden.txt",
+                        "arke-shown.txt",
+                    ]
+                    .contains(&item.name.as_str())
+                });
+                listed.extend(ours.map(|item| (item.name.clone(), item.withheld)));
+                true
+            })
+            .unwrap();
+        listed.sort();
+        let expected = [
+            ("arke-closed", true),
+            ("arke-open", false),
+            ("arke-shown.txt", false),
+        ];
+        assert_eq!(listed, expected.map(|(name, held)| (name.to_owned(), held)));
+
+        let (tx, rx) = flume::unbounded();
+        let _guard = journal
+            .follow(
+                &root,
+                cursor,
+                Box::new(move |event| {
+                    let _ = tx.send(event);
+                }),
+            )
+            .unwrap();
+        // By its path a file can be written to without listing the folder it is in.
+        std::fs::write(&hidden, "22").unwrap();
+        std::fs::write(&shown, "22").unwrap();
+        let mut told: Vec<PathBuf> = Vec::new();
+        while !told.iter().any(|path| path.ends_with("arke-shown.txt")) {
+            if let JournalEvent::Changed { changes, .. } =
+                rx.recv_timeout(Duration::from_secs(10)).unwrap()
+            {
+                told.extend(changes.into_iter().map(|change| change.path));
+            }
+        }
+        assert!(!told.iter().any(|path| path.ends_with("arke-hidden.txt")));
+        // So the folder can be deleted again.
+        set_permissions(&closed, &format!("D:P(A;OICI;FA;;;{me})"));
+        server.stop();
+    }
+
     /// A listing stops reading the MFT once the client has closed the pipe.
     #[test]
     fn a_closed_client_is_noticed() {
@@ -823,6 +956,58 @@ mod tests {
         assert!(!PipeIo(&server).client_gone());
         drop(client);
         assert!(PipeIo(&server).client_gone());
+    }
+
+    /// A client that is gone again before the server waits for one costs only its own connection:
+    /// the next one gets in (#2683).
+    #[test]
+    fn a_client_that_leaves_at_once_does_not_keep_others_out() {
+        let name = wide(test_pipe("left"));
+        // SAFETY: name is NUL-terminated; default security.
+        let server = OwnedHandle(unsafe {
+            CreateNamedPipeW(
+                PCWSTR(name.as_ptr()),
+                PIPE_ACCESS_DUPLEX,
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+                1,
+                4096,
+                4096,
+                0,
+                None,
+            )
+        });
+        assert!(!server.0.is_invalid());
+        let connect = || {
+            // SAFETY: name is NUL-terminated and valid for the call.
+            unsafe {
+                CreateFileW(
+                    PCWSTR(name.as_ptr()),
+                    FILE_GENERIC_READ.0 | FILE_WRITE_DATA.0,
+                    FILE_SHARE_MODE(0),
+                    None,
+                    OPEN_EXISTING,
+                    FILE_FLAGS_AND_ATTRIBUTES(0),
+                    None,
+                )
+            }
+            .map(OwnedHandle)
+        };
+        drop(connect().unwrap());
+        assert!(!client_came(&server), "it had left");
+        // Taken only while the server waits: the instance was closed to clients until then.
+        std::thread::scope(|scope| {
+            let waiting = scope.spawn(|| client_came(&server));
+            let started = Instant::now();
+            let next = loop {
+                if let Ok(client) = connect() {
+                    break client;
+                }
+                assert!(started.elapsed() < Duration::from_secs(5), "kept out");
+                std::thread::sleep(Duration::from_millis(10));
+            };
+            assert!(waiting.join().unwrap(), "the next one is taken");
+            drop(next);
+        });
     }
 
     #[test]

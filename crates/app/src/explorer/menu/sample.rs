@@ -18,6 +18,7 @@ use super::build::{
     hide_entries, more_options, order_slot, pin_label, remote_menu,
 };
 use super::open_with::open_with_submenu;
+use super::pin_names::PinNames;
 use super::submenus::folded;
 use super::tags::{is_tags, tags_submenu};
 use super::{
@@ -235,8 +236,9 @@ pub(crate) fn sample(kind: MenuKind, settings: &Settings) -> Vec<Shown> {
     // Other programs' items in the box, pinned ones too, which keep their place in the layout.
     let hidden = settings.menu_hidden.iter();
     let hidden: Vec<&str> = hidden.filter_map(|h| menu_layout::item_of(h)).collect();
+    let programs = Programs::of(kind, settings);
     let mut others = if more.is_some() {
-        others_items(kind, pinned, &hidden)
+        programs.others(&hidden)
     } else {
         Inside::default()
     };
@@ -251,13 +253,13 @@ pub(crate) fn sample(kind: MenuKind, settings: &Settings) -> Vec<Shown> {
             Some(ix) => &mut inside[usize::from(ix)],
             None => &mut top,
         };
-        level.push((*place, pinned_row(key)));
+        level.push((*place, programs.pinned_row(key, &hidden)));
     }
     // Those in the icon row, as the menu has them (`ContextMenu::sync_pin_buttons`).
     let end = more.and_then(|_| places.place("more_options"));
     let is_there = |(_, key): &(usize, &str)| more.is_some() && !hidden.contains(key);
     for (at, key) in places.icon_pins().filter(is_there) {
-        let row = pinned_row(key);
+        let row = programs.pinned_row(key, &hidden);
         if row.submenu {
             top.extend(end.map(|end| (end, row)));
         } else {
@@ -313,16 +315,44 @@ pub(crate) fn sample(kind: MenuKind, settings: &Settings) -> Vec<Shown> {
     icon_row(icons).into_iter().chain(rows).collect()
 }
 
-/// The other programs' items of a menu of `kind` as last seen, those pinned or hidden left out.
-fn others_items(kind: MenuKind, pinned: &[String], hidden: &[&str]) -> Inside {
-    let known = crate::menu_rows::known_items(|of| kind.has_items_of(of));
-    let left = |row: &&crate::menu_rows::Row| {
-        !pinned.contains(&row.text) && !hidden.contains(&row.text.as_str())
-    };
-    let rows = known.iter().filter(left);
-    Inside {
-        rows: rows.map(|row| Shown::Row(item_row(row))).collect(),
-        elsewhere: !known.is_empty(),
+/// The other programs' items of a kind of menu, as last seen.
+struct Programs {
+    known: Vec<crate::menu_rows::Row>,
+    names: PinNames,
+}
+
+impl Programs {
+    fn of(kind: MenuKind, settings: &Settings) -> Self {
+        Self {
+            known: crate::menu_rows::known_items(|of| kind.has_items_of(of)),
+            names: PinNames::of(settings),
+        }
+    }
+
+    /// Those neither pinned nor `hidden`.
+    fn others(&self, hidden: &[&str]) -> Inside {
+        let names = &self.names;
+        let left = |row: &&crate::menu_rows::Row| {
+            !names.is_pinned(names.key_of(&row.text)) && !hidden.contains(&row.text.as_str())
+        };
+        let rows = self.known.iter().filter(left);
+        Inside {
+            rows: rows.map(|row| Shown::Row(item_row(row))).collect(),
+            elsewhere: !self.known.is_empty(),
+        }
+    }
+
+    /// The row of the pinned command `key`, under the name it has in this kind of menu (#3410).
+    fn pinned_row(&self, key: &str, hidden: &[&str]) -> ShownRow {
+        let mut row = pinned_row(key);
+        let mut here = self.known.iter().map(|item| item.text.as_str());
+        if here.clone().all(|name| name != key)
+            && let Some(name) =
+                here.find(|name| self.names.key_of(name) == key && !hidden.contains(name))
+        {
+            row.label = name.to_owned().into();
+        }
+        row
     }
 }
 
@@ -581,7 +611,8 @@ fn row(command: MenuCommand) -> MenuEntry {
 /// "Open", whose key is always Enter.
 fn open_row() -> MenuEntry {
     let command = MenuCommand::Open;
-    item(label_of(command), Some("Enter"), command)
+    let key = crate::commands::fixed_key("Enter");
+    item(label_of(command), Some(key), command)
 }
 
 /// The icon row as built.
@@ -631,9 +662,10 @@ fn extract_rows() -> [MenuEntry; 2] {
     ]
 }
 
-/// "Compress" and "Move to new folder", and the rows of a split view.
+/// "Compress", "Move to new folder", "Copy to" and "Move to", and the rows of a split view.
 fn moving_rows() -> [MenuEntry; 7] {
     use MenuCommand as C;
+    let [copy_to, move_to] = super::put_in::submenus();
     [
         item(
             lab_with("compress", t!("menu.compress", name = ZIP), ZIP),
@@ -641,17 +673,17 @@ fn moving_rows() -> [MenuEntry; 7] {
             C::Compress,
         ),
         row(C::MoveToNewFolder),
+        copy_to,
+        move_to,
         MenuEntry::Separator,
-        row(C::CopyToPeer),
-        row(C::MoveToPeer),
         row(C::ExtractToPeer),
         row(C::CompressToPeer),
     ]
 }
 
 /// The rows every menu of items ends with: the shelf, the paths, File Explorer, Properties, "More
-/// options" and the icon row.
-fn closing_rows(rows: &mut Vec<MenuEntry>, rename: bool) {
+/// options" and the icon row. `files`: one is among the items, or can be.
+fn closing_rows(rows: &mut Vec<MenuEntry>, files: bool, rename: bool) {
     use MenuCommand as C;
     rows.extend([
         tags_submenu(Vec::new(), true),
@@ -659,6 +691,9 @@ fn closing_rows(rows: &mut Vec<MenuEntry>, rename: bool) {
         row(C::CopyPath),
         row(C::CopyRelativePath),
         row(C::RevealInExplorer),
+    ]);
+    rows.extend(files.then(|| row(C::Checksums)));
+    rows.extend([
         row(C::Properties),
         MenuEntry::Separator,
         more_options(),
@@ -681,9 +716,10 @@ fn file(search: bool) -> Vec<MenuEntry> {
         MenuEntry::Separator,
     ]);
     if search {
+        rows.extend(super::put_in::submenus());
         rows.extend([
-            row(C::CopyToPeer),
-            row(C::MoveToPeer),
+            MenuEntry::Separator,
+            row(C::ExtractToPeer),
             MenuEntry::Separator,
             row(C::GoToLinkTarget),
             row(C::OpenHitLocation),
@@ -699,7 +735,7 @@ fn file(search: bool) -> Vec<MenuEntry> {
     }
     rows.push(open_with_submenu(&[]));
     rows.push(item(file_pin_label(false), None, C::TogglePin));
-    closing_rows(&mut rows, !search);
+    closing_rows(&mut rows, true, !search);
     rows
 }
 
@@ -727,7 +763,7 @@ fn folder() -> Vec<MenuEntry> {
         row(C::PasteInto),
         row(C::GoToLinkTarget),
     ]);
-    closing_rows(&mut rows, true);
+    closing_rows(&mut rows, false, true);
     rows
 }
 
@@ -746,9 +782,11 @@ fn several() -> Vec<MenuEntry> {
         row(C::ExtractHere),
         MenuEntry::Separator,
     ];
-    rows.extend(moving_rows());
+    let [compress, move_new, copy_to, move_to, rest @ ..] = moving_rows();
+    rows.extend([compress, move_new, copy_to, move_to, row(C::BatchRename)]);
+    rows.extend(rest);
     rows.extend([MenuEntry::Separator, row(C::OpenInNewWindow)]);
-    closing_rows(&mut rows, true);
+    closing_rows(&mut rows, true, true);
     rows
 }
 
@@ -763,6 +801,7 @@ fn background() -> Vec<MenuEntry> {
         MenuEntry::Separator,
         submenu("view", t!("menu.view"), None, "view"),
         submenu("sort_by", t!("settings.sort_by"), Some(Icon::Sort), "view"),
+        submenu("group_by", t!("menu.group_by"), Some(Icon::Group), "view"),
         row(C::Refresh),
         MenuEntry::Separator,
         row(C::CopyPath),
@@ -900,6 +939,49 @@ mod tests {
             .collect()
     }
 
+    /// A pinned command that has another name in a kind of menu is one row there, under that name.
+    #[test]
+    fn a_pinned_command_has_its_name_in_each_kind_of_menu() {
+        use crate::menu_rows::{Place, Row, remember};
+        let place = |text: &str| {
+            Place::Row(Row {
+                text: text.to_owned(),
+                submenu: false,
+                enabled: true,
+                access: None,
+                icon: None,
+                apart: false,
+            })
+        };
+        remember("Directory", None, vec![place("Open in Viewer")], true);
+        remember(".txt", None, vec![place("Open with Viewer")], true);
+        let key = "Open with Viewer".to_owned();
+        let settings = Settings {
+            menu_pinned: vec![key.clone()],
+            menu_pin_owners: [(key.clone(), "verb:viewer".to_owned())].into(),
+            menu_pin_names: [("Open in Viewer".to_owned(), key.clone())].into(),
+            expand_more_options: true,
+            ..Settings::default()
+        };
+        for (kind, name) in [
+            (MenuKind::Folder, "Open in Viewer"),
+            (MenuKind::File, "Open with Viewer"),
+        ] {
+            let of_viewer: Vec<(String, Option<Owner>)> = sample(kind, &settings)
+                .into_iter()
+                .filter_map(|shown| match shown {
+                    Shown::Row(row) => Some((row.label.to_string(), row.owner)),
+                    Shown::Line(_) | Shown::Icons(_) => None,
+                })
+                .filter(|(label, _)| label.contains("Viewer"))
+                .collect();
+            assert_eq!(
+                of_viewer,
+                [(name.to_owned(), Some(Owner::Pin(key.clone())))]
+            );
+        }
+    }
+
     /// A black icon of another program's item or pinned command is drawn in the light text's color
     /// in the dark theme here too, as the menu draws it, and is the same picture every time.
     #[test]
@@ -931,7 +1013,10 @@ mod tests {
     /// Every entry of the layout is in some kind of menu Settings shows, so each can be placed.
     #[test]
     fn every_entry_can_be_placed() {
-        let settings = Settings::default();
+        let settings = Settings {
+            menu_hidden: Vec::new(),
+            ..Settings::default()
+        };
         for key in ENTRIES {
             let found = MenuKind::ALL.iter().any(|&kind| {
                 owners(kind, &settings).contains(&Some(Owner::Entry(key)))

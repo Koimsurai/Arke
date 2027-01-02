@@ -241,13 +241,13 @@ fn rows_are_dragged_into_a_group_and_out_of_it(cx: &mut TestAppContext) {
     );
     drag(cx, from, to);
     let s = settings(cx);
-    assert_eq!(s.menu_hidden, ["reveal"]);
+    assert_eq!(turned_off(&s), ["reveal"]);
     assert!(!inside(&s, "group:1").contains(&"pin".to_owned()));
     // Back from the box into the group.
     let (from, to) = (drawn(cx, "menu-editor hidden reveal"), drawn(cx, group));
     drag(cx, from, to);
     let s = settings(cx);
-    assert!(s.menu_hidden.is_empty());
+    assert!(turned_off(&s).is_empty());
     assert_eq!(
         inside(&s, "group:1").last().map(String::as_str),
         Some("reveal")
@@ -503,7 +503,7 @@ fn groups_are_used_from_the_keyboard(cx: &mut TestAppContext) {
     refresh(cx);
     on_row(cx, "menu-editor entry shelf");
     cx.simulate_keystrokes("space");
-    assert_eq!(settings(cx).menu_hidden, ["shelf"]);
+    assert_eq!(turned_off(&settings(cx)), ["shelf"]);
     assert_eq!(reads(cx), Some(row_text("Tools", 0)));
     // Nothing to go to: why is said.
     cx.simulate_keystrokes("right");
@@ -618,14 +618,14 @@ fn a_group_is_taken_apart_and_hidden_whole(cx: &mut TestAppContext) {
     on_row(cx, "menu-editor entry group:1");
     cx.simulate_keystrokes("space");
     refresh(cx);
-    assert_eq!(settings(cx).menu_hidden, ["group:1"]);
+    assert_eq!(turned_off(&settings(cx)), ["group:1"]);
     assert!(cx.debug_bounds("menu-editor-group").is_none());
     assert!(cx.debug_bounds("menu-editor entry shelf").is_none());
     on_row(cx, "menu-editor hidden group:1");
     assert_eq!(reads(cx).as_deref(), Some("Tools"));
     cx.simulate_keystrokes("space");
     refresh(cx);
-    assert!(settings(cx).menu_hidden.is_empty());
+    assert!(turned_off(&settings(cx)).is_empty());
     assert_eq!(inside(&settings(cx), "group:1"), ["shelf", "copy_path"]);
 
     let apart = drawn(cx, "menu-editor-group-apart");

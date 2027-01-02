@@ -3,7 +3,7 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! What the sidebar's events and menu rows do in the window, and the drives' own actions
-//! (leave, eject, disconnect, the system's network drive dialogs).
+//! (eject, disconnect, the system's network drive dialogs).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -14,8 +14,8 @@ use super::{Sidebar, SidebarAction, SidebarEvent};
 use crate::explorer::Explorer;
 use crate::settings::SettingsStore;
 use crate::shell::PlaceKind;
-use crate::workspace::Workspace;
 use crate::workspace::workspace_card::For as CardFor;
+use crate::workspace::{Workspace, left_drive};
 
 /// What is said once `name` is ejected. A disc drive stays in place with its tray open, so
 /// "safe to remove" (the words for a USB drive) would be wrong (#1997).
@@ -71,7 +71,7 @@ impl Workspace {
                         });
                     } else {
                         this.active_view().update(cx, |e, cx| {
-                            e.notice.text = Some(t!("sidebar.icon_unusable").into_owned());
+                            e.notice.explain(t!("sidebar.icon_unusable").into_owned());
                             cx.notify();
                         });
                     }
@@ -93,11 +93,21 @@ impl Workspace {
             SidebarEvent::Open { path, modifiers } => {
                 self.open_clicked(path.clone(), *modifiers, window, cx);
             }
+            SidebarEvent::OpenHome { modifiers } => {
+                // Home while it is shown stays: closing it would close the tab that was opened for
+                // it (#581), and File Explorer's Home doesn't toggle either.
+                let home = crate::workspace::pages::PageKind::Home;
+                if !self.ctrl_clicked_page(home, *modifiers, window, cx) {
+                    self.open_home(false, window, cx);
+                }
+            }
             SidebarEvent::OpenMiddle { path, modifiers } => {
                 self.open_middle_clicked(path.clone(), *modifiers, window, cx);
             }
             SidebarEvent::ToggleFolder { path, favorite } => {
-                self.toggle_expand(path.clone(), *favorite, cx);
+                self.sidebar.update(cx, |s, cx| {
+                    s.toggle_expand(path.clone(), *favorite, cx);
+                });
             }
             SidebarEvent::Action(action) => {
                 self.run_sidebar_action(action.clone(), window, cx);
@@ -105,17 +115,8 @@ impl Workspace {
             SidebarEvent::OpenMenu { position, items } => {
                 self.open_sidebar_menu(*position, items.clone(), cx);
             }
-            SidebarEvent::FolderMenu {
-                path,
-                depth,
-                favorite,
-                position,
-            } => {
-                let menu = if *favorite && *depth == 0 {
-                    self.favorite_menu(path, cx)
-                } else {
-                    self.tree_menu(path, *depth, cx)
-                };
+            SidebarEvent::FolderMenu { path, at, position } => {
+                let menu = self.folder_menu(path, *at, cx);
                 self.open_folder_menu(*position, menu, false, window, cx);
             }
         }
@@ -217,6 +218,10 @@ impl Workspace {
             SidebarAction::RemoveRecent(path) => {
                 self.remove_recent_on_home(&path, cx);
             }
+            SidebarAction::ForgetRecentFolder(path) => {
+                crate::session_state::forget_recent_folder(&path, cx);
+            }
+            SidebarAction::ClearRecentFolders => crate::session_state::clear_recent_folders(cx),
             // As the file list's menu writes it: in the style set in Settings › Context menu.
             SidebarAction::CopyPath(path) => {
                 self.active_view().read(cx).copy_paths(&[(path, true)], cx);
@@ -463,7 +468,9 @@ impl Workspace {
                 );
             }
             SidebarAction::DisconnectDrive(drive) => self.disconnect_drive(drive, cx),
-            SidebarAction::EjectDrive(drive) => self.eject_drive(drive, cx),
+            SidebarAction::EjectDrive(drive) | SidebarAction::UnmountDrive(drive) => {
+                self.eject_drive(drive, cx);
+            }
             SidebarAction::ToggleSearchNetwork(path) => {
                 crate::global_search::toggle_network(path, cx);
             }
@@ -500,40 +507,10 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Moves every tab showing a folder on `drive` to the user folder, so nothing in Arke keeps
-    /// the drive busy. Used by Arke's own eject and when Windows asks to remove the drive.
-    pub(crate) fn leave_drive(&mut self, drive: &Path, cx: &mut Context<Self>) {
-        let home = super::super::home();
-        let views: Vec<_> = self
-            .tabs
-            .iter()
-            .flat_map(|t| t.panes.iter().map(|p| p.view.clone()))
-            .collect();
-        for view in views {
-            let on_drive = view
-                .read(cx)
-                .display_path()
-                .is_some_and(|p| on_drive(p, drive));
-            if on_drive {
-                // A page over the tab (the Recycle Bin, Home) stays where it is, and the folder
-                // it returns to is the user folder with nothing of the drive left.
-                let covered = self.keep_pages_over(view.entity_id(), &home);
-                let home = home.clone();
-                // Pinned tabs too: nothing may keep the drive busy.
-                view.update(cx, |v, cx| {
-                    if covered {
-                        v.leave_removed_drive(home, cx);
-                    } else {
-                        v.navigate_unlocked(home, arke_core::NavKind::New, cx);
-                    }
-                });
-            }
-        }
-    }
-
-    /// Moves tabs on this drive to the user folder first (Arke's own watchers must not block the eject),
-    /// then asks Windows to eject. Reports who holds the drive if it is in use.
-    fn eject_drive(&mut self, drive: PathBuf, cx: &mut Context<Self>) {
+    /// Moves tabs on this drive to the user folder first (Arke's own watchers must not block the
+    /// eject), then asks Windows to eject. Reports who holds the drive if it is in use, and the
+    /// tabs go back (`left_drive.rs`).
+    pub(crate) fn eject_drive(&mut self, drive: PathBuf, cx: &mut Context<Self>) {
         self.eject_drive_by(drive, false, cx);
     }
 
@@ -543,11 +520,14 @@ impl Workspace {
     /// whether to force it. After Windows' own eject the drive is either gone (ejected) or still
     /// there (its dialog was cancelled, which it doesn't report): only the first is said.
     fn eject_drive_by(&mut self, drive: PathBuf, windows: bool, cx: &mut Context<Self>) {
-        self.leave_drive(&drive, cx);
+        // Every window's tabs, this one's among them, so once this window is done here.
+        let leaving = drive.clone();
+        cx.defer(move |cx| left_drive::eject_begins(&leaving, cx));
         let shell = Arc::clone(&self.active_view().read(cx).services.shell);
         let offer_windows = shell.ejects_with_windows();
         // Asked before the eject: it only reads the drive type, and the disc is gone afterwards.
         let optical = shell.is_optical(&drive);
+        let unmounts = shell.is_unmountable(&drive);
         let view = self.active_view().clone();
         let checker = Arc::clone(&shell);
         let target = drive.clone();
@@ -565,6 +545,9 @@ impl Workspace {
             let result = ejected
                 .await
                 .unwrap_or(Err(crate::shell::ShellError::Unsupported));
+            // Before the notice, which a tab going back to its folder would take away.
+            let gone = matches!(result, Ok(true));
+            cx.update(|cx| left_drive::eject_ended(&drive, gone, cx));
             let name = drive.display().to_string();
             let _ =
                 this.update(cx, |this, cx| {
@@ -578,10 +561,15 @@ impl Workspace {
                     // Whatever the eject said: the drives are looked at again, so a drive that is
                     // gone without a notice is not left in the lists (#2111).
                     crate::drive_check::ejected(&checker, cx);
+                    let done = result.is_ok();
                     let notice = match result {
                         Ok(true) => {
                             this.reload_all_places(cx);
-                            eject_done_notice(optical, &name)
+                            if unmounts {
+                                t!("eject.unmounted", name = name).into_owned()
+                            } else {
+                                eject_done_notice(optical, &name)
+                            }
                         }
                         // Windows' own dialog (or the administrator prompt for a mounted VHD) was
                         // cancelled: nothing happened.
@@ -591,7 +579,11 @@ impl Workspace {
                         )) => return,
                         Err(error) => {
                             log::info!("eject {name} failed: {error}");
-                            t!("eject.failed", name = name, error = error).into_owned()
+                            if unmounts {
+                                t!("eject.unmount_failed", name = name, error = error).into_owned()
+                            } else {
+                                t!("eject.failed", name = name, error = error).into_owned()
+                            }
                         }
                     };
                     let actions = if busy && !windows {
@@ -600,7 +592,11 @@ impl Workspace {
                         Vec::new()
                     };
                     view.update(cx, |v, cx| {
-                        v.notice.text = Some(notice);
+                        if done {
+                            v.notice.text = Some(notice);
+                        } else {
+                            v.notice.explain(notice);
+                        }
                         v.notice.actions = actions;
                         cx.notify();
                     });
@@ -653,7 +649,7 @@ impl Workspace {
                 Err(error) => {
                     log::info!("disconnect {} failed: {error}", drive.display());
                     view.update(cx, |v, cx| {
-                        v.notice.text = Some(
+                        v.notice.explain(
                             t!(
                                 "net.disconnect_failed",
                                 name = drive.display(),
@@ -695,12 +691,6 @@ impl Workspace {
         })
         .detach();
     }
-}
-
-/// Whether `path` is on the drive whose root is `drive` (letters in any case).
-fn on_drive(path: &Path, drive: &Path) -> bool {
-    arke_core::watches::volume_key(path)
-        .is_some_and(|v| arke_core::watches::volume_key(drive) == Some(v))
 }
 
 #[cfg(test)]

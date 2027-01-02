@@ -29,7 +29,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use arke_core::fs::Fs;
-use arke_core::path::{is_within, key as path_key};
+use arke_core::path::{JoinName as _, is_within, key as path_key};
 use arke_core::site::off_disk;
 use arke_core::{Entry, EntryKind};
 
@@ -132,6 +132,9 @@ pub(crate) struct Scan {
     pub(crate) conflicts: Vec<Conflict>,
     /// Some folder merges into a folder of the same name.
     pub(crate) merges: bool,
+    /// The one conflict is a server's file that changed since a program opened it
+    /// ([`ask_changed`]).
+    pub(crate) changed_there: bool,
     /// The names in each folder items land in (by [`arke_core::path::key`]), lowercased: what is
     /// there and what the operation puts there under the items' own names.
     taken: HashMap<String, HashSet<String>>,
@@ -301,7 +304,7 @@ impl Scanner<'_> {
         existing: &Entry,
         folder: &Path,
     ) -> Option<Node> {
-        let target = folder.join(&*existing.name);
+        let target = folder.join_name(&*existing.name);
         if merges(incoming, existing) && may_enter(self.fs, source, &target, existing) {
             // Both folders must be read to know what meets what inside; one that can't be read
             // is asked about as a whole instead (kept as both or skipped).
@@ -350,8 +353,8 @@ impl Scanner<'_> {
             if self.cancelled() {
                 return None;
             }
-            let child = source.join(&*entry.name);
-            let child_rel = Path::new(rel).join(&*entry.name);
+            let child = source.join_name(&*entry.name);
+            let child_rel = Path::new(rel).join_name(&*entry.name);
             let child_rel = child_rel.to_string_lossy();
             match there.get(&entry.name) {
                 None => {
@@ -381,6 +384,7 @@ pub(crate) fn scan(fs: &dyn Fs, op: &FileOp, cancel: &AtomicBool) -> Option<Scan
             nodes: Vec::new(),
             conflicts: Vec::new(),
             merges: false,
+            changed_there: false,
             taken: HashMap::new(),
         });
     };
@@ -460,6 +464,7 @@ pub(crate) fn scan(fs: &dyn Fs, op: &FileOp, cancel: &AtomicBool) -> Option<Scan
         nodes,
         conflicts: scanner.conflicts,
         merges: scanner.merges,
+        changed_there: false,
         taken: scanner.taken,
     })
 }
@@ -559,7 +564,7 @@ impl<'a> Settling<'a> {
                     Choice::Replace => {
                         self.items.push(placed(source, folder, Landing::Replaces));
                         self.replaced.push(Seen {
-                            path: folder.join(&name),
+                            path: folder.join_name(&name),
                             size: conflict.existing.size,
                             modified: conflict.existing.modified,
                         });
@@ -651,6 +656,46 @@ pub(crate) fn settle_with_user(
         .ok_or(OpOutcome::Cancelled)?;
     log::info!("{}", scan.describe(&choices));
     Ok(settle(&scan, &choices))
+}
+
+/// Asks what becomes of `copy`, the changed copy of the file `name` in `folder` on a server, which
+/// was changed there too: the same question as about a name that is taken. In the window used last,
+/// or one opened for it. `None` for Cancel. Background thread.
+pub(crate) fn ask_changed(
+    copy: &Path,
+    folder: PathBuf,
+    name: &str,
+    [incoming, existing]: [Side; 2],
+    progress: &Arc<OpProgress>,
+) -> Option<Choice> {
+    let conflict = Conflict {
+        source: copy.to_path_buf(),
+        rel: Arc::from(name),
+        incoming,
+        existing,
+        replaceable: true,
+    };
+    let scan = Scan {
+        op: FileOp::Copy {
+            sources: vec![copy.to_path_buf()],
+            dest: folder,
+        },
+        nodes: Vec::new(),
+        conflicts: vec![conflict],
+        merges: false,
+        changed_there: true,
+        taken: HashMap::new(),
+    };
+    let (reply, answer) = flume::bounded(1);
+    let question = AppEvent::ConflictAsk(Box::new(Ask {
+        scan: Arc::new(scan),
+        progress: Arc::clone(progress),
+        reply,
+    }));
+    // No tab started it.
+    let (no_tab, _) = flume::bounded(1);
+    let choices = ask_user(&no_tab, question, &answer, progress).flatten()?;
+    choices.first().copied()
 }
 
 /// Puts a job's `question` to the user, through `ask`, and waits for what comes back on `answer`;

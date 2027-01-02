@@ -210,7 +210,6 @@ macro_rules! menu_entries {
         }
 
         /// The commands of the entries.
-        #[cfg(test)]
         pub(crate) const COMMAND_DEFS: &[CommandDef] = &[ $( $( $def.of(&$entry), )* )* ];
     };
 }
@@ -248,8 +247,12 @@ menu_entries! {
             C::Undo => row("undo").keyed("undo"),
             C::Redo => plain().label("menu.redo_op").glyph(Icon::Redo).keyed("redo"),
         }
-        entry("view", Icon::ViewList, &["menu.view", "settings.sort_by", "menu.refresh"])
-            .row_only() => {
+        entry(
+            "view",
+            Icon::ViewList,
+            &["menu.view", "settings.sort_by", "menu.group_by", "menu.refresh"],
+        )
+        .row_only() => {
             C::ViewDetails => row("view_details").label("menu.view_details").keyed("view_details"),
             C::ViewList => row("view_list")
                 .label("view.list")
@@ -264,6 +267,7 @@ menu_entries! {
                 .glyph(Icon::ViewPhotos)
                 .keyed("view_photos"),
             C::SortBy(_)
+            | C::SortResults(_)
             | C::SortDirection(_)
             | C::FolderOrder(_)
             | C::GroupOff
@@ -323,22 +327,28 @@ menu_entries! {
         entry("move_new_folder", Icon::FolderPlus, &["menu.move_to_new_folder"]) => {
             C::MoveToNewFolder => row("move_new").puts_in().takes_away(),
         }
-        entry("panes", Icon::Copy, &["menu.copy_to_other_pane", "menu.move_to_other_pane"])
-            .row_only() => {
-            C::CopyToPeer => plain().keyed("copy_to_peer"),
+        entry("copy_to", Icon::Copy, &["menu.copy_to"]).row_only() => {
+            C::CopyTo(_) => plain(),
+            C::CopyToPeer => plain()
+                .label("menu.other_pane")
+                .glyph(Icon::Split)
+                .keyed("copy_to_peer"),
+        }
+        entry("move_to", Icon::ArrowRight, &["menu.move_to"]).row_only() => {
+            C::MoveTo(_) => plain().takes_away(),
             C::MoveToPeer => plain()
-                .label("menu.move_to_other_pane")
-                .glyph(Icon::Cut)
+                .label("menu.other_pane")
+                .glyph(Icon::Split)
                 .keyed("move_to_peer")
                 .takes_away(),
-            C::ExtractToPeer => plain()
-                .label("menu.extract_to_other_pane")
-                .glyph(Icon::Zip)
-                .local(),
-            C::CompressToPeer => plain()
-                .label("menu.compress_to_other_pane")
-                .glyph(Icon::Zip)
-                .local(),
+        }
+        entry("batch_rename", Icon::Rename, &["menu.batch_rename"]) => {
+            C::BatchRename => row("batch_rename").keyed("batch_rename"),
+        }
+        entry("panes", Icon::Zip, &["menu.extract_to_other_pane", "menu.compress_to_other_pane"])
+            .row_only() => {
+            C::ExtractToPeer => plain().local(),
+            C::CompressToPeer => plain().label("menu.compress_to_other_pane").local(),
         }
         entry("new_window", Icon::External, &["menu.open_new_window"]) => {
             C::OpenInNewWindow => row("new_window").verbs(&["opennewwindow"]).local(),
@@ -346,9 +356,14 @@ menu_entries! {
         entry("open_split", Icon::Split, &["menu.open_in_split"]) => {
             C::OpenInSplit => plain(),
         }
-        // The row reads "Paste", as the empty space's does: only the entry's name tells them apart.
+        // The row reads "Paste", as the empty space's does: only its key and the entry's name tell
+        // them apart.
         entry("paste_into", Icon::Paste, &["menu.paste_into"]) => {
-            C::PasteInto => plain().label("menu.paste").verbs(&["paste"]).puts_in(),
+            C::PasteInto => plain()
+                .label("menu.paste")
+                .keyed("paste_into")
+                .verbs(&["paste"])
+                .puts_in(),
         }
         entry("target", Icon::Folder, &["menu.go_to_link_target", "menu.open_file_location"])
             .row_only() => {
@@ -380,6 +395,10 @@ menu_entries! {
         }
         entry("reveal", Icon::Explorer, &[REVEAL]) => {
             C::RevealInExplorer => row("reveal").local(),
+        }
+        // Off until it is turned on (`menu_layout::HIDDEN_AT_FIRST`): Properties has it too.
+        entry("hash", Icon::Compare, &["props.hashes"]) => {
+            C::Checksums => plain().local(),
         }
         entry("properties", Icon::Info, &["menu.properties"]) => {
             C::Properties => row("props").keyed("properties").verbs(&["properties"]).local(),
@@ -459,9 +478,9 @@ mod tests {
         for key in "open open_as_folder new_tab new_folder new paste paste_shortcut undo view \
                     search_folder pin move_place move_group rename_place hide_place disconnect \
                     eject format cleanup search_network forget secure terminal extract archive \
-                    set_background import_settings move_new_folder panes new_window open_split \
-                    paste_into target open_with tags shelf cloud copy_path relative_path reveal \
-                    properties more_options remove_recent cut copy rename delete"
+                    set_background import_settings move_new_folder copy_to move_to panes \
+                    new_window open_split paste_into target open_with tags shelf cloud copy_path relative_path reveal \
+                    hash properties more_options remove_recent cut copy rename delete"
             .split_whitespace()
         {
             assert!(keys.contains(&key), "{key}");

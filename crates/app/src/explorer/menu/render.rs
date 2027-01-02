@@ -53,6 +53,12 @@ pub(crate) fn access_text(label: SharedString, access: Option<Access>, cues: Cue
         .into_any_element()
 }
 
+/// What a row's text is in. Text the widest menu has no room for loses its middle: the items of an
+/// archiver for one file differ only in the type at the end of its name (#3454).
+pub(crate) fn row_label() -> gpui::Div {
+    div().flex_1().min_w_0().truncate().text_ellipsis_middle()
+}
+
 /// The widest a menu gets, whatever its rows say.
 pub(crate) fn widest() -> Pixels {
     crate::theme::width_for_text(420.)
@@ -795,14 +801,15 @@ impl Explorer {
         pinned: &[String],
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if let MenuEntry::Actions(items) = entry {
-            return Self::render_action_row(
-                menu,
-                level,
-                items,
-                highlighted.then_some(menu.action),
-                cx,
-            );
+        match entry {
+            MenuEntry::Actions(items) => {
+                let lit = highlighted.then_some(menu.action);
+                return Self::render_action_row(menu, level, items, lit, cx);
+            }
+            MenuEntry::Item(item) if item.heading => {
+                return heading_row(level * LEVEL_STRIDE + ix, item.label.clone());
+            }
+            _ => {}
         }
         let Some(RowParts {
             label,
@@ -838,7 +845,7 @@ impl Explorer {
         let popups = menu.group.clone();
         let mark = marks.then(|| match tag {
             Some(color) => mark_box().child(tag_mark(color, theme::scaled_px(9.))),
-            None => row_mark(icon, glyph, checked),
+            None => row_mark(icon, glyph, checked, danger),
         });
         let end = (tag.is_some() && checked).then(check);
         let has = super::tags::is_tags(entry).then(|| menu.tag_colors());
@@ -948,10 +955,7 @@ impl Explorer {
             })
             .children(mark)
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
+                row_label()
                     .when(bold, |d| d.font_weight(theme::FW_STRONG))
                     .child(access_text(label, access, menu.cues)),
             )
@@ -1052,6 +1056,15 @@ fn menu_a11y_items(menu: &ContextMenu) -> Vec<AnyElement> {
                         .into_any_element(),
                 );
             }
+        } else if let MenuEntry::Item(item) = entry
+            && item.heading
+        {
+            items.push(
+                div()
+                    .id(("menu-a11y-heading", ix))
+                    .a11y(gpui::Role::Heading, item.label.clone())
+                    .into_any_element(),
+            );
         } else if let Some(parts) = RowParts::of(entry) {
             items.push(
                 div()
@@ -1135,16 +1148,35 @@ impl RowParts {
     }
 }
 
+/// The words over a group of rows ([`super::heading`]).
+fn heading_row(key: usize, label: SharedString) -> AnyElement {
+    div()
+        .id(("menu-heading", key))
+        .a11y(gpui::Role::Heading, label.clone())
+        .mx(theme::s_4())
+        .px(theme::s_8())
+        .py(theme::s_4())
+        .truncate()
+        .text_size(theme::fs_12())
+        .text_color(theme::text_subtle())
+        .child(label)
+        .into_any_element()
+}
+
 /// Icon or check mark on the left of a row. If any row in a level has one, the whole level reserves
 /// the space.
-fn row_mark(icon: Option<MenuIcon>, glyph: Option<Icon>, checked: bool) -> gpui::Div {
+fn row_mark(icon: Option<MenuIcon>, glyph: Option<Icon>, checked: bool, danger: bool) -> gpui::Div {
     mark_box()
         .children(icon.map(|icon| img(icon.shown()).size(theme::icon())))
         .children(glyph.filter(|_| !checked).map(|glyph| {
             svg()
                 .path(glyph.path())
                 .size(theme::icon())
-                .text_color(theme::text_muted())
+                .text_color(if danger {
+                    theme::danger()
+                } else {
+                    theme::text_muted()
+                })
         }))
         .when(checked, |d| d.child(check()))
 }
@@ -1222,6 +1254,69 @@ const fn pin_at_rest(on: bool, main: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::pin_at_rest;
+
+    /// #3454: of two long names that differ in their last letters, a row shows those letters, and
+    /// the line of an access key stays under its letter.
+    #[gpui::test]
+    fn a_long_name_keeps_its_end(cx: &mut gpui::TestAppContext) {
+        use gpui::{FontFallbacks, FontFeatures, Styled as _, TextOverflow, TextRun, TruncateFrom};
+        let from = match super::row_label().style().text.text_overflow {
+            Some(TextOverflow::TruncateMiddle(_)) => TruncateFrom::Middle,
+            _ => TruncateFrom::End,
+        };
+        let font = gpui::Font {
+            features: FontFeatures::default(),
+            fallbacks: None::<FontFallbacks>,
+            ..gpui::font("Segoe UI")
+        };
+        let cx = cx.add_empty_window();
+        let mut cut = |text: String, at: usize| {
+            let line = gpui::UnderlineStyle::default();
+            let run = |len, underline| TextRun {
+                len,
+                font: font.clone(),
+                color: gpui::black(),
+                background_color: None,
+                underline,
+                strikethrough: None,
+            };
+            let runs = [
+                run(at, None),
+                run(1, Some(line)),
+                run(text.len() - at - 1, None),
+            ];
+            cx.update(|window, _| {
+                let system = window.text_system();
+                let mut wrapper = system.line_wrapper(font.clone(), gpui::px(14.));
+                let width = super::widest();
+                let (text, runs) = wrapper.truncate_line(text.into(), width, "…", &runs, from);
+                let mut start = 0;
+                let mut lined = String::new();
+                for run in runs.iter() {
+                    if run.underline.is_some() {
+                        lined.push_str(&text[start..start + run.len]);
+                    }
+                    start += run.len;
+                }
+                assert_eq!(start, text.len());
+                (text, lined)
+            })
+        };
+        let name = "a report of the whole year with every month in it ".repeat(3);
+        for kind in ["zip", "7z"] {
+            let (text, lined) = cut(format!("Add to \"{name}.{kind}\""), 0);
+            assert!(text.starts_with("Add to \"a report"), "{text}");
+            assert!(text.contains('…'), "{text}");
+            assert!(text.ends_with(&format!(".{kind}\"")), "{text}");
+            assert_eq!(lined, "A");
+        }
+        // The key written after the name, and one that was cut out with the middle.
+        let label = format!("Add to \"{name}.zip\"(Z)");
+        let (text, lined) = cut(label.clone(), label.len() - 2);
+        assert!(text.ends_with("(Z)"), "{text}");
+        assert_eq!(lined, "Z");
+        assert_eq!(cut(label.clone(), label.len() / 2).1, "");
+    }
 
     #[test]
     fn pins_of_the_main_menu_show_only_on_the_row_in_use() {

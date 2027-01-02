@@ -219,14 +219,13 @@ pub(crate) fn answer_taken_over(
     services: &Services,
     request: platform::takeover::OpenRequest,
 ) {
-    // The watcher stopped waiting before this came through (Arke was busy) and showed File
-    // Explorer's window again: opened now, the folder would show twice, and File Explorer's
-    // window would stay once Arke's closes (#1336). Never set on the early path, whose launcher
-    // was ended: Arke is the only one left to show its folder, however late.
+    // The takeover stopped waiting before this came through (Arke was busy) and left the folder to
+    // File Explorer: opened now, it would show twice, and File Explorer's window would stay once
+    // Arke's closes (#1336).
     if request.explorer_kept.load(Ordering::SeqCst) {
         log::info!(
-            "takeover: File Explorer kept its window on {:?} (Arke answered too late), not \
-             opening it here as well",
+            "takeover: File Explorer shows {:?} (Arke answered too late), not opening it here as \
+             well",
             request.target
         );
         return;
@@ -280,14 +279,14 @@ async fn open_unchecked(
     let ms = started.elapsed().as_millis();
     if let Some(why) = why {
         log::info!(
-            "takeover: unchecked folder {} given back to File Explorer after {ms} ms: {why}",
+            "takeover: unchecked folder \"{}\" given back to File Explorer after {ms} ms: {why}",
             folder.display()
         );
         return false;
     }
     if request.reply.is_disconnected() {
         log::info!(
-            "takeover: unchecked folder {} found after {ms} ms, too late: File Explorer has it",
+            "takeover: unchecked folder \"{}\" found after {ms} ms, too late: File Explorer has it",
             folder.display()
         );
         return false;
@@ -561,6 +560,39 @@ pub(crate) fn bring_forward_to_search(cx: &mut App, services: &Services) {
         }
     }
     handle_search(cx, services, String::new(), Instant::now());
+}
+
+/// The global hotkey (#1740): the Open or Save window in use shows the folder of the Arke window
+/// used last. That window may be minimized or on another virtual desktop: nothing of Arke is shown.
+pub(crate) fn show_last_folder_in_file_dialog(cx: &App) {
+    let folder = last_window(cx)
+        .and_then(|window| window.read(cx).ok())
+        .and_then(|workspace| workspace.folder_for_programs(cx));
+    show_in_file_dialog(folder);
+}
+
+/// Shows `folder` in the Open or Save window in use. Where there is none, or nothing to show,
+/// nothing happens: a key that works everywhere is also pressed by mistake.
+pub(crate) fn show_in_file_dialog(folder: Option<PathBuf>) {
+    let Some(folder) = folder else {
+        log::info!("file dialog: Arke shows no folder it could open");
+        return;
+    };
+    // Which window is in use is asked now: by the time a slow drive answered it may be another.
+    let Some(dialog) = platform::sys::file_dialog_in_use() else {
+        log::info!("file dialog: no Open or Save window with an address bar is in use");
+        return;
+    };
+    explorer::spawn_thread("file-dialog", move || {
+        let started = Instant::now();
+        match dialog.go_to(&folder) {
+            Ok(()) => log::info!(
+                "file dialog: shows the folder after {:?}",
+                started.elapsed()
+            ),
+            Err(why) => log::info!("file dialog: stayed where it was: {why:?}"),
+        }
+    });
 }
 
 /// Starts a whole computer search for `text` in the window used last.

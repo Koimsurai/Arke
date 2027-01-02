@@ -7,8 +7,8 @@
 //!
 //! Only headers are read, a few small reads per file whatever its size: a JPEG's segments up to
 //! its frame header (its EXIF block among them), a PNG's header and chunks before the image data,
-//! a WebP's chunks, a GIF's or BMP's fixed header, a JPEG XL's codestream header (#1661), the
-//! start of a TIFF or a camera's raw file.
+//! a WebP's chunks, a GIF's or BMP's fixed header, a JPEG XL's codestream header (#1661), a HEIC's
+//! or AVIF's list of the pictures in it (#3365), the start of a TIFF or a camera's raw file.
 //! The orientation EXIF gives is applied, so the size is the one the picture is shown at.
 //! Formats it doesn't know, and damaged headers, give `None`; nothing panics.
 
@@ -39,6 +39,15 @@ pub struct PhotoHeader {
 }
 
 impl PhotoHeader {
+    /// Of a format that gives its size alone.
+    const fn sized((width, height): (u32, u32)) -> Self {
+        Self {
+            width,
+            height,
+            taken: None,
+        }
+    }
+
     fn from_summary(summary: &Summary) -> Option<Self> {
         let (width, height) = summary.upright_size()?;
         Some(Self {
@@ -86,12 +95,7 @@ pub fn read<R: Read + Seek + ?Sized>(r: &mut R) -> Option<PhotoHeader> {
         [b'B', b'M', ..] => bmp(&first),
         // JPEG XL: a bare codestream, or the container around one.
         [0xFF, 0x0A, ..] | [0, 0, 0, 0x0C, b'J', b'X', b'L', b' ', ..] => {
-            let (width, height) = crate::jxl::size(r, &first, len)?;
-            Some(PhotoHeader {
-                width,
-                height,
-                taken: None,
-            })
+            crate::jxl::size(r, &first, len).map(PhotoHeader::sized)
         }
         [
             b'R',
@@ -109,7 +113,25 @@ pub fn read<R: Read + Seek + ?Sized>(r: &mut R) -> Option<PhotoHeader> {
             ..,
         ] => webp(r, len),
         _ if first.starts_with(b"FUJIFILMCCD-RAW") => raf(r, &first, len),
-        [_, _, _, _, b'f', b't', b'y', b'p', ..] => cr3(r, len),
+        // ISO media: the brand tells a camera's raw file from the other pictures kept like that.
+        [
+            _,
+            _,
+            _,
+            _,
+            b'f',
+            b't',
+            b'y',
+            b'p',
+            b'c',
+            b'r',
+            b'x',
+            b' ',
+            ..,
+        ] => cr3(r, len),
+        [_, _, _, _, b'f', b't', b'y', b'p', ..] => {
+            crate::heif::size(r, len).map(PhotoHeader::sized)
+        }
         _ => {
             let head = read_at(r, 0, TIFF_HEAD, len)?;
             PhotoHeader::from_summary(&exif::summary(&head)?)
@@ -364,8 +386,7 @@ fn raf<R: Read + Seek + ?Sized>(r: &mut R, first: &[u8], len: u64) -> Option<Pho
 }
 
 /// Canon's CR3: an ISO media file whose `CMT1` box is a TIFF block with IFD0 (size, orientation)
-/// and whose `CMT2` box holds the Exif fields (the day). Other files of the family (HEIC) have
-/// neither and give `None`.
+/// and whose `CMT2` box holds the Exif fields (the day).
 fn cr3<R: Read + Seek + ?Sized>(r: &mut R, len: u64) -> Option<PhotoHeader> {
     let head = read_at(r, 0, CR3_HEAD, len)?;
     let main = exif::summary(box_body(&head, *b"CMT1")?)?;
@@ -440,6 +461,28 @@ pub mod fixtures {
         w.0
     }
 
+    /// The start of an AVIF or HEIC picture stored `width`×`height`, to be turned `turns` quarters
+    /// counterclockwise when shown.
+    pub fn heif_head(width: u32, height: u32, turns: u8) -> Vec<u8> {
+        use crate::boxes::boxed;
+        let mut ispe = vec![0; 4];
+        ispe.extend_from_slice(&width.to_be_bytes());
+        ispe.extend_from_slice(&height.to_be_bytes());
+        let ipco = [boxed(b"ispe", &ispe), boxed(b"irot", &[turns])].concat();
+        // One picture, number 1, with both properties; the second has to be known to show it.
+        let ipma = [0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 2, 1, 0x82];
+        let iprp = [boxed(b"ipco", &ipco), boxed(b"ipma", &ipma)].concat();
+        let mut meta = vec![0; 4];
+        meta.extend(boxed(
+            b"hdlr",
+            b"\0\0\0\0\0\0\0\0pict\0\0\0\0\0\0\0\0\0\0\0\0\0",
+        ));
+        meta.extend(boxed(b"pitm", &[0, 0, 0, 0, 0, 1]));
+        meta.extend(boxed(b"iprp", &iprp));
+        let brands = b"avif\0\0\0\0avifmif1miaf";
+        [boxed(b"ftyp", brands), boxed(b"meta", &meta)].concat()
+    }
+
     /// The start of a JPEG `width`×`height` with that EXIF block: SOI, APP1, a quantization
     /// table segment, then the baseline frame header (no image data: only headers are read).
     pub fn jpeg_head(width: u16, height: u16, exif: Option<&[u8]>) -> Vec<u8> {
@@ -465,7 +508,7 @@ pub mod fixtures {
 
 #[cfg(test)]
 mod tests {
-    use super::fixtures::{jpeg_head, tiff_block};
+    use super::fixtures::{heif_head, jpeg_head, tiff_block};
     use super::*;
     use std::io::Cursor;
 
@@ -545,6 +588,15 @@ mod tests {
             header(container(&sideways)).map(|h| (h.width, h.height)),
             Some((3000, 4000))
         );
+    }
+
+    /// #3365: an AVIF or HEIC picture gives the size it is shown at.
+    #[test]
+    fn an_avif_file_gives_its_size() {
+        let got = header(heif_head(4000, 3000, 0)).unwrap();
+        assert_eq!((got.width, got.height, got.taken), (4000, 3000, None));
+        let turned = header(heif_head(4000, 3000, 1)).unwrap();
+        assert_eq!((turned.width, turned.height), (3000, 4000));
     }
 
     /// A raw file's start is a TIFF: the size is EXIF's or the largest directory's, the day

@@ -10,6 +10,7 @@
 
 use gpui::{Bounds, Modifiers, MouseButton, Pixels, Point, point, px};
 
+use super::kit::draw;
 pub(super) use super::kit::{bounds, change, current, drawn, in_w as p, refresh};
 use super::*;
 
@@ -1813,4 +1814,45 @@ fn a_favorite_name_can_have_a_space(cx: &mut TestAppContext) {
             "{path:?}: {names:?}"
         );
     }
+}
+
+/// #3116: only the sidebar's width decides how large the tiles are. One more favorite, or one
+/// less, never makes the others smaller or larger: they wrap to another row. Each size is right
+/// in the first frame after the change, with the width or the text size changed too.
+#[gpui::test]
+fn another_favorite_leaves_the_tiles_as_large_as_they_were(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    let favorites = |count: usize| Some((0..count).map(|n| p(&format!("f{n}"))).collect());
+    let mut wrong = Vec::new();
+    for (width, scale) in [
+        (0., 100),
+        (190., 100),
+        (300., 100),
+        (420., 100),
+        (300., 150),
+    ] {
+        change(cx, |st| {
+            st.sidebar_width = width;
+            st.ui_scale = scale;
+            st.favorites = favorites(1);
+        });
+        draw(cx);
+        let one = bounds(cx, "tile-slot-0").size;
+        refresh(cx);
+        let settled = bounds(cx, "tile-slot-0").size;
+        if one != settled {
+            wrong.push(format!("{width} at {scale}%: {one:?}, then {settled:?}"));
+        }
+        for count in (2..=crate::settings::FAVORITES_MAX).chain((1..12).rev()) {
+            change(cx, |st| st.favorites = favorites(count));
+            draw(cx);
+            let now = bounds(cx, "tile-slot-0").size;
+            if now != settled {
+                wrong.push(format!(
+                    "{width} at {scale}%, {count}: {now:?}, not {settled:?}"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

@@ -30,6 +30,8 @@ pub(crate) enum EnterIn {
     Tab { activate: bool },
     /// The other side of the split.
     Split,
+    /// A window of its own.
+    Window,
 }
 
 /// The archive at `path` as a folder, when its name says it is one Arke reads. `None` for any
@@ -123,8 +125,8 @@ impl Explorer {
         });
     }
 
-    /// Opens `folders`, the tops of archives, in tabs or the other pane: as many tabs at once as
-    /// "Open in new tab" opens for folders.
+    /// Opens `folders`, the tops of archives, in tabs, the other pane or windows: as many at once
+    /// as "Open in new tab" opens for folders.
     pub(super) fn enter_archives(mut folders: Vec<PathBuf>, how: EnterIn, cx: &mut Context<Self>) {
         folders.truncate(MAX_LOCATION_TABS);
         match how {
@@ -142,6 +144,11 @@ impl Explorer {
             EnterIn::Split => {
                 if let Some(path) = folders.into_iter().next() {
                     cx.emit(ExplorerEvent::OpenInSplit { path });
+                }
+            }
+            EnterIn::Window => {
+                for path in folders {
+                    crate::instance::open_new_window(Some(path));
                 }
             }
         }

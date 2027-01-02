@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 use arke_core::tags::{TagColor, TagId, merged};
 use gpui::{Focusable as _, Modifiers, MouseButton, point, px};
 
-use super::kit::change as change_settings;
+use super::kit::{bounds, change as change_settings};
 use super::tab_drag::{move_to, release_at, start_row_drag};
 use super::*;
 use crate::explorer::{FocusSearch, ViewMode, drawn};
@@ -207,7 +207,7 @@ fn draws(cx: &mut VisualTestContext, want: &[(&str, &[&str])]) {
     }
 }
 
-/// The rows of the list in the corner, as a screen reader reads them, and which are pinned.
+/// The rows of the list in the corner, as a screen reader reads them, and which are selected.
 fn listed(cx: &mut VisualTestContext) -> Vec<(String, bool)> {
     screen::connect(cx);
     screen::Screen::read(cx)
@@ -223,11 +223,23 @@ fn listed(cx: &mut VisualTestContext) -> Vec<(String, bool)> {
         .collect()
 }
 
-/// Whether a button with this name is shown.
-fn button(cx: &mut VisualTestContext, name: &str) -> bool {
-    screen::connect(cx);
-    let labels = screen::Screen::read(cx).labels("Button");
-    labels.iter().any(|label| label == name)
+/// Waits until the box asks this PC for `query` and the results are `want`.
+fn wait_listed(cx: &mut VisualTestContext, view: &Entity<Explorer>, query: &str, want: &[&str]) {
+    wait_until_ticking(cx, view, query, |v| {
+        let mut hits = final_hits(v);
+        hits.sort();
+        v.search.mode && v.query == query && hits == want
+    });
+}
+
+fn tag_list_held(cx: &mut VisualTestContext, view: &Entity<Explorer>) -> bool {
+    cx.update(|window, cx| view.read(cx).tag_list_held(window, cx))
+}
+
+/// Opens the list of tags with the keyboard in it.
+fn hold_list(cx: &mut VisualTestContext, view: &Entity<Explorer>) {
+    cx.update(|window, cx| view.update(cx, |v, cx| v.hold_tag_list(window, cx)));
+    cx.run_until_parked();
 }
 
 fn notice(cx: &mut VisualTestContext, view: &Entity<Explorer>) -> Option<String> {
@@ -378,28 +390,18 @@ fn the_columns_beside_the_folder_show_tags(cx: &mut TestAppContext) {
     );
 }
 
-/// A tag pinned keeps what has it lit: the others fade, folders with some below them say how
-/// many, and the scrollbar shows where they are.
+/// The pointer on a tag keeps what has it lit: the others fade, folders with some below them say
+/// how many, and the scrollbar shows where they are.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn a_pinned_tag_lights_what_has_it(cx: &mut TestAppContext) {
+fn a_tag_pointed_at_marks_folders_and_places(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let (work, later) = (make(cx, "Work"), make(cx, "Later"));
     put(cx, work, &["a.txt", r"box\x.txt", r"box\deep\y.txt"]);
     put(cx, later, &["c.txt"]);
-    click_drawn(cx, "tag-pile");
-    assert_eq!(
-        listed(cx),
-        [
-            ("Work, 3 items".to_owned(), false),
-            ("Later, 1 item".to_owned(), false)
-        ]
-    );
-    click_drawn(cx, "tag-row-0");
-    assert!(listed(cx)[0].1, "pinned");
-    // Out of the way: the pointer on the row would light it too.
-    cx.simulate_keystrokes("escape");
-    cx.simulate_mouse_move(point(px(300.), px(500.)), None, Modifiers::none());
+    hold_list(cx, &view);
+    let row = cx.debug_bounds("tag-row-0").expect("the list").center();
+    cx.simulate_mouse_move(row, None, Modifiers::none());
     draws(
         cx,
         &[
@@ -411,33 +413,97 @@ fn a_pinned_tag_lights_what_has_it(cx: &mut TestAppContext) {
         ],
     );
     wait_until(cx, &view, "the places", |v| v.lit_places() == [0, 2]);
-    assert!(button(cx, &tn!("tag.list_all", 3)));
-
-    // Any of several pinned is enough.
-    click_drawn(cx, "tag-pile");
-    click_drawn(cx, "tag-row-1");
-    cx.simulate_keystrokes("escape");
     cx.simulate_mouse_move(point(px(300.), px(500.)), None, Modifiers::none());
     draws(
         cx,
-        &[
-            ("a.txt", &["Tags: Work"]),
-            ("b.txt", &["faded"]),
-            ("box", &["holds 2"]),
-            ("c.txt", &["Tags: Later"]),
-            ("empty", &["faded"]),
-        ],
+        &[("a.txt", &["Tags: Work"]), ("c.txt", &["Tags: Later"])],
     );
-    wait_until(cx, &view, "the places", |v| v.lit_places() == [0, 2, 4]);
-
-    // They go along into a folder.
-    view.update(cx, |v, cx| v.navigate(at("box"), NavKind::New, cx));
-    wait_until(cx, &view, "load", loaded(r"C:\shelf\box"));
-    draws(cx, &[("deep", &["holds 1"]), ("x.txt", &["Tags: Work"])]);
-
-    click_drawn(cx, "tag-unpin");
-    draws(cx, &[("x.txt", &["Tags: Work"])]);
     wait_until(cx, &view, "no places", |v| v.lit_places().is_empty());
+}
+
+/// A click on a tag lists what has it anywhere on this PC, and the numbers count the same.
+/// Ctrl+click adds a tag to those listed or takes it out.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_click_on_a_tag_lists_what_has_it_on_this_pc(cx: &mut TestAppContext) {
+    let fs = shelf();
+    fs.insert_dir(r"C:\other", vec![file("w.txt", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), DIR);
+    wait_until(cx, &view, "load", loaded(DIR));
+    cx.simulate_resize(gpui::size(px(1200.), px(800.)));
+    let (work, can_go) = (make(cx, "Work"), make(cx, "can go"));
+    put(cx, work, &["a.txt", r"C:\other\w.txt"]);
+    put(cx, can_go, &["b.txt"]);
+    click_drawn(cx, "tag-pile");
+    assert_eq!(
+        listed(cx),
+        [
+            ("Work, 2 items".to_owned(), false),
+            ("can go, 1 item".to_owned(), false)
+        ]
+    );
+    click_drawn(cx, "tag-row-0");
+    let work_items = [r"C:\other\w.txt", r"C:\shelf\a.txt"];
+    wait_listed(cx, &view, "tag:Work", &work_items);
+    assert!(listed(cx)[0].1, "told as selected");
+
+    click_drawn_with(cx, "tag-row-1", Modifiers::control());
+    let both = [r"C:\other\w.txt", r"C:\shelf\a.txt", r"C:\shelf\b.txt"];
+    wait_listed(cx, &view, r#"tag:Work,"can go""#, &both);
+    assert!(listed(cx).iter().all(|(_, selected)| *selected));
+
+    click_drawn_with(cx, "tag-row-0", Modifiers::control());
+    wait_listed(cx, &view, r#"tag:"can go""#, &[r"C:\shelf\b.txt"]);
+    // The last one taken out: the folder is back.
+    click_drawn_with(cx, "tag-row-1", Modifiers::control());
+    assert!(view.read_with(cx, |v, _| !v.search.mode && v.query.is_empty()));
+}
+
+/// Shift+click takes the tags from the last one picked, as it does files.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn shift_click_takes_a_span_of_tags(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    for name in ["One", "Two", "Three", "Four"] {
+        let tag = make(cx, name);
+        put(cx, tag, &["a.txt"]);
+    }
+    click_drawn(cx, "tag-pile");
+    let query = |cx: &mut VisualTestContext| view.read_with(cx, |v, _| v.query.clone());
+    click_drawn(cx, "tag-row-0");
+    click_drawn_with(cx, "tag-row-2", Modifiers::shift());
+    assert_eq!(query(cx), "tag:One,Two,Three");
+    click_drawn_with(cx, "tag-row-1", Modifiers::control());
+    assert_eq!(query(cx), "tag:One,Three");
+    // From the one Ctrl was last on.
+    click_drawn_with(cx, "tag-row-3", Modifiers::shift());
+    assert_eq!(query(cx), "tag:Two,Three,Four");
+}
+
+/// Enter lists the tag the keyboard is on and leaves the list; with Ctrl or Shift the list stays
+/// for the next.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_keyboard_picks_tags_as_it_picks_files(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    for name in ["One", "Two", "Three"] {
+        let tag = make(cx, name);
+        put(cx, tag, &["a.txt"]);
+    }
+    let query = |cx: &mut VisualTestContext| view.read_with(cx, |v, _| v.query.clone());
+    hold_list(cx, &view);
+    cx.simulate_keystrokes("down enter");
+    assert_eq!(query(cx), "tag:One");
+    assert!(!tag_list_held(cx, &view), "on to the results");
+
+    hold_list(cx, &view);
+    cx.simulate_keystrokes("down down down ctrl-enter");
+    assert_eq!(query(cx), "tag:One,Three");
+    assert!(tag_list_held(cx, &view));
+    cx.simulate_keystrokes("ctrl-space");
+    assert_eq!(query(cx), "tag:One");
+    cx.simulate_keystrokes("up up shift-enter");
+    assert_eq!(query(cx), "tag:One,Two,Three");
 }
 
 /// Resting on the pile opens the list, resting on a tag there lights it, and leaving both puts
@@ -502,7 +568,7 @@ fn a_tag_rested_on_goes_out_with_its_folder(cx: &mut TestAppContext) {
     draws(cx, &[]);
 }
 
-/// Everything in the list from the keyboard: a tag is made by typing its name, found, pinned,
+/// Everything in the list from the keyboard: a tag is made by typing its name, found, listed,
 /// renamed, moved and deleted, which can be undone.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
@@ -515,14 +581,31 @@ fn the_list_works_from_the_keyboard(cx: &mut TestAppContext) {
     cx.simulate_input("  Later  ");
     cx.simulate_keystrokes("enter");
     assert_eq!(tag_names(cx), ["Work", "Later"]);
-    // The same name again finds the one there is, and pins it.
+    // The same name again finds the one there is, and lists it.
     cx.simulate_input("work");
     cx.simulate_keystrokes("enter");
     assert_eq!(tag_names(cx), ["Work", "Later"]);
-    assert_eq!(listed(cx), [("Work, 0 items".to_owned(), true)]);
-    cx.simulate_keystrokes("enter escape");
-    assert_eq!(listed(cx).len(), 2, "all of them again");
-    assert!(listed(cx).iter().all(|(_, pinned)| !pinned));
+    assert_eq!(view.read_with(cx, |v, _| v.query.clone()), "tag:Work");
+    cx.dispatch_action(FocusSearch);
+    cx.simulate_keystrokes("ctrl-a backspace escape");
+    cx.run_until_parked();
+    hold_list(cx, &view);
+    assert_eq!(listed(cx).len(), 2);
+    assert!(listed(cx).iter().all(|(_, selected)| !selected));
+
+    // The box is by the pile, and stays there while the list gets lower.
+    let found = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        let (list, find) = (bounds(cx, "tag-list"), bounds(cx, "tag-find"));
+        assert!(find.top() > bounds(cx, "tag-row-0").bottom());
+        (list.top(), find)
+    };
+    let (top, find) = found(cx);
+    cx.simulate_input("later");
+    let (lower, still) = found(cx);
+    assert!(lower > top && still == find, "{find:?} / {still:?}");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
 
     // The second one goes first, and gets another name; a name taken is refused.
     cx.simulate_keystrokes("down down alt-shift-up");
@@ -565,23 +648,10 @@ fn a_tag_is_stuck_on_item_after_item(cx: &mut TestAppContext) {
     put(cx, work, &["c.txt"]);
     click_drawn(cx, "tag-pile");
     let row = cx.debug_bounds("tag-row-0").expect("the tag's row");
-    cx.simulate_click(row.center(), Modifiers::none());
-    cx.simulate_event(gpui::MouseDownEvent {
-        button: MouseButton::Left,
-        position: row.center(),
-        modifiers: Modifiers::none(),
-        click_count: 2,
-        first_mouse: false,
-    });
-    cx.simulate_event(gpui::MouseUpEvent {
-        button: MouseButton::Left,
-        position: row.center(),
-        modifiers: Modifiers::none(),
-        click_count: 2,
-    });
-    cx.run_until_parked();
+    cx.simulate_mouse_move(row.center(), None, Modifiers::none());
+    click_drawn(cx, "tag-brush-0");
     assert!(cx.debug_bounds("tag-sticking").is_some(), "it is carried");
-    assert!(!button(cx, &t!("tag.unpin", tag = "Work")), "not pinned");
+    assert!(view.read_with(cx, |v, _| !v.search.mode), "nothing listed");
 
     let a = name_at(cx, "name:a.txt");
     let b = name_at(cx, "name:b.txt");
@@ -721,6 +791,8 @@ fn the_menu_puts_tags_on_items(cx: &mut TestAppContext) {
         [t!("tag.make", name = "La").into_owned()],
         "nothing is called that"
     );
+    let make = t!("tag.make", name = "La").into_owned();
+    assert_eq!(side_menus::find_box_says(cx), [make], "the row Enter takes");
     cx.simulate_input("ter");
     cx.simulate_keystrokes("enter");
     assert_eq!(level(cx).1, ["Work", "Later"], "made, and the box is empty");
@@ -798,7 +870,7 @@ fn the_pile_stays_without_the_status_row(cx: &mut TestAppContext) {
     let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), DIR);
     wait_until(cx, &view, "load", loaded(DIR));
     cx.simulate_resize(gpui::size(px(1200.), px(800.)));
-    make(cx, "Work");
+    let work = make(cx, "Work");
     let settle = |cx: &mut VisualTestContext| {
         for _ in 0..4 {
             cx.update(|window, _| window.refresh());
@@ -856,12 +928,12 @@ fn the_pile_stays_without_the_status_row(cx: &mut TestAppContext) {
     view.update(cx, |v, cx| v.pick_view_mode(ViewMode::Details, cx));
     assert!(!own_row(cx));
 
-    // So have a pinned tag and its buttons, and only while it is pinned.
-    click_drawn(cx, "tag-pile");
-    click_drawn(cx, "tag-row-0");
-    cx.simulate_keystrokes("escape");
+    // So has the tag carried, and only while it is.
+    cx.update(|_, cx| {
+        TagStore::global(cx).update(cx, |store, cx| store.start_sticking(work, cx));
+    });
     assert!(own_row(cx));
-    click_drawn(cx, "tag-unpin");
+    cx.simulate_keystrokes("escape");
     assert!(!own_row(cx));
 
     // Columns wider than the pane scroll through that strip.
@@ -884,8 +956,8 @@ fn the_pile_stays_without_the_status_row(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("tag-corner-alone").is_none());
 }
 
-/// `tag:` in the search box, in the folder and below it, with other terms, and what is pinned
-/// listed from the corner; clearing the box goes back to it pinned.
+/// `tag:` in the search box, in the folder and below it, with other terms, and what a click in
+/// the corner lists, which follows the tags.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 #[expect(
@@ -934,12 +1006,8 @@ fn items_are_searched_by_tag(cx: &mut TestAppContext) {
     click_drawn(cx, "tag-pile");
     click_drawn(cx, "tag-row-1");
     cx.simulate_keystrokes("escape");
-    press_as(cx, "Button", &tn!("tag.list_all", 2));
-    wait_until_ticking(cx, &view, "listed", |v| {
-        let mut hits = final_hits(v);
-        hits.sort();
-        hits == [r"C:\shelf\b.txt", r"C:\shelf\box\x.txt"]
-    });
+    let listed = [r"C:\shelf\b.txt", r"C:\shelf\box\x.txt"];
+    wait_listed(cx, &view, r#"tag:"Later on""#, &listed);
     // One of them loses it: it leaves the results.
     cx.update(|_, cx| {
         let store = TagStore::global(cx);
@@ -951,15 +1019,11 @@ fn items_are_searched_by_tag(cx: &mut TestAppContext) {
     cx.dispatch_action(FocusSearch);
     cx.simulate_keystrokes("ctrl-a backspace escape");
     cx.run_until_parked();
-    assert!(
-        button(cx, &t!("tag.unpin", tag = "Later on")),
-        "still pinned"
-    );
     assert!(view.read_with(cx, |v, _| !v.search.mode), "and the folder");
 }
 
-/// "List all" finds what was tagged in other folders too, also from one that has none (#312), and
-/// says how many weren't there: on a drive taken out, or a server that doesn't answer.
+/// A click finds what was tagged in other folders, also from one that has none (#312), and says
+/// how many weren't there: on a drive taken out, or a server that doesn't answer.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn whatever_has_the_tag_is_listed_from_any_folder(cx: &mut TestAppContext) {
@@ -973,12 +1037,11 @@ fn whatever_has_the_tag_is_listed_from_any_folder(cx: &mut TestAppContext) {
     click_drawn(cx, "tag-pile");
     assert_eq!(
         listed(cx),
-        [("Work, 0 items".to_owned(), false)],
-        "the number in the list is of this folder"
+        [("Work, 3 items".to_owned(), false)],
+        "the number in the list is of this PC"
     );
     click_drawn(cx, "tag-row-0");
     cx.simulate_keystrokes("escape");
-    press_as(cx, "Button", &tn!("tag.list_all", 3));
     wait_until_ticking(cx, &view, "listed", |v| {
         final_hits(v) == [r"C:\other\w.txt"]
     });
@@ -1572,8 +1635,8 @@ fn tags_from_the_keyboard(cx: &mut TestAppContext, row: bool) {
         cx.run_until_parked();
     }
     cx.simulate_keystrokes("down");
-    cx.simulate_keystrokes("enter");
-    assert!(listed(cx)[0].1, "pinned");
+    cx.simulate_keystrokes("ctrl-enter");
+    assert!(listed(cx)[0].1, "selected");
     // The switch at its foot.
     let names = |cx: &mut VisualTestContext| {
         cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.tag_names)

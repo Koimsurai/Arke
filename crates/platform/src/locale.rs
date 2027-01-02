@@ -53,6 +53,8 @@ mod tests {
         assert_eq!(display_locale_for("it-CH"), Some("it"));
         assert_eq!(display_locale_for("pl-PL"), Some("pl"));
         assert_eq!(display_locale_for("uk-UA"), Some("uk"));
+        assert_eq!(display_locale_for("pt-PT"), Some("pt-PT"));
+        assert_eq!(display_locale_for("sv-FI"), Some("sv"));
         assert_eq!(display_locale_for("nl-NL"), None);
     }
 
@@ -140,7 +142,8 @@ mod tests {
             ("es-ES", "es"),
             ("es-MX", "es"),
             ("pt-BR", "pt-BR"),
-            ("pt-PT", "pt-BR"),
+            ("pt", "pt-BR"),
+            ("pt-PT", "pt-PT"),
             ("DE", "de"),
             ("ru-RU", "ru"),
             ("ru", "ru"),

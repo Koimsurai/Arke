@@ -35,9 +35,10 @@ mod context_bar;
 pub(super) mod decor;
 mod flow;
 pub(super) mod list;
-mod name_text;
+pub(super) mod name_text;
 mod photo_scrubber;
 mod photos;
+mod picker;
 pub(super) mod shells;
 pub(super) mod tag_marks;
 pub(super) mod toasts;
@@ -228,6 +229,7 @@ impl Explorer {
     /// needed (preview, parent, folder sizes).
     fn before_render(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.on_frame(window, cx);
+        self.keep_pickable();
         self.follow_tag_drag(cx);
         // Before the columns are laid out: a zip has two of its own.
         self.sync_archive_facts();
@@ -246,7 +248,7 @@ impl Explorer {
         let window_w = window.viewport_size().width;
         // A split tab's shared preview takes its room first; the panes share the rest.
         self.measured.paper_width =
-            (window_w - theme::sidebar_width() - self.pane.reserve) * self.pane.share;
+            (window_w - self.side_width() - self.pane.reserve) * self.pane.share;
         self.measured.bar_width = self.measured.paper_width
             + if self.pane.trailing {
                 self.pane.reserve
@@ -278,6 +280,7 @@ impl Explorer {
         self.poll_bin_ask(window, cx);
         self.poll_too_big_ask(window, cx);
         self.poll_redirect_ask(window, cx);
+        self.poll_run_ask(window, cx);
         self.poll_admin_ask(window, cx);
         self.poll_taken_name(window, cx);
         self.poll_properties_ask(window, cx);
@@ -285,18 +288,20 @@ impl Explorer {
         self.schedule_notice_dismiss(cx);
         self.sync_preview(cx);
         self.sync_video(window, cx);
-        self.sync_levels(window);
+        self.sync_levels(window, cx);
         self.sync_link_targets();
         self.sync_reads(cx);
         self.sync_folder_sizes(cx);
         self.sync_status_total();
-        self.sync_asked_sizes();
+        self.sync_asked_sizes(cx);
         self.count_selection(cx);
         self.sync_cloud_states(window, cx);
         self.sync_version_marks(cx);
+        self.sync_git_menu(window, cx);
         self.sync_program_marks(cx);
         self.sync_tags(window, cx);
         self.sync_menu_tags(window, cx);
+        self.sync_batch_rename(window, cx);
     }
 }
 
@@ -331,6 +336,7 @@ impl Render for Explorer {
                 this.preview.update(cx, |p, cx| p.pressed_at(e.position, cx));
             }))
             .map(|d| Self::mouse_navigation(d, cx))
+            .when(self.picking.is_some(), |d| Self::takes_dropped_paths(d, cx))
             // The layout editor arranges the active pane's bar; the other side of a split tab
             // draws the same arrangement, faded (`workspace/edit_layout.rs`).
             .when(!self.marks_here() && crate::layout::marks::on(), |d| {
@@ -347,50 +353,23 @@ impl Render for Explorer {
                     .flex_col()
                     .flex_1()
                     .min_h_0()
-                    .mr(self.paper_margin_right())
-                    .mb(theme::paper_gap())
-                    .rounded(theme::r_paper())
-                    .bg(theme::paper())
-                    .shadow(theme::elev_2())
+                    // A picker's sheet holds its strip too, so the window draws it.
+                    .when(self.picking.is_none(), |d| {
+                        d.mr(self.paper_margin_right())
+                            .mb(theme::paper_gap())
+                            .rounded(theme::r_paper())
+                            .bg(theme::paper())
+                            .shadow(theme::elev_2())
+                    })
                     .children(super::backdrop::layer(window, cx))
                     // Split view: the active side's paper is faintly tinted too, under its rows,
                     // beside its accent edge (D779).
                     .children((self.pane.split && self.pane.active).then(active_tint))
-                    .child(self.render_pane_bar(window, cx))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_1()
-                            .min_h_0()
-                            .child(
-                                div()
-                                    .relative()
-                                    .flex()
-                                    .flex_col()
-                                    .flex_1()
-                                    .min_w_0()
-                                    // Grid view has no columns, so no header. Also none while "this
-                                    // PC" has no results (off, no text, still building).
-                                    .when(
-                                        self.failed.is_none()
-                                            && (self.search.mode
-                                                || self.view_mode == ViewMode::Details)
-                                            && !(self.search.global
-                                                && self.search.results.is_none()),
-                                        |d| d.child(self.render_header(cx)),
-                                    )
-                                    .child(self.render_list_appearing(window, cx))
-                                    // The status row under the list (`status_chip.rs`, #528):
-                                    // the preview pane beside it runs to the paper's bottom,
-                                    // its divider and details with it.
-                                    .children(self.render_status_row(window, cx)),
-                            )
-                            .children(self.render_preview_appearing(window, cx)),
-                    )
+                    .children(self.render_sheet(window, cx))
                     .children((self.pane.split && self.pane.active).then(active_outline))
                     .children(searching.then(search_outline))
                     .children(self.render_carried_tag(window, cx))
-                    .children(self.render_toast_stack(cx)),
+                    .children(self.render_toast_stack(true, cx)),
             )
             .children(self.render_floating(window, cx))
             .children(self.render_right_drag_listener(cx))
@@ -403,14 +382,70 @@ impl Explorer {
     /// dialog owns the keyboard, and its veil must not let Ctrl+L, F5, Ctrl+V and the rest reach
     /// the pane behind it. What belongs to the window (tabs, new window) isn't a command of the
     /// pane and goes on working.
+    ///
+    /// Nor does it while the rename page is in the list's place: nothing is to happen to items out
+    /// of sight. What leaves the page goes through [`Self::unless_dialog`].
     pub(super) fn unless_asking<A: gpui::Action>(
         run: fn(&mut Self, &A, &mut Window, &mut Context<Self>),
     ) -> impl Fn(&mut Self, &A, &mut Window, &mut Context<Self>) + 'static {
         move |this, action, window, cx| {
-            if !this.confirm_dialog.is_open() {
+            if !this.confirm_dialog.is_open() && !this.renaming_many() && this.allows::<A>() {
                 run(this, action, window, cx);
             }
         }
+    }
+
+    /// [`Self::unless_asking`] for what goes elsewhere or searches, on the rename page too: that
+    /// is gone then.
+    fn unless_dialog<A: gpui::Action>(
+        run: fn(&mut Self, &A, &mut Window, &mut Context<Self>),
+    ) -> impl Fn(&mut Self, &A, &mut Window, &mut Context<Self>) + 'static {
+        move |this, action, window, cx| {
+            if !this.confirm_dialog.is_open() && this.allows::<A>() {
+                run(this, action, window, cx);
+            }
+        }
+    }
+
+    /// What is on the paper: the bar, the list and the preview beside it, or the page several items
+    /// are renamed on.
+    fn render_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) -> [AnyElement; 2] {
+        if let Some(page) = self.render_batch_rename(window, cx) {
+            return [gpui::Empty.into_any_element(), page];
+        }
+        let bar = self.render_bar(window, cx);
+        let list = div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    // Grid view has no columns, so no header. Also none while "this PC" has no
+                    // results (off, no text, still building).
+                    .when(
+                        self.failed.is_none()
+                            && self.shown_view() == ViewMode::Details
+                            && !(self.search.global && self.search.results.is_none()),
+                        |d| d.child(self.render_header(cx)),
+                    )
+                    .child(self.render_list_appearing(window, cx))
+                    // The status row under the list (`status_chip.rs`, #528): the preview pane
+                    // beside it runs to the paper's bottom, its divider and details with it.
+                    // A picker says it in its strip.
+                    .children(
+                        (self.picking.is_none())
+                            .then(|| self.render_status_row(window, cx))
+                            .flatten(),
+                    ),
+            )
+            .children(self.render_preview_appearing(window, cx))
+            .into_any_element();
+        [bar, list]
     }
 
     /// The pane's commands, reachable from anywhere in the pane and from its search box (which
@@ -421,15 +456,15 @@ impl Explorer {
     ) -> gpui::Stateful<gpui::Div> {
         // Every one goes through `unless_asking`: the keys of the pane do nothing while one of
         // its dialogs is open over it.
-        el.on_action(cx.listener(Self::unless_asking(Self::go_back)))
-            .on_action(cx.listener(Self::unless_asking(Self::go_forward)))
-            .on_action(cx.listener(Self::unless_asking(Self::go_up)))
+        el.on_action(cx.listener(Self::unless_dialog(Self::go_back)))
+            .on_action(cx.listener(Self::unless_dialog(Self::go_forward)))
+            .on_action(cx.listener(Self::unless_dialog(Self::go_up)))
             .on_action(cx.listener(Self::unless_asking(Self::refresh)))
             .on_action(cx.listener(Self::unless_asking(Self::focus_path_bar)))
-            .on_action(cx.listener(Self::unless_asking(Self::focus_filter)))
-            .on_action(cx.listener(Self::unless_asking(Self::focus_search)))
-            .on_action(cx.listener(Self::unless_asking(Self::focus_computer_search)))
-            .on_action(cx.listener(Self::unless_asking(Self::toggle_search_mode)))
+            .on_action(cx.listener(Self::unless_dialog(Self::focus_filter)))
+            .on_action(cx.listener(Self::unless_dialog(Self::focus_search)))
+            .on_action(cx.listener(Self::unless_dialog(Self::focus_computer_search)))
+            .on_action(cx.listener(Self::unless_dialog(Self::toggle_search_mode)))
             .on_action(cx.listener(Self::unless_asking(Self::on_run_custom)))
             .on_action(cx.listener(Self::unless_asking(Self::copy_as_path)))
             .on_action(cx.listener(Self::unless_asking(Self::add_to_shelf)))
@@ -442,12 +477,14 @@ impl Explorer {
             .on_action(cx.listener(Self::unless_asking(Self::copy_files)))
             .on_action(cx.listener(Self::unless_asking(Self::cut_files)))
             .on_action(cx.listener(Self::unless_asking(Self::paste_files)))
+            .on_action(cx.listener(Self::unless_asking(Self::paste_into_selected)))
             .on_action(cx.listener(Self::unless_asking(Self::paste_shortcut)))
             .on_action(cx.listener(Self::unless_asking(Self::delete_files)))
             .on_action(cx.listener(Self::unless_asking(Self::delete_permanently)))
             .on_action(cx.listener(Self::unless_asking(Self::undo_file_op)))
             .on_action(cx.listener(Self::unless_asking(Self::redo_file_op)))
             .on_action(cx.listener(Self::unless_asking(Self::rename_file)))
+            .on_action(cx.listener(Self::unless_asking(Self::batch_rename)))
             .on_action(cx.listener(Self::unless_asking(Self::rename_next)))
             .on_action(cx.listener(Self::unless_asking(Self::rename_prev)))
             .on_action(cx.listener(Self::unless_asking(Self::new_folder)))
@@ -520,13 +557,15 @@ impl Explorer {
 
     /// What [`layout::fit`] needs to know about this pane.
     pub(super) fn fit_input(&self, bar: Pixels, window: Pixels) -> layout::FitInput {
+        let details = self.shown_view() == ViewMode::Details;
         let mut input = layout::FitInput {
             bar,
             window,
-            details: self.view_mode == ViewMode::Details && !self.search.mode,
+            details: details && !self.search.mode,
             checkboxes: self.display.show_checkboxes,
+            icon_w: self.icon_slot().width,
             columns_view: self.columns_active(),
-            search: self.search.mode,
+            search: details && self.search.mode,
             // A split tab's preview pane is drawn once for the tab, not by each side.
             wants_preview: self.display.preview_pane && (!self.pane.split || self.columns_active()),
             preview_user: crate::prefs::preview_width(),

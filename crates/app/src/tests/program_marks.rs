@@ -32,9 +32,67 @@ pub(super) fn program(
     let source = MarkSource {
         name: name.into(),
         versions,
+        synced: Vec::new(),
     };
     shell.mark_programs.lock().push((source, marked));
     shell
+}
+
+/// In a folder kept in the cloud, Arke's mark says how each item stands: the mark of the program
+/// that keeps it there isn't drawn beside it, nor is the program asked. Other programs' marks stay,
+/// and so does its own on an item Arke says nothing of, or in another folder.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_sync_clients_mark_is_not_drawn_beside_the_clouds(cx: &mut TestAppContext) {
+    const LEFT_OUT: &str = "locked, left out.txt";
+    /// Pinned and unpinned at once: left out of the sync.
+    const EXCLUDED: u32 = 0x18_0000;
+    let shell = Arc::new(program("Drive", false, Some("locked")));
+    shell.mark_programs.lock()[0].0.synced = vec![PathBuf::from(DIR)];
+    let cipher = MarkSource {
+        name: "Cipher".into(),
+        versions: false,
+        synced: Vec::new(),
+    };
+    shell.mark_programs.lock().push((cipher, Some("plain")));
+    shell.cloud.lock().sync_root = true;
+    let fs = work();
+    let left_out = Entry::new(LEFT_OUT, EntryKind::File, 1, None, EXCLUDED);
+    let file = |name: &str| Entry::new(name, EntryKind::File, 1, None, 0);
+    fs.insert_dir(DIR, vec![left_out, file("locked.txt"), file("plain.txt")]);
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), DIR);
+    wait_until(cx, &view, "the sync root", |v| {
+        loaded(DIR)(v) && v.in_cloud(Path::new(DIR))
+    });
+    let clouded = [("locked.txt", "Local"), ("plain.txt", "Local")];
+    draws_marks(cx, "cloud: ", &clouded);
+    draws_marks(cx, BY, &[(LEFT_OUT, "Drive"), ("plain.txt", "Cipher")]);
+    // Now that it is known to be in the cloud, the program isn't asked about what Arke marks.
+    shell.mark_questions.lock().clear();
+    view.update(cx, Explorer::ask_marks_again);
+    kit::draw_until(cx, "the programs are asked again", |cx| {
+        // They are left alone between two rounds.
+        cx.executor().advance_clock(Duration::from_secs(1));
+        let questions = shell.mark_questions.lock();
+        [0, 1]
+            .iter()
+            .all(|at| questions.iter().any(|(source, _)| source == at))
+    });
+    let questions = shell.mark_questions.lock().clone();
+    for (source, names) in questions {
+        assert!(
+            source == 1 || names.iter().all(|n| **n == *LEFT_OUT),
+            "{names:?}"
+        );
+    }
+    // Elsewhere its marks are all there are.
+    shell.cloud.lock().sync_root = false;
+    let other = Path::new(r"C:\other");
+    view.update(cx, |v, cx| {
+        v.navigate(other.to_path_buf(), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "the other folder", loaded(r"C:\other"));
+    draws_marks(cx, BY, &[("locked.txt", "Drive")]);
 }
 
 #[gpui::test]
@@ -285,6 +343,7 @@ fn a_program_that_hangs_leaves_the_others_marks(cx: &mut TestAppContext) {
     let cipher = MarkSource {
         name: "Cipher".into(),
         versions: false,
+        synced: Vec::new(),
     };
     shell.mark_programs.lock().push((cipher, Some("locked")));
     let fs = work();

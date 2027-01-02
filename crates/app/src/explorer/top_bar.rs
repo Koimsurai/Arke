@@ -45,7 +45,7 @@ use gpui::{
 use super::layout::{self, SearchBox};
 use super::scope::Scope;
 use super::toolbar::ToolbarKeys;
-use super::{Explorer, ExplorerEvent, FocusFilter, GoUp};
+use super::{Explorer, ExplorerEvent, FocusFilter, GoUp, OpsAt};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::chrome::ChromeExt as _;
@@ -455,6 +455,12 @@ impl Explorer {
             };
             cx.default_global::<PathBoxSlot>().title.set(Some(place));
         }
+        let used =
+            state != SearchBox::Idle { text: false } || self.filter_input.read(cx).menu_open();
+        let search = crate::page_filter::title_box(used, window, cx).map(|d| {
+            d.flex_none()
+                .child(self.render_search(state, width, window, cx))
+        });
         let mut controls: Vec<AnyElement> = Vec::new();
         controls.push(
             div()
@@ -470,14 +476,11 @@ impl Explorer {
                     Some(lead) => Self::title_drag("search-lead", cx).w(lead),
                     None => Self::title_drag("search-lead", cx).flex_1(),
                 })
-                .child(self.render_search(state, width, window, cx))
+                .children(search)
                 .child(Self::title_drag("search-trail", cx).flex_1())
                 .into_any_element(),
         );
-        controls.extend(
-            self.render_op_center(window, cx)
-                .map(IntoElement::into_any_element),
-        );
+        controls.extend(self.title_op_center(window, cx));
         controls.extend(cx.has_global::<AdminAlone>().then(admin_mark));
         // The window buttons and the space after them, which the bands above and below the
         // controls leave alone (maximized, the buttons reach up to the screen edge).
@@ -516,7 +519,7 @@ impl Explorer {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let ops = self.render_op_center(window, cx);
+        let ops = self.title_op_center(window, cx);
         if !cx.has_global::<AdminAlone>() {
             return ops;
         }
@@ -524,8 +527,18 @@ impl Explorer {
         Some(both.children(ops).child(admin_mark()).into_any_element())
     }
 
+    /// The operations button while the title row has it.
+    fn title_op_center(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        self.render_op_center(
+            OpsAt::Title,
+            IntoElement::into_any_element,
+            window.viewport_size(),
+            cx,
+        )
+    }
+
     /// The search box with the pane's commands (it's drawn in the title row, outside the pane).
-    fn render_search(
+    pub(super) fn render_search(
         &mut self,
         state: SearchBox,
         width: Pixels,

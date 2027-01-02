@@ -29,6 +29,7 @@ use std::path::{Path, PathBuf};
 
 use arke_core::failure::FailReason;
 use arke_core::format::format_count;
+use arke_core::path::JoinName as _;
 use gpui::Context;
 
 use super::Explorer;
@@ -92,7 +93,7 @@ fn roots_with(op: &FileOp, failed: &[&Path], inside: bool) -> Option<FileOp> {
             // Reported by the item, or by where it was going.
             let sources: Vec<PathBuf> = sources
                 .iter()
-                .filter(|s| hit(s) || s.file_name().is_some_and(|n| hit(&dest.join(n))))
+                .filter(|s| hit(s) || s.file_name().is_some_and(|n| hit(&dest.join_name(n))))
                 .cloned()
                 .collect();
             if sources.is_empty() {
@@ -118,7 +119,7 @@ fn roots_with(op: &FileOp, failed: &[&Path], inside: bool) -> Option<FileOp> {
         FileOp::RenameMany { items } => {
             let items: Vec<(PathBuf, String)> = items
                 .iter()
-                .filter(|(path, name)| hit(path) || hit(&path.with_file_name(name)))
+                .filter(|(path, name)| hit(path) || hit(&path.with_name(name)))
                 .cloned()
                 .collect();
             if items.is_empty() {
@@ -220,7 +221,7 @@ pub(crate) fn first_name(op: &FileOp) -> String {
         FileOp::Rename { path, .. } => Some(path.clone()),
         FileOp::RenameMany { items } => items.first().map(|(path, _)| path.clone()),
         FileOp::NewFolder { parent, name } | FileOp::NewFile { parent, name } => {
-            Some(parent.join(name))
+            Some(parent.join_name(name))
         }
     };
     path.map_or_else(String::new, |p| super::confirm::item_name(&p))
@@ -344,6 +345,7 @@ mod tests {
             FailReason::Gone,
             FailReason::PathTooLong,
             FailReason::ReadOnly,
+            FailReason::WriteProtected,
             FailReason::BadName,
             FailReason::DiskFull,
             FailReason::Other,

@@ -241,7 +241,7 @@ impl Properties {
                 "props-act-open",
                 Icon::Open,
                 t!("props.act_open"),
-                cx.listener(|this, _: &ClickEvent, _, cx| this.open_item(cx)),
+                cx.listener(|this, _: &ClickEvent, window, cx| this.open_item(window, cx)),
             ));
             if item.entry.is_dir_like() && !self.is_drive() {
                 row = row.child(action(
@@ -459,8 +459,25 @@ impl Render for Properties {
                     .children(cards.into_iter().map(|(c, _)| c));
                 (element, height)
             };
+            // One file's checksums go under the side that is shorter without them, so they stay
+            // there as values are added; several files' take the whole width.
+            let mut below = None;
+            if let Some(hashes) = self.hash_card(window, cx) {
+                let height =
+                    |cards: &[(AnyElement, f32)]| cards.iter().map(|(_, h)| h).sum::<f32>();
+                if self.lists_hashes() {
+                    estimate += hashes.1;
+                    below = Some(hashes.0);
+                } else if columns && height(&left) < height(&right) {
+                    left.push(hashes);
+                } else {
+                    right.push(hashes);
+                }
+            }
             let (left, left_h) = stack(left);
             let (right, right_h) = stack(right);
+            // The columns have no id: a card that changes sides once the count ends would come
+            // back with other ids inside, and the keyboard would leave the control it is on.
             let grid = if columns {
                 estimate += left_h.max(right_h);
                 div()
@@ -468,15 +485,13 @@ impl Render for Properties {
                     .items_start()
                     .gap(theme::s_16())
                     .child(
-                        left.id("props-col-left")
-                            .debug_selector(|| "props-col-left".to_owned())
+                        left.debug_selector(|| "props-col-left".to_owned())
                             .flex_1()
                             .min_w_0(),
                     )
                     .when(right_h > 0., |d| {
                         d.child(
                             right
-                                .id("props-col-right")
                                 .debug_selector(|| "props-col-right".to_owned())
                                 .flex_1()
                                 .min_w_0(),
@@ -488,10 +503,7 @@ impl Render for Properties {
                     .flex()
                     .flex_col()
                     .gap(theme::s_12())
-                    .child(
-                        left.id("props-col-left")
-                            .debug_selector(|| "props-col-left".to_owned()),
-                    )
+                    .child(left.debug_selector(|| "props-col-left".to_owned()))
                     .when(right_h > 0., |d| d.child(right))
             };
             div()
@@ -500,6 +512,7 @@ impl Render for Properties {
                 .gap(theme::s_12())
                 .child(hero)
                 .child(grid)
+                .children(below)
                 .into_any_element()
         } else {
             estimate += 120.;
@@ -546,8 +559,10 @@ impl Render for Properties {
                     .child(
                         div()
                             .id("props-scroll")
+                            .debug_selector(|| "props-page".to_owned())
                             .size_full()
                             .overflow_y_scroll()
+                            .track_scroll(&self.scroll)
                             .p(theme::s_16())
                             .child(body),
                     ),

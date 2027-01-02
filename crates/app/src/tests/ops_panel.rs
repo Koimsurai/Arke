@@ -5,7 +5,8 @@
 //! GPUI tests for the operation center's list (#403): the header lines up with the rows and
 //! always offers the same buttons, a hairline separates the header and each job from the next,
 //! a job's icon and button sit on the middle of its text, a long name gives way before the item
-//! count, and the list stays inside a short, narrow window.
+//! count, and the list stays inside a short, narrow window. It keeps every job until the last
+//! window closes, and the button is marked only for one worth a look (#1594).
 
 use gpui::{Pixels, px};
 
@@ -96,7 +97,8 @@ fn the_button_is_on_the_pages_too(cx: &mut TestAppContext) {
 }
 
 /// A copy that took a while is said to be done in a status line, which a screen reader reads
-/// without the keyboard going there; a short one isn't.
+/// without the keyboard going there; a short one isn't, nor one that ends while another program is
+/// in front.
 #[gpui::test]
 fn a_screen_reader_hears_that_a_long_copy_is_done(cx: &mut TestAppContext) {
     fn heard(cx: &mut VisualTestContext) -> Vec<String> {
@@ -117,8 +119,14 @@ fn a_screen_reader_hears_that_a_long_copy_is_done(cx: &mut TestAppContext) {
             OpCenter::finish::<String>(cx, id, "op.copy", &Ok(OpOutcome::Done));
         });
     };
+    cx.deactivate_window();
+    copy(cx, Duration::from_secs(30));
+    assert_eq!(heard(cx), Vec::<String>::new(), "in the background");
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    assert_eq!(heard(cx), Vec::<String>::new(), "nor once it is back");
     copy(cx, Duration::from_secs(1));
-    assert_eq!(heard(cx), Vec::<String>::new());
+    assert_eq!(heard(cx), Vec::<String>::new(), "short");
     copy(cx, Duration::from_secs(30));
     let lines = heard(cx);
     assert_eq!(lines.len(), 1, "{lines:?}");
@@ -292,6 +300,133 @@ fn the_ops_list_fits_a_short_narrow_window(cx: &mut TestAppContext) {
         actions.left() >= panel.left() && actions.right() <= panel.right(),
         "the header's buttons inside the list: {actions:?} / {panel:?}"
     );
+}
+
+/// #1594: the list keeps every job, however many, and draws only the rows in sight; it scrolls to
+/// the first job under a header that stays, and a job that starts meanwhile comes in at the top.
+#[gpui::test]
+fn a_long_ops_list_keeps_every_job_and_draws_those_in_sight(cx: &mut TestAppContext) {
+    const DONE: usize = 300;
+    let (view, cx) = pane(cx, 1200., 800.);
+    let _running = add_jobs(cx, DONE);
+    open_list(cx, &view);
+    let drawn_rows = |cx: &mut VisualTestContext| -> Vec<usize> {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        (0..DONE + 2)
+            .filter(|ix| drawn(cx, &format!("op-center-row-{ix}")))
+            .collect()
+    };
+    let panel = bounds(cx, "op-center-panel");
+    let header = bounds(cx, "op-center-header");
+    let first = drawn_rows(cx);
+    assert!(first.starts_with(&[0, 1, 2]), "{first:?}");
+    assert!(first.len() < DONE / 10, "{first:?}");
+
+    let (_, progress) =
+        cx.update(|_, cx| OpCenter::begin(cx, "op.move", Some(("new.txt".to_owned(), 1))));
+    assert_eq!(drawn_rows(cx)[0], 0, "the new one, in sight");
+    let newest = bounds(cx, "op-center-row-0");
+    assert!(newest.top() >= header.bottom() && newest.bottom() <= panel.bottom());
+    assert_eq!(bounds(cx, "op-center-panel"), panel, "as tall as before");
+
+    for _ in 0..DONE {
+        super::kit::wheel_to_end(cx, panel.center());
+        if drawn_rows(cx).last() == Some(&(DONE + 1)) {
+            break;
+        }
+    }
+    let last = bounds(cx, &format!("op-center-row-{}", DONE + 1));
+    assert!(last.bottom() <= panel.bottom(), "{last:?} in {panel:?}");
+    assert_eq!(bounds(cx, "op-center-header"), header, "the header stays");
+    drop(progress);
+
+    let clear = bounds(cx, "op-center-clear");
+    cx.simulate_click(clear.center(), gpui::Modifiers::none());
+    assert_eq!(drawn_rows(cx), [0, 1], "the two that run");
+}
+
+/// A row whose text takes several lines makes the list as much taller: nothing is cut off.
+#[gpui::test]
+fn the_ops_list_is_as_tall_as_its_rows(cx: &mut TestAppContext) {
+    let (view, cx) = pane(cx, 1200., 800.);
+    cx.update(|_, cx| {
+        for _ in 0..2 {
+            let (id, _) = OpCenter::begin(cx, "op.copy", Some(("a.txt".to_owned(), 1)));
+            let why = "The disk doesn't have enough room for the file. ".repeat(4);
+            OpCenter::finish(cx, id, "op.copy", &Err(why));
+        }
+    });
+    open_list(cx, &view);
+    let panel = bounds(cx, "op-center-panel");
+    let last = bounds(cx, "op-center-row-1");
+    assert!(
+        near(panel.bottom() - last.bottom(), crate::theme::s_8()),
+        "{last:?} in {panel:?}"
+    );
+}
+
+/// #1594: the button gets a dot for a job that failed or that ran long enough to show its
+/// progress, not for one done at once or cancelled, nor for one that ended with the list open.
+#[gpui::test]
+fn only_a_job_worth_a_look_marks_the_button(cx: &mut TestAppContext) {
+    let (view, cx) = pane(cx, 1200., 800.);
+    let end = |cx: &mut VisualTestContext, took: Duration, result: &Result<OpOutcome, String>| {
+        cx.update(|_, cx| {
+            let (id, _) = OpCenter::begin(cx, "op.copy", Some(("a.txt".to_owned(), 1)));
+            OpCenter::backdate(cx, took);
+            OpCenter::finish(cx, id, "op.copy", result);
+            OpCenter::unseen(cx)
+        })
+    };
+    let (short, long) = (Duration::ZERO, crate::op_center::TOAST_DELAY);
+    assert_eq!(end(cx, short, &Ok(OpOutcome::Done)), None);
+    assert_eq!(end(cx, long, &Ok(OpOutcome::Cancelled)), None);
+    assert_eq!(end(cx, long, &Ok(OpOutcome::Done)), Some(false));
+    assert_eq!(end(cx, short, &Err("No room".to_owned())), Some(true));
+    assert_eq!(end(cx, long, &Ok(OpOutcome::Done)), Some(true), "still");
+
+    open_list(cx, &view);
+    assert_eq!(cx.update(|_, cx| OpCenter::unseen(cx)), None);
+    end(cx, long, &Ok(OpOutcome::Done));
+    let button = bounds(cx, "op-center");
+    cx.simulate_click(button.center(), gpui::Modifiers::none());
+    assert_eq!(
+        cx.update(|_, cx| OpCenter::unseen(cx)),
+        None,
+        "seen in the open list"
+    );
+}
+
+/// #1594: once the last window is closed, what was done is gone from the list, one that ends only
+/// then too; what failed and what still runs stays.
+#[gpui::test]
+fn closing_the_last_window_clears_what_was_done(cx: &mut TestAppContext) {
+    let (_view, cx) = pane(cx, 1200., 800.);
+    let _running = add_jobs(cx, 2);
+    cx.update(|window, cx| {
+        crate::resident::watch(cx);
+        let (id, _) = OpCenter::begin(cx, "op.copy", Some(("full.txt".to_owned(), 1)));
+        OpCenter::finish(cx, id, "op.copy", &Err("No room".to_owned()));
+        window.remove_window();
+    });
+    cx.run_until_parked();
+    let left = |cx: &mut TestAppContext| -> Vec<String> {
+        cx.update(|cx| {
+            OpCenter::jobs(cx)
+                .iter()
+                .filter_map(|job| job.subject.as_ref().map(|(name, _)| name.clone()))
+                .collect()
+        })
+    };
+    assert_eq!(left(&mut cx.cx), [LONG_NAME, "full.txt"]);
+    cx.cx.update(|cx| {
+        let id = OpCenter::jobs(cx)[0].id;
+        OpCenter::finish::<String>(cx, id, "op.copy", &Ok(OpOutcome::Done));
+        assert_eq!(OpCenter::unseen(cx), Some(true), "the failed one");
+    });
+    assert_eq!(left(&mut cx.cx), ["full.txt"]);
+    crate::resident::leave();
 }
 
 /// However a producer counted, an operation that ended well shows complete: one that never

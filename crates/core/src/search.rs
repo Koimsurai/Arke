@@ -8,9 +8,12 @@
 //!   it goes. Does not enter symlinks or junctions (cycles), nor a NAS's snapshots and recycle
 //!   bin ([`crate::index::is_skipped_dir`]); skips hidden items by default. On a file server
 //!   several folders are listed (and files read) at once, since each waits on a round trip.
-//! - Coordinator thread: owns `nucleo::Nucleo`, takes queries, calls `tick` and sends the top
-//!   [`MAX_HITS`] as a snapshot to the UI. `tick` may briefly wait on workers when the query
-//!   changes, so it never runs on the UI thread.
+//! - Coordinator thread: owns `nucleo::Nucleo`, takes queries, calls `tick` and sends the first
+//!   matches as a snapshot to the UI: [`FIRST_HITS`] until the list is scrolled near its end and
+//!   asks for more ([`SearchService::list`]), however many match. `tick` may briefly wait on
+//!   workers when the query changes, so it never runs on the UI thread.
+//! - In the order of a column, or without a name to rank by (newest first), the first ones are
+//!   picked from all the matches (`Found::first`), so more of them never come in between.
 //! - Every `start` / `set_query` bumps the generation; the UI only accepts the latest one.
 //! - The query uses the search box syntax ([`crate::index_query`]): filters are applied while
 //!   walking (changing them rewalks), the name text goes to nucleo. With `content:`, files that
@@ -32,7 +35,7 @@
 //! - Every item below the root is kept, however many (#1912), and kept small (`found.rs`): an
 //!   item the index has is its id there, 4 bytes, the index kept while the results are; any other
 //!   is a small record with its name in one shared text. Nucleo gets that 4-byte handle and the
-//!   text to match; the hits sent to the UI are made from the handles, [`MAX_HITS`] at most.
+//!   text to match; the hits sent to the UI are made from the handles, as many as it lists.
 //! - When the search ends ([`SearchService::stop`]) all of it goes, nucleo's threads too; the next
 //!   search makes them again.
 
@@ -48,20 +51,24 @@ use std::time::{Duration, Instant};
 use nucleo::pattern::{CaseMatching, Normalization};
 use nucleo::{Config, Injector, Nucleo, Utf32String};
 
-use crate::content::{ContentReader, Outcome};
+use crate::content::{ContentReader, LegacyText, Outcome};
 use crate::entry::{Entry, EntryKind};
 use crate::filter::entry_accepted;
 use crate::fs::Fs;
 use crate::index::{IndexedTree, ItemSink, TreeItem};
-use crate::index_query::{Clock, NameMatch, Query, exact_text, fuzzy_text};
+use crate::index_query::{Clock, NameMatch, Query, exact_text, fuzzy_text, plain_text};
+use crate::path::JoinName as _;
 use crate::service::Gen;
+use crate::sort::{SearchColumn, SearchSort};
 use found::{Found, Kept};
 
 mod found;
 
-/// Maximum hits sent to the UI (top by score).
-pub const MAX_HITS: usize = 5_000;
-/// Minimum interval between result sends.
+/// How many hits a list starts with. It asks for more as it needs them ([`Listing::upto`]).
+pub const FIRST_HITS: usize = 5_000;
+/// Minimum interval between result sends, for up to [`FIRST_HITS`] hits. A list so many times as
+/// long is sent so many times less often while the search goes on, and never before the search had
+/// as long to itself as the last one took to make.
 const SEND_INTERVAL: Duration = Duration::from_millis(60);
 /// Threads reading files for a content search (disk bound; more mostly adds seeking).
 const CONTENT_THREADS: usize = 4;
@@ -80,15 +87,41 @@ pub struct SearchHit {
     pub snippet: Option<Arc<str>>,
 }
 
+/// Which of the matches a list shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Listing {
+    /// The first so many; `usize::MAX` for all of them.
+    pub upto: usize,
+    /// In the order of this column; `None` for the search's own order (the best match first).
+    pub sort: Option<SearchSort>,
+}
+
+impl Default for Listing {
+    fn default() -> Self {
+        Self {
+            upto: FIRST_HITS,
+            sort: None,
+        }
+    }
+}
+
 /// Snapshot of the current matches, sent to the [`SearchSink`] whenever they change.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "separate facts, each told by itself"
+)]
 #[derive(Debug, Clone)]
 pub struct SearchResults {
     /// Generation of the `start` / `set_query` call this belongs to.
     pub generation: Gen,
     /// Folder the search walks.
     pub root: PathBuf,
-    /// Top matches by score, at most [`MAX_HITS`].
+    /// The first of the matches, as [`Self::listing`] says.
     pub hits: Arc<Vec<Arc<SearchHit>>>,
+    /// What `hits` are: how many were asked for, and their order.
+    pub listing: Listing,
+    /// More matched than `hits` has: a longer [`Self::listing`] brings them.
+    pub more: bool,
     /// Total matches (may exceed `hits.len()`).
     pub matched: u32,
     /// Items walked so far.
@@ -143,6 +176,7 @@ enum Cmd {
         /// For a walk started again because the folder changed.
         root_items: Option<RootListing>,
     },
+    List(Listing),
     Stop,
     Wake,
 }
@@ -192,6 +226,7 @@ struct Unstarted {
     fs: Arc<dyn Fs>,
     sink: SearchSink,
     index: Option<TreeSource>,
+    legacy: LegacyText,
     rx: flume::Receiver<Cmd>,
 }
 
@@ -212,10 +247,20 @@ impl SearchService {
                 fs,
                 sink,
                 index,
+                legacy: LegacyText::default(),
                 rx,
             })),
             footprint: Arc::default(),
         }
+    }
+
+    /// Reads files in the system's legacy encoding with `legacy`. Before the first search.
+    #[must_use]
+    pub fn reading(self, legacy: LegacyText) -> Self {
+        if let Some(unstarted) = self.unstarted.lock().as_mut() {
+            unstarted.legacy = legacy;
+        }
+        self
     }
 
     /// What the search holds now (see [`Footprint`]).
@@ -229,6 +274,7 @@ impl SearchService {
             fs,
             sink,
             index,
+            legacy,
             rx,
         }) = self.unstarted.lock().take()
         else {
@@ -238,7 +284,7 @@ impl SearchService {
         let footprint = Arc::clone(&self.footprint);
         let spawned = std::thread::Builder::new()
             .name("search".into())
-            .spawn(move || coordinator(&fs, index, footprint, &sink, &rx, &wake_tx));
+            .spawn(move || coordinator(&fs, index, legacy, footprint, &sink, &rx, &wake_tx));
         if let Err(err) = spawned {
             log::error!("failed to spawn search thread: {err}");
         }
@@ -315,6 +361,14 @@ impl SearchService {
         generation
     }
 
+    /// How many of the matches the results hold from now on, and in which order: those of the
+    /// query running are sent again when that is another than before. Kept for the next queries;
+    /// [`Self::stop`] ends it. Returns immediately.
+    pub fn list(&self, listing: Listing) {
+        // Waits in the channel when no search ran yet.
+        let _ = self.cmd.send(Cmd::List(listing));
+    }
+
     /// Stops walking and matching; results already sent become stale.
     pub fn stop(&self) {
         self.next_gen();
@@ -371,6 +425,7 @@ type Notify = Arc<dyn Fn() + Send + Sync>;
 struct Coordinator {
     fs: Arc<dyn Fs>,
     index: Option<TreeSource>,
+    legacy: LegacyText,
     notify: Notify,
     wake_pending: Arc<AtomicBool>,
     /// Made by the first search after one ended, dropped (threads and all) when it ends.
@@ -380,9 +435,12 @@ struct Coordinator {
     made: HashMap<Kept, Arc<SearchHit>>,
     /// The tab's count of what its search holds ([`SearchService::footprint`]).
     footprint: Arc<Footprint>,
+    /// What of the matches is sent.
+    listing: Listing,
     /// Changed but not sent yet.
     dirty: bool,
-    last_sent: Option<Instant>,
+    /// When the last results were sent, and how long to wait before the next while searching.
+    last_sent: Option<(Instant, Duration)>,
     /// Walk and match done and final result sent: block for the next command.
     idle: bool,
 }
@@ -390,6 +448,7 @@ struct Coordinator {
 fn coordinator(
     fs: &Arc<dyn Fs>,
     index: Option<TreeSource>,
+    legacy: LegacyText,
     footprint: Arc<Footprint>,
     sink: &SearchSink,
     rx: &flume::Receiver<Cmd>,
@@ -412,12 +471,14 @@ fn coordinator(
     let mut c = Coordinator {
         fs: Arc::clone(fs),
         index,
+        legacy,
         notify,
         wake_pending,
         nucleo: None,
         active: None,
         made: HashMap::new(),
         footprint,
+        listing: Listing::default(),
         dirty: false,
         last_sent: None,
         idle: true,
@@ -483,11 +544,18 @@ impl Coordinator {
                         let append = !old.is_empty()
                             && a.query.names == query.names
                             && new.starts_with(&*old)
-                            && is_path_query(&new) == is_path_query(&old);
-                        reparse(nucleo, &new, append);
+                            && is_path_query(&query.text) == is_path_query(&a.query.text);
+                        reparse(nucleo, &query, append);
                     }
                     a.query = query;
                     a.generation = generation;
+                    self.dirty = true;
+                    self.last_sent = None;
+                }
+            }
+            Cmd::List(listing) => {
+                if self.listing != listing {
+                    self.listing = listing;
                     self.dirty = true;
                     self.last_sent = None;
                 }
@@ -496,6 +564,7 @@ impl Coordinator {
                 // The search ended: what it kept goes, and nucleo with its items and threads
                 // (one per core), so a tab that searched once holds nothing of it. The next
                 // search makes them again.
+                self.listing = Listing::default();
                 self.active = None;
                 self.made = HashMap::new();
                 self.nucleo = None;
@@ -524,7 +593,7 @@ impl Coordinator {
             Nucleo::new(Config::DEFAULT.match_paths(), notify, None, COLUMNS)
         });
         nucleo.restart(true);
-        reparse(nucleo, &pattern_text(&query), false);
+        reparse(nucleo, &query, false);
         let found = Arc::new(Found::new(Arc::clone(&self.footprint)));
         let walk = spawn_walk(
             Arc::clone(&self.fs),
@@ -533,6 +602,7 @@ impl Coordinator {
                 show_hidden,
                 query: query.clone(),
                 index: self.index.clone(),
+                legacy: self.legacy.clone(),
                 root_items: parking_lot::Mutex::new(root_items),
             },
             Sink {
@@ -557,14 +627,22 @@ impl Coordinator {
         let (Some(a), Some(nucleo)) = (self.active.as_ref(), self.nucleo.as_mut()) else {
             return;
         };
-        let status = nucleo.tick(10);
+        // Asked before nucleo takes in what was found: a walk that ends in between has more to
+        // come, and its results aren't the last ones yet.
         let walking = !a.walk.progress.done.load(Ordering::Acquire);
+        let status = nucleo.tick(10);
         self.dirty |= status.changed || walking;
         let settled = !walking && !status.running;
-        let due = self.last_sent.is_none_or(|t| t.elapsed() >= SEND_INTERVAL);
+        let due = self
+            .last_sent
+            .is_none_or(|(sent, wait)| sent.elapsed() >= wait);
         if self.dirty && (due || settled) {
-            sink(snapshot(nucleo, a, &mut self.made, !settled));
-            self.last_sent = Some(Instant::now());
+            let began = Instant::now();
+            let results = snapshot(nucleo, a, self.listing, &mut self.made, !settled);
+            let length = u32::try_from(results.hits.len() / FIRST_HITS).unwrap_or(u32::MAX);
+            sink(results);
+            let wait = SEND_INTERVAL.saturating_mul(length.max(1));
+            self.last_sent = Some((Instant::now(), wait.max(began.elapsed())));
             self.dirty = false;
         }
         if settled && !self.dirty {
@@ -589,40 +667,26 @@ fn is_path_query(query: &str) -> bool {
 /// What nucleo matches for the query's name text, as [`Query::names`] says.
 fn pattern_text(query: &Query) -> Cow<'_, str> {
     match query.names {
-        NameMatch::Any => Cow::Borrowed(&query.text),
+        NameMatch::Any => plain_text(&query.text),
         NameMatch::Exact => Cow::Owned(exact_text(&query.text)),
         NameMatch::Similar => Cow::Owned(fuzzy_text(&query.text)),
     }
 }
 
-/// `hits` (in score order) with the exact matches of `text` first, then the others, and how many
-/// the others are.
-fn exact_first(hits: Vec<Arc<SearchHit>>, text: &str) -> (Vec<Arc<SearchHit>>, usize) {
-    let path = is_path_query(text);
+/// `kept` (in score order) as the exact matches of the query's name text and the others.
+fn exact_first(a: &Active, kept: Vec<Kept>) -> (Vec<Kept>, Vec<Kept>) {
     let pattern = nucleo::pattern::Pattern::parse(
-        &exact_text(text),
+        &exact_text(&a.query.text),
         CaseMatching::Ignore,
         Normalization::Smart,
     );
-    let mut matcher = nucleo::Matcher::new(Config::DEFAULT.match_paths());
-    let mut buf = Vec::new();
-    let (mut exact, similar): (Vec<_>, Vec<_>) = hits.into_iter().partition(|hit| {
-        if path {
-            pattern
-                .score(nucleo::Utf32Str::new(&hit.rel, &mut buf), &mut matcher)
-                .is_some()
-        } else {
-            // A name with every term in its pinyin is an exact match too (#217).
-            crate::pinyin::name_score(&pattern, &hit.entry.name, &mut matcher, &mut buf).is_some()
-        }
-    });
-    let count = similar.len();
-    exact.extend(similar);
-    (exact, count)
+    a.found
+        .by_exact(kept, &pattern, is_path_query(&a.query.text))
 }
 
-fn reparse(nucleo: &mut Nucleo<Kept>, query: &str, append: bool) {
-    let (active, inactive) = if is_path_query(query) {
+/// `append`: the text of the query before is the start of this one's.
+fn reparse(nucleo: &mut Nucleo<Kept>, query: &Query, append: bool) {
+    let (active, inactive) = if is_path_query(&query.text) {
         (COL_PATH, COL_NAME)
     } else {
         (COL_NAME, COL_PATH)
@@ -630,7 +694,7 @@ fn reparse(nucleo: &mut Nucleo<Kept>, query: &str, append: bool) {
     let pattern = &mut nucleo.pattern;
     pattern.reparse(
         active,
-        query,
+        &pattern_text(query),
         CaseMatching::Ignore,
         Normalization::Smart,
         append,
@@ -644,66 +708,95 @@ fn reparse(nucleo: &mut Nucleo<Kept>, query: &str, append: bool) {
     );
 }
 
-/// The results now: nucleo's best matches, made into hits from what the walk kept (`made`: the
-/// hits made for the last results, reused where the same).
+/// The first `upto` matches, the best first, and how many there are in all (an estimate while
+/// some are left out and names have spellings).
+fn first_matches(nucleo: &Nucleo<Kept>, a: &Active, upto: usize) -> (Vec<Kept>, u32) {
+    let snap = nucleo.snapshot();
+    let all = snap.matched_item_count();
+    let spelled = a.walk.progress.spelled.load(Ordering::Relaxed);
+    if spelled == 0 {
+        let take = all.min(u32::try_from(upto).unwrap_or(u32::MAX));
+        let kept = snap.matched_items(0..take).map(|item| *item.data);
+        return (kept.collect(), all);
+    }
+    // A hit can match through its own item and its spellings' (`push_hit`): the best one stays, in
+    // the same order.
+    let mut seen: std::collections::HashSet<Kept> = std::collections::HashSet::new();
+    let mut kept = Vec::new();
+    let mut looked_at = 0u32;
+    for item in snap.matched_items(0..all) {
+        if kept.len() >= upto {
+            break;
+        }
+        looked_at += 1;
+        if seen.insert(*item.data) {
+            kept.push(*item.data);
+        }
+    }
+    let twice = looked_at - u32::try_from(kept.len()).unwrap_or(looked_at);
+    let matched = if looked_at < all && a.query.text.trim().is_empty() {
+        // No name text: every item matches, each spelling's with its hit's.
+        all.saturating_sub(u32::try_from(spelled).unwrap_or(u32::MAX))
+    } else {
+        all - twice
+    };
+    (kept, matched)
+}
+
+/// The results now: the matches `listing` asks for, made into hits from what the walk kept
+/// (`made`: the hits made for the last results, reused where the same).
 fn snapshot(
     nucleo: &Nucleo<Kept>,
     a: &Active,
+    listing: Listing,
     made: &mut HashMap<Kept, Arc<SearchHit>>,
     searching: bool,
 ) -> SearchResults {
-    let snap = nucleo.snapshot();
+    let Listing { upto, sort } = listing;
+    let named = !a.query.text.trim().is_empty();
+    // No name to rank by: newest first, like "This PC". Content hits stay in the order found so
+    // the list doesn't jump while files are read.
+    let newest = SearchSort::new(SearchColumn::Modified);
+    let by_date = !named && a.query.content_needle().is_none();
+    let order = sort.or_else(|| by_date.then_some(newest));
     // Blank query: nucleo would match everything; show nothing instead. Filters alone list what
     // passed them.
-    let (hits, matched) = if a.query.is_empty() {
+    let (hits, matched, similar) = if a.query.is_empty() {
         made.clear();
-        (Vec::new(), 0)
-    } else {
-        let mut matched = snap.matched_item_count();
-        let spelled = a.walk.progress.spelled.load(Ordering::Relaxed);
-        let kept: Vec<Kept> = if spelled > 0 {
-            // A hit can match through its own item and its spellings' (`push_hit`): the best
-            // one stays, in the same order. A window twice as wide leaves room for those.
-            let take = matched.min(2 * MAX_HITS as u32);
-            let mut seen: std::collections::HashSet<Kept> = std::collections::HashSet::new();
-            let mut kept = Vec::new();
-            for item in snap.matched_items(0..take) {
-                if seen.insert(*item.data) && kept.len() < MAX_HITS {
-                    kept.push(*item.data);
-                }
-            }
-            matched = if a.query.text.trim().is_empty() {
-                // No name text: every item matches, each spelling's with its hit's.
-                matched.saturating_sub(u32::try_from(spelled).unwrap_or(u32::MAX))
-            } else {
-                // The items seen twice don't count again (an estimate past the window).
-                matched - (take - u32::try_from(seen.len()).unwrap_or(take))
-            };
-            kept
-        } else {
-            let take = matched.min(MAX_HITS as u32);
-            snap.matched_items(0..take).map(|item| *item.data).collect()
-        };
-        let mut hits = a.found.hits(&kept, made);
-        // No name to rank by: newest first, like "This PC". Content hits stay in the order
-        // found so the list doesn't jump while files are read.
-        if a.query.text.trim().is_empty() && a.query.content_needle().is_none() {
-            hits.sort_by_key(|h| std::cmp::Reverse(h.entry.modified));
+        (Vec::new(), 0, 0)
+    } else if a.query.names == NameMatch::Similar && named {
+        // The ones as typed come first, so which they are has to be known of all.
+        let (kept, matched) = first_matches(nucleo, a, usize::MAX);
+        let (mut kept, mut similar) = exact_first(a, kept);
+        if let Some(sort) = order {
+            kept = a.found.first(&kept, sort, upto);
+            similar = a.found.first(&similar, sort, upto);
         }
-        (hits, matched)
-    };
-    let similar_wanted = a.query.names == NameMatch::Similar && !a.query.text.trim().is_empty();
-    let (hits, similar) = if similar_wanted {
-        exact_first(hits, &a.query.text)
+        kept.truncate(upto);
+        similar.truncate(upto - kept.len());
+        kept.extend_from_slice(&similar);
+        (a.found.hits(&kept, made), matched, similar.len())
+    } else if let Some(sort) = order {
+        let (mut kept, matched) = first_matches(nucleo, a, usize::MAX);
+        if by_date && sort != newest {
+            // Those that tie stay newest first.
+            kept = a.found.first(&kept, newest, usize::MAX);
+        }
+        let kept = a.found.first(&kept, sort, upto);
+        (a.found.hits(&kept, made), matched, 0)
     } else {
-        (hits, 0)
+        let (kept, matched) = first_matches(nucleo, a, upto);
+        (a.found.hits(&kept, made), matched, 0)
     };
     let p = &a.walk.progress;
     SearchResults {
         generation: a.generation,
         root: a.root.clone(),
-        hits: Arc::new(hits),
+        listing,
+        // A list not filled has them all, whatever the estimate.
+        more: hits.len() >= upto && matched as usize > hits.len(),
         matched,
+        hits: Arc::new(hits),
         scanned: p.scanned.load(Ordering::Relaxed),
         errors: p.errors.load(Ordering::Relaxed),
         searching,
@@ -723,6 +816,7 @@ struct WalkSpec {
     query: Query,
     /// Takes the place of the walk where it covers the root.
     index: Option<TreeSource>,
+    legacy: LegacyText,
     /// The root's own items as its pane lists them, taken (and so let go) by [`gather`] as soon
     /// as it has handed them over: the pane's list stays free to change in place meanwhile.
     root_items: parking_lot::Mutex<Option<RootListing>>,
@@ -934,7 +1028,8 @@ fn walk_tree(
     // know which files are cloud placeholders, which the walk never reads (reading one downloads
     // it), and nothing else decides what's read.
     let index = spec.index.as_ref();
-    let Some(reader) = spec.query.content_needle().and_then(ContentReader::new) else {
+    let text = spec.query.content_needle();
+    let Some(reader) = text.and_then(|text| ContentReader::new(text, &spec.legacy)) else {
         let mut buf = String::new();
         gather(
             fs,
@@ -951,7 +1046,7 @@ fn walk_tree(
     let name_pattern = (!spec.query.text.trim().is_empty() && !is_path_query(&spec.query.text))
         .then(|| {
             nucleo::pattern::Pattern::parse(
-                &spec.query.text,
+                &plain_text(&spec.query.text),
                 CaseMatching::Ignore,
                 Normalization::Smart,
             )
@@ -967,7 +1062,7 @@ fn walk_tree(
                     if cancel.load(Ordering::Relaxed) {
                         return;
                     }
-                    let (path, size) = (spec.root.join(&file.0), file.2.size);
+                    let (path, size) = (spec.root.join_name(&file.0), file.2.size);
                     let outcome = reader.read(&**fs, path, size, file, cancel);
                     take_read(reader, outcome, sink, progress);
                 }
@@ -1229,7 +1324,7 @@ fn walk_items(
                 && !(skip_snapshots && crate::index::is_skipped_dir(&entry.sort_key))
             {
                 pending += 1;
-                let _ = work_tx.send(rel_dir.join(&*entry.name));
+                let _ = work_tx.send(rel_dir.join_name(&*entry.name));
             }
             progress.scanned.fetch_add(1, Ordering::Relaxed);
             if (!filtered || entry_accepted(&spec.query, &entry))
@@ -1279,7 +1374,7 @@ fn spawn_listers(
                     let listed = if stop.load(Ordering::Relaxed) || cancel.load(Ordering::Relaxed) {
                         Some(Vec::new())
                     } else {
-                        fs.read_dir(&root.join(&rel_dir))
+                        fs.read_dir(&root.join_name(&rel_dir))
                             .ok()
                             .map(Iterator::collect)
                     };
@@ -2082,6 +2177,80 @@ mod tests {
         assert_eq!(rels(&settle(&rx, g)), ["plan.txt"]);
     }
 
+    /// A list shorter than the matches holds the first of them all in its order, whatever it is:
+    /// by a column, newest first without a name, and with similar names after the ones as typed.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn a_short_list_has_the_first_of_all_matches() {
+        let day = |days: u64| Some(std::time::UNIX_EPOCH + Duration::from_secs(days * 86_400));
+        let made = |name: &str, size: u64, days: u64| {
+            Entry::new(name, EntryKind::File, size, day(days), 0)
+        };
+        let fs = FakeFs::new();
+        fs.insert_dir(
+            r"C:\p",
+            vec![dir("b"), dir("A"), made("plan 10.txt", 5, 3), {
+                Entry::new("plan.txt", EntryKind::File, 9, None, 0)
+            }],
+        );
+        fs.insert_dir(
+            r"C:\p\b",
+            vec![made("plan 2.txt", 7, 9), made("p-l-a-n.txt", 1, 11)],
+        );
+        fs.insert_dir(
+            r"C:\p\A",
+            vec![made("old plan.txt", 3, 1), made("計畫 plan.txt", 4, 12)],
+        );
+        let (sink, rx) = collect();
+        let svc = SearchService::new(Arc::clone(&fs) as Arc<dyn Fs>, sink);
+        for names in [NameMatch::Exact, NameMatch::Similar] {
+            for text in ["plan", "ext:txt"] {
+                let query = Query {
+                    names,
+                    ..Query::parse(text, Clock::default())
+                };
+                svc.list(Listing::default());
+                let g = svc.start_parsed(PathBuf::from(r"C:\p"), false, query);
+                let all = settle(&rx, g);
+                let newest = SearchSort::new(SearchColumn::Modified);
+                let columns = [
+                    SearchColumn::Name,
+                    SearchColumn::Location,
+                    SearchColumn::Modified,
+                    SearchColumn::Size,
+                ];
+                let sorts = columns.map(SearchSort::new);
+                let sorts = sorts.iter().flat_map(|sort| [*sort, sort.flipped()]);
+                for sort in sorts.map(Some).chain([None]) {
+                    let (exact, similar) = all.hits.split_at(all.hits.len() - all.similar);
+                    let order = sort.or_else(|| (text == "ext:txt").then_some(newest));
+                    let sorted: Vec<Arc<SearchHit>> = match order {
+                        Some(sort) => [exact, similar]
+                            .map(|hits| crate::sort_search_hits(hits, sort))
+                            .concat(),
+                        None => all.hits.to_vec(),
+                    };
+                    for upto in 1..=sorted.len() {
+                        let listing = Listing { upto, sort };
+                        svc.list(listing);
+                        let r = loop {
+                            let r = settle(&rx, g);
+                            if r.listing == listing {
+                                break r;
+                            }
+                        };
+                        let want: Vec<_> =
+                            sorted[..upto].iter().map(|h| h.rel.to_string()).collect();
+                        let case = format!("{text} {names:?} {sort:?} {upto}");
+                        assert_eq!(rels(&r), want, "{case}");
+                        assert_eq!(r.similar, upto.saturating_sub(exact.len()), "{case}");
+                        assert_eq!(r.more, upto < sorted.len(), "{case}");
+                    }
+                }
+            }
+        }
+    }
+
     /// #1912: every item below the root is kept, past the two million a search used to stop at,
     /// and counted while kept; once the search ends, all of it is let go.
     #[test]
@@ -2128,12 +2297,24 @@ mod tests {
         };
         assert_eq!((u64::from(r.matched), r.scanned), (ITEMS, ITEMS));
         assert!(!r.truncated);
-        assert_eq!(r.hits.len(), MAX_HITS);
+        assert_eq!((r.hits.len(), r.more), (FIRST_HITS, true));
         assert!(
             r.hits
                 .iter()
                 .all(|h| h.rel.ends_with(".txt") && h.rel.len() > h.entry.name.len())
         );
+        // A longer list goes on where this one ends; asked for all, it has every item.
+        let first = rels(&r);
+        for upto in [2 * FIRST_HITS, usize::MAX] {
+            svc.list(Listing { upto, sort: None });
+            let left = deadline.saturating_duration_since(Instant::now());
+            let r = rx.recv_timeout(left).expect("no longer list");
+            let all = upto == usize::MAX;
+            assert_eq!((r.generation, r.listing.upto, r.more), (g, upto, !all));
+            let listed = if all { ITEMS as usize } else { upto };
+            assert_eq!(r.hits.len(), listed);
+            assert!(r.hits.iter().map(|h| &*h.rel).take(FIRST_HITS).eq(&first));
+        }
         assert_eq!(svc.footprint().items(), ITEMS);
         assert!(svc.footprint().bytes() > 0);
 
@@ -2180,6 +2361,7 @@ mod tests {
             show_hidden: false,
             query: Query::parse("x", Clock::default()),
             index: None,
+            legacy: LegacyText::default(),
             root_items: parking_lot::Mutex::new(None),
         };
         let cancel = Arc::new(AtomicBool::new(false));

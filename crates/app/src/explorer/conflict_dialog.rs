@@ -4,24 +4,29 @@
 
 //! The name conflict dialog: one per copy or move, listing every item whose name is taken where
 //! it goes (nested ones by their path), with both sides' size and modified date and the newer one
-//! marked, and a choice per item (Keep both, Replace, Skip) plus buttons that set them all. The
-//! job waits on its own thread for the answer (`conflicts::settle_with_user`).
+//! marked. The buttons at the bottom answer and run at once (Keep both, Skip, Replace), so the
+//! usual question takes one click. The job waits on its own thread for the answer
+//! (`conflicts::settle_with_user`).
+//!
+//! With several items each row also has its own choice, none made at first. The buttons then
+//! answer for all, or for the rest once some rows have one, and when every row has one only Start
+//! is left.
 //!
 //! Like the confirmation dialog (`confirm.rs`) it covers the whole window and owns the keyboard
-//! while open: Enter goes on with the choices shown, Esc cancels (nothing runs), Up and Down move
-//! between items, Left and Right (or 1, 2, 3) change the item's choice, and Ctrl+1, 2, 3 set every
-//! item's. A click outside does nothing: the choices made so far stay. The list draws only the
-//! rows in view, so thousands of conflicts stay smooth.
+//! while open: Esc cancels (nothing runs), Up and Down move between items, Left and Right (or 1,
+//! 2, 3) change the item's choice, and Ctrl+1, 2, 3 set every item's. With one item there is no
+//! row choice: Left and Right move between the buttons, and 1, 2, 3 take the keyboard to one. A
+//! click outside does nothing: the choices made so far stay. The list draws only the rows in view,
+//! so thousands of conflicts stay smooth.
 //!
 //! Every button is a Tab stop, each row's choices too, and Enter and Space press the one with the
 //! keyboard as a click does: Enter on the press, Space on the release, as in the confirmation
-//! dialog. It opens with the keyboard on Continue, so a screen reader is in it at once (#795).
+//! dialog. It opens with the keyboard on Keep both, which loses nothing, so a screen reader is in
+//! it at once (#795). Enter with no button focused does the same (or Start), never Replace.
 //!
 //! Every choice made is read out, for one item or for all, the same one again too; after a choice
-//! for all also that Continue starts it, and the keyboard goes to Continue, so the next Enter does.
-//! Left on the button pressed, Enter only set the same choice again, and a screen reader's user
-//! heard "press Continue" each time with nothing starting. Enter held down counts once, so it
-//! doesn't choose and start in one press.
+//! for all also that Start runs it, and the keyboard goes to Start, so the next Enter does. Enter
+//! held down counts once, so it doesn't choose and start in one press.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -100,19 +105,20 @@ fn row_h() -> gpui::Pixels {
 /// A button of the dialog, as the keyboard presses it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Press {
-    /// One of the buttons above the list.
-    All(Choice),
+    /// A button that answers for every item without a choice, and runs.
+    Run(Choice),
     /// Row `.0`'s choice `.1` (an index into [`Choice::ALL`]).
     Row(usize, usize),
     Cancel,
+    /// Start: every item has its choice.
     Go,
 }
 
 /// The open dialog.
 struct Dialog {
     ask: Box<Ask>,
-    /// One per conflict, in the list's order.
-    choices: Vec<Choice>,
+    /// One per conflict, in the list's order; `None` until the user chose for that item.
+    choices: Vec<Option<Choice>>,
     /// The row the keys act on.
     cursor: usize,
     title: SharedString,
@@ -131,6 +137,40 @@ struct Dialog {
 }
 
 impl Dialog {
+    /// One item: its answer is the button pressed, with no choice on the row.
+    const fn single(&self) -> bool {
+        self.choices.len() == 1
+    }
+
+    /// How many items have no choice yet.
+    fn unanswered(&self) -> usize {
+        self.choices.iter().filter(|c| c.is_none()).count()
+    }
+
+    /// Some item without a choice may be replaced.
+    fn offers_replace(&self) -> bool {
+        self.choices
+            .iter()
+            .zip(&self.ask.scan.conflicts)
+            .any(|(slot, conflict)| slot.is_none() && conflict.allows(Choice::Replace))
+    }
+
+    /// Each item's own choice, `rest` for those without one; Keep both where `rest` isn't
+    /// offered, which loses nothing.
+    fn answers(&self, rest: Choice) -> Vec<Choice> {
+        self.choices
+            .iter()
+            .zip(&self.ask.scan.conflicts)
+            .map(|(slot, conflict)| {
+                slot.unwrap_or(if conflict.allows(rest) {
+                    rest
+                } else {
+                    Choice::KeepBoth
+                })
+            })
+            .collect()
+    }
+
     /// Reads `text` out.
     fn say(&mut self, text: String) {
         self.said = (self.said.0 + 1, Some(text));
@@ -184,6 +224,13 @@ fn question(ask: &Ask) -> (String, String) {
         FileOp::Copy { dest, .. } | FileOp::Move { dest, .. } => arke_core::path::shown_name(dest),
         _ => String::new(),
     };
+    if let ([one], true) = (scan.conflicts.as_slice(), scan.changed_there) {
+        let body = t!("save_back.changed", name = one.rel);
+        return (
+            t!("save_back.changed_title").into_owned(),
+            body.into_owned(),
+        );
+    }
     let mut body = match scan.conflicts.as_slice() {
         [one] => t!("conflict.one", name = one.rel, dest = dest),
         many => t!(
@@ -197,7 +244,12 @@ fn question(ask: &Ask) -> (String, String) {
         body.push_str(&t!("confirm.gap"));
         body.push_str(&t!("conflict.merged"));
     }
-    (t!("conflict.title").into_owned(), body)
+    let title = if scan.conflicts.len() == 1 {
+        t!("conflict.title_one")
+    } else {
+        t!("conflict.title")
+    };
+    (title.into_owned(), body)
 }
 
 /// "12 KB · 1/2/2026 10:00" for a file, "Folder · ..." for a folder.
@@ -211,6 +263,23 @@ fn details(side: &Side, time: &dyn Fn(std::time::SystemTime) -> String) -> Strin
         Some(modified) => format!("{what}{}{}", t!("ops.separator"), time(modified)),
         None => what,
     }
+}
+
+/// The lines under an item's name, of its two sides' [`details`]: what comes in and what is there,
+/// or what was saved and what the server has (`changed_there`).
+fn side_lines([incoming, existing]: [String; 2], changed_there: bool) -> [String; 2] {
+    let lines = if changed_there {
+        [
+            t!("save_back.mine", details = incoming),
+            t!("save_back.theirs", details = existing),
+        ]
+    } else {
+        [
+            t!("conflict.incoming", details = incoming),
+            t!("conflict.existing", details = existing),
+        ]
+    };
+    lines.map(std::borrow::Cow::into_owned)
 }
 
 fn choice_label(choice: Choice) -> String {
@@ -259,7 +328,7 @@ impl Explorer {
             }
             let (title, body) = question(&ask);
             let open = Dialog {
-                choices: vec![Choice::KeepBoth; ask.scan.conflicts.len()],
+                choices: vec![None; ask.scan.conflicts.len()],
                 ask,
                 cursor: 0,
                 title: title.into(),
@@ -271,8 +340,8 @@ impl Explorer {
                 scroll: UniformListScrollHandle::new(),
                 scrollbar: ScrollbarDrag::default(),
             };
-            // The keyboard starts on Continue, the default button (#795).
-            window.focus(&open.key(Press::Go, cx), cx);
+            // The keyboard starts on a button (#795), the one that loses nothing.
+            window.focus(&open.key(Press::Run(Choice::KeepBoth), cx), cx);
             asks.open = Some(open);
             cx.notify();
             break;
@@ -307,14 +376,19 @@ impl Explorer {
     }
 
     fn conflict_go(&mut self, _: &ConflictGo, window: &mut Window, cx: &mut Context<Self>) {
-        let choices = self
+        self.conflict_run(Choice::KeepBoth, window, cx);
+    }
+
+    /// Runs with each item's own choice, and `rest` for those without one.
+    fn conflict_run(&mut self, rest: Choice, window: &mut Window, cx: &mut Context<Self>) {
+        let answers = self
             .confirm_dialog
             .conflicts
             .open
             .as_ref()
-            .map(|open| open.choices.clone());
-        if let Some(choices) = choices {
-            self.answer_conflicts(Some(choices), window, cx);
+            .map(|open| open.answers(rest));
+        if let Some(answers) = answers {
+            self.answer_conflicts(Some(answers), window, cx);
         }
     }
 
@@ -325,10 +399,10 @@ impl Explorer {
     /// What a click on `press`'s button runs.
     fn conflict_press(&mut self, press: Press, window: &mut Window, cx: &mut Context<Self>) {
         match press {
-            Press::All(choice) => self.choose_all(choice, window, cx),
+            Press::Run(rest) => self.conflict_run(rest, window, cx),
             Press::Row(ix, k) => {
                 if let Some(choice) = Choice::ALL.get(k).copied() {
-                    self.choose_conflict(ix, choice, cx);
+                    self.choose_conflict(ix, choice, true, window, cx);
                 }
             }
             Press::Cancel => self.conflict_cancel(&ConflictCancel, window, cx),
@@ -338,7 +412,7 @@ impl Explorer {
 
     /// Enter presses the button with the keyboard at once, Space when it comes up (#795). Before
     /// the button's own handling, so neither presses it twice; Enter with no button focused is
-    /// the dialog's (Continue, `ConflictGo`).
+    /// the dialog's (`ConflictGo`).
     fn conflict_key_down(
         &mut self,
         event: &KeyDownEvent,
@@ -435,8 +509,16 @@ impl Explorer {
         self.conflict_cursor(|_, count| count, cx);
     }
 
-    /// Sets row `ix`'s choice, if that item allows it.
-    fn choose_conflict(&mut self, ix: usize, choice: Choice, cx: &mut Context<Self>) {
+    /// Sets row `ix`'s choice, if that item allows it. A click on the choice it has takes it
+    /// back (`toggle`); the keys only set.
+    fn choose_conflict(
+        &mut self,
+        ix: usize,
+        choice: Choice,
+        toggle: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(open) = self.confirm_dialog.conflicts.open.as_mut() else {
             return;
         };
@@ -446,17 +528,56 @@ impl Explorer {
             return;
         };
         if conflict.allows(choice) {
-            *slot = choice;
+            *slot = (!toggle || *slot != Some(choice)).then_some(choice);
             open.cursor = ix;
         }
-        // The choice it has now: its own still, when it doesn't allow the one asked for.
-        let said = crate::a11y::item_label(&conflict.rel, &[choice_label(*slot)]);
+        // What it has now: its own still, when it doesn't allow the one asked for.
+        let now = *slot;
+        let now = now.map_or_else(
+            || tn!("conflict.unanswered", open.unanswered()).into_owned(),
+            choice_label,
+        );
+        let said = crate::a11y::item_label(&conflict.rel, &[now]);
         open.say(said);
+        self.keep_keyboard(window, cx);
         cx.notify();
     }
 
+    /// The buttons change with the choices: the keyboard leaves one that goes away.
+    fn keep_keyboard(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = self.confirm_dialog.conflicts.open.as_ref() else {
+            return;
+        };
+        let to = match open.keyboard_on(window) {
+            Some(Press::Run(_)) if open.unanswered() == 0 => Press::Go,
+            Some(Press::Run(Choice::Replace)) if !open.offers_replace() => {
+                Press::Run(Choice::KeepBoth)
+            }
+            _ => return,
+        };
+        window.focus(&open.key(to, cx), cx);
+    }
+
+    /// With one item the buttons are its answers: the keys of a choice take the keyboard to one,
+    /// so Enter is what runs it. `false` with several items.
+    fn keys_to_answer(&self, choice: Choice, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(open) = self.confirm_dialog.conflicts.open.as_ref() else {
+            return false;
+        };
+        if !open.single() {
+            return false;
+        }
+        if open.ask.scan.conflicts.iter().all(|c| c.allows(choice)) {
+            window.focus(&open.key(Press::Run(choice), cx), cx);
+        }
+        true
+    }
+
     /// Sets the choice of the keys' row.
-    fn choose_at_cursor(&mut self, choice: Choice, cx: &mut Context<Self>) {
+    fn choose_at_cursor(&mut self, choice: Choice, window: &mut Window, cx: &mut Context<Self>) {
+        if self.keys_to_answer(choice, window, cx) {
+            return;
+        }
         if let Some(at) = self
             .confirm_dialog
             .conflicts
@@ -464,15 +585,25 @@ impl Explorer {
             .as_ref()
             .map(|o| o.cursor)
         {
-            self.choose_conflict(at, choice, cx);
+            self.choose_conflict(at, choice, false, window, cx);
         }
     }
 
-    /// The keys' row takes the choice before or after its own (skipping one it doesn't allow).
-    fn step_choice(&mut self, forward: bool, cx: &mut Context<Self>) {
+    /// The keys' row takes the choice before or after its own (skipping one it doesn't allow),
+    /// the first or the last one when it has none. With one item they move between the buttons.
+    fn step_choice(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(open) = self.confirm_dialog.conflicts.open.as_ref() else {
             return;
         };
+        if open.single() {
+            let scope = open.focus.clone();
+            if forward {
+                crate::keynav::next_within(&scope, window, cx);
+            } else {
+                crate::keynav::prev_within(&scope, window, cx);
+            }
+            return;
+        }
         let at = open.cursor;
         let (Some(conflict), Some(current)) =
             (open.ask.scan.conflicts.get(at), open.choices.get(at))
@@ -483,30 +614,34 @@ impl Explorer {
             .into_iter()
             .filter(|c| conflict.allows(*c))
             .collect();
-        let Some(now) = allowed.iter().position(|c| c == current) else {
-            return;
-        };
-        let next = if forward {
-            (now + 1).min(allowed.len() - 1)
-        } else {
-            now.saturating_sub(1)
+        let now = current.and_then(|current| allowed.iter().position(|c| *c == current));
+        let next = match now {
+            Some(now) if forward => (now + 1).min(allowed.len() - 1),
+            Some(now) => now.saturating_sub(1),
+            None if forward => 0,
+            None => allowed.len().saturating_sub(1),
         };
         if let Some(choice) = allowed.get(next).copied() {
-            self.choose_conflict(at, choice, cx);
+            self.choose_conflict(at, choice, false, window, cx);
         }
     }
 
     /// Every row takes `choice`; a row that doesn't allow it (Replace for a file against a
-    /// folder) keeps its own. The keyboard goes to Continue.
+    /// folder) keeps its own, or both. The keyboard goes to Start.
     fn choose_all(&mut self, choice: Choice, window: &mut Window, cx: &mut Context<Self>) {
+        if self.keys_to_answer(choice, window, cx) {
+            return;
+        }
         let Some(open) = self.confirm_dialog.conflicts.open.as_mut() else {
             return;
         };
         let mut set = 0;
         for (slot, conflict) in open.choices.iter_mut().zip(&open.ask.scan.conflicts) {
             if conflict.allows(choice) {
-                *slot = choice;
+                *slot = Some(choice);
                 set += 1;
+            } else {
+                slot.get_or_insert(Choice::KeepBoth);
             }
         }
         let total = open.choices.len();
@@ -520,7 +655,7 @@ impl Explorer {
                 "conflict.said_all",
                 count = count,
                 choice = choice_label(choice),
-                go = t!("conflict.go")
+                go = t!("conflict.start")
             )
             .into_owned(),
         );
@@ -531,7 +666,7 @@ impl Explorer {
     /// The open dialog's rows and their choices (tests): the item's path from the destination,
     /// whether it may be replaced, and its choice.
     #[cfg(test)]
-    pub(crate) fn conflict_rows(&self) -> Option<Vec<(String, bool, Choice)>> {
+    pub(crate) fn conflict_rows(&self) -> Option<Vec<(String, bool, Option<Choice>)>> {
         let open = self.confirm_dialog.conflicts.open.as_ref()?;
         Some(
             open.ask
@@ -552,10 +687,6 @@ impl Explorer {
     }
 
     /// The veil and the dialog, while one is open.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "the veil and the dialog are one element tree, keys included"
-    )]
     pub(super) fn render_conflicts(
         &self,
         window: &Window,
@@ -574,15 +705,10 @@ impl Explorer {
         )
         .track_scroll(&open.scroll)
         .size_full();
-        let list_h = row_h() * count.min(ROWS_SHOWN) as f32;
-        let all = |id: &'static str, choice: Choice, label: String| {
-            Button::new(id, label)
-                .key_stop()
-                .track_focus(&open.key(Press::All(choice), cx))
-                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                    this.choose_all(choice, window, cx);
-                }))
-        };
+        // Its lines above and below are part of its height: without them the last row is cut and
+        // a list with room for all of its rows scrolls.
+        let lines = px(2.);
+        let list_h = row_h() * count.min(ROWS_SHOWN) as f32 + lines;
         let dialog = crate::components::Dialog::new("conflict-dialog", open.title.clone())
             .message(open.body.clone())
             .viewport(viewport)
@@ -596,20 +722,20 @@ impl Explorer {
             .on_action(cx.listener(Self::conflict_down))
             .on_action(cx.listener(Self::conflict_first))
             .on_action(cx.listener(Self::conflict_last))
-            .on_action(cx.listener(|this, _: &ConflictPrevChoice, _, cx| {
-                this.step_choice(false, cx);
+            .on_action(cx.listener(|this, _: &ConflictPrevChoice, window, cx| {
+                this.step_choice(false, window, cx);
             }))
-            .on_action(cx.listener(|this, _: &ConflictNextChoice, _, cx| {
-                this.step_choice(true, cx);
+            .on_action(cx.listener(|this, _: &ConflictNextChoice, window, cx| {
+                this.step_choice(true, window, cx);
             }))
-            .on_action(cx.listener(|this, _: &ConflictKeepBoth, _, cx| {
-                this.choose_at_cursor(Choice::KeepBoth, cx);
+            .on_action(cx.listener(|this, _: &ConflictKeepBoth, window, cx| {
+                this.choose_at_cursor(Choice::KeepBoth, window, cx);
             }))
-            .on_action(cx.listener(|this, _: &ConflictReplace, _, cx| {
-                this.choose_at_cursor(Choice::Replace, cx);
+            .on_action(cx.listener(|this, _: &ConflictReplace, window, cx| {
+                this.choose_at_cursor(Choice::Replace, window, cx);
             }))
-            .on_action(cx.listener(|this, _: &ConflictSkip, _, cx| {
-                this.choose_at_cursor(Choice::Skip, cx);
+            .on_action(cx.listener(|this, _: &ConflictSkip, window, cx| {
+                this.choose_at_cursor(Choice::Skip, window, cx);
             }))
             .on_action(cx.listener(|this, _: &ConflictKeepBothAll, window, cx| {
                 this.choose_all(Choice::KeepBoth, window, cx);
@@ -624,39 +750,7 @@ impl Explorer {
             .w(theme::width_for_text(640.))
             .max_w(viewport.width - margin * 2.)
             .max_h(viewport.height - margin * 2.)
-            .child(
-                div()
-                    .id("conflict-all")
-                    .a11y(gpui::Role::Group, t!("conflict.for_all"))
-                    .a11y_announce_each(open.said.0, || open.said.1.clone())
-                    // Enter on one of these buttons presses it, not Go.
-                    .key_context(crate::components::dialog::BUTTONS_CONTEXT)
-                    .flex_none()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(theme::s_8())
-                    .child(
-                        div()
-                            .text_color(theme::text_muted())
-                            .child(t!("conflict.for_all").into_owned()),
-                    )
-                    .child(all(
-                        "conflict-all-keep",
-                        Choice::KeepBoth,
-                        t!("conflict.all_keep_both").into_owned(),
-                    ))
-                    .child(all(
-                        "conflict-all-replace",
-                        Choice::Replace,
-                        t!("conflict.all_replace").into_owned(),
-                    ))
-                    .child(all(
-                        "conflict-all-skip",
-                        Choice::Skip,
-                        t!("conflict.all_skip").into_owned(),
-                    )),
-            )
+            .a11y_announce_each(open.said.0, || open.said.1.clone())
             .child(
                 div()
                     .id("conflict-list")
@@ -664,7 +758,7 @@ impl Explorer {
                     .relative()
                     .w_full()
                     .h(list_h)
-                    .min_h(row_h())
+                    .min_h(row_h() + lines)
                     .flex_shrink(1.)
                     .border_t_1()
                     .border_b_1()
@@ -675,21 +769,7 @@ impl Explorer {
                         Rc::clone(&open.scrollbar),
                     )),
             )
-            .buttons(
-                DialogButtons::new(
-                    Button::new("conflict-cancel", t!("confirm.cancel").into_owned())
-                        .track_focus(&open.key(Press::Cancel, cx))
-                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.conflict_cancel(&ConflictCancel, window, cx);
-                        })),
-                    Button::new("conflict-go", t!("conflict.go").into_owned())
-                        .track_focus(&open.key(Press::Go, cx))
-                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.conflict_go(&ConflictGo, window, cx);
-                        })),
-                )
-                .flex_none(),
-            );
+            .buttons(Self::conflict_buttons(open, cx));
         // The veil covers the whole window and takes every press, hover and wheel turn, so
         // nothing behind it can be clicked or changed. A press on it does nothing (no
         // `on_dismiss`): the choices made so far are worth keeping.
@@ -698,6 +778,81 @@ impl Explorer {
                 .with_priority(2)
                 .into_any_element(),
         )
+    }
+
+    /// Cancel, apart at the left, and the answers: they run at once, for every item without a
+    /// choice; Start alone once every item has one.
+    fn conflict_buttons(open: &Dialog, cx: &mut Context<Self>) -> DialogButtons {
+        let single = open.single();
+        let unanswered = open.unanswered();
+        let chosen = open.choices.len() - unanswered;
+        let button = |id: &'static str, press: Press, label: std::borrow::Cow<'_, str>| {
+            Button::new(id, label.into_owned())
+                .track_focus(&open.key(press, cx))
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.conflict_press(press, window, cx);
+                }))
+        };
+        // What is to be saved back stays unsent without an answer, and is asked about again.
+        let saving = open.ask.scan.changed_there;
+        let cancel = if saving {
+            t!("save_back.later")
+        } else {
+            t!("confirm.cancel")
+        };
+        let cancel = button("conflict-cancel", Press::Cancel, cancel);
+        if unanswered == 0 {
+            let start = button("conflict-go", Press::Go, t!("conflict.start"));
+            return DialogButtons::new(cancel, start).cancel_apart().flex_none();
+        }
+        let (keep, skip, replace) = if saving {
+            (
+                t!("save_back.keep_both"),
+                t!("save_back.leave"),
+                t!("conflict.replace"),
+            )
+        } else if single {
+            (
+                t!("conflict.keep_both"),
+                t!("conflict.skip"),
+                t!("conflict.replace"),
+            )
+        } else if chosen == 0 {
+            (
+                t!("conflict.all_keep_both"),
+                t!("conflict.all_skip"),
+                t!("conflict.all_replace"),
+            )
+        } else {
+            (
+                t!("conflict.rest_keep_both"),
+                t!("conflict.rest_skip"),
+                t!("conflict.rest_replace"),
+            )
+        };
+        let keep = button("conflict-keep", Press::Run(Choice::KeepBoth), keep);
+        let skip = button("conflict-skip", Press::Run(Choice::Skip), skip);
+        let buttons = if open.offers_replace() {
+            let replace = button("conflict-replace", Press::Run(Choice::Replace), replace);
+            // The pointer doesn't go to Replace by itself: one click there would write over.
+            DialogButtons::new(cancel, replace)
+                .between(keep)
+                .between(skip)
+                .default_cancel(true)
+        } else {
+            DialogButtons::new(cancel, skip).between(keep)
+        };
+        buttons
+            .cancel_apart()
+            .when(chosen > 0, |d| {
+                d.child(
+                    div()
+                        .text_size(theme::fs_12())
+                        .text_color(theme::text_muted())
+                        .child(tn!("conflict.unanswered", unanswered).into_owned()),
+                )
+            })
+            .flex_none()
     }
 
     /// The rows in view.
@@ -711,6 +866,7 @@ impl Explorer {
         };
         let shell = &self.services.shell;
         let time = |at: std::time::SystemTime| shell.format_time(at);
+        let single = open.single();
         range
             .filter_map(|ix| {
                 let conflict = open.ask.scan.conflicts.get(ix)?;
@@ -741,20 +897,13 @@ impl Explorer {
                             )
                         })
                 };
-                let incoming = t!(
-                    "conflict.incoming",
-                    details = details(&conflict.incoming, &time)
-                )
-                .into_owned();
-                let existing = t!(
-                    "conflict.existing",
-                    details = details(&conflict.existing, &time)
-                )
-                .into_owned();
+                let sides = [&conflict.incoming, &conflict.existing];
+                let sides = sides.map(|side| details(side, &time));
+                let [incoming, existing] = side_lines(sides, open.ask.scan.changed_there);
                 let label = {
                     let name = conflict.rel.to_string();
                     let (incoming, existing) = (incoming.clone(), existing.clone());
-                    let choice = choice_label(choice);
+                    let choice = choice.map_or_default(choice_label);
                     move || crate::a11y::item_label(&name, &[incoming, existing, choice])
                 };
                 let row = div()
@@ -763,13 +912,16 @@ impl Explorer {
                     .a11y_item(ix, false, at_cursor, label)
                     .w_full()
                     .h(row_h())
-                    .px(theme::s_8())
+                    .pl(theme::s_8())
+                    // Clear of the scrollbar of a long list.
+                    .pr(theme::s_12())
                     .flex()
                     .items_center()
                     .gap(theme::s_12())
                     .rounded(theme::r_8())
-                    .when(at_cursor, |d| d.bg(theme::selection()))
-                    .when(!at_cursor, |d| d.hover(|s| s.bg(theme::wash())))
+                    // One item isn't picked from a list.
+                    .when(!single && at_cursor, |d| d.bg(theme::selection()))
+                    .when(!single && !at_cursor, |d| d.hover(|s| s.bg(theme::wash())))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.conflict_cursor(|_, _| ix, cx);
                     }))
@@ -797,7 +949,9 @@ impl Explorer {
                             .child(line(incoming, newer == Some(true)))
                             .child(line(existing, newer == Some(false))),
                     )
-                    .child(Self::render_choices(ix, conflict, choice, open, cx));
+                    .when(!single, |d| {
+                        d.child(Self::render_choices(ix, conflict, choice, open, cx))
+                    });
                 Some(row.into_any_element())
             })
             .collect()
@@ -808,18 +962,18 @@ impl Explorer {
     fn render_choices(
         ix: usize,
         conflict: &Conflict,
-        current: Choice,
+        current: Option<Choice>,
         open: &Dialog,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         crate::components::Segmented::new()
             .into_div()
-            // Enter on a choice presses it, not Continue.
+            // Enter on a choice presses it, not Go.
             .key_context(crate::components::dialog::BUTTONS_CONTEXT)
             .flex_none()
             .items_center()
             .children(Choice::ALL.into_iter().enumerate().map(|(k, choice)| {
-                let active = choice == current;
+                let active = current == Some(choice);
                 let enabled = conflict.allows(choice);
                 let label = choice_label(choice);
                 let key = enabled.then(|| open.key(Press::Row(ix, k), cx));
@@ -839,13 +993,12 @@ impl Explorer {
                     .when(active || enabled, |d| {
                         crate::components::segment(d, active, theme::text_subtle())
                     })
-                    .when(!active && enabled, |d| {
+                    .when(enabled, |d| {
                         let dialog = open.focus.clone();
-                        // As the buttons above the list: a click hands the keyboard back to the
-                        // dialog, so Enter then runs Continue.
+                        // A click hands the keyboard back to the dialog, so Enter then runs it.
                         d.cursor_pointer().on_click(cx.listener(
                             move |this, event: &ClickEvent, window, cx| {
-                                this.choose_conflict(ix, choice, cx);
+                                this.choose_conflict(ix, choice, true, window, cx);
                                 if !event.is_keyboard() {
                                     window.focus(&dialog, cx);
                                 }

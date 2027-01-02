@@ -75,7 +75,9 @@ icons![
     Preview => "preview",
     Cloud => "cloud",
     CloudLocal => "cloud-local",
-    CloudPinned => "cloud-pinned",
+    // On a filled circle: always kept on this device, and how a comparison of checksums came out
+    CheckFill => "check-fill",
+    CrossFill => "cross-fill",
     CloudSyncing => "cloud-syncing",
     CloudError => "cloud-error",
     // Something didn't go as asked, and can be put right (an update that isn't installed yet)
@@ -85,6 +87,12 @@ icons![
     VersionAdded => "version-added",
     VersionUntracked => "version-untracked",
     VersionConflict => "version-conflict",
+    // The branch a Git repository is on (#268): Git's own sign, a branch, and taking in and sending
+    // commits (THIRD_PARTY_NOTICES.md)
+    Git => "git",
+    GitBranch => "git-branch",
+    GitPull => "git-pull",
+    GitPush => "git-push",
     Shelf => "shelf",
     // Tags (#312): the menu's; an item's, a bookmark, which is 10 by 16; and a folder's that
     // holds tagged items
@@ -175,6 +183,7 @@ icons![
     FileExt => "file-ext",
     Image => "image",
     Sort => "sort",
+    Group => "group",
     Globe => "globe",
     Power => "power",
     Info => "info",

@@ -547,13 +547,13 @@ fn context_menu_items_selection_and_keyboard(cx: &mut TestAppContext) {
     assert_eq!(labels.first(), Some(&format!("{} ›", t!("menu.new"))));
     cx.simulate_keystrokes("escape");
 
-    // Keyboard: Shift+F10 opens the menu; Down x8 then Enter runs the eighth enabled item (after
+    // Keyboard: Shift+F10 opens the menu; Down x10 then Enter runs the tenth enabled item (after
     // "Tags", "Add to favorites" and "Add to shelf"). Cut, copy, rename and delete are in the icon
     // row, and the keyboard uses their shortcuts.
     *shell.clipboard_text.lock() = None;
     cx.simulate_keystrokes("home down shift-f10");
     assert!(menu_labels(&view, cx).is_some());
-    cx.simulate_keystrokes("down down down down down down down down enter");
+    cx.simulate_keystrokes("down down down down down down down down down down enter");
     wait_shell("copy path", || shell.clipboard_text.lock().is_some());
     assert_eq!(
         shell.clipboard_text.lock().as_deref(),
@@ -691,6 +691,8 @@ fn open_with_lists_the_types_apps_when_it_opens(cx: &mut TestAppContext) {
     ]);
     let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\ow");
     wait_until(cx, &view, "load", loaded(r"C:\ow"));
+    let window = Some(WindowRef::from_raw(7));
+    view.update(cx, |v, _| v.owner = window);
     let reads = || {
         shell
             .type_apps_read
@@ -740,6 +742,8 @@ fn open_with_lists_the_types_apps_when_it_opens(cx: &mut TestAppContext) {
     // through the folder as the list shows it (#2172).
     let sort = view.update(cx, |v, _| v.sort);
     assert_eq!(*shell.opened_with_sorts.lock(), [Some(sort)]);
+    // And from its window: the app opens on the same screen (#3453).
+    assert_eq!(*shell.started_from.lock(), [window]);
     assert!(shell.chose_app.lock().is_empty());
     assert!(view.update(cx, |v, _| v.context_menu.open.is_none()));
 }
@@ -790,9 +794,9 @@ fn a_menu_taller_than_the_screen_scrolls(cx: &mut TestAppContext) {
     assert!(offset < px(0.), "scrolled down to the last row: {offset:?}");
 }
 
-/// A row of the list's menus shows its command's key on the right if and only if it has always
-/// had one: Paste into a folder and Copy path have none (Ctrl+V and Ctrl+Shift+C are not about
-/// that row), Open in new tab, Add to shelf, and on the blank space Paste, Undo and Refresh do.
+/// A row of the list's menus shows on the right the key that does just what it does: Copy path
+/// has none (Ctrl+Shift+C is not about that row), Paste into a folder, Open in new tab, Add to
+/// shelf, and on the blank space Paste, Undo and Refresh do.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_lists_menus_show_a_key_only_on_the_rows_that_always_had_one(cx: &mut TestAppContext) {
@@ -832,12 +836,12 @@ fn the_lists_menus_show_a_key_only_on_the_rows_that_always_had_one(cx: &mut Test
     };
     let row = |label: &String, key| (label.clone(), key);
 
-    // A folder, with something to paste: into it, with no key.
+    // A folder, with something to paste: into it, with that key and not Ctrl+V.
     right_click(&view, cx, Some(0));
     assert_eq!(
         keys(cx),
         [
-            row(&paste, None),
+            row(&paste, Some("Ctrl+Shift+V")),
             row(&copy_path, None),
             row(&new_tab, Some("Ctrl+Enter")),
             row(&to_shelf, Some("Ctrl+Shift+A")),

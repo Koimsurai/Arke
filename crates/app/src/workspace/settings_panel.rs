@@ -65,6 +65,7 @@ mod tiles;
 
 use registry::{PAGES, PageDef};
 
+pub(in crate::workspace) use appearance::accent_swatches;
 pub(in crate::workspace) use registry::report_summary;
 
 pub(crate) use rows::flyout_switch;
@@ -345,6 +346,7 @@ impl Browse {
 fn nav_compact_below() -> gpui::Pixels {
     crate::theme::width_for_text(1040.)
 }
+/// How wide the category list is with names: wider only for a longer name.
 fn nav_w() -> gpui::Pixels {
     crate::theme::width_for_text(208.)
 }
@@ -471,11 +473,10 @@ fn nav_category(
         )
         .when(!compact, |d| {
             d.child(
+                // Whole: the column is as wide as its longest name.
                 div()
-                    .min_w_0()
-                    .overflow_hidden()
+                    .debug_selector(move || format!("settings-category-name-{ix}"))
                     .whitespace_nowrap()
-                    .text_ellipsis()
                     .child(title),
             )
         })
@@ -545,6 +546,22 @@ impl Workspace {
     /// Opens Settings on the context menu's page, where one's own commands are.
     pub(super) fn open_settings_for_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_settings_on(registry::PageId::ContextMenu, window, cx);
+    }
+
+    /// Opens Settings on the keyboard shortcuts, searched for the command `id`.
+    #[cfg(windows)]
+    pub(super) fn open_settings_for_command(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_settings_on(registry::PageId::Shortcuts, window, cx);
+        let label = crate::commands::find(id).map(|c| c.label(cx));
+        if let (Some(page), Some(label)) = (&self.pages.settings, label) {
+            let search = page.panel.read(cx).shortcuts.search.clone();
+            search.update(cx, |search, cx| search.set_text(label, cx));
+        }
     }
 
     fn open_settings_on(
@@ -774,6 +791,12 @@ impl SettingsPanel {
         crate::components::Switch::settle();
         let settings = SettingsStore::global(cx).read(cx).settings.clone();
         let mut subscriptions = Vec::new();
+        #[cfg(target_os = "linux")]
+        {
+            use crate::platform::file_dialogs;
+            file_dialogs::look(cx);
+            subscriptions.push(cx.observe_global::<file_dialogs::Status>(|_, cx| cx.notify()));
+        }
         let accent_input = cx.new(|cx| {
             let mut input = TextInput::new("#RRGGBB", cx).key_stop();
             input.set_text(Accent::hex(appearance::accent_color(settings.accent)), cx);
@@ -1308,7 +1331,13 @@ impl SettingsPanel {
                 }
             }))
             .flex_none()
-            .w(if compact { nav_w_compact() } else { nav_w() })
+            .map(|d| {
+                if compact {
+                    d.w(nav_w_compact())
+                } else {
+                    d.min_w(nav_w())
+                }
+            })
             .relative()
             .border_r_1()
             .border_color(theme::line())
@@ -1341,7 +1370,7 @@ impl SettingsPanel {
                 .absolute()
                 .top_0()
                 .left_0()
-                .w(nav_w())
+                .min_w(nav_w())
                 .occlude()
                 // On the paper's own color, solid: the page under it doesn't show through.
                 .bg(theme::surface())

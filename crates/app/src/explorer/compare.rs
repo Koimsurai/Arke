@@ -142,9 +142,11 @@ impl Explorer {
         .into_any_element()
     }
 
-    /// The comparison mark of an item, if any.
+    /// The comparison mark of an item, if any. Search results have none: they aren't what the
+    /// other folder is compared with.
     pub(super) fn compare_mark(&self, name: &str) -> Option<Mark> {
-        self.compare.as_ref()?.get(name).copied()
+        let marks = self.compare.as_ref().filter(|_| !self.search.mode)?;
+        marks.get(name).copied()
     }
 }
 

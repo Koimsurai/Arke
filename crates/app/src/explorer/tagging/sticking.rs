@@ -3,7 +3,7 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! Sticking one tag on item after item (#312): the pointer carries it, in every window, until Esc,
-//! a right click or another double click on the tag.
+//! a right click or the tag's brush again.
 //!
 //! - A press on an item puts the tag on it, or takes it off; held down and drawn over others, they
 //!   get what the first one got. With the keyboard Space does it to what is selected.
@@ -102,7 +102,7 @@ impl Explorer {
     /// Whether the items are one below the other, so a stroke from one to another went over all
     /// between them.
     fn view_in_rows(&self) -> bool {
-        self.search.mode || matches!(self.view_mode, ViewMode::Details | ViewMode::Columns)
+        matches!(self.shown_view(), ViewMode::Details | ViewMode::Columns)
     }
 
     /// The pointer moved over item `ix`.
@@ -159,7 +159,7 @@ impl Explorer {
 
     fn stick(&mut self, paths: &[PathBuf], on: bool, cx: &mut Context<Self>) {
         if paths.iter().any(|path| !crate::tags::can_tag(path)) {
-            self.notice.text = Some(t!("tag.not_here").into_owned());
+            self.notice.explain(t!("tag.not_here").into_owned());
         }
         TagStore::global(cx).update(cx, |store, cx| store.stick(paths, on, cx));
         cx.notify();

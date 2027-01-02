@@ -87,19 +87,23 @@ impl Explorer {
     /// on the current layout.
     fn toggle_view_options_by_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.toggle_view_options(cx);
-        let at = LAYOUTS
-            .iter()
-            .position(|mode| *mode == self.view_mode)
-            .unwrap_or(0);
+        let shown = Choice::Layout(self.shown_view());
+        let choices = self.view_choices();
+        let at = choices.iter().position(|c| *c == shown).unwrap_or(0);
         self.flyout_by_key(self.view_options.open, at, "view-options", window, cx);
     }
 
     /// The flyout's choices in order: the layouts, then the icon size (Icons) or the row density
     /// (Details and List, not in split panes, whose rows are tighter unless compact), then the
-    /// switches.
+    /// switches. Search results have no levels, groups or tree: what is for those is left out.
     pub(super) fn view_choices(&self) -> Vec<Choice> {
-        let mode = self.view_mode;
-        let mut choices: Vec<Choice> = LAYOUTS.into_iter().map(Choice::Layout).collect();
+        let mode = self.shown_view();
+        let folder = !self.search.mode;
+        let mut choices: Vec<Choice> = LAYOUTS
+            .into_iter()
+            .filter(|layout| folder || *layout != ViewMode::Columns)
+            .map(Choice::Layout)
+            .collect();
         match mode {
             // The photo wall's picture size is the icon size's slider (#289).
             ViewMode::Icons | ViewMode::Photos => choices.push(Choice::IconSize),
@@ -110,11 +114,19 @@ impl Explorer {
         }
         // The photo wall has its timeline instead of groups; the List view runs through the
         // list's order, without groups.
-        if !matches!(mode, ViewMode::Columns | ViewMode::Photos | ViewMode::List) {
+        if folder && matches!(mode, ViewMode::Details | ViewMode::Icons) {
             choices.push(Choice::Switch(ViewSwitch::GroupRows));
         }
-        if mode == ViewMode::Details {
+        if folder && mode == ViewMode::Details {
             choices.push(Choice::Switch(ViewSwitch::DetailsTree));
+        }
+        // Says nothing while thumbnails are off everywhere.
+        if self.display.show_thumbnails && !matches!(mode, ViewMode::Icons | ViewMode::Photos) {
+            choices.push(Choice::Switch(ViewSwitch::ListThumbnails));
+        }
+        // Results are shaded too.
+        if mode == ViewMode::Details {
+            choices.push(Choice::Switch(ViewSwitch::StripeRows));
         }
         choices.extend([
             Choice::Switch(ViewSwitch::ShowHidden),
@@ -188,7 +200,7 @@ impl Explorer {
                     .rounded(theme::r_8())
                     .child(
                         svg()
-                            .path(view_icon(self.view_mode).path())
+                            .path(view_icon(self.shown_view()).path())
                             .size(theme::icon())
                             .text_color(theme::text_subtle()),
                     )
@@ -262,7 +274,7 @@ impl Explorer {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let mode = self.view_mode;
+        let mode = self.shown_view();
         let settings = crate::settings::SettingsStore::global(cx)
             .read(cx)
             .settings
@@ -274,35 +286,35 @@ impl Explorer {
             .into_div()
             .child(layout_tile(
                 "vo-details",
-                (ViewMode::Details, mode),
+                (ViewMode::Details, mode, true),
                 t!("menu.view_details"),
                 mark(Choice::Layout(ViewMode::Details)),
                 cx.listener(|this, _: &ClickEvent, w, cx| this.view_details(&ViewDetails, w, cx)),
             ))
             .child(layout_tile(
                 "vo-list",
-                (ViewMode::List, mode),
+                (ViewMode::List, mode, true),
                 t!("view.list"),
                 mark(Choice::Layout(ViewMode::List)),
                 cx.listener(|this, _: &ClickEvent, w, cx| this.view_list(&ViewList, w, cx)),
             ))
             .child(layout_tile(
                 "vo-icons",
-                (ViewMode::Icons, mode),
+                (ViewMode::Icons, mode, true),
                 t!("view.icons"),
                 mark(Choice::Layout(ViewMode::Icons)),
                 cx.listener(|this, _: &ClickEvent, _, cx| this.show_icons(cx)),
             ))
             .child(layout_tile(
                 "vo-columns",
-                (ViewMode::Columns, mode),
+                (ViewMode::Columns, mode, !self.search.mode),
                 t!("settings.view_columns"),
                 mark(Choice::Layout(ViewMode::Columns)),
                 cx.listener(|this, _: &ClickEvent, w, cx| this.view_columns(&ViewColumns, w, cx)),
             ))
             .child(layout_tile(
                 "vo-photos",
-                (ViewMode::Photos, mode),
+                (ViewMode::Photos, mode, true),
                 t!("view.photos"),
                 mark(Choice::Layout(ViewMode::Photos)),
                 cx.listener(|this, _: &ClickEvent, w, cx| this.view_photos(&ViewPhotos, w, cx)),
@@ -361,7 +373,7 @@ impl Explorer {
         let on_slide: crate::slider::OnSlide = Rc::new(move |fraction, _, cx: &mut App| {
             let size = IconSize::from_fraction(fraction);
             let _ = this.update(cx, |this, cx| {
-                if this.view_mode == ViewMode::Photos {
+                if this.shown_view() == ViewMode::Photos {
                     this.pick_photo_size(size, cx);
                 } else {
                     this.pick_icon_size(size, cx);
@@ -369,21 +381,22 @@ impl Explorer {
             });
         });
         // The photo wall's slider sizes its pictures; the label says so.
-        let photos = self.view_mode == ViewMode::Photos;
+        let photos = self.shown_view() == ViewMode::Photos;
+        let size = self.shown_icon_size();
         let (title, value) = if photos {
-            (t!("view.photo_size"), self.icons.size.photo_label())
+            (t!("view.photo_size"), size.photo_label())
         } else {
-            (t!("view.icon_size"), self.icons.size.label())
+            (t!("view.icon_size"), size.label())
         };
         let glyph_icon = if photos {
             Icon::ViewPhotos
         } else {
             Icon::ViewGrid
         };
-        let glyph = |size: Pixels| {
+        let glyph = |side: Pixels| {
             svg()
                 .path(glyph_icon.path())
-                .size(size)
+                .size(side)
                 .flex_none()
                 .text_color(theme::text_subtle())
         };
@@ -434,7 +447,7 @@ impl Explorer {
                             .min_w_0()
                             .child(
                                 crate::slider::slider(
-                                    self.icons.size.fraction(),
+                                    size.fraction(),
                                     Rc::clone(&self.view_options.slider_drag),
                                     on_slide,
                                 )
@@ -470,7 +483,7 @@ fn section_label(id: &'static str, text: std::borrow::Cow<'static, str>) -> impl
 /// `(claim, ring)`: the keyboard is on it.
 fn layout_tile(
     id: &'static str,
-    (mode, current): (ViewMode, ViewMode),
+    (mode, current, enabled): (ViewMode, ViewMode, bool),
     label: impl Into<String>,
     (claim, ring): Mark,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -482,6 +495,7 @@ fn layout_tile(
         .debug_selector(|| id.to_owned())
         .a11y(gpui::Role::RadioButton, label.clone())
         .aria_toggled(crate::a11y::toggled(active))
+        .a11y_disabled(!enabled)
         .when(
             claim,
             gpui::StatefulInteractiveElement::aria_active_descendant,
@@ -494,16 +508,23 @@ fn layout_tile(
         .items_center()
         .justify_center()
         .gap(theme::s_4())
-        .cursor_pointer()
         .text_size(theme::fs_12())
-        .map(|d| crate::components::segment(d, active, theme::text_muted()))
+        .map(|d| {
+            if enabled {
+                crate::components::segment(d.cursor_pointer(), active, theme::text_muted())
+                    .on_click(on_click)
+            } else {
+                d.text_color(theme::text_disabled())
+            }
+        })
         .when(ring, |d| d.shadow(crate::theme::focus_ring()))
-        .on_click(on_click)
         .child(
             svg()
                 .path(view_icon(mode).path())
                 .size(theme::icon())
-                .text_color(if active {
+                .text_color(if !enabled {
+                    theme::text_disabled()
+                } else if active {
                     theme::text()
                 } else {
                     theme::text_subtle()
@@ -612,6 +633,13 @@ fn toggle_row(
             Some(t!("view.tree_desc")),
             None,
         ),
+        ViewSwitch::ListThumbnails => (
+            "vo-list-thumbnails",
+            t!("settings.list_thumbnails"),
+            None,
+            None,
+        ),
+        ViewSwitch::StripeRows => ("vo-stripe-rows", t!("settings.stripe_rows"), None, None),
         ViewSwitch::ShowHidden => (
             "vo-show-hidden",
             t!("settings.show_hidden"),

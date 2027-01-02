@@ -18,28 +18,36 @@ use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::PCWSTR;
 
 use crate::error::PlatformError;
+use crate::types::WindowRef;
 use arke_core::wide;
 
 /// Starts `program` (a program, a batch script, or a shortcut, which Windows follows) with
 /// `files` as its arguments, in the program's folder, as File Explorer does for files dropped on
-/// it. Returns once it has started. Background thread.
-pub fn run_with_files(program: &Path, files: &[PathBuf]) -> Result<(), PlatformError> {
+/// it, from the window `owner`. Returns once it has started. Background thread.
+pub fn run_with_files(
+    program: &Path,
+    files: &[PathBuf],
+    owner: Option<WindowRef>,
+) -> Result<(), PlatformError> {
     start(
         program.as_os_str(),
         &crate::terminal::argument(program, arguments(files)),
         program.parent(),
         false,
+        owner,
     )
 }
 
 /// Asks Windows to start `program` with the command line `args` in `dir`, as a double click
 /// would. `quiet`: a program that isn't there is only the error returned, not a message of
-/// Windows' too. Returns once it has started. Background thread.
+/// Windows' too. `owner`: the window it is started from. Returns once it has started. Background
+/// thread.
 pub(super) fn start(
     program: &OsStr,
     args: &OsStr,
     dir: Option<&Path>,
     quiet: bool,
+    owner: Option<WindowRef>,
 ) -> Result<(), PlatformError> {
     debug_assert!(!arke_core::fs::is_ui_thread());
     let file = wide(program);
@@ -55,6 +63,7 @@ pub(super) fn start(
         } else {
             SEE_MASK_NOASYNC
         },
+        hwnd: super::owner_window(owner),
         lpFile: PCWSTR(file.as_ptr()),
         lpParameters: PCWSTR(params.as_ptr()),
         lpDirectory: dir.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())),

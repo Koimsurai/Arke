@@ -4,17 +4,27 @@
 
 //! A Subversion working copy's records: the database `.svn/wc.db` at its top (Subversion 1.7 and
 //! later; before that every folder had records of its own, in another form).
+//!
+//! Subversion can't write to it while it is read, and gives up ("database is locked") after ten
+//! seconds. A large working copy has millions of rows, so:
+//!
+//! - Every query names the folder it is about in the way the database is sorted by; none goes
+//!   through all of it for a part.
+//! - What may be long is read a little at a time ([`Database::rows_from`]).
+//! - While Subversion is at work there, what was read before does ([`at_work`]).
 
 use std::collections::HashMap;
+use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
 
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 
 use super::sqlite::{Database, Row};
 use super::{
-    Look, Recorded, Stamp, Told, Tracked, Tree, Unread, VcsScan, VcsStatus, folder_in, split,
+    Look, Recorded, Stamp, Told, Tracked, Tree, Unread, VcsScan, VcsStatus, folder_in, join, split,
 };
 use crate::entry::{Entry, EntryKind};
+use crate::fs::Fs;
 
 /// The database in the `.svn` folder.
 pub(super) const DATABASE: &str = "wc.db";
@@ -23,20 +33,49 @@ pub(super) const DATABASE: &str = "wc.db";
 const IGNORED: &str = "*.o *.lo *.la *.al .libs *.so *.so.[0-9]* *.a *.pyc *.pyo __pycache__ \
                        *.rej *~ #*# .#* .*.swp .DS_Store [Tt]humbs.db";
 
-/// Items in the folder `?1` and below it: `?2` and `?3` are where the paths below it start and
-/// end (`/` is followed by `0`). The top folder's path is empty, and so is `?2` then.
-macro_rules! below {
-    ($select:literal, $from:literal, $rest:literal) => {
-        text(concat!(
+/// Some rows of a table. They are sorted by the working copy before anything else, so a query that
+/// doesn't name it goes through all of them; there is one only.
+macro_rules! rows {
+    ($select:literal, $from:literal, $which:literal) => {
+        concat!(
             "SELECT ",
             $select,
             " FROM ",
             $from,
-            " WHERE local_relpath = ?1 OR (local_relpath >= ?2 AND (?3 = '' OR local_relpath < ?3)) ",
-            $rest,
+            " WHERE wc_id = (SELECT wc_id FROM nodes LIMIT 1) AND ",
+            $which
+        )
+    };
+}
+
+/// Those of the paths from `?1` on and before `?2`, in their order ([`Database::rows_from`]).
+macro_rules! paths {
+    ($select:literal, $from:literal, $order:literal) => {
+        text(concat!(
+            rows!(
+                $select,
+                $from,
+                "local_relpath >= ?1 AND local_relpath < ?2 ORDER BY "
+            ),
+            $order,
             "\0"
         ))
     };
+}
+
+/// The paths of the folder `folder` and of everything below it, as places in their order: from the
+/// first on and before the second.
+fn below_it(folder: &str) -> Vec<(String, String)> {
+    if folder.is_empty() {
+        // No path comes after the last letter there is.
+        return vec![(String::new(), char::MAX.to_string())];
+    }
+    // Between a folder and what is in it come those whose name goes on from its own with a letter
+    // before `/`; and `/` is followed by `0`.
+    vec![
+        (folder.to_owned(), format!("{folder}\u{1}")),
+        (format!("{folder}/"), format!("{folder}0")),
+    ]
 }
 
 /// A query put together with the NUL at its end; none at all without one, which no test gets by.
@@ -49,31 +88,88 @@ const fn text(query: &'static str) -> &'static std::ffi::CStr {
 
 /// A change copied, moved or added stands over what was there before, at a higher `op_depth`: the
 /// last row of a path is the one that counts.
-const NODES: &std::ffi::CStr = below!(
+const NODES: &std::ffi::CStr = paths!(
     "local_relpath, op_depth, presence, kind, translated_size, last_mod_time, checksum, properties",
     "nodes",
-    "ORDER BY local_relpath, op_depth"
+    "local_relpath, op_depth"
 );
 /// Changes to properties, and conflicts.
-const ACTUAL: &std::ffi::CStr = below!(
+const ACTUAL: &std::ffi::CStr = paths!(
     "local_relpath, conflict_data IS NOT NULL, properties",
     "actual_node",
-    ""
+    "local_relpath"
 );
 /// The same in the databases of Subversion 1.7.
-const ACTUAL_17: &std::ffi::CStr = below!(
+const ACTUAL_17: &std::ffi::CStr = paths!(
     "local_relpath, conflict_old IS NOT NULL OR conflict_new IS NOT NULL OR \
      conflict_working IS NOT NULL OR prop_reject IS NOT NULL OR tree_conflict_data IS NOT NULL, \
      properties",
     "actual_node",
-    ""
+    "local_relpath"
 );
-/// The properties of the folder `?1` and of those it is in.
-const PROPERTIES: &std::ffi::CStr = c"SELECT local_relpath, properties FROM (\
-     SELECT local_relpath, op_depth, properties FROM nodes \
-     UNION ALL SELECT local_relpath, 1000000, properties FROM actual_node \
-     WHERE properties IS NOT NULL) \
-     WHERE local_relpath = ?1 ORDER BY op_depth";
+/// The properties of the folder `?1`; the last ones count.
+const PROPERTIES: &std::ffi::CStr = text(concat!(
+    rows!("op_depth, properties", "nodes", "local_relpath = ?1"),
+    " UNION ALL ",
+    rows!(
+        "1000000, properties",
+        "actual_node",
+        "local_relpath = ?1 AND properties IS NOT NULL"
+    ),
+    " ORDER BY 1\0"
+));
+/// The path `?1`, if there is one.
+const PATH: &std::ffi::CStr = text(concat!(
+    rows!("local_relpath", "nodes", "local_relpath = ?1 LIMIT 1"),
+    "\0"
+));
+/// The paths of the items right in the folder `?1`.
+const ITEMS: &std::ffi::CStr = text(concat!(
+    rows!("DISTINCT local_relpath", "nodes", "parent_relpath = ?1"),
+    "\0"
+));
+/// Subversion is changing the working copy, or was when it was cut short.
+const LOCKED: &std::ffi::CStr = c"SELECT 1 FROM wc_lock LIMIT 1";
+
+/// The queries that ask for some of the rows, for the test that they don't go through all.
+#[cfg(test)]
+pub(super) const OF_SOME: [&std::ffi::CStr; 5] = [NODES, ACTUAL, PROPERTIES, PATH, ITEMS];
+
+/// Which change of the database was the last one: SQLite counts them in the file itself.
+pub(super) type Change = [u8; 4];
+
+/// The last change of the database at `path`.
+fn last_change(fs: &dyn Fs, path: &Path) -> Option<Change> {
+    /// Where the count is in the file (SQLite's documented file format).
+    const COUNT_AT: u64 = 24;
+    let mut file = fs.open_sequential(path).ok()?;
+    let _ = file.seek(SeekFrom::Start(COUNT_AT)).ok()?;
+    let mut change = Change::default();
+    file.read_exact(&mut change).ok()?;
+    Some(change)
+}
+
+/// Whether Subversion is in the middle of something in the working copy: it has it locked, and
+/// wrote to the database since the marks were asked `of` the last time. It writes to it again when
+/// it is done, so they are read once then and not after every file of an update.
+///
+/// A lock left behind when Subversion was cut short changes nothing any more, and the marks are
+/// read in spite of it.
+fn at_work(look: &mut Look<'_>, database: &Database, of: &Path, records: &Path) -> bool {
+    let Some(change) = last_change(look.fs, &records.join(DATABASE)) else {
+        return false;
+    };
+    let before = look.compared.asked.insert(of.to_path_buf(), change);
+    if before.is_none_or(|before| before == change) {
+        return false;
+    }
+    let mut locked = false;
+    let _ = database.rows(LOCKED, &[], |_| {
+        locked = true;
+        Some(())
+    });
+    locked
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum NodeKind {
@@ -112,7 +208,7 @@ struct Known {
 /// What the working copy is as a whole ([`super::whole`]).
 pub(super) fn whole(look: &mut Look<'_>, records: &Path) -> Result<Option<VcsStatus>, Unread> {
     let root = look.root.clone();
-    let known = read(look, &root, "", records).ok_or(Unread)?;
+    let known = read(look, &root, "", records, records).ok_or(Unread)?;
     Ok(look.folder(&known.tree, "", &root, known.itself))
 }
 
@@ -124,7 +220,7 @@ pub(super) fn scan(
     entries: &[Entry],
     told: &mut dyn FnMut(Told<'_>),
 ) -> Option<VcsScan> {
-    let known = read(look, dir, below, records)?;
+    let known = read(look, dir, below, records, dir)?;
     let ignored = ignored(look, &known.database, dir, &known.folder);
     let mut scan = VcsScan {
         records: Some(records.to_path_buf()),
@@ -147,27 +243,28 @@ pub(super) fn scan(
     Some(scan)
 }
 
-/// Reads what the database in `records` has of the folder `dir`, `below` in the [`Tree`].
-fn read(look: &Look<'_>, dir: &Path, below: &str, records: &Path) -> Option<Known> {
+/// Reads what the database in `records` has of the folder `dir`, `below` in the [`Tree`], for the
+/// marks `of` something ([`at_work`]).
+fn read(look: &mut Look<'_>, dir: &Path, below: &str, records: &Path, of: &Path) -> Option<Known> {
     let database = Database::open(&records.join(DATABASE))?;
+    if at_work(look, &database, of, records) {
+        return None;
+    }
     // Subversion's own spelling of the folder, which the database is searched by.
-    let folder = spelled(look, &database, dir, below)?;
-    let (from, to) = if folder.is_empty() {
-        (String::new(), String::new())
-    } else {
-        (format!("{folder}/"), format!("{folder}0"))
-    };
-    let words = [folder.as_str(), &from, &to];
+    let folder = spelled(look, &database, dir)?;
+    let places = below_it(&folder);
     let mut nodes: HashMap<String, Node> = HashMap::new();
-    database.rows(NODES, &words, |row| {
-        if (look.stale)() {
-            return None;
-        }
-        let key = look.fold(row.text(0)?);
-        let before = nodes.remove(&key);
-        nodes.insert(key, node(row, before.as_ref())?);
-        Some(())
-    })?;
+    for (from, to) in &places {
+        database.rows_from(NODES, from, to, |row| {
+            if (look.stale)() {
+                return None;
+            }
+            let key = look.fold(row.text(0)?);
+            let before = nodes.remove(&key);
+            nodes.insert(key, node(row, before.as_ref())?);
+            Some(())
+        })?;
+    }
     let mut tree = Tree::new();
     let mut itself = None;
     for (path, node) in &nodes {
@@ -222,9 +319,11 @@ fn read(look: &Look<'_>, dir: &Path, below: &str, records: &Path) -> Option<Know
         note(&mut tree, below, &key, status, &mut itself);
         Some(())
     };
-    database
-        .rows(ACTUAL, &words, &mut changed)
-        .or_else(|| database.rows(ACTUAL_17, &words, &mut changed))?;
+    for (from, to) in &places {
+        database
+            .rows_from(ACTUAL, from, to, &mut changed)
+            .or_else(|| database.rows_from(ACTUAL_17, from, to, &mut changed))?;
+    }
     Some(Known {
         present: nodes.get(below).is_some_and(|node| node.present),
         database,
@@ -257,34 +356,36 @@ fn note(
     }
 }
 
-/// `dir` as the database spells it. A folder it doesn't know is `below`, as it was given.
-fn spelled(look: &Look<'_>, database: &Database, dir: &Path, below: &str) -> Option<String> {
+/// `dir` as the database spells it, or as it was given when the database doesn't know it.
+fn spelled(look: &Look<'_>, database: &Database, dir: &Path) -> Option<String> {
     let given = dir.strip_prefix(&look.root).ok()?.to_str()?;
     let given = given.replace('\\', "/");
-    let mut found = None;
-    database.rows(
-        c"SELECT local_relpath FROM nodes WHERE local_relpath = ?1 LIMIT 1",
-        &[&given],
-        |row| {
-            found = row.text(0).map(str::to_owned);
-            Some(())
-        },
-    )?;
-    // Another letter case than Subversion has it in: rare, so all folders may be looked through.
-    if found.is_none() && look.folds {
-        database.rows(
-            c"SELECT DISTINCT local_relpath FROM nodes WHERE kind = 'dir'",
-            &[],
-            |row| {
-                let path = row.text(0)?;
-                if look.fold(path) == below {
-                    found = Some(path.to_owned());
-                }
-                Some(())
-            },
-        )?;
+    let mut known = false;
+    database.rows(PATH, &[&given], |_| {
+        known = true;
+        Some(())
+    })?;
+    if known || !look.folds {
+        return Some(given);
     }
-    Some(found.unwrap_or(given))
+    // Perhaps in another letter case than Subversion has it in: looked for from the top down.
+    let mut at = String::new();
+    for name in given.split('/') {
+        let key = look.fold(&join(&at, name));
+        let mut found = None;
+        database.rows(ITEMS, &[&at], |row| {
+            let path = row.text(0)?;
+            if look.fold(path) == key {
+                found = Some(path.to_owned());
+            }
+            Some(())
+        })?;
+        let Some(found) = found else {
+            return Some(given);
+        };
+        at = found;
+    }
+    Some(at)
 }
 
 /// What `row` of [`NODES`] says, over what the path's rows before it did.

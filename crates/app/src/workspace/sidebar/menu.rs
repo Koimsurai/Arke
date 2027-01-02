@@ -12,10 +12,12 @@ use std::sync::Arc;
 use arke_core::archive_path::{in_archive, is_archive_root};
 use arke_remote::mtp::Access as DeviceAccess;
 use gpui::{
-    AnimationExt, AnyElement, App, ClickEvent, Context, KeyDownEvent, MouseDownEvent,
-    MouseMoveEvent, Pixels, Point, SharedString, Window, canvas, div, prelude::*, px, svg,
+    AnimationExt, AnyElement, App, ClickEvent, Context, KeyDownEvent, Keystroke, MouseDownEvent,
+    MouseMoveEvent, Pixels, Point, ScrollHandle, SharedString, Window, canvas, div, prelude::*, px,
+    svg,
 };
 
+use super::menu_find::Find;
 use super::submenu::{HoverWait, RowBounds, opens_submenu};
 use super::tree::place_default_name;
 use super::{Root, SidebarAction, SidebarRow, folder_or_root, row};
@@ -23,7 +25,8 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::{
     Cues, MenuCommand, MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight,
-    MenuUp, access_key_text, access_text, assign_access, fixed_by_path, glyph_for, submenu_chevron,
+    MenuUp, access_key_text, access_text, assign_access, fixed_by_path, glyph_for, row_label,
+    submenu_chevron,
 };
 use crate::keynav::step_around;
 use crate::settings::{FAVORITES_MAX, Settings, SettingsStore};
@@ -47,6 +50,8 @@ pub(in crate::workspace) enum MenuFor {
     Favorite,
     /// A favorite card on Home (Home shows the tiles only).
     HomeFavorite,
+    /// A recent folder in the sidebar (#1779): a link to it, which its menu takes off the list.
+    Recent,
 }
 
 /// The command of the file list's menus that does what a row of the window's does, for a folder,
@@ -94,12 +99,12 @@ pub(super) const fn place_entry(action: &SidebarAction) -> Option<&'static str> 
         }
         A::HidePlace(_) => "hide_place",
         A::DisconnectDrive(_) => "disconnect",
-        A::EjectDrive(_) => "eject",
+        A::EjectDrive(_) | A::UnmountDrive(_) => "eject",
         A::FormatDrive(_) => "format",
         A::DiskCleanup(_) => "cleanup",
         A::ForgetShare(_) | A::ForgetRemote(_) => "forget",
         A::RequireSecure(_) => "secure",
-        A::RemoveRecent(_) => "remove_recent",
+        A::RemoveRecent(_) | A::ForgetRecentFolder(_) => "remove_recent",
         _ => return None,
     })
 }
@@ -145,7 +150,7 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::GroupsFor(_) | A::ShelfReveal(_) | A::HistoryJump { .. } | A::TimelineStep { .. } => {
             Icon::Folder
         }
-        A::EjectDrive(_) => Icon::ArrowUp,
+        A::EjectDrive(_) | A::UnmountDrive(_) => Icon::ArrowUp,
         A::FormatDrive(_) => Icon::Drive,
         A::DiskCleanup(_) | A::EmptyRecycleBin | A::DeleteWorkspace(_) | A::DeleteUnsavedTabs => {
             Icon::Trash
@@ -156,6 +161,8 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::ForgetShare(_)
         | A::ForgetRemote(_)
         | A::RemoveRecent(_)
+        | A::ForgetRecentFolder(_)
+        | A::ClearRecentFolders
         | A::ShelfRemove(_)
         | A::ShelfClear
         | A::CloseTab(_)
@@ -261,6 +268,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         }
         A::DisconnectDrive(_) => "disconnect",
         A::EjectDrive(_) => "eject",
+        A::UnmountDrive(_) => "unmount",
         A::FormatDrive(_) => "format",
         A::DiskCleanup(_) => "cleanup",
         A::ToggleSearchNetwork(_) => "search_net",
@@ -311,6 +319,8 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::DeleteGroup(_)
         | A::MapDrive
         | A::RemoveRecent(_)
+        | A::ForgetRecentFolder(_)
+        | A::ClearRecentFolders
         | A::SetSidebarPeek(_)
         | A::ToggleFollow(_)
         | A::FavoritesAsList(_)
@@ -394,10 +404,16 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         // A group's own menu.
         A::RenameGroup(_) | A::DeleteGroup(_) => 34,
         // The Recycle Bin row's own commands, a group of their own between opening and the
-        // favorites' rows; a recent file's own row, after its properties (in another menu).
-        A::EmptyRecycleBin | A::RestoreAllRecycled | A::RemoveRecent(_) => 13,
+        // favorites' rows; a recent file's or folder's own row, after its properties, and "Clear
+        // history" (in other menus).
+        A::EmptyRecycleBin
+        | A::RestoreAllRecycled
+        | A::RemoveRecent(_)
+        | A::ForgetRecentFolder(_)
+        | A::ClearRecentFolders => 13,
         A::DisconnectDrive(_)
         | A::EjectDrive(_)
+        | A::UnmountDrive(_)
         | A::FormatDrive(_)
         | A::DiskCleanup(_)
         | A::ToggleSearchNetwork(_)
@@ -472,7 +488,9 @@ pub(super) const fn menu_checked(action: &SidebarAction) -> bool {
 const fn deletes(action: &SidebarAction) -> bool {
     matches!(
         action,
-        SidebarAction::DeleteWorkspace(_) | SidebarAction::DeleteUnsavedTabs
+        SidebarAction::DeleteWorkspace(_)
+            | SidebarAction::DeleteUnsavedTabs
+            | SidebarAction::EmptyRecycleBin
     )
 }
 
@@ -666,7 +684,7 @@ pub(in crate::workspace) struct SidebarMenu {
     /// Where it was opened.
     pub(super) position: Point<Pixels>,
     /// The control it belongs to, if it isn't a right click's.
-    from: Option<MenuAt>,
+    pub(super) from: Option<MenuAt>,
     pub(super) items: Vec<(SharedString, SidebarAction)>,
     /// The tabs when it opened: rows name tabs by index, so a tab opened or closed meanwhile
     /// would make them act on the wrong one; the menu closes instead.
@@ -683,7 +701,7 @@ pub(in crate::workspace) struct SidebarMenu {
     /// The row the arrow keys are on.
     pub(super) highlighted: Option<usize>,
     /// The letter that picks each row (#795), and whether the underlines are drawn.
-    access: Vec<Option<Access>>,
+    pub(super) access: Vec<Option<Access>>,
     pub(super) cues: Cues,
     /// While the pointer rests on a row: the short wait before a submenu opens or closes.
     pub(super) hover_wait: Option<HoverWait>,
@@ -692,6 +710,22 @@ pub(in crate::workspace) struct SidebarMenu {
     /// not open a submenu by itself (as for the file list's menu, #601).
     at: (i32, i32),
     pointer_moved: bool,
+    /// The box at its top that finds its rows, in the list of workspaces.
+    pub(super) find: Option<Find>,
+    /// Its rows, which scroll when there are more than the screen has room for.
+    scroll: ScrollHandle,
+}
+
+impl SidebarMenu {
+    /// Highlights row `ix` from the keyboard, in sight.
+    pub(super) fn highlight(&mut self, ix: Option<usize>) {
+        self.highlighted = ix;
+        if let Some(ix) = ix {
+            // The lines between the groups are drawn among the rows.
+            let lines = (0..=ix).filter(|&ix| line_before(&self.items, ix)).count();
+            self.scroll.scroll_to_item(ix + lines);
+        }
+    }
 }
 
 /// How far (physical pixels) the pointer may drift from where a menu opened and still count as
@@ -748,6 +782,8 @@ impl Workspace {
         let depth = match at {
             MenuFor::Tree { depth } | MenuFor::PathBar { depth } => depth,
             MenuFor::Favorite | MenuFor::HomeFavorite => 0,
+            // A folder like any in a tree, wherever it is.
+            MenuFor::Recent => 1,
         };
         let top = depth == 0;
         // A folder of the tree is there itself; a favorite is only a link to its folder.
@@ -769,6 +805,19 @@ impl Workspace {
             t!("menu.open_in_split"),
             SidebarAction::OpenInSplit(place.clone()),
         ));
+        // Opening a disk that isn't mounted mounts it, and it is another place then.
+        if places
+            .iter()
+            .any(|p| p.path == path && matches!(p.kind, PlaceKind::Unmounted { .. }))
+        {
+            if top && !favorite {
+                items.push(row(
+                    t!("sidebar.hide_place"),
+                    SidebarAction::HidePlace(place),
+                ));
+            }
+            return items;
+        }
 
         // Favorites. "Add" and "Remove" take the same row, so it stays put either way.
         items.push(row(
@@ -841,9 +890,17 @@ impl Workspace {
                     t!("sidebar.eject"),
                     SidebarAction::EjectDrive(place.clone()),
                 ));
+            } else if drive && view.services.shell.is_unmountable(path) {
+                items.push(row(
+                    t!("sidebar.unmount"),
+                    SidebarAction::UnmountDrive(place.clone()),
+                ));
             }
             // A disc can't be formatted or cleaned up here: File Explorer doesn't offer either.
-            if drive && !view.services.shell.is_optical(path) {
+            if drive
+                && view.services.shell.has_drive_tools()
+                && !view.services.shell.is_optical(path)
+            {
                 if !is_system_drive(path) {
                     items.push(row(
                         t!("menu.format_drive"),
@@ -965,6 +1022,11 @@ impl Workspace {
                     },
                 ),
             ]);
+        } else if at == MenuFor::Recent {
+            items.push(row(
+                t!("sidebar.forget_share"),
+                SidebarAction::ForgetRecentFolder(place),
+            ));
         }
         // A favorite whose folder is gone (renamed or deleted elsewhere) keeps the rows that don't
         // need the folder, so it can still be taken off the list.
@@ -1030,6 +1092,8 @@ impl Workspace {
             hover_wait: None,
             at: (i32::MIN, i32::MIN),
             pointer_moved: false,
+            find: None,
+            scroll: ScrollHandle::new(),
         });
         cx.stop_propagation();
         cx.notify();
@@ -1188,6 +1252,16 @@ impl Workspace {
             || self.sub_menu_has_keys(window, cx)
     }
 
+    /// Whether `key` goes to the box in the open menu. Tab doesn't: it leaves the menu,
+    /// as it does one without the box.
+    pub(in crate::workspace) fn menu_box_takes(&self, key: &Keystroke, window: &Window) -> bool {
+        self.menu
+            .as_ref()
+            .is_some_and(|m| m.find.is_some() && m.focus.is_focused(window))
+            && key.key != "tab"
+            && crate::menu_find::box_takes(key)
+    }
+
     /// Up and Down: the row before or after, round the ends, as in a Windows menu.
     fn sidebar_menu_step(&mut self, forward: bool, cx: &mut Context<Self>) {
         let Some(menu) = self.menu.as_mut() else {
@@ -1197,7 +1271,7 @@ impl Workspace {
         if count == 0 {
             return;
         }
-        menu.highlighted = Some(step_around(menu.highlighted, count, forward));
+        menu.highlight(Some(step_around(menu.highlighted, count, forward)));
         cx.notify();
     }
 
@@ -1209,12 +1283,12 @@ impl Workspace {
         let Some(end) = menu.items.len().checked_sub(1) else {
             return;
         };
-        menu.highlighted = Some(if last { end } else { 0 });
+        menu.highlight(Some(if last { end } else { 0 }));
         cx.notify();
     }
 
     /// Enter: runs the highlighted row, as its click does (nothing when it can't run now).
-    fn sidebar_menu_confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn sidebar_menu_confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.drop_stale_menu();
         let Some((ix, action)) = self
             .menu
@@ -1244,7 +1318,8 @@ impl Workspace {
         if mods.control || mods.alt || mods.platform || mods.function {
             return;
         }
-        let Some(menu) = self.menu.as_mut() else {
+        // With the box at its top, what is typed goes into it.
+        let Some(menu) = self.menu.as_mut().filter(|menu| menu.find.is_none()) else {
             return;
         };
         menu.cues.pressed();
@@ -1351,6 +1426,7 @@ impl Workspace {
             window,
             cx,
         );
+        let find = menu.find_input(window);
         Some(
             div()
                 .absolute()
@@ -1369,7 +1445,9 @@ impl Workspace {
                 .size_0()
                 // The same keys as the file list's menu (`explorer/menu.rs`).
                 .key_context("ContextMenu")
-                .track_focus(&focus)
+                // The box in it has the keyboard itself.
+                .when(find.is_none(), |d| d.track_focus(&focus))
+                .children(find)
                 .on_action(cx.listener(|this, _: &MenuUp, _, cx| {
                     this.sidebar_menu_step(false, cx);
                 }))
@@ -1430,9 +1508,10 @@ impl Workspace {
                 Some(t!("menu.ctrl_click").into_owned().into())
             }
             // The key works on the active tab: the whole tab unless it is split, else its active
-            // side.
+            // side. It leaves a pinned tab open (#2537).
             A::CloseTab(ix)
-                if *ix == self.active && !self.tabs.get(*ix).is_some_and(Tab::is_split) =>
+                if *ix == self.active
+                    && !self.tabs.get(*ix).is_some_and(|t| t.pinned || t.is_split()) =>
             {
                 key("close_tab")
             }
@@ -1570,10 +1649,12 @@ impl Workspace {
                     .when(deletes(&action), |d| d.text_color(theme::danger()))
                     .child(mark)
                     .child(
-                        div()
-                            .when(history.is_some(), gpui::Styled::flex_none)
-                            .when(history.is_none(), |d| d.flex_1().min_w_0().truncate())
-                            .child(access_text(label.clone(), access, menu.cues)),
+                        (if history.is_some() {
+                            div().flex_none()
+                        } else {
+                            row_label()
+                        })
+                        .child(access_text(label.clone(), access, menu.cues)),
                     )
                     .when_some(detail, |d, detail| {
                         d.child(
@@ -1655,6 +1736,19 @@ impl Workspace {
                     .into_any_element(),
             );
         }
+        rows.extend(menu.nothing_found().map(|line| {
+            div()
+                .id("sidebar-menu-nothing")
+                .a11y(gpui::Role::Label, line.clone())
+                .px(theme::s_12())
+                .py(theme::s_6())
+                .text_color(theme::text_disabled())
+                .child(line)
+                .into_any_element()
+        }));
+        let up = menu.opens_up();
+        let find = menu.find.as_ref().map(|find| find.shown(up, cx));
+        let (over, under) = if up { (None, find) } else { (find, None) };
         Some(
             div()
                 .id("sidebar-menu")
@@ -1663,7 +1757,8 @@ impl Workspace {
                 // As wide as the file list's menu at least.
                 .min_w(theme::menu_min_w())
                 .max_h(max_h)
-                .overflow_y_scroll()
+                .flex()
+                .flex_col()
                 .py(theme::s_4())
                 .rounded(theme::r_12())
                 .bg(theme::overlay())
@@ -1671,7 +1766,18 @@ impl Workspace {
                 .ui_font()
                 .text_size(theme::fs_14())
                 .text_color(theme::text())
-                .children(rows)
+                .children(over)
+                // As in the list's context menu: a menu taller than the screen scrolls its rows,
+                // and only they and the lines between them are in here (`SidebarMenu::highlight`).
+                .child(
+                    div()
+                        .id("sidebar-menu-rows")
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .track_scroll(&menu.scroll)
+                        .children(rows),
+                )
+                .children(under)
                 // Like the list's context menu: fades in, again for each new menu.
                 .with_animation(
                     gpui::ElementId::Name(format!("sidebar-menu-{:?}", menu.position).into()),

@@ -97,9 +97,14 @@ pub(super) fn open(dir: &Path, pattern: &[u16]) -> Option<io::Result<HandleEntri
             // rights than CreateFileW asks for.
             let code = win32_code(&err);
             let down = find_failure(code) == FindFailure::Error && !matches!(code, 3 | 5 | 267);
-            return down.then(|| Err(err.into()));
+            return down.then(|| Err(super::listing_error(&err)));
         }
     };
+    entries_of(handle, dir).map(Ok)
+}
+
+/// The entries of the open folder `handle`, `dir` for the log. `None` when it can't be read so.
+pub(super) fn entries_of(handle: Handle, dir: &Path) -> Option<HandleEntries> {
     let mut buffer = Buffer::new();
     match buffer.fill(&handle, FileFullDirectoryRestartInfo) {
         Ok(true) => {}
@@ -111,7 +116,7 @@ pub(super) fn open(dir: &Path, pattern: &[u16]) -> Option<io::Result<HandleEntri
     }
     let mut text = Vec::new();
     let batch = buffer.entries(&mut text)?.into_iter();
-    Some(Ok(HandleEntries {
+    Some(HandleEntries {
         dir: Some(handle),
         stores_less: None,
         spare: vec![buffer],
@@ -122,7 +127,7 @@ pub(super) fn open(dir: &Path, pattern: &[u16]) -> Option<io::Result<HandleEntri
         converters: None,
         waiting: VecDeque::new(),
         failed: None,
-    }))
+    })
 }
 
 /// Whether `dir` is a whole path on a drive of this PC (`C:\docs`, `\\?\C:\docs`). Not `C:` or

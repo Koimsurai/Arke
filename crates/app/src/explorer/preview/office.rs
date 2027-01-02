@@ -15,20 +15,26 @@
 //! formats are large to support for little gain, so they keep the kind icon like other files.
 
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use arke_core::office::{
-    self, Block, CellLook, Document, HAlign, Line, LineKind, Merge, OfficeError, OfficeKind,
-    Presentation, Sheet, Slide, Span, VAlign, Workbook, column_name,
+    self, CellLook, HAlign, Line, LineKind, Merge, OfficeError, OfficeKind, Reach, Sheet, VAlign,
+    Workbook, column_name,
 };
 use arke_core::{Entry, Fs};
 use gpui::{
-    AnyElement, Bounds, ClickEvent, Context, FontStyle, FontWeight, HighlightStyle, ObjectFit,
-    Pixels, Point, RenderImage, Rgba, SharedString, div, img, point, prelude::*, px,
+    AnyElement, Bounds, ClickEvent, Context, ObjectFit, Pixels, Point, RenderImage, Rgba,
+    ScrollHandle, SharedString, div, img, point, prelude::*, px,
 };
 
-use super::super::{AppEvent, kind_icon, spawn_thread};
+use super::super::{AppEvent, spawn_thread};
+use super::document::{Content, DocHead, DocView, Extent, Page, SlideRow};
+use super::document_view::{line_height, text_height};
+use super::more::{More, ReadOn};
 use super::pane::{PANE_IMAGE_RATIO, PreviewPane};
 use super::quick_look::{pdf_pad, pdf_pad_bottom};
 use super::select::{TextSelect, text_piece};
@@ -52,28 +58,149 @@ const SET_COL_MAX: f32 = 600.;
 const SET_ROW_MIN: f32 = 12.;
 const SET_ROW_MAX: f32 = 200.;
 
-/// A workbook on screen: one sheet's cells, its column widths and row heights, and a sheet being
-/// loaded.
+/// A sheet of a workbook as loaded in the background, where also its rows and columns are laid
+/// out: a long one takes a while.
+pub(crate) struct Grid {
+    book: Workbook,
+    /// Where each column starts, and the last one ends, at 12 px text
+    cols: Vec<f64>,
+    /// The same of the rows; `None` when the sheet sets no heights (every row is one height)
+    rows: Option<Vec<f64>>,
+}
+
+impl Grid {
+    fn new(book: Workbook) -> Self {
+        let cols = starts(column_widths(&book));
+        let rows = row_heights(&book).map(starts);
+        Self { book, cols, rows }
+    }
+
+    /// Which of the workbook's sheets it is.
+    pub(super) const fn sheet(&self) -> usize {
+        self.book.index
+    }
+
+    pub(super) const fn goes_on(&self) -> bool {
+        self.book.sheet.goes_on()
+    }
+
+    /// `next` has more of the sheet. The rows keep their height. A column is wider when a longer
+    /// text came in for it; the one at the left edge of each area in `scrolls` (with its scale)
+    /// stays there.
+    fn extend(&mut self, mut next: Self, scrolls: [(&ScrollHandle, f32); 2]) -> Self {
+        for (scroll, scale) in scrolls {
+            let at = scroll.offset();
+            let units = f64::from(f32::from(-at.x) / scale);
+            let starts = self.cols.partition_point(|start| *start <= units);
+            let first = starts.saturating_sub(1);
+            if let (Some(was), Some(now)) = (self.cols.get(first), next.cols.get(first)) {
+                let wider = px((now - was) as f32 * scale);
+                scroll.correct_offset(point(at.x - wider, at.y));
+            }
+        }
+        if self.rows.is_none() {
+            next.rows = None;
+        }
+        std::mem::replace(self, next)
+    }
+}
+
+/// Where each of the lengths starts, one after the other, and where the last one ends.
+fn starts(lengths: Vec<f32>) -> Vec<f64> {
+    let ends = lengths.into_iter().scan(0., |end, length| {
+        *end += f64::from(length);
+        Some(*end)
+    });
+    std::iter::once(0.).chain(ends).collect()
+}
+
+/// The rows or the columns of a sheet, as they are drawn.
+#[derive(Clone, Copy)]
+struct Lines<'a> {
+    /// Where each starts, and the last one ends, in units; `None` when each is a unit long
+    starts: Option<&'a [f64]>,
+    count: usize,
+    unit: Pixels,
+}
+
+impl Lines<'_> {
+    /// Built while it isn't known how many fit on screen.
+    const FIRST: usize = 40;
+
+    /// Where line `ix` starts, or the last one ends.
+    fn start(&self, ix: usize) -> f64 {
+        let ix = ix.min(self.count);
+        let units = self.starts.map_or(ix as f64, |starts| starts[ix]);
+        units * f64::from(f32::from(self.unit))
+    }
+
+    /// The length of the lines `from..to`.
+    fn length(&self, from: usize, to: usize) -> Pixels {
+        px((self.start(to) - self.start(from)) as f32)
+    }
+
+    fn total(&self) -> Pixels {
+        self.length(0, self.count)
+    }
+
+    /// The ones on a screen `room` long that is scrolled by `offset`, and one more.
+    fn shown(&self, offset: Pixels, room: Pixels) -> Range<usize> {
+        // How many start before `at`, or there.
+        let before = |at: Pixels| {
+            let units = f64::from(at / self.unit);
+            match self.starts {
+                Some(starts) => starts.partition_point(|start| *start <= units),
+                None => units as usize + 1,
+            }
+        };
+        let first = before(offset).saturating_sub(1).min(self.count);
+        let end = if room > Pixels::ZERO {
+            before(offset + room) + 1
+        } else {
+            first + Self::FIRST
+        };
+        first..end.min(self.count)
+    }
+}
+
+/// A workbook on screen: one sheet, as far as it was read, and a sheet being loaded.
 pub(crate) struct WorkbookView {
-    pub(crate) book: Arc<Workbook>,
-    /// Column widths at 12 px text
-    widths: Arc<Vec<f32>>,
-    /// Row heights at 12 px text; `None` when the sheet sets none (every row is one height)
-    heights: Option<Arc<Vec<f32>>>,
+    grid: Grid,
+    more: Rc<More>,
     /// Sheet being read to replace this one
     pub(crate) pending: Option<usize>,
 }
 
 impl WorkbookView {
-    pub(super) fn new(book: Workbook) -> Self {
-        let widths = column_widths(&book);
-        let heights = row_heights(&book).map(Arc::new);
+    /// `grid` of a sheet, more of which `more` reads.
+    pub(super) const fn new(grid: Grid, more: Rc<More>) -> Self {
         Self {
-            book: Arc::new(book),
-            widths: Arc::new(widths),
-            heights,
+            grid,
+            more,
             pending: None,
         }
+    }
+
+    pub(crate) const fn book(&self) -> &Workbook {
+        &self.grid.book
+    }
+
+    pub(super) const fn more(&self) -> &Rc<More> {
+        &self.more
+    }
+
+    /// The sheet was read on, to `grid`; `scrolls` as for [`Grid::extend`].
+    pub(super) fn extend(&mut self, grid: Grid, scrolls: [(&ScrollHandle, f32); 2]) {
+        let goes_on = grid.goes_on();
+        self.more.let_go(self.grid.extend(grid, scrolls));
+        self.more.came(goes_on);
+    }
+}
+
+impl Drop for WorkbookView {
+    fn drop(&mut self) {
+        let empty = Grid::new(Workbook::default());
+        self.more.let_go(std::mem::replace(&mut self.grid, empty));
     }
 }
 
@@ -100,35 +227,25 @@ fn row_heights(book: &Workbook) -> Option<Vec<f32>> {
     )
 }
 
-/// A presentation on screen: the slides, the thumbnail for the pane, and the slide Quick Look
-/// shows.
+/// A presentation on screen: the text of its slides, with the thumbnail as its cover, how many it
+/// has, and the one Quick Look shows.
 pub(crate) struct SlidesView {
-    pub(crate) deck: Arc<Presentation>,
-    thumb: Option<Arc<RenderImage>>,
+    pub(crate) text: Rc<DocView>,
+    pub(crate) count: usize,
     pub(crate) page: usize,
 }
 
 impl SlidesView {
-    pub(super) fn new(deck: Presentation, thumb: Option<Arc<RenderImage>>) -> Self {
-        Self {
-            deck: Arc::new(deck),
-            thumb,
-            page: 0,
-        }
-    }
-
     /// Whether the embedded thumbnail decoded: the pane shows it for a single slide instead of
     /// the slide's text.
-    pub(crate) const fn has_thumb(&self) -> bool {
-        self.thumb.is_some()
+    pub(crate) fn has_thumb(&self) -> bool {
+        self.text.cover().is_some()
     }
+}
 
-    /// Drops the thumbnail from the GPU atlas.
-    pub(super) fn drop_thumb(self, cx: &mut gpui::App) {
-        if let Some(image) = self.thumb {
-            crate::media::drop_image_later(image, cx);
-        }
-    }
+/// The scale of a sheet in Quick Look, zoomed by `zoom`: its text is 13 px instead of 12.
+pub(super) fn look_scale(zoom: f32) -> f32 {
+    13. / 12. * zoom
 }
 
 /// Estimated width of text at 12 px (CJK and other wide characters count double).
@@ -149,31 +266,36 @@ fn column_widths(book: &Workbook) -> Vec<f32> {
         .filter(|m| m.cols > 1)
         .map(|m| (m.row as usize, m.col as usize))
         .collect();
-    (0..sheet.columns())
-        .map(|c| {
-            if let Some(set) = sheet.col_width(c) {
-                return set_width_px(set);
+    let cols = sheet.columns();
+    let set: Vec<Option<u32>> = (0..cols).map(|c| sheet.col_width(c)).collect();
+    let mut widest = vec![0_f32; cols];
+    if set.iter().any(Option::is_none) {
+        for (r, row) in sheet.rows.iter().enumerate() {
+            for (c, cell) in row.iter().enumerate() {
+                if set[c].is_none() && !spanning.contains(&(r, c)) {
+                    widest[c] = widest[c].max(text_width(&cell.text));
+                }
             }
-            let widest = sheet
-                .rows
-                .iter()
-                .enumerate()
-                .filter(|(r, _)| !spanning.contains(&(*r, c)))
-                .filter_map(|(_, row)| row.get(c))
-                .map(|cell| text_width(&cell.text))
-                .fold(0., f32::max);
-            (widest + 14.).clamp(COL_MIN, COL_MAX)
+        }
+    }
+    let widths = set.into_iter().zip(widest);
+    widths
+        .map(|(set, widest)| match set {
+            Some(set) => set_width_px(set),
+            None => (widest + 14.).clamp(COL_MIN, COL_MAX),
         })
         .collect()
 }
 
-/// Reads an Office file on a background thread (`sheet` picks a workbook's sheet).
+/// Reads an Office file on a background thread, as far in as `reach` (`sheet` picks a workbook's
+/// sheet).
 pub(super) fn load_office(
     fs: &dyn Fs,
     path: &Path,
     size: u64,
     kind: OfficeKind,
     sheet: usize,
+    reach: Reach,
 ) -> PreviewData {
     if size > office::MAX_FILE {
         return PreviewData::Unreadable(t!("preview.office_too_large").into_owned());
@@ -182,16 +304,30 @@ pub(super) fn load_office(
         return PreviewData::Nothing;
     };
     let read = match kind {
-        OfficeKind::Document => office::read_document(reader).map(PreviewData::Document),
-        OfficeKind::Workbook => office::read_workbook(reader, sheet).map(PreviewData::Workbook),
-        OfficeKind::Presentation => office::read_presentation(reader).map(|mut deck| {
-            // A thumbnail that doesn't decode (some tools write WMF) just isn't shown.
+        OfficeKind::Document => office::read_document(reader, reach).map(|document| {
+            PreviewData::Document(DocHead {
+                goes_on: document.truncated,
+                page: Page::of_word(document),
+            })
+        }),
+        OfficeKind::Workbook => office::read_workbook(reader, sheet, reach)
+            .map(|book| PreviewData::Workbook(Grid::new(book))),
+        OfficeKind::Presentation => office::read_presentation(reader, reach).map(|deck| {
+            // A thumbnail that doesn't decode (some tools write WMF) just isn't shown. It is had
+            // from the first look on.
             let thumb = deck
                 .thumbnail
-                .take()
+                .filter(|_| reach == Reach::FIRST)
                 .and_then(|bytes| arke_core::thumbs::decode_photo(&bytes, IMAGE_SIDE).ok())
                 .and_then(|photo| crate::media::to_render_image(photo.image));
-            PreviewData::Slides { deck, thumb }
+            PreviewData::Slides {
+                head: DocHead {
+                    goes_on: deck.more || deck.truncated,
+                    page: Page::of_slides(deck.slides),
+                },
+                count: deck.count,
+                thumb,
+            }
         }),
     };
     read.unwrap_or_else(|e| {
@@ -218,11 +354,11 @@ pub(super) fn details(body: &PreviewBody) -> Option<(String, String)> {
     match body {
         PreviewBody::Workbook(view) => Some((
             t!("preview.sheets").into_owned(),
-            arke_core::format::format_count(view.book.names.len()),
+            arke_core::format::format_count(view.book().names.len()),
         )),
         PreviewBody::Slides(view) => Some((
             t!("preview.slides").into_owned(),
-            arke_core::format::format_count(view.deck.count),
+            arke_core::format::format_count(view.count),
         )),
         _ => None,
     }
@@ -236,6 +372,7 @@ impl PreviewPane {
         data: PreviewData,
         cx: &mut Context<Self>,
     ) -> Option<PreviewData> {
+        let more = self.reads_on(&data);
         let Some(preview) = self.preview.as_mut() else {
             return Some(data);
         };
@@ -245,9 +382,9 @@ impl PreviewPane {
         if view.pending.is_none() {
             return Some(data);
         }
-        match data {
-            PreviewData::Workbook(book) => {
-                *view = WorkbookView::new(book);
+        match (data, more) {
+            (PreviewData::Workbook(grid), Some(more)) => {
+                *view = WorkbookView::new(grid, more);
                 self.previewer.scroll.set_offset(point(px(0.), px(0.)));
                 self.previewer.look_scroll.set_offset(point(px(0.), px(0.)));
             }
@@ -258,26 +395,34 @@ impl PreviewPane {
         None
     }
 
+    /// Reads the Office file on screen (a workbook's sheet `sheet`), as far in as asked.
+    pub(super) fn read_office(&self, kind: OfficeKind, sheet: usize) -> Option<Arc<ReadOn>> {
+        let size = self.preview.as_ref()?.entry.size;
+        let file = self.file_to_read()?;
+        let fs = Arc::clone(&self.services.fs);
+        Some(Arc::new(move |reach, _| {
+            Some(load_office(&*fs, &file, size, kind, sheet, reach))
+        }))
+    }
+
     /// Shows sheet `index` of the workbook on screen, read in the background while the current
     /// one stays up.
     pub(crate) fn select_sheet(&mut self, index: usize, cx: &mut Context<Self>) {
         let generation = self.previewer.generation;
-        let Some(preview) = self.preview.as_mut() else {
+        let read = self.read_office(OfficeKind::Workbook, index);
+        let Some(PreviewBody::Workbook(view)) = self.preview.as_mut().map(|p| &mut p.body) else {
             return;
         };
-        let PreviewBody::Workbook(view) = &mut preview.body else {
+        let shown = view.pending.unwrap_or(view.grid.book.index);
+        let Some(read) = read.filter(|_| shown != index) else {
             return;
         };
-        if view.pending.unwrap_or(view.book.index) == index {
-            return;
-        }
         view.pending = Some(index);
-        let (path, size) = (preview.path.clone(), preview.entry.size);
-        let fs = Arc::clone(&self.services.fs);
         let tx = self.events_tx.clone();
         spawn_thread("preview-sheet", move || {
-            let data = load_office(fs.as_ref(), &path, size, OfficeKind::Workbook, index);
-            let _ = tx.send(AppEvent::Preview { generation, data });
+            if let Some(data) = read(Reach::FIRST, &AtomicBool::new(false)) {
+                let _ = tx.send(AppEvent::Preview { generation, data });
+            }
         });
         cx.notify();
     }
@@ -287,7 +432,7 @@ impl PreviewPane {
         let Some(PreviewBody::Slides(view)) = self.preview.as_mut().map(|p| &mut p.body) else {
             return None;
         };
-        let pages = u32::try_from(view.deck.slides.len()).unwrap_or(u32::MAX);
+        let pages = u32::try_from(view.text.rows()).unwrap_or(u32::MAX);
         if pages < 2 {
             return Some(false);
         }
@@ -311,10 +456,11 @@ impl PreviewPane {
                 std::rc::Rc::clone(&self.previewer.look_hscrollbar),
             )),
         );
-        if view.book.names.len() < 2 {
+        let book = view.book();
+        if book.names.len() < 2 {
             return grid;
         }
-        let active = view.pending.unwrap_or(view.book.index);
+        let active = view.pending.unwrap_or(book.index);
         let tabs = div()
             .id("sheet-tabs")
             .flex_none()
@@ -322,7 +468,7 @@ impl PreviewPane {
             .items_center()
             .gap(theme::s_4())
             .overflow_x_scroll()
-            .children(view.book.names.iter().enumerate().map(|(ix, name)| {
+            .children(book.names.iter().enumerate().map(|(ix, name)| {
                 div()
                     .id(("sheet-tab", ix))
                     .h(theme::h_ctl_sm())
@@ -361,13 +507,22 @@ impl PreviewPane {
     /// "Slide N of M" pill below like a PDF's pages.
     pub(super) fn slides_look(&self, view: &SlidesView, cx: &mut Context<Self>) -> AnyElement {
         let fit = fit_rect(Bounds::new(Point::default(), self.look_page_area()), 16, 9);
-        let pages = view.deck.slides.len();
-        let page = view.page.min(pages.saturating_sub(1));
-        let card = slide_card_at(
-            view.deck.slides.get(page),
-            Some(fit.size),
-            true,
-            self.doc_zoom(),
+        let read = view.text.rows();
+        let page = view.page.min(read.saturating_sub(1));
+        let more = view.text.more();
+        // The slides past the last one read come in as it is reached.
+        if page + 1 >= read {
+            more.want();
+        }
+        let pages = if more.is_over() {
+            read
+        } else {
+            read.max(view.count)
+        };
+        let card = slide_card(
+            &view.text.page(),
+            page,
+            Some((fit.size, self.doc_zoom())),
             &self.previewer.look_scroll,
             &self.previewer.look_select,
         );
@@ -399,7 +554,7 @@ impl PreviewPane {
                         pages = arke_core::format::format_count(pages)
                     )
                     .into_owned(),
-                    (page > 0, page + 1 < pages),
+                    (page > 0, page + 1 < read),
                     [
                         ("ql-prev-slide", t!("preview.prev_slide").into_owned()),
                         ("ql-next-slide", t!("preview.next_slide").into_owned()),
@@ -411,187 +566,6 @@ impl PreviewPane {
     }
 }
 
-// ───────────────────────── Documents ─────────────────────────
-
-/// A document's blocks, scrollable like the Markdown preview (a reading column in Quick Look),
-/// their text selectable on `select`'s surface.
-pub(super) fn document_body(
-    doc: &Document,
-    large: bool,
-    scroll: &gpui::ScrollHandle,
-    select: &TextSelect,
-) -> AnyElement {
-    document_at(doc, large.then_some(1.), scroll, select)
-}
-
-/// [`document_body`]; `zoom` is Quick Look's text scale (`None` in the pane).
-pub(super) fn document_at(
-    doc: &Document,
-    zoom: Option<f32>,
-    scroll: &gpui::ScrollHandle,
-    select: &TextSelect,
-) -> AnyElement {
-    let large = zoom.is_some();
-    let zoom = zoom.unwrap_or(1.);
-    div()
-        .id("preview-document")
-        .size_full()
-        .overflow_y_scroll()
-        .track_scroll(scroll)
-        // Quick Look reads like the Markdown page: a sheet on the stage.
-        .when(large, |d| d.p(theme::s_24()))
-        .when(!large, |d| d.p(theme::s_12()).map(theme::preview_sheet))
-        .child(
-            div().w_full().flex().justify_center().child(
-                div()
-                    .w_full()
-                    // Zoomed text keeps as many words per line, up to the stage's width.
-                    .max_w(theme::read_w() * zoom)
-                    .when(large, |d| {
-                        d.px(theme::s_32())
-                            .py(theme::s_24())
-                            .map(theme::preview_sheet)
-                            .rounded(theme::r_12())
-                    })
-                    .child(document_view(doc, large, zoom, select)),
-            ),
-        )
-        .into_any_element()
-}
-
-fn document_view(doc: &Document, large: bool, zoom: f32, select: &TextSelect) -> AnyElement {
-    let body = if large {
-        theme::fs_15()
-    } else {
-        theme::fs_13()
-    } * zoom;
-    let small = theme::fs_12() * zoom;
-    let blocks = doc.blocks.iter().map(|block| match block {
-        Block::Heading { level, spans } => div()
-            .mt(theme::s_4())
-            .text_size(match level {
-                1 => theme::fs_20() * zoom,
-                2 => theme::fs_15() * zoom,
-                _ => body,
-            })
-            .font_weight(theme::FW_STRONG)
-            .child(rich(spans, select))
-            .into_any_element(),
-        Block::Paragraph(spans) if spans.is_empty() => div().h(theme::s_4()).into_any_element(),
-        Block::Paragraph(spans) => div().child(rich(spans, select)).into_any_element(),
-        Block::ListItem { depth, spans } => div()
-            .flex()
-            .gap(theme::s_6())
-            .pl(theme::s_4() + theme::s_16() * f32::from(*depth))
-            .child(
-                div()
-                    .flex_none()
-                    .text_color(theme::text_subtle())
-                    .child("•"),
-            )
-            .child(div().flex_1().min_w_0().child(rich(spans, select)))
-            .into_any_element(),
-        Block::Table(rows) => table_view(rows, small, select),
-        Block::PageBreak => div()
-            .my(theme::s_8())
-            .h(px(1.))
-            .bg(theme::line_strong())
-            .into_any_element(),
-        Block::Image => div()
-            .flex()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(theme::s_6())
-                    .px(theme::s_8())
-                    .py(theme::s_4())
-                    .rounded(theme::r_4())
-                    .bg(theme::wash_strong())
-                    .text_size(small)
-                    .text_color(theme::text_subtle())
-                    .child(kind_icon(
-                        arke_core::filetype::FileKind::Image,
-                        crate::theme::scaled_px(14.),
-                    ))
-                    .child(t!("preview.office_image").into_owned()),
-            )
-            .into_any_element(),
-    });
-    div()
-        .flex()
-        .flex_col()
-        .gap(theme::s_6())
-        .ui_font()
-        .text_size(body)
-        .text_color(theme::text())
-        .children(blocks)
-        .when(doc.truncated, |d| d.child(truncated_note()))
-        .into_any_element()
-}
-
-/// Text runs with their bold and italic ranges, a piece of the selectable text.
-fn rich(spans: &[Span], select: &TextSelect) -> gpui::Div {
-    let mut text = String::new();
-    let mut marks = Vec::new();
-    for span in spans {
-        let start = text.len();
-        text.push_str(&span.text);
-        if span.bold || span.italic {
-            marks.push((
-                start..text.len(),
-                HighlightStyle {
-                    font_weight: span.bold.then_some(FontWeight::BOLD),
-                    font_style: span.italic.then_some(FontStyle::Italic),
-                    ..HighlightStyle::default()
-                },
-            ));
-        }
-    }
-    text_piece(select, SharedString::from(text), marks)
-}
-
-/// A table as an even grid with hairlines; each cell's text is a piece of the selectable text.
-fn table_view(rows: &[Vec<String>], text: Pixels, select: &TextSelect) -> AnyElement {
-    let cols = rows.iter().map(Vec::len).max().unwrap_or(0).max(1);
-    div()
-        .my(theme::s_4())
-        .flex()
-        .flex_col()
-        .rounded(theme::r_4())
-        .border_1()
-        .border_color(theme::line())
-        .text_size(text)
-        .children(rows.iter().enumerate().map(|(r, row)| {
-            div()
-                .flex()
-                .when(r > 0, |d| d.border_t_1().border_color(theme::line()))
-                .children((0..cols).map(|c| {
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .px(theme::s_6())
-                        .py(theme::s_4())
-                        .when(c > 0, |d| d.border_l_1().border_color(theme::line()))
-                        .child(text_piece(
-                            select,
-                            SharedString::from(row.get(c).cloned().unwrap_or_default()),
-                            Vec::new(),
-                        ))
-                }))
-        }))
-        .into_any_element()
-}
-
-fn truncated_note() -> AnyElement {
-    div()
-        .pt(theme::s_8())
-        .text_size(theme::fs_12())
-        .text_color(theme::text_subtle())
-        .child(t!("preview.office_truncated").into_owned())
-        .into_any_element()
-}
-
 // ───────────────────────── Sheets ─────────────────────────
 
 /// The vertical and sideways scrollbar states of a sheet.
@@ -600,13 +574,20 @@ pub(super) type SheetBars = (
     crate::scrollbar::ScrollbarDrag,
 );
 
-/// The cells (row, column) of rows `first..last` inside a merged range, each with its range.
-fn merges_in_view(sheet: &Sheet, first: usize, last: usize) -> HashMap<(usize, usize), Merge> {
+/// The cells (row, column) of these rows and columns inside a merged range, each with its range.
+fn merges_in_view(
+    sheet: &Sheet,
+    rows: &Range<usize>,
+    cols: &Range<usize>,
+) -> HashMap<(usize, usize), Merge> {
+    let within = |from: u32, count: u32, shown: &Range<usize>| {
+        let from = from as usize;
+        from.max(shown.start)..(from + count as usize).min(shown.end)
+    };
     let mut covered = HashMap::new();
     for m in &sheet.merges {
-        let end = m.row as usize + m.rows as usize;
-        for r in (m.row as usize).max(first)..end.min(last) {
-            for c in m.col as usize..(m.col + m.cols) as usize {
+        for r in within(m.row, m.rows, rows) {
+            for c in within(m.col, m.cols, cols) {
                 covered.insert((r, c), *m);
             }
         }
@@ -896,29 +877,27 @@ impl<'a> SheetPaint<'a> {
 
     /// The cell at (`row`, `col`), inside the merged range `merge`: it has lines only at the
     /// range's edges (its outer cells' borders), so those meet the other cells' lines whatever
-    /// the heights round to. The range's first cell from row `first` on (the first one built)
-    /// also has its text, laid out over the whole range in the top-left cell's look (`tops`:
-    /// where each row starts, and last where the sheet ends).
+    /// the heights round to. The range's first cell from `first` on (the row and column of the
+    /// first one built) also has its text, laid out over the whole range in the top-left cell's
+    /// look.
     fn merged(
         &self,
         merge: Merge,
         (row, col): (usize, usize),
-        first: usize,
-        widths: &[Pixels],
-        tops: &[Pixels],
+        first: (usize, usize),
+        (rows, cols): (Lines, Lines),
     ) -> gpui::Div {
-        let rows = tops.len().saturating_sub(1);
         let (top, left) = (merge.row as usize, merge.col as usize);
-        let bottom = (top + merge.rows as usize).min(rows);
-        let right = (left + merge.cols as usize).min(widths.len());
-        let text = (row == top.max(first) && col == left).then(|| {
+        let bottom = (top + merge.rows as usize).min(rows.count);
+        let right = (left + merge.cols as usize).min(cols.count);
+        let text = (row == top.max(first.0) && col == left.max(first.1)).then(|| {
             let cell = self.sheet.rows.get(top).and_then(|r| r.get(left));
             let span = div()
                 .absolute()
-                .left_0()
-                .top(tops[top] - tops[row])
-                .w(widths[left..right].iter().fold(px(0.), |sum, w| sum + *w))
-                .h(tops[bottom] - tops[top])
+                .left(cols.length(col, left))
+                .top(rows.length(row, top))
+                .w(cols.length(left, right))
+                .h(rows.length(top, bottom))
                 .flex();
             self.dressed(
                 span,
@@ -928,7 +907,7 @@ impl<'a> SheetPaint<'a> {
             )
         });
         let frame = div()
-            .w(widths[col])
+            .w(cols.length(col, col + 1))
             .h_full()
             .flex_none()
             .relative()
@@ -1018,7 +997,7 @@ fn laid_line(side: Side, stroke: Stroke) -> gpui::Div {
 }
 
 /// A sheet as a grid: column letters and row numbers stay in place while the cells scroll both
-/// ways. Only the rows in view are built.
+/// ways. Only the rows and columns in view are built.
 pub(super) fn sheet_grid(
     view: &WorkbookView,
     large: bool,
@@ -1041,7 +1020,7 @@ fn sheet_grid_at(
     bars: Option<SheetBars>,
 ) -> AnyElement {
     let large = zoom.is_some();
-    let sheet = &view.book.sheet;
+    let sheet = &view.book().sheet;
     if sheet.rows.is_empty() {
         return div()
             .size_full()
@@ -1056,25 +1035,22 @@ fn sheet_grid_at(
             .into_any_element();
     }
     let zoom = zoom.unwrap_or(1.);
-    // Quick Look's text is 13 px instead of 12.
-    let scale = if large { 13. / 12. } else { 1. } * zoom;
+    let scale = if large { look_scale(zoom) } else { 1. };
     let cell_h = row_cell_h() * zoom;
-    let widths: Vec<Pixels> = view.widths.iter().map(|w| px(w * scale)).collect();
-    let total_w = widths.iter().fold(px(0.), |a, w| a + *w);
-    let rows = sheet.rows.len();
+    let cols = Lines {
+        starts: Some(&view.grid.cols),
+        count: view.grid.cols.len() - 1,
+        unit: px(scale),
+    };
     // Each row's height: the sheet's own, or one height for all when it sets none.
-    let heights: Vec<Pixels> = view.heights.as_ref().map_or_else(
-        || vec![cell_h; rows],
-        |h| h.iter().map(|h| px(h * scale)).collect(),
-    );
-    // Where each row starts (and, last, where the sheet ends).
-    let tops: Vec<Pixels> = std::iter::once(px(0.))
-        .chain(heights.iter().scan(px(0.), |top, h| {
-            *top += *h;
-            Some(*top)
-        }))
-        .collect();
-    let digits = rows.to_string().len();
+    let heights = view.grid.rows.as_deref();
+    let rows = Lines {
+        starts: heights,
+        count: sheet.rows.len(),
+        unit: heights.map_or(cell_h, |_| px(scale)),
+    };
+    let (total_w, total_h) = (cols.total(), rows.total());
+    let digits = rows.count.to_string().len();
     let num_w = px((8. * digits as f32 + 16.) * zoom);
     // The numbers and letters are placed here, the cells by the scroll area at its layout, which
     // holds a wheel turn past the end back to the end: do the same here, or they part (#2534).
@@ -1084,33 +1060,25 @@ fn sheet_grid_at(
         |offset: Pixels, content: Pixels, area: Pixels| (-offset).min(content - area).max(px(0.));
     let (off_x, off_y) = (
         held(offset.x, total_w, area.width),
-        held(offset.y, tops[rows], area.height),
+        held(offset.y, total_h, area.height),
     );
-    let viewport = area.height;
-    let first = tops
-        .partition_point(|top| *top <= off_y)
-        .saturating_sub(1)
-        .min(rows);
-    let visible_end = if viewport > px(0.) {
-        // The rows starting above the viewport's bottom edge, and one more.
-        tops.partition_point(|top| *top < off_y + viewport) + 1
-    } else {
-        first + 40
-    };
-    let last = visible_end.min(rows);
-    let row_y = |r: usize| tops[r.min(rows)];
+    let (shown, across) = (
+        rows.shown(off_y, area.height),
+        cols.shown(off_x, area.width),
+    );
+    let (top, left) = (rows.length(0, shown.start), cols.length(0, across.start));
     let hairline = |d: gpui::Div| d.border_color(theme::line());
 
     let letters = div()
         .absolute()
         .top_0()
-        .left(-off_x)
+        .left(left - off_x)
         .h_full()
         .flex()
-        .children(widths.iter().enumerate().map(|(c, w)| {
+        .children(across.clone().map(|c| {
             hairline(
                 div()
-                    .w(*w)
+                    .w(cols.length(c, c + 1))
                     .h_full()
                     .flex_none()
                     .flex()
@@ -1142,14 +1110,14 @@ fn sheet_grid_at(
     let numbers = div()
         .absolute()
         .left_0()
-        .top(row_y(first) - off_y)
+        .top(top - off_y)
         .w_full()
         .flex()
         .flex_col()
-        .children((first..last).map(|r| {
+        .children(shown.clone().map(|r| {
             hairline(
                 div()
-                    .h(heights[r])
+                    .h(rows.length(r, r + 1))
                     .flex_none()
                     .flex()
                     .items_center()
@@ -1172,30 +1140,31 @@ fn sheet_grid_at(
             .text_color(theme::text_subtle()),
     )
     .child(numbers);
-    let covered = merges_in_view(sheet, first, last);
+    let covered = merges_in_view(sheet, &shown, &across);
+    let first = (shown.start, across.start);
     let text_size = if large {
         theme::fs_13()
     } else {
         theme::fs_12()
     } * zoom;
-    let paint = SheetPaint::new(sheet, text_size, view.heights.is_some());
+    let paint = SheetPaint::new(sheet, text_size, heights.is_some());
     let cells = div()
         .absolute()
-        .left_0()
-        .top(row_y(first))
+        .left(left)
+        .top(top)
         .flex()
         .flex_col()
-        .children((first..last).map(|r| {
+        .children(shown.map(|r| {
             div()
                 .debug_selector(|| format!("sheet-row-{}", r + 1))
-                .h(heights[r])
+                .h(rows.length(r, r + 1))
                 .flex()
                 .flex_none()
-                .children(widths.iter().enumerate().map(|(c, w)| {
+                .children(across.clone().map(|c| {
                     let at = (r, c);
                     match covered.get(&at) {
-                        Some(merge) => paint.merged(*merge, at, first, &widths, &tops),
-                        None => paint.cell(at, *w),
+                        Some(merge) => paint.merged(*merge, at, first, (rows, cols)),
+                        None => paint.cell(at, cols.length(c, c + 1)),
                     }
                 }))
         }));
@@ -1224,28 +1193,19 @@ fn sheet_grid_at(
                 .size_full()
                 .overflow_scroll()
                 .track_scroll(scroll)
-                .child(div().w(total_w).h(row_y(rows)).relative().child(cells)),
+                .child(div().w(total_w).h(total_h).relative().child(cells)),
         )
         .child(resized)
+        .children(view.more.at_end(
+            scroll,
+            (sheet.more_rows || sheet.truncated, sheet.more_cols),
+        ))
         .when_some(bars, |d, (bar, hbar)| {
             d.child(crate::scrollbar::scrollbar(scroll.clone(), bar))
                 .child(crate::scrollbar::hscrollbar(scroll.clone(), hbar))
         });
-    let (rows_shown, cols_shown) = (
-        arke_core::format::format_count(office::SHEET_ROWS as usize),
-        arke_core::format::format_count(office::SHEET_COLS as usize),
-    );
-    let note = match (sheet.more_rows, sheet.more_cols) {
-        (true, true) => Some(t!(
-            "preview.sheet_partial",
-            rows = rows_shown,
-            cols = cols_shown
-        )),
-        (true, false) => Some(t!("preview.sheet_more_rows", rows = rows_shown)),
-        (false, true) => Some(t!("preview.sheet_more_cols", cols = cols_shown)),
-        (false, false) => sheet.truncated.then(|| t!("preview.office_truncated")),
-    }
-    .map(std::borrow::Cow::into_owned);
+    let note = (sheet.goes_on() && view.more.is_over())
+        .then(|| t!("preview.office_truncated").into_owned());
     hairline(
         div()
             .size_full()
@@ -1282,7 +1242,7 @@ fn sheet_grid_at(
 /// The pane: the embedded thumbnail, or the first slide's text without one (selectable on
 /// `select`'s surface).
 pub(super) fn slides_pane(view: &SlidesView, select: &TextSelect) -> AnyElement {
-    match &view.thumb {
+    match view.text.cover() {
         Some(image) => img(Arc::clone(image))
             .size_full()
             .aspect_ratio(PANE_IMAGE_RATIO)
@@ -1290,42 +1250,29 @@ pub(super) fn slides_pane(view: &SlidesView, select: &TextSelect) -> AnyElement 
             .rounded(theme::r_8())
             .into_any_element(),
         None => slide_card(
-            view.deck.slides.first(),
+            &view.text.page(),
+            0,
             None,
-            false,
             &gpui::ScrollHandle::new(),
             select,
         ),
     }
 }
 
-/// One slide as a card: the title and the text lines as bullets. `size` fixes the card's size
-/// (Quick Look); without it the card fills its frame.
+/// Slide `ix` as a card: the title and the text lines as bullets. In Quick Look the card has a
+/// size, and its text is scaled (Ctrl+wheel): it scrolls when the text no longer fits. In the
+/// pane (`None`) the card fills its frame.
 fn slide_card(
-    slide: Option<&Slide>,
-    size: Option<gpui::Size<Pixels>>,
-    large: bool,
+    page: &Page,
+    ix: usize,
+    look: Option<(gpui::Size<Pixels>, f32)>,
     scroll: &gpui::ScrollHandle,
     select: &TextSelect,
 ) -> AnyElement {
-    slide_card_at(slide, size, large, 1., scroll, select)
-}
-
-/// [`slide_card`] with its text scaled by `zoom` (Quick Look's Ctrl+wheel); the card keeps its
-/// size and scrolls when the text no longer fits.
-fn slide_card_at(
-    slide: Option<&Slide>,
-    size: Option<gpui::Size<Pixels>>,
-    large: bool,
-    zoom: f32,
-    scroll: &gpui::ScrollHandle,
-    select: &TextSelect,
-) -> AnyElement {
-    let (title_size, line_size) = if large {
+    let large = look.is_some();
+    let sizes = look.map_or_else(pane_slide_sizes, |(_, zoom)| {
         (theme::fs_24() * zoom, theme::fs_15() * zoom)
-    } else {
-        (theme::fs_13(), theme::fs_11())
-    };
+    });
     let indent = if large { theme::s_24() } else { theme::s_12() };
     let card = div()
         .id("slide-card")
@@ -1343,130 +1290,148 @@ fn slide_card_at(
         .track_scroll(scroll)
         .ui_font()
         .text_color(theme::text());
-    let card = match size {
-        Some(size) => card.w(size.width).h(size.height),
+    let card = match look {
+        Some((size, _)) => card.w(size.width).h(size.height),
         None => card.size_full(),
     };
-    let Some(slide) = slide.filter(|s| !s.title.is_empty() || !s.lines.is_empty()) else {
+    let slide = page.rows.get(ix).and_then(|row| match &row.content {
+        Content::Slide(slide) if !slide.texts.is_empty() => Some((slide, row.piece)),
+        _ => None,
+    });
+    let Some((slide, piece)) = slide else {
         return card
             .items_center()
             .justify_center()
-            .text_size(line_size)
+            .text_size(sizes.1)
             .text_color(theme::text_subtle())
             .child(t!("preview.slide_no_text").into_owned())
             .into_any_element();
     };
-    card.when(!slide.title.is_empty(), |d| {
-        d.child(
-            div()
-                .flex_none()
-                .text_size(title_size)
-                .font_weight(theme::FW_STRONG)
-                .child(slide_text_piece(select, &slide.title)),
-        )
-    })
-    .children(
-        slide
-            .lines
-            .iter()
-            .map(|(depth, text)| bullet(*depth, text, indent, line_size, select)),
-    )
-    .into_any_element()
-}
-
-/// A slide's title or line, a piece of the selectable text.
-fn slide_text_piece(select: &TextSelect, text: &str) -> gpui::Div {
-    text_piece(select, SharedString::from(text.to_owned()), Vec::new())
-}
-
-/// One of a slide's text lines, indented by its level.
-fn bullet(depth: u8, text: &str, indent: Pixels, size: Pixels, select: &TextSelect) -> gpui::Div {
-    div()
-        .flex()
-        .flex_none()
-        .gap(theme::s_8())
-        .pl(indent * f32::from(depth))
-        .text_size(size)
-        .text_color(theme::text_muted())
-        .child(
-            div()
-                .flex_none()
-                .text_color(theme::text_subtle())
-                .child("•"),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .child(slide_text_piece(select, text)),
-        )
-}
-
-/// The pane on a presentation with several slides: each slide under its number, the embedded
-/// thumbnail as the first (it is a picture of it) and the others as text cards, `width` wide.
-/// Text is all there is to show of the rest without a slide renderer; it can be selected on
-/// `select`'s surface.
-pub(super) fn slides_list(
-    view: &SlidesView,
-    width: Pixels,
-    scroll: &gpui::ScrollHandle,
-    select: &TextSelect,
-) -> AnyElement {
-    let slides = &view.deck.slides;
-    let items = slides.iter().enumerate().map(|(ix, slide)| {
-        let body = match &view.thumb {
-            Some(image) if ix == 0 => {
-                let size = image.size(0);
-                let ratio = size.height.0 as f32 / size.width.0.max(1) as f32;
-                div()
-                    .w_full()
-                    .h(width * ratio)
-                    .rounded(theme::r_8())
-                    .overflow_hidden()
-                    .border_1()
-                    .border_color(theme::line())
-                    .child(img(Arc::clone(image)).size_full())
-                    .into_any_element()
-            }
-            _ => slide_text(slide, select),
-        };
-        div()
-            .flex()
-            .flex_none()
-            .flex_col()
-            .gap(theme::s_4())
-            .debug_selector(move || format!("pane-slide-{}", ix + 1))
-            .child(
-                div()
-                    .text_size(theme::fs_11())
-                    .text_color(theme::text_subtle())
-                    .child(
-                        t!(
-                            "preview.slide_n",
-                            n = arke_core::format::format_count(ix + 1)
-                        )
-                        .into_owned(),
-                    ),
-            )
-            .child(body)
-    });
-    div()
-        .id("pane-slides")
-        .size_full()
-        .flex()
-        .flex_col()
-        .gap(theme::s_12())
-        .overflow_y_scroll()
-        .track_scroll(scroll)
-        .children(items)
-        .when(view.deck.count > slides.len(), |d| {
-            d.child(truncated_note())
-        })
+    card.children(slide_texts(slide, piece, indent, sizes, select))
         .into_any_element()
 }
 
+/// Sizes of a slide's title and lines in the pane.
+fn pane_slide_sizes() -> (Pixels, Pixels) {
+    (theme::fs_13(), theme::fs_11())
+}
+
+/// A slide's title, and its lines as bullets, each level `indent` further in: the pieces of the
+/// selectable text from `piece` on.
+fn slide_texts(
+    slide: &SlideRow,
+    piece: usize,
+    indent: Pixels,
+    (title, line): (Pixels, Pixels),
+    select: &TextSelect,
+) -> Vec<gpui::Div> {
+    let titles = usize::from(slide.titled);
+    let texts = slide.texts.iter().flatten().enumerate();
+    texts
+        .map(|(ix, part)| {
+            let text = text_piece(select, piece + ix, part.whole());
+            let Some(line_ix) = ix.checked_sub(titles) else {
+                return div()
+                    .flex_none()
+                    .text_size(title)
+                    .font_weight(theme::FW_STRONG)
+                    .child(text);
+            };
+            let depth = slide.depths.get(line_ix).copied().unwrap_or(0);
+            div()
+                .flex()
+                .flex_none()
+                .gap(theme::s_8())
+                .pl(indent * f32::from(depth))
+                .text_size(line)
+                .text_color(theme::text_muted())
+                .child(
+                    div()
+                        .flex_none()
+                        .text_color(theme::text_subtle())
+                        .child("•"),
+                )
+                .child(div().flex_1().min_w_0().child(text))
+        })
+        .collect()
+}
+
+/// A slide in the pane's list of them (`document_view.rs` scrolls it): under its number its text
+/// on a card, or `cover`, the embedded thumbnail, which is a picture of the first one. Text is all
+/// there is to show of the rest without a slide renderer; it can be selected on `select`'s
+/// surface.
+pub(super) fn slide_row(
+    slide: &SlideRow,
+    piece: usize,
+    cover: Option<&Arc<RenderImage>>,
+    select: &TextSelect,
+) -> AnyElement {
+    let ix = slide.ix;
+    let body = match cover {
+        Some(image) => {
+            let size = image.size(0);
+            div()
+                .w_full()
+                .aspect_ratio(size.width.0.max(1) as f32 / size.height.0.max(1) as f32)
+                .rounded(theme::r_8())
+                .overflow_hidden()
+                .border_1()
+                .border_color(theme::line())
+                .child(img(Arc::clone(image)).size_full())
+                .into_any_element()
+        }
+        None => slide_text(slide, piece, select),
+    };
+    div()
+        .flex()
+        .flex_none()
+        .flex_col()
+        .gap(theme::s_4())
+        .debug_selector(move || format!("pane-slide-{}", ix + 1))
+        .child(
+            div()
+                .text_size(theme::fs_11())
+                .text_color(theme::text_subtle())
+                .child(
+                    t!(
+                        "preview.slide_n",
+                        n = arke_core::format::format_count(ix + 1)
+                    )
+                    .into_owned(),
+                ),
+        )
+        .child(body)
+        .into_any_element()
+}
+
+/// How tall [`slide_row`] probably is, `width` wide and with `text` on it. `cover`: the height of
+/// the picture drawn instead, for each pixel of width.
+pub(super) fn slide_height(
+    slide: &SlideRow,
+    text: Extent,
+    width: Pixels,
+    cover: Option<f32>,
+) -> Pixels {
+    let (title, line) = pane_slide_sizes();
+    let card = cover.map_or_else(
+        || {
+            let pad = theme::s_12() + px(1.);
+            let gaps = theme::s_4() * slide.texts.len().saturating_sub(1) as f32;
+            let titled = if slide.titled {
+                line_height(title) - line_height(line)
+            } else {
+                Pixels::ZERO
+            };
+            text_height(text, line, width - pad * 2.) + gaps + titled + pad * 2.
+        },
+        |ratio| width * ratio,
+    );
+    line_height(theme::fs_11()) + theme::s_4() + card
+}
+
 /// A slide's text as a card in the pane's list, as tall as its text.
-fn slide_text(slide: &Slide, select: &TextSelect) -> AnyElement {
+fn slide_text(slide: &SlideRow, piece: usize, select: &TextSelect) -> AnyElement {
+    let sizes = pane_slide_sizes();
     let card = div()
         .flex()
         .flex_none()
@@ -1479,28 +1444,15 @@ fn slide_text(slide: &Slide, select: &TextSelect) -> AnyElement {
         .bg(theme::card())
         .ui_font()
         .text_color(theme::text());
-    if slide.title.is_empty() && slide.lines.is_empty() {
+    if slide.texts.is_empty() {
         return card
-            .text_size(theme::fs_11())
+            .text_size(sizes.1)
             .text_color(theme::text_subtle())
             .child(t!("preview.slide_no_text").into_owned())
             .into_any_element();
     }
-    card.when(!slide.title.is_empty(), |d| {
-        d.child(
-            div()
-                .text_size(theme::fs_13())
-                .font_weight(theme::FW_STRONG)
-                .child(slide_text_piece(select, &slide.title)),
-        )
-    })
-    .children(
-        slide
-            .lines
-            .iter()
-            .map(|(depth, text)| bullet(*depth, text, theme::s_12(), theme::fs_11(), select)),
-    )
-    .into_any_element()
+    card.children(slide_texts(slide, piece, theme::s_12(), sizes, select))
+        .into_any_element()
 }
 
 #[cfg(test)]
@@ -1565,11 +1517,78 @@ mod tests {
         // Rows 2 and 3 only: the title above is out of view, the second range reaches both.
         let side = merge(1, 2, 2, 1);
         assert_eq!(
-            merges_in_view(&book.sheet, 1, 3),
+            merges_in_view(&book.sheet, &(1..3), &(0..3)),
             HashMap::from([((1, 2), side), ((2, 2), side)])
         );
-        // Rows 1 to 3: both.
-        assert_eq!(merges_in_view(&book.sheet, 0, 3).len(), 5);
+        // Rows 1 to 3: both; and of the first two columns only what is there of the title.
+        assert_eq!(merges_in_view(&book.sheet, &(0..3), &(0..3)).len(), 5);
+        assert_eq!(merges_in_view(&book.sheet, &(0..3), &(0..2)).len(), 2);
+    }
+
+    /// The lines on screen are found from where they start, whether each has a length of its own
+    /// or all have one.
+    #[test]
+    fn the_lines_on_screen_are_found() {
+        let own = starts(vec![10., 30., 20.]);
+        assert_eq!(own, [0., 10., 40., 60.]);
+        let own = Lines {
+            starts: Some(&own),
+            count: 3,
+            unit: px(2.),
+        };
+        assert_eq!(own.total(), px(120.));
+        assert_eq!(own.length(1, 3), px(100.));
+        assert_eq!(own.shown(px(0.), px(10.)), 0..2);
+        assert_eq!(own.shown(px(25.), px(200.)), 1..3);
+        assert_eq!(own.shown(px(0.), px(0.)), 0..3);
+        let even = Lines {
+            starts: None,
+            count: 1000,
+            unit: px(20.),
+        };
+        assert_eq!(even.total(), px(20_000.));
+        assert_eq!(even.shown(px(50.), px(100.)), 2..9);
+        assert_eq!(even.shown(px(19_990.), px(100.)), 999..1000);
+    }
+
+    /// A longer text further down a sheet gets a wider column, and the column at the left edge
+    /// stays there.
+    #[test]
+    fn a_sheet_read_on_makes_room_for_longer_text() {
+        let cell = |text: &str| office::Cell {
+            text: text.to_owned(),
+            numeric: false,
+            look: 0,
+        };
+        let grid = |rows| {
+            Grid::new(Workbook {
+                names: vec!["S".into()],
+                index: 0,
+                sheet: Sheet {
+                    rows,
+                    ..Sheet::default()
+                },
+            })
+        };
+        let mut shown = grid(vec![vec![cell("a"), cell("b")]]);
+        let narrow = f64::from(COL_MIN);
+        assert_eq!(shown.cols, [0., narrow, narrow * 2.]);
+        // One area is at the second column and a bit, the other at the start.
+        let (along, start) = (ScrollHandle::new(), ScrollHandle::new());
+        along.set_offset(point(px(-COL_MIN * 2. - 5.), px(-9.)));
+        shown.extend(
+            grid(vec![
+                vec![cell("a"), cell("b"), cell("c")],
+                vec![cell(&"x".repeat(200))],
+            ]),
+            [(&along, 2.), (&start, 1.)],
+        );
+        let wide = f64::from(COL_MAX);
+        let starts = [0., wide, wide + narrow, wide + narrow * 2.];
+        assert_eq!(shown.cols, starts, "the long text has room");
+        assert_eq!(along.offset(), point(px(-COL_MAX * 2. - 5.), px(-9.)));
+        assert_eq!(start.offset(), point(px(0.), px(0.)));
+        assert_eq!(shown.book.sheet.rows.len(), 2);
     }
 
     /// #1402: a sheet's own widths and heights win over the text, with its defaults for the rest.

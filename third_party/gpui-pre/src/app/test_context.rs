@@ -491,6 +491,20 @@ impl TestAppContext {
         self.test_window(window_handle).simulate_resize(size);
     }
 
+    /// Arke: the window is resized and moved to another display while the app is in use, as by a
+    /// message that a call into the system lets through.
+    pub fn change_window_while_in_use(
+        &self,
+        window_handle: AnyWindowHandle,
+        size: Size<Pixels>,
+        display: DisplayId,
+    ) {
+        let mut window = self.test_window(window_handle);
+        let _in_use = self.app.borrow_mut();
+        window.simulate_resize(size);
+        window.simulate_move_to_display(display);
+    }
+
     /// How many times the window asked the platform to start moving it.
     pub fn window_moves(&self, window_handle: AnyWindowHandle) -> usize {
         self.test_window(window_handle).window_moves()

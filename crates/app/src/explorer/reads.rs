@@ -28,6 +28,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
 
 use arke_core::filetype::{FileKind, can_read_media_length, can_read_photo_header, file_kind};
+use arke_core::path::JoinName as _;
 use arke_core::{Entry, Fs, Gen};
 use gpui::Context;
 
@@ -393,7 +394,7 @@ fn read_all(
                 Arc::clone(&entry.name),
                 entry.modified,
                 entry.size,
-                read_one(fs, shell, &dir.join(&*entry.name), entry),
+                read_one(fs, shell, &dir.join_name(&*entry.name), entry),
             ));
         }
         if !send(found) {

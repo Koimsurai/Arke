@@ -26,7 +26,7 @@ Arke's default shortcuts do not use Insert or Caps Lock, the modifier keys of NV
 
 | Keys | Action |
 | --- | --- |
-| F6 | Go to the next area: file list, sidebar, path bar, toolbar, search box, the list of tags while tags are turned on, an error message's buttons while one is shown, then back to the list |
+| F6 | Go to the next area: file list, sidebar, path bar, toolbar, search box, the branch menu in a Git project, the list of tags while tags are turned on, an error message's buttons while one is shown, then back to the list |
 | Shift+F6 | Go to the previous area |
 | Tab · Shift+Tab | Go to the next · previous stop: each pane's file list (the other pane of a split view is the next stop), the sidebar, the path bar, each button of the toolbar, the search box and its panel, then back to the list. On the Home page each section (favorites, drives, network, recent files) is a stop; Left from its first card goes to its heading, where Left folds the section and Right opens it. Menus, dialogs, rename and the Settings pages keep their own Tab |
 | Ctrl+B | Show or hide the sidebar (F6 skips the sidebar while it is hidden) |
@@ -46,10 +46,10 @@ Moving and selecting:
 | Home, End | First or last item |
 | Shift+Up, Down, Page Up, Page Down, Home, End | Extend the selection |
 | Ctrl+Up, Ctrl+Down, Ctrl+Home, Ctrl+End | Move the cursor only, without changing what is selected. Then Ctrl+Space adds or removes the item under it, so items that aren't next to each other can be picked from the keyboard. In icon views Ctrl+Left and Ctrl+Right move sideways too. A screen reader announces the item under the cursor and whether it is selected |
-| Ctrl+A | Select all. In Quick Look on text or a document: all of its text, which Ctrl+C then copies |
+| Ctrl+A | Select all. In Quick Look on text, a document or a PDF: all of its text, which Ctrl+C then copies |
 | Ctrl+numpad plus | Size every column of the Details view to fit its content, in the Recycle Bin too |
 | Ctrl+Space or Ctrl+Alt+Space | Add or remove the item under the cursor from the selection. Use Ctrl+Alt+Space where Ctrl+Space turns a Chinese input method on and off |
-| Type letters | Jump to the next item whose name starts with what you typed (type-to-jump). When no name does, Windows' default sound plays. Space is part of the name while you are typing. With a Chinese, Japanese or Korean input method, the jump comes when you commit what you composed; the composition shows in a small box under the selected item |
+| Type letters | Jump to the next item whose name starts with what you typed, or, when none does, has it further in (type-to-jump). When no name has it, Windows' default sound plays. Space is part of the name while you are typing. With a Chinese, Japanese or Korean input method, the jump comes when you commit what you composed; the composition shows in a small box under the selected item |
 | Esc | Close Quick look if it is open, otherwise clear the filter, otherwise clear the selection |
 
 Opening and navigating:
@@ -77,16 +77,29 @@ Changing files:
 | Keys | Action |
 | --- | --- |
 | F2 | Rename (with several items selected, rename them all; Tab and Shift+Tab move between names) |
+| Ctrl+M | Batch rename: open the page that shows the old and new names of the selected items |
 | Delete, Ctrl+D | Move to the Recycle Bin |
 | Shift+Delete | Delete permanently |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste |
 | Ctrl+Insert, Shift+Insert | Copy, paste, as in File Explorer |
+| Ctrl+Shift+V | Paste into the selected folder; with nothing selected, into the folder shown |
 | Ctrl+Shift+C | Copy the path |
 | Ctrl+Shift+N | New folder |
 | Ctrl+Z | Undo the last file operation |
 | Ctrl+Y or Ctrl+Shift+Z | Redo |
 | Ctrl+Shift+A | Add to shelf |
 | Ctrl+H | Show or hide hidden items |
+
+On the Batch rename page the keyboard starts in the first box:
+
+| Keys | Action |
+| --- | --- |
+| Enter | Rename (in the text to find: go on to what takes its place) |
+| Tab · Shift+Tab | Move between the boxes, their + buttons, the names and the buttons |
+| Left · Right | On the ways to rename: the previous, next one |
+| Up · Down · Home · End | On the names: move between them |
+| F2 · Enter | On a name: type its new name; Tab, Up and Down go on to the next or previous one |
+| Esc | Leave the name you type; elsewhere, go back with nothing renamed (so does Alt+Left) |
 
 In confirmation dialogs (before deleting, on an extension change, and the Recycle Bin's), the
 keyboard starts on the confirm button:
@@ -101,17 +114,17 @@ keyboard starts on the confirm button:
 The question about items that don't fit the Recycle Bin starts on Cancel instead, and Y does nothing
 there.
 
-When a copy or move meets names that are already taken, Arke lists them in one dialog. The
-keyboard starts on Continue:
+When a copy or move meets names that are already taken, Arke lists them in one dialog. Its
+buttons answer and run at once, and the keyboard starts on Keep both:
 
 | Keys | Action |
 | --- | --- |
 | Up · Down · Home · End | Move between the items |
-| Left · Right | The item's previous · next choice (Keep both, Replace, Skip) |
-| 1 · 2 · 3 | Keep both · Replace · Skip for the item |
-| Ctrl+1 · Ctrl+2 · Ctrl+3 | Keep both · Replace · Skip for every item (Replace only where it is offered) |
+| Left · Right | The item's previous · next choice (Keep both, Replace, Skip); with one item, move between the buttons |
+| 1 · 2 · 3 | Keep both · Replace · Skip for the item; with one item, go to that button |
+| Ctrl+1 · Ctrl+2 · Ctrl+3 | Keep both · Replace · Skip for every item (Replace only where it is offered), then Enter starts |
 | Tab · Shift+Tab | Move between the buttons, each item's choices included |
-| Enter · Space | Press the button the keyboard is on (Enter elsewhere: go on with the choices shown) |
+| Enter · Space | Press the button the keyboard is on (Enter elsewhere: keep both where nothing was chosen, and start) |
 | Esc | Cancel: nothing is copied or moved |
 
 ## Views
@@ -122,7 +135,7 @@ keyboard starts on Continue:
 | Ctrl+Shift+1, Ctrl+Shift+2, Ctrl+Shift+3, Ctrl+Shift+4 | Icons: extra large, large, medium, small |
 | Ctrl+Shift+5 | List view |
 | Ctrl+Shift+9 | Photos: the photo wall |
-| Ctrl+= , Ctrl+- , Ctrl+0 | Zoom the list in, out, reset |
+| Ctrl+= , Ctrl+- , Ctrl+0 | In Quick Look, and with a PDF in the preview pane: zoom in, out, back to normal |
 
 On the photo wall, Up and Down move within a column of pictures, Left and Right to the previous
 and next item in the folder's order, Page Up and Page Down a screen within the column, and
@@ -149,16 +162,17 @@ screen reader announces the row under it.
 | Home, End | First or last row |
 | Right | Expand a folder or a group of favorites, or step into it when it is already expanded |
 | Left | Collapse a folder or a group, or go up to its parent |
+| Type letters | Jump to the next row whose name starts with what you typed, or else has it further in, as in the file list. Space is part of the name while you are typing |
 | Enter or Space | Open the row; the keyboard then goes to the file list. On a group's title: fold or open the group |
 | F2 | Rename the favorite, the group of favorites, the drive or the network place |
 | Shift+F10 or the Menu key | The row's menu, the one its right click opens |
 | Shift+Alt+Up, Down, Left, Right | Move the favorite under the cursor one place, among the tiles or in the list, as dragging it does; past the end of its group it goes on into the next open one, or back out. On a group's title: move the group among the groups |
 | Shift+Alt+Home, End | Move the favorite under the cursor to the first or last place of its group, or of the tiles or the list; a group among the groups |
-| Esc | Go back to the file list without opening anything |
+| Esc | Go back to the file list without opening anything; with the list of file operations open from the bottom row, close that first |
 
-In the row of buttons at the bottom (Settings, the workspaces, the Shelf, the Recycle Bin), Left and
-Right go from button to button, and Up leaves the row: to the last item of the Shelf's card while it
-is open, else to the last row above.
+In the row of buttons at the bottom (Settings, the workspaces, the file operations when they were
+moved there, the Shelf, the Recycle Bin), Left and Right go from button to button, and Up leaves the row: to "Restart to update" while it is shown over
+the row, else to the last item of the Shelf's card while it is open, else to the last row above.
 
 On an item of the Shelf's card:
 
@@ -198,10 +212,24 @@ moved. Once it closes the keyboard goes back to where it was.
 | --- | --- |
 | Tab, Shift+Tab, or Right, Down, Left, Up | Next or previous item, hidden ones and the drives under This PC and Network too, then the preview's choices, the tabs' places, Reset all, Cancel and Done |
 | Home, End | First item, or Done |
-| Shift+Alt+Left, Right, Up, Down · Shift+Alt+Home, End | Move the item one place · to the first or last place; the navigation buttons go between the sidebar and the toolbar |
+| Shift+Alt+Left, Right, Up, Down · Shift+Alt+Home, End | Move the item one place · to the first or last place; the navigation buttons go between the sidebar and the toolbar, the file operations' button between the title row and the sidebar's bottom row |
 | Delete | Hide the item (it stays where it is, faded) |
 | Enter or Space | Show the hidden item again; pick the choice; press the button |
 | Esc | Close the editor and put everything back as it was |
+
+## Git branches
+
+In a Git project, F6 opens the menu of the branch in the lower right corner, with the keyboard on the
+current branch. A screen reader reads how many commits there are to pull and to push on the button
+below the menu, and what comes of each action.
+
+| Keys | Action |
+| --- | --- |
+| Up, Down, Tab, Shift+Tab | Previous or next row: "Check for updates", the branches, "New branch…", Pull, Push and Sync |
+| Type letters | Jump to the next branch whose name starts with them, or else has them further in |
+| Enter or Space | Switch to the branch, or do what the row says |
+| Delete | Delete the branch |
+| Esc | Close the name field of a new branch, otherwise go back to the file list |
 
 ## Tags
 
@@ -215,7 +243,9 @@ In the list:
 | --- | --- |
 | Type a name | Find a tag; what no tag is called is offered as a new one |
 | Up, Down | Previous or next tag |
-| Enter | Keep the tag's items highlighted, or stop; on a new name, make the tag |
+| Enter | List what has the tag on this PC; on a new name, make the tag |
+| Ctrl+Enter, Ctrl+Space | Add the tag to those listed, or take it out |
+| Shift+Enter | List the tags from the last one picked to this one |
 | F2 | The tag's name, color, "Tag one item after another" and Delete |
 | Shift+Alt+Up, Down, Home, End | Move the tag one place, or to the first or last place |
 | Tab, Shift+Tab | The other controls of the list |
@@ -257,7 +287,7 @@ the keyboard on its first button: Retry, or Sign in.
 | --- | --- |
 | Ctrl+T | Go to folder: a box with recent places, known locations and open tabs; Enter opens the choice in a new tab (or switches to the tab that already has it) |
 | Ctrl+N | New window |
-| Ctrl+W or Ctrl+F4 | Close the tab (in split view, the active side) |
+| Ctrl+W or Ctrl+F4 | Close the tab (in split view, the active side); a pinned tab stays |
 | Ctrl+Shift+T | Reopen the closed tab |
 | Ctrl+Tab or Ctrl+Page Down | Next tab |
 | Ctrl+Shift+Tab or Ctrl+Page Up | Previous tab |
@@ -266,6 +296,15 @@ the keyboard on its first button: Retry, or Sign in.
 
 "New tab here", "Workspaces", "Welcome page", "Quit Arke" and "Turn “Open folders in Arke” on or off" have
 no key by default; use the command palette.
+
+"Workspaces" lists them all: type part of a name, and Enter opens the first one found. Up and Down go
+to another, and Esc clears what was typed, then closes the list. With a key of its own in Settings ›
+Keyboard shortcuts, any workspace is a few keys away.
+
+"Show Arke's folder in the Open or Save window" has none either. Give it one in Settings › Keyboard
+shortcuts (it needs Ctrl, Alt or Win in the key), and it works while another program's Open or Save
+window is in use: the window goes to the folder open in Arke, and the file name typed there stays. It
+works from Arke too, with the window you left to pick the folder.
 
 ## Path bar
 
@@ -276,7 +315,7 @@ no key by default; use the command palette.
 | Up, Down | Move through the suggestions |
 | Tab | Accept the highlighted suggestion |
 | Enter | Go to the path (or to the highlighted suggestion) |
-| Alt+Down or F4 | In the box: the recent locations, the last 20 folders visited or typed, newest first. Up, Down and Enter choose; the last row clears them. The ⌄ button at the bar's end opens the same list |
+| Alt+Down or F4 | In the box: the recent folders, the last 20 visited or typed, newest first. Up, Down and Enter choose; the last row clears them. The ⌄ button at the bar's end opens the same list |
 | Esc | Close the suggestions or leave the path bar |
 
 The Home page has the path bar too: Ctrl+L there (or a click on the bar) gives an empty box, Enter
@@ -289,7 +328,7 @@ opens the path in the same tab, and Esc goes back to Home.
 | Ctrl+F | Filter or search this folder |
 | Ctrl+Shift+F | Search this folder and its subfolders |
 | Ctrl+K | Search this PC |
-| (none by default) | Bring Arke forward from any program, with the cursor in Search this PC: set it in Settings › Keyboard shortcuts (needs Ctrl, Alt or Win in the key) |
+| (none by default) | Bring Arke forward from any program, with the cursor in Search this PC: set it in Settings › Keyboard shortcuts (needs Ctrl, Alt or Win in the key; on Windows it can also be Ctrl pressed twice) |
 | Alt+S | Switch search mode |
 | Down | From the box, move into the results |
 | Backspace | At the start of the box, remove the last filter token (type, size, date) |
@@ -368,7 +407,7 @@ Sections that expand and dropdowns open with Enter, or with the screen reader's 
 | Down, Enter | From the page's search box, into the list (Recycle Bin) |
 | Up, Down, Page Up, Page Down, Home, End | Move through the items (Recycle Bin); Left and Right too in its Icons view |
 | Shift+Up and the like · Ctrl+Up and the like · Ctrl+Space | Select as far as there · move without selecting · select the item the keyboard is on or take it out (Recycle Bin, as in a folder) |
-| Type letters · Space | Jump to the next item whose name starts so, with an input method too · select the item the keyboard is on (Recycle Bin, as in a folder) |
+| Type letters · Space | Jump to the next item whose name starts so or else has it further in, with an input method too · select the item the keyboard is on (Recycle Bin, as in a folder) |
 | Ctrl+Shift+6 · Ctrl+Shift+1 to 4 · Ctrl+wheel | Details · the icon sizes · a size smaller or larger (Recycle Bin, as in a folder) |
 | Shift+Alt+Left, Right · Shift+Alt+Up, Down · Shift+Alt+Home, End | Move the favorite card the keyboard is on one place · a row up or down, where Up or Down goes · to the first or last place (Home) |
 | Ctrl+A | Select all the items shown (Recycle Bin) |

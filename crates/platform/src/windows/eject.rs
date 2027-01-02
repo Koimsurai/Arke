@@ -30,9 +30,9 @@ use std::path::Path;
 use arke_core::wide;
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
     CM_Get_Parent, CM_Request_Device_EjectW, CR_SUCCESS, DIGCF_DEVICEINTERFACE, DIGCF_PRESENT,
-    PNP_VETO_TYPE, PNP_VetoTypeUnknown, SP_DEVICE_INTERFACE_DATA,
-    SP_DEVICE_INTERFACE_DETAIL_DATA_W, SP_DEVINFO_DATA, SetupDiEnumDeviceInterfaces,
-    SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW,
+    PNP_VETO_TYPE, PNP_VetoTypeUnknown, PNP_VetoWindowsApp, PNP_VetoWindowsService,
+    SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W, SP_DEVINFO_DATA,
+    SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW,
 };
 use windows::Win32::Foundation::{GENERIC_READ, HANDLE, HWND};
 use windows::Win32::Storage::FileSystem::{
@@ -656,7 +656,7 @@ fn execute_verb(path: &Path, verb: &std::ffi::CStr) -> windows::core::Result<()>
 }
 
 /// Asks Windows to eject the device holding `root`. When vetoed, returns the program or
-/// device Windows names. `shell_verb` runs the shell's `eject` verb on the drive (in the menu
+/// service Windows names, if any. `shell_verb` runs the shell's `eject` verb on the drive (in the menu
 /// host) for a mounted image and for an optical drive whose media couldn't be ejected directly;
 /// `None` when it can't.
 /// Call from a background thread: Windows first asks every program that has it open.
@@ -707,7 +707,7 @@ pub fn eject_drive(
     } else {
         disk
     };
-    let mut last = String::new();
+    let mut last = (PNP_VetoTypeUnknown, String::new());
     // Recently closed file handles may not be released yet; try up to three times.
     for attempt in 0..3 {
         if attempt > 0 {
@@ -722,13 +722,26 @@ pub fn eject_drive(
             return Ok(());
         }
         let end = name.iter().position(|&u| u == 0).unwrap_or(name.len());
-        last = String::from_utf16_lossy(&name[..end]);
+        last = (veto, String::from_utf16_lossy(&name[..end]));
     }
-    Err(if last.is_empty() {
-        EjectError::Busy
+    let (veto, name) = last;
+    log::info!(
+        "windows keeps {c}: from being ejected (veto type {})",
+        veto.0
+    );
+    Err(vetoed(veto, name))
+}
+
+/// What to say of a refused eject. Windows names a program or a service that holds the drive; for
+/// every other kind of refusal, a file still open on it among them, the name is the drive's own
+/// device ID (`USBSTOR\Disk&Ven_...`), which says nothing of who that is (#3359).
+fn vetoed(veto: PNP_VETO_TYPE, name: String) -> EjectError {
+    let holds_it = veto == PNP_VetoWindowsApp || veto == PNP_VetoWindowsService;
+    if holds_it && !name.is_empty() {
+        EjectError::BusyBy { name }
     } else {
-        EjectError::BusyBy { name: last }
-    })
+        EjectError::Busy
+    }
 }
 
 #[cfg(test)]
@@ -743,6 +756,28 @@ mod tests {
         assert_eq!(plan(DRIVE_REMOVABLE), EjectPlan::Device);
         assert_eq!(plan(DRIVE_FIXED), EjectPlan::Device);
         assert_eq!(plan(0), EjectPlan::Device);
+    }
+
+    /// #3359: only a program or a service is said to be using the drive, never the drive itself.
+    #[test]
+    fn a_refused_eject_names_a_program_and_not_the_drive() {
+        use windows::Win32::Devices::DeviceAndDriverInstallation::{
+            PNP_VetoDevice, PNP_VetoOutstandingOpen, PNP_VetoPendingClose,
+        };
+        let id = r"USBSTOR\Disk&Ven_X&Prod_Y&Rev_1.02\0123456789&0";
+        for veto in [
+            PNP_VetoDevice,
+            PNP_VetoOutstandingOpen,
+            PNP_VetoPendingClose,
+            PNP_VetoTypeUnknown,
+        ] {
+            let said = vetoed(veto, id.to_owned());
+            assert!(matches!(said, EjectError::Busy), "{veto:?}: {said}");
+        }
+        let said = vetoed(PNP_VetoWindowsApp, "player.exe".to_owned());
+        assert!(matches!(&said, EjectError::BusyBy { name } if name == "player.exe"));
+        let said = vetoed(PNP_VetoWindowsService, String::new());
+        assert!(matches!(said, EjectError::Busy), "{said}");
     }
 
     #[test]

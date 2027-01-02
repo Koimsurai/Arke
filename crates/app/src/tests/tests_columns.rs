@@ -178,12 +178,113 @@ fn dragging_a_header_reorders_columns(cx: &mut TestAppContext) {
             .column_order
             .clone()
     });
-    assert_eq!(order.first().map(String::as_str), Some("size"), "{order:?}");
+    assert_eq!(order[1..3], ["size", "modified"], "{order:?}");
     assert_eq!(
         view.update(cx, |v, _| v.sort.column),
         SortColumn::Name,
         "a drag is not a click"
     );
+}
+
+/// A file modified `secs` seconds ago.
+fn aged(name: &str, secs: u64) -> Entry {
+    let modified = std::time::SystemTime::now() - std::time::Duration::from_secs(secs);
+    Entry::new(name, EntryKind::File, 1, Some(modified), 0)
+}
+
+/// #1512: the Age column, off by default, says how long ago each item was modified, beside
+/// Modified, whose order its header picks. Its color starts a gap before the text; an item with
+/// no date has neither. A screen reader reads it with the row.
+#[gpui::test]
+fn the_age_column_says_how_long_ago(cx: &mut TestAppContext) {
+    const HOUR: u64 = 3_600;
+    const DAY: u64 = 24 * HOUR;
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\r",
+        vec![
+            aged("a.txt", 4 * 31 * DAY),
+            aged("b.txt", 5 * HOUR + HOUR / 2),
+            aged("c.txt", 19 * DAY + HOUR),
+            Entry::new("d.txt", EntryKind::File, 1, None, 0),
+        ],
+    );
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\r");
+    wait_until(cx, &view, "load", loaded(r"C:\r"));
+    apply_prefs(cx);
+    assert!(!header_read(cx).contains(&Col::Age.label().into_owned()));
+    change_settings(cx, |st| st.show_age = true);
+    assert_eq!(
+        header_read(cx),
+        header_names(&[Col::Name, Col::Age, Col::Modified, Col::Type, Col::Size])
+    );
+    let rows = |cx: &mut VisualTestContext| -> Vec<String> {
+        screen::connect(cx);
+        screen::Screen::read(cx)
+            .with_role("ListBoxOption")
+            .map(|n| n.label().to_owned())
+            .collect()
+    };
+    let read = rows(cx);
+    for (row, start) in read.iter().zip([
+        "a.txt, 4 months, ",
+        "b.txt, 5 hours, ",
+        "c.txt, 19 days, ",
+        "d.txt, ",
+    ]) {
+        assert!(row.starts_with(start), "{row}");
+    }
+
+    // The last one drawn is c.txt's: d.txt has no color.
+    let wash = drawn(cx, "age-wash");
+    let name = drawn(cx, "name:c.txt");
+    let (left, width) = view.update(cx, |v, _| {
+        let columns = v.header_columns_for_test();
+        let age = columns.iter().find(|(c, ..)| *c == Col::Age);
+        age.map(|(_, left, width)| (*left, *width)).unwrap()
+    });
+    assert!(wash.top() < name.center().y && wash.bottom() > name.center().y);
+    assert!((wash.left() - (left - crate::theme::s_12())).abs() < px(1.));
+    assert!((wash.right() - (left + width)).abs() < px(1.));
+
+    click_header(&view, cx, Col::Age, Modifiers::none());
+    wait_until(cx, &view, "newest first", |v| {
+        names(v)[..3] == ["b.txt", "c.txt", "a.txt"]
+    });
+    assert_eq!(key(&view, cx, Col::Modified), Some((0, false)));
+}
+
+/// The ages go on by themselves: the list is drawn again in the minute a row on it reads
+/// differently, not before, and not at all once the column is off.
+#[gpui::test]
+fn the_ages_go_on_by_themselves(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\r", vec![aged("a.txt", 5 * 3_600 + 1_800)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\r");
+    wait_until(cx, &view, "load", loaded(r"C:\r"));
+    change_settings(cx, |st| st.show_age = true);
+    super::kit::settle(cx);
+    let draws = |cx: &mut VisualTestContext, minutes: u64| {
+        let before = view.update(cx, |v, _| v.renders);
+        cx.executor()
+            .advance_clock(std::time::Duration::from_mins(minutes));
+        cx.run_until_parked();
+        view.update(cx, |v, _| v.renders) - before
+    };
+    // What opening the folder started on real threads (the drive's check, the icons) answers in
+    // its own time, each with a draw: a stretch of real time without one comes first.
+    let mut quiet = 0;
+    while quiet < 10 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        quiet = if draws(cx, 0) == 0 { quiet + 1 } else { 0 };
+    }
+    assert_eq!(draws(cx, 28), 0, "5 hours still");
+    assert!(draws(cx, 3) > 0, "6 hours");
+
+    change_settings(cx, |st| st.show_age = false);
+    super::kit::settle(cx);
+    draws(cx, 40);
+    assert_eq!(draws(cx, 600), 0, "nothing to say");
 }
 
 /// The header's right-click menu lists every optional column, checked when shown, and switches
@@ -959,6 +1060,40 @@ fn dimensions_column_shows_a_jpeg_xl_size(cx: &mut TestAppContext) {
             .with_role("ListBoxOption")
             .any(|n| n.label().contains(", 320 \u{d7} 240, "))
     });
+}
+
+/// #3365: so is an AVIF's or a HEIC's, as it is shown: one stored on its side is upright.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn dimensions_column_shows_avif_and_heic_sizes(cx: &mut TestAppContext) {
+    use arke_core::photo_header::fixtures::heif_head;
+    let dir = r"C:\dim3365";
+    let fs = FakeFs::new();
+    let files = [
+        ("a.avif", heif_head(640, 480, 0)),
+        ("b.heic", heif_head(4032, 3024, 3)),
+    ];
+    let listed = files
+        .iter()
+        .map(|(name, bytes)| file(name, bytes.len() as u64));
+    fs.insert_dir(dir, listed.collect());
+    for (name, bytes) in &files {
+        fs.set_content(format!(r"{dir}\{name}"), bytes.clone());
+    }
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    change_settings(cx, |st| st.show_dimensions = true);
+    for (name, size) in [
+        ("a.avif", ", 640 \u{d7} 480, "),
+        ("b.heic", ", 3024 \u{d7} 4032, "),
+    ] {
+        wait_screen(cx, name, |cx| {
+            screen::connect(cx);
+            screen::Screen::read(cx)
+                .with_role("ListBoxOption")
+                .any(|n| n.label().starts_with(name) && n.label().contains(size))
+        });
+    }
 }
 
 /// #151: a click on the Dimensions header sorts by pixel count, largest first (not by width or

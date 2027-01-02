@@ -16,6 +16,7 @@ pub mod devnotify;
 pub mod diagnostics;
 pub mod disk_seeks;
 pub mod dll;
+pub mod double_ctrl;
 pub mod dragimage;
 pub mod drive_look;
 pub mod e_hook;
@@ -26,6 +27,7 @@ pub mod external_pipe;
 pub mod fast_copy;
 pub(crate) mod fast_move;
 pub mod fast_recycle;
+pub mod file_dialog;
 pub mod fileops;
 pub mod folder_access;
 pub mod folder_visit;
@@ -35,6 +37,7 @@ pub mod http;
 pub mod icons;
 pub(crate) mod inuse;
 pub mod jumplist;
+mod link_icon;
 pub mod long_path;
 pub mod media_info;
 pub(crate) mod memory;
@@ -87,6 +90,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::wide;
+use windows::Win32::Foundation::HWND;
 use windows::Win32::Globalization::{
     GetUserDefaultLocaleName, GetUserDefaultUILanguage, LCIDToLocaleName,
 };
@@ -109,6 +113,12 @@ const DRIVE_FIXED: u32 = 3;
 /// `GetDriveTypeW`: a network drive that is connected.
 const DRIVE_REMOTE: u32 = 4;
 
+/// The window `owner` for a Windows call that takes one, or no window. A program started for one
+/// opens on that window's screen: without it, Windows puts it on the main screen (#3453).
+pub fn owner_window(owner: Option<WindowRef>) -> HWND {
+    owner.map_or_else(HWND::default, |window| HWND(window.raw() as *mut _))
+}
+
 /// Lowers this thread's I/O, CPU and memory priority so index builds don't compete for the disk.
 pub fn lower_io_priority() {
     use windows::Win32::System::Threading::THREAD_PRIORITY_LOWEST;
@@ -126,6 +136,24 @@ pub fn lower_io_priority() {
     }
     if let Err(err) = set_thread_ecoqos(true) {
         log::debug!("could not turn on EcoQoS: {err}");
+    }
+}
+
+/// Gives this thread back what [`lower_io_priority`] took: somebody waits for it now.
+pub(crate) fn normal_io_priority() {
+    use windows::Win32::System::Threading::{THREAD_MODE_BACKGROUND_END, THREAD_PRIORITY_NORMAL};
+    // SAFETY: GetCurrentThread returns a pseudo handle that needs no closing.
+    let thread = unsafe { GetCurrentThread() };
+    // SAFETY: thread is this thread's pseudo handle; only this thread changes.
+    if let Err(err) = unsafe { SetThreadPriority(thread, THREAD_MODE_BACKGROUND_END) } {
+        log::debug!("could not restore I/O priority: {err}");
+    }
+    // SAFETY: as above.
+    if let Err(err) = unsafe { SetThreadPriority(thread, THREAD_PRIORITY_NORMAL) } {
+        log::debug!("could not restore CPU priority: {err}");
+    }
+    if let Err(err) = set_thread_ecoqos(false) {
+        log::debug!("could not turn off EcoQoS: {err}");
     }
 }
 
@@ -817,6 +845,12 @@ pub fn is_network_path(path: &Path) -> bool {
     arke_core::path::is_network_with(path, |letter| recorded_drive_type(letter) == DRIVE_REMOTE)
 }
 
+/// Whether `file`, which something in the folder `dir` names, is read for showing that folder
+/// ([`arke_core::path::is_within_reach`]). What Windows records about drives, no network access.
+pub fn is_within_reach(file: &Path, dir: &Path) -> bool {
+    arke_core::path::is_within_reach(file, dir, net::share_behind)
+}
+
 /// Names of a registry key's subkeys (empty if it can't be opened). Read only.
 pub fn reg_subkeys(root: windows::Win32::System::Registry::HKEY, key: &str) -> Vec<String> {
     use windows::Win32::System::Registry::{HKEY, KEY_READ, RegEnumKeyExW, RegOpenKeyExW};
@@ -900,6 +934,24 @@ pub fn read_reg_dword(
     }
     .is_ok()
     .then_some(data)
+}
+
+/// Whether "Display the full path in the title bar" is on in File Explorer's options. Reads one
+/// registry value; fine on the UI thread.
+pub fn full_path_titles() -> bool {
+    use windows::Win32::UI::Shell::{CABINETSTATE, ReadCabinetState};
+    /// `fFullPathTitle`, the first of the flags in the structure's bit field.
+    const FULL_PATH_TITLE: i32 = 1;
+    let mut state = CABINETSTATE::default();
+    let size = std::mem::size_of::<CABINETSTATE>();
+    let Ok(length) = i32::try_from(size) else {
+        return false;
+    };
+    // SAFETY: a structure of the length given, which the call fills.
+    let read = unsafe { ReadCabinetState(&raw mut state, length) };
+    // The fields lie unaligned in a packed structure on some targets: a copy is read.
+    let flags = state._bitfield;
+    read.as_bool() && flags & FULL_PATH_TITLE != 0
 }
 
 /// A `REG_BINARY` value, or `None`.

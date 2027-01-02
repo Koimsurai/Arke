@@ -54,6 +54,7 @@ use arke_core::filetype::{FileKind, kind_for_extension};
 use arke_core::filter::FieldMatch;
 use arke_core::format::{format_count, format_size};
 use arke_core::fs::{Fs, WatchEvent};
+use arke_core::path::JoinName as _;
 use arke_core::sort::{MAX_SORT_KEYS, SortColumn};
 use arke_core::{Entry, Selection};
 
@@ -172,6 +173,8 @@ pub(crate) enum RecycleEvent {
     /// A question asked without the page (`RecycleBin::only_asks`) is over: what to say, if
     /// anything, or what went wrong.
     Asked(Result<Option<SharedString>, SharedString>),
+    /// Such a question is over, and not everything was done: why.
+    Explained(SharedString),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -333,8 +336,8 @@ pub(crate) struct RecycleBin {
     ask_keys: AskKeys,
     /// A cancelled confirmation fading out.
     ask_closing: Option<crate::motion::Leaving<Ask>>,
-    /// The right button is down on an item: the menu opens on its release (`menu.rs`).
-    right_pressed: bool,
+    /// What the right button is down on: its menu opens on the release (`menu.rs`).
+    right_pressed: Option<menu::MenuSubject>,
     /// The name being typed in the list, and where the cursor's row was last drawn.
     typing: ListTyping,
     notice: Option<SharedString>,
@@ -717,7 +720,7 @@ impl RecycleBin {
                 taken: false,
             },
             ask_closing: None,
-            right_pressed: false,
+            right_pressed: None,
             typing: ListTyping::default(),
             notice: None,
             failure: None,
@@ -1198,9 +1201,11 @@ impl RecycleBin {
             let all = self.items.iter().map(BinItem::whole).collect();
             self.ask(job, all, true, cx);
         } else if self.only_asks {
-            let empty = self.items.is_empty();
-            let empty = empty.then(|| t!("recycle.empty").into_owned().into());
-            cx.emit(RecycleEvent::Asked(Ok(empty)));
+            cx.emit(if self.items.is_empty() {
+                RecycleEvent::Explained(t!("recycle.empty").into_owned().into())
+            } else {
+                RecycleEvent::Asked(Ok(None))
+            });
         }
     }
 
@@ -1249,7 +1254,7 @@ impl RecycleBin {
     fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(ask) = self.ask.take() {
             self.run(ask.job, ask.items, None, cx);
-        } else {
+        } else if self.menu_target().is_some() {
             self.menu_from_keys(window, cx);
         }
     }
@@ -1287,7 +1292,7 @@ impl RecycleBin {
         let owner = self.owner;
         let count = items.len();
         // Where each item was deleted from, to tell which of them a failed purge still holds.
-        let origins: Vec<PathBuf> = items.iter().map(|i| i.from.join(&i.name)).collect();
+        let origins: Vec<PathBuf> = items.iter().map(|i| i.from.join_name(&i.name)).collect();
         let (center_job, progress) = if job == Job::Purge {
             let subject = items.first().map(|item| (item.name.clone(), count));
             let (id, progress) = OpCenter::begin(cx, PURGE_VERB, subject);
@@ -1344,6 +1349,7 @@ impl RecycleBin {
             });
             let _ = this.update(cx, |this, cx| {
                 this.notice = job_notice(job, count, &result, stopped, tally);
+                let done = matches!(result, Ok(OpOutcome::Done));
                 this.failure_keys.take = result.is_err();
                 this.failure = result.err().map(|why| {
                     if stopped {
@@ -1360,11 +1366,11 @@ impl RecycleBin {
                 }
                 this.unselect();
                 if this.only_asks {
-                    let said = match this.failure.take() {
-                        Some(why) => Err(why),
-                        None => Ok(this.notice.take()),
-                    };
-                    cx.emit(RecycleEvent::Asked(said));
+                    cx.emit(match (this.failure.take(), this.notice.take()) {
+                        (Some(why), _) => RecycleEvent::Asked(Err(why)),
+                        (None, Some(text)) if !done => RecycleEvent::Explained(text),
+                        (None, said) => RecycleEvent::Asked(Ok(said)),
+                    });
                 } else {
                     this.reload(cx);
                 }
@@ -1512,6 +1518,27 @@ impl RecycleBin {
         }
     }
 
+    /// `space`, where the list is, opens the menu of what is right-clicked in it (`menu.rs`).
+    fn opens_menus<E: InteractiveElement>(space: E, cx: &Context<Self>) -> E {
+        space
+            // Forgets a right press whose release went elsewhere, before a row takes this one.
+            .capture_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, _| {
+                this.right_pressed = None;
+            }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, _: &MouseDownEvent, window, cx| {
+                    this.space_right_press(window, cx);
+                }),
+            )
+            .on_mouse_up(
+                MouseButton::Right,
+                cx.listener(|this, event: &MouseUpEvent, window, cx| {
+                    this.right_released(event.position, window, cx);
+                }),
+            )
+    }
+
     /// What shows under the header: the rows or tiles, or why there are none. `focused`: the
     /// list has the keyboard.
     fn render_body(
@@ -1521,25 +1548,28 @@ impl RecycleBin {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if let Some(error) = self.error.clone().filter(|_| self.items.is_empty()) {
-            return message(Icon::Trash, error, None);
+            return message(Icon::Trash, error, None).into_any_element();
         }
         if self.shows_loading() {
-            return message(Icon::Trash, t!("recycle.loading").into_owned().into(), None);
+            let title = t!("recycle.loading").into_owned().into();
+            return message(Icon::Trash, title, None).into_any_element();
         }
         if self.items.is_empty() {
             // Not empty, when what it holds couldn't be read.
             if self.unreadable > 0 {
                 let title = tn!("recycle.unreadable", self.unreadable);
-                return message(Icon::Trash, title.into_owned().into(), None);
+                return message(Icon::Trash, title.into_owned().into(), None).into_any_element();
             }
             return message(
                 Icon::Trash,
                 t!("recycle.empty").into_owned().into(),
                 Some(t!("recycle.empty_hint").into_owned().into()),
-            );
+            )
+            .into_any_element();
         }
         if self.row_count() == 0 {
-            return message(Icon::Search, t!("list.no_match").into_owned().into(), None);
+            let title = t!("list.no_match").into_owned().into();
+            return Self::opens_menus(message(Icon::Search, title, None), cx).into_any_element();
         }
         let tiles = self.view == ViewMode::Icons;
         let lines = self.row_count().div_ceil(self.per_line());
@@ -1559,22 +1589,13 @@ impl RecycleBin {
             }),
         )
         .pt(theme::s_4());
-        scrolled(list, &self.scroll, &self.scrollbar_drag)
+        let space = scrolled(list, &self.scroll, &self.scrollbar_drag);
+        Self::opens_menus(space, cx)
             .debug_selector(|| "recycle-list".to_owned())
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, _, cx| {
                     this.list_pressed(event, cx);
-                }),
-            )
-            // Forgets a right press whose release went elsewhere, before a row takes this one.
-            .capture_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, _| {
-                this.right_pressed = false;
-            }))
-            .on_mouse_up(
-                MouseButton::Right,
-                cx.listener(|this, event: &MouseUpEvent, window, cx| {
-                    this.right_released(event.position, window, cx);
                 }),
             )
             .children(self.render_marquee(cx))
@@ -1891,7 +1912,7 @@ impl RecycleBin {
             .child(view_segment(
                 "recycle-view-details",
                 Icon::ViewList,
-                details,
+                (details, true),
                 crate::commands::with_key(t!("ctx.view_details"), "view_details", cx),
                 cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.show_view(ViewMode::Details, None, cx);
@@ -1900,7 +1921,7 @@ impl RecycleBin {
             .child(view_segment(
                 "recycle-view-icons",
                 Icon::ViewGrid,
-                !details,
+                (!details, true),
                 self.icons.tooltip(cx),
                 cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.show_view(ViewMode::Icons, None, cx);
@@ -2079,7 +2100,7 @@ fn size_text(item: &BinItem) -> String {
 }
 
 /// Centered message (loading, empty, unreadable).
-fn message(icon: Icon, title: SharedString, hint: Option<SharedString>) -> AnyElement {
+fn message(icon: Icon, title: SharedString, hint: Option<SharedString>) -> gpui::Div {
     div()
         .flex_1()
         .flex()
@@ -2111,7 +2132,6 @@ fn message(icon: Icon, title: SharedString, hint: Option<SharedString>) -> AnyEl
                 .text_color(theme::text_subtle())
                 .child(hint)
         }))
-        .into_any_element()
 }
 
 /// Command bar button: icon plus label, dimmed when disabled. The same look as the actions in a

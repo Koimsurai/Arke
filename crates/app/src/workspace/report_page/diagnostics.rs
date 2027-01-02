@@ -25,7 +25,7 @@
 
 use std::fmt::Write as _;
 
-use arke_core::format::format_size_base;
+use arke_core::format::{SizeUnits, format_size_in};
 use arke_core::scrub;
 
 use crate::platform::types::{
@@ -237,7 +237,7 @@ impl MemoryReport {
 
 /// The memory lines of the Environment section: what the system counts, then where it goes.
 pub(super) fn memory_lines(report: &MemoryReport) -> String {
-    let size = |bytes: u64| format_size_base(bytes, false);
+    let size = |bytes: u64| format_size_in(bytes, SizeUnits::Kb1024);
     let mut out = report.process.map_or_else(
         || "- Memory: unknown".to_owned(),
         |(peak_working_set, working_set, peak_commit, commit)| {
@@ -603,8 +603,8 @@ pub(super) fn drive_line(drive: &DriveReport, mask_names: bool) -> String {
         let _ = write!(
             line,
             ", {} ({} free)",
-            format_size_base(total, false),
-            format_size_base(free, false)
+            format_size_in(total, SizeUnits::Kb1024),
+            format_size_in(free, SizeUnits::Kb1024)
         );
     }
     line.push('\n');

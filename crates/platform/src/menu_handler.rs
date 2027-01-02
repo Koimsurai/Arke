@@ -96,6 +96,33 @@ pub const VERB_OWNER: &str = "verb:";
 /// Owner prefix of a packaged app's command (see [`MenuHandler::owner`]).
 pub const COMMAND_OWNER: &str = "command:";
 
+/// Verbs with a meaning of Windows' own, which every program registers its own command under.
+const SHARED_VERBS: [&str; 15] = [
+    "open",
+    "opennew",
+    "opennewwindow",
+    "opennewtab",
+    "opennewprocess",
+    "openas",
+    "explore",
+    "find",
+    "edit",
+    "print",
+    "printto",
+    "preview",
+    "play",
+    "runas",
+    "runasuser",
+];
+
+/// The verb of the registry command `owner` ([`MenuHandler::owner`]) where it is a name the program
+/// chose, and so one command's wherever it is registered. `None` for a verb programs share.
+pub fn own_verb(owner: &str) -> Option<&str> {
+    let verb = owner.strip_prefix(VERB_OWNER)?;
+    let shared = SHARED_VERBS.iter().any(|v| v.eq_ignore_ascii_case(verb));
+    (!shared && !verb.is_empty()).then_some(verb)
+}
+
 /// The kind `item_kind` in `windows/menu_parts.rs` gives, from what the list already
 /// knows of the first item (its path, whether it is a folder), reading nothing: for drawing
 /// pinned rows the moment the menu opens. `None` on a server and in an archive, where the Windows

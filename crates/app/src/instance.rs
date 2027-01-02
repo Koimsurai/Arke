@@ -123,13 +123,22 @@ pub(crate) const QUITS_LATER: u8 = 2;
 pub(crate) const STAYS_FOR_UPDATE: u8 = 3;
 
 /// What the resident process answers a request with.
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Reply {
     /// Handled or not (every request but [`Request::Api`])
     Status(bool),
     /// The reply to [`Request::Api`]
     Data(Vec<u8>),
+    /// The user answers this [`Request::Api`] (`pick`), and takes as long as they like. Its
+    /// connection waits on a thread of its own, so the next requests are answered meanwhile.
+    /// Linux only: the Windows pipe answers one request at a time.
+    #[cfg(target_os = "linux")]
+    Later(crate::picker::Asking),
 }
+
+/// The status byte that comes before the reply to a request the user answers: from then on there
+/// is no limit to how long that takes.
+#[cfg(target_os = "linux")]
+pub(crate) const ASKING_USER: u8 = 1;
 
 impl From<bool> for Reply {
     fn from(handled: bool) -> Self {
@@ -352,6 +361,22 @@ pub(crate) fn open_new_window(path: Option<PathBuf>) {
             Err(err) => log::warn!("failed to open a new window: {err}"),
         }
     });
+}
+
+/// Whether a middle click with these keys held asks for a window of its own (#2634).
+pub(crate) const fn middle_wants_window(modifiers: gpui::Modifiers) -> bool {
+    modifiers.control && modifiers.shift
+}
+
+/// A middle click on the folder `path`, wherever it is listed: a new tab behind, in front with Ctrl
+/// (#591), which the caller opens: this is its `activate`. With Ctrl and Shift the folder opens in
+/// a window of its own here, and there is no tab to open.
+pub(crate) fn middle_clicked(path: &Path, modifiers: gpui::Modifiers) -> Option<bool> {
+    if middle_wants_window(modifiers) {
+        open_new_window(Some(path.to_path_buf()));
+        return None;
+    }
+    Some(modifiers.control)
 }
 
 #[cfg(test)]

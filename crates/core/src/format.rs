@@ -5,27 +5,182 @@
 //! Display formatting: file sizes, counts, type labels and hex.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock};
 
 use crate::entry::{Entry, EntryKind};
 use parking_lot::Mutex;
 use rust_i18n::t;
 
-/// Use base-1000 sizes (disk vendors) instead of base-1024 (Windows). Process-wide.
-static DECIMAL_SIZES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Switches the base; returns whether it changed.
-pub fn set_decimal_sizes(decimal: bool) -> bool {
-    DECIMAL_SIZES.swap(decimal, std::sync::atomic::Ordering::Relaxed) != decimal
+/// How numbers are written: the decimal separator and how thousands are set apart, from the
+/// user's regional format as dates are (#3114).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NumberStyle {
+    /// Before the decimals.
+    decimal: char,
+    /// Between groups of digits (`\0`: nothing).
+    group: char,
+    /// Digits in the last group; 0 for no groups.
+    last: u8,
+    /// Digits in each group before that one; 0 for a single group.
+    others: u8,
 }
 
-/// File size with one decimal below 10. Base follows the setting (default 1024).
+/// `1,234.5`
+impl Default for NumberStyle {
+    fn default() -> Self {
+        Self::PLAIN
+    }
+}
+
+impl NumberStyle {
+    /// `1,234.5`
+    const PLAIN: Self = Self {
+        decimal: '.',
+        group: ',',
+        last: 3,
+        others: 3,
+    };
+
+    /// The style of the regional settings: the separators, and the sizes of the groups from the
+    /// right as Windows keeps them (`3;0` is 1,234,567, `3;2;0` is 12,34,567 and `0` no groups).
+    #[must_use]
+    pub fn of_region(decimal: &str, group: &str, sizes: &str) -> Self {
+        let mut sizes = sizes
+            .split(';')
+            .map(|n| n.trim().parse::<u8>().ok().filter(|n| *n < 10).unwrap_or(0));
+        let last = sizes.next().unwrap_or(0);
+        // A 0 at the end repeats the group before it.
+        let others = match (sizes.next(), sizes.next()) {
+            (None, _) => 0,
+            (Some(0), _) => last,
+            (Some(n), _) => n,
+        };
+        Self {
+            decimal: decimal.chars().next().unwrap_or(Self::PLAIN.decimal),
+            group: group.chars().next().unwrap_or('\0'),
+            last,
+            others,
+        }
+    }
+
+    const fn packed(self) -> u64 {
+        self.decimal as u64
+            | (self.group as u64) << 21
+            | (self.last as u64) << 42
+            | (self.others as u64) << 46
+    }
+
+    fn unpacked(bits: u64) -> Self {
+        let char_at = |shift: u32| {
+            u32::try_from((bits >> shift) & 0x1F_FFFF)
+                .ok()
+                .and_then(char::from_u32)
+                .unwrap_or('\0')
+        };
+        Self {
+            decimal: char_at(0),
+            group: char_at(21),
+            last: (bits >> 42 & 0xF) as u8,
+            others: (bits >> 46 & 0xF) as u8,
+        }
+    }
+
+    /// Whether a separator goes before the last `left` digits of a number.
+    fn splits(self, left: usize) -> bool {
+        let (last, others) = (usize::from(self.last), usize::from(self.others));
+        last > 0
+            && (left == last || left > last && others > 0 && (left - last).is_multiple_of(others))
+    }
+
+    fn whole(self, n: u64) -> String {
+        let digits = n.to_string();
+        let mut out = String::with_capacity(digits.len() * 2);
+        for (i, digit) in digits.chars().enumerate() {
+            if i > 0 && self.group != '\0' && self.splits(digits.len() - i) {
+                out.push(self.group);
+            }
+            out.push(digit);
+        }
+        out
+    }
+
+    fn decimals(self, value: f64, decimals: usize) -> String {
+        let text = format!("{value:.decimals$}");
+        if self.decimal == '.' {
+            text
+        } else {
+            text.replace('.', self.decimal.encode_utf8(&mut [0; 4]))
+        }
+    }
+}
+
+/// The [`NumberStyle`] numbers are shown in. Process-wide; packed so that every row can read it.
+static NUMBERS: AtomicU64 = AtomicU64::new(NumberStyle::PLAIN.packed());
+
+/// Switches how numbers are written; returns whether it changed.
+pub fn set_number_style(style: NumberStyle) -> bool {
+    NUMBERS.swap(style.packed(), Ordering::Relaxed) != style.packed()
+}
+
+fn numbers() -> NumberStyle {
+    NumberStyle::unpacked(NUMBERS.load(Ordering::Relaxed))
+}
+
+/// `value` with this many decimals, for people to read.
+pub fn format_decimals(value: f64, decimals: usize) -> String {
+    numbers().decimals(value, decimals)
+}
+
+/// The units sizes are shown in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum SizeUnits {
+    /// 1 KB is 1024 bytes, as Windows has it.
+    #[default]
+    Kb1024,
+    /// 1 KB is 1000 bytes, as disks are sold.
+    Kb1000,
+    /// 1 KiB is 1024 bytes (IEC 80000-13, #2506).
+    Kib,
+}
+
+impl SizeUnits {
+    /// Bytes in the first unit above bytes, and each unit in the next.
+    pub const fn step(self) -> u32 {
+        match self {
+            Self::Kb1024 | Self::Kib => 1024,
+            Self::Kb1000 => 1000,
+        }
+    }
+
+    const fn names(self) -> [&'static str; 6] {
+        match self {
+            Self::Kb1024 | Self::Kb1000 => ["B", "KB", "MB", "GB", "TB", "PB"],
+            Self::Kib => ["B", "KiB", "MiB", "GiB", "TiB", "PiB"],
+        }
+    }
+}
+
+/// The [`SizeUnits`] sizes are shown in. Process-wide.
+static SIZE_UNITS: AtomicU8 = AtomicU8::new(SizeUnits::Kb1024 as u8);
+
+/// Switches the units; returns whether they changed.
+pub fn set_size_units(units: SizeUnits) -> bool {
+    SIZE_UNITS.swap(units as u8, Ordering::Relaxed) != units as u8
+}
+
+fn size_units() -> SizeUnits {
+    let now = SIZE_UNITS.load(Ordering::Relaxed);
+    [SizeUnits::Kb1000, SizeUnits::Kib]
+        .into_iter()
+        .find(|units| *units as u8 == now)
+        .unwrap_or_default()
+}
+
+/// File size with one decimal below 10, in the units of the setting.
 pub fn format_size(bytes: u64) -> String {
-    format_size_base(
-        bytes,
-        DECIMAL_SIZES.load(std::sync::atomic::Ordering::Relaxed),
-    )
+    format_size_in(bytes, size_units())
 }
 
 /// The Size column shows every size in KB, as File Explorer does (#1049). Process-wide.
@@ -42,60 +197,37 @@ pub fn format_size_column(bytes: u64) -> String {
     if !KB_COLUMN.load(std::sync::atomic::Ordering::Relaxed) {
         return format_size(bytes);
     }
-    let step = if DECIMAL_SIZES.load(std::sync::atomic::Ordering::Relaxed) {
-        1000
-    } else {
-        1024
-    };
-    format_kb(bytes, step)
+    format_kb(bytes, size_units())
 }
 
-/// `bytes` in whole KB (`step` bytes each), rounded up, with thousands separators.
-fn format_kb(bytes: u64, step: u64) -> String {
-    let kb = bytes.div_ceil(step);
-    let digits = kb.to_string();
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3 + 3);
-    for (i, ch) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(ch);
-    }
-    out.push_str(" KB");
+/// `bytes` in whole KB, rounded up, with thousands separators.
+fn format_kb(bytes: u64, units: SizeUnits) -> String {
+    let mut out = numbers().whole(bytes.div_ceil(u64::from(units.step())));
+    out.push(' ');
+    out.push_str(units.names()[1]);
     out
 }
 
-/// File size in base 1000 if `decimal`, otherwise 1024.
-pub fn format_size_base(bytes: u64, decimal: bool) -> String {
-    const UNITS: [&str; 6] = ["B", "KB", "MB", "GB", "TB", "PB"];
-    let step = if decimal { 1000.0 } else { 1024.0 };
+/// [`format_size`] in `units`, whatever the setting.
+pub fn format_size_in(bytes: u64, units: SizeUnits) -> String {
+    let (step, names) = (f64::from(units.step()), units.names());
     if (bytes as f64) < step {
         return format!("{bytes} B");
     }
     let mut value = bytes as f64;
     let mut unit = 0;
-    while value >= step && unit < UNITS.len() - 1 {
+    // By the number as it is shown: 1,048,575 bytes are 1.0 MB, not 1024 KB (#3113).
+    while value.round() >= step && unit < names.len() - 1 {
         value /= step;
         unit += 1;
     }
-    if value < 10.0 {
-        format!("{value:.1} {}", UNITS[unit])
-    } else {
-        format!("{value:.0} {}", UNITS[unit])
-    }
+    let decimals = usize::from((value * 10.0).round() < 100.0);
+    format!("{} {}", format_decimals(value, decimals), names[unit])
 }
 
 /// Integer with thousands separators, for the item count in the status bar.
 pub fn format_count(n: usize) -> String {
-    let s = n.to_string();
-    let mut out = String::with_capacity(s.len() + s.len() / 3);
-    for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(ch);
-    }
-    out
+    numbers().whole(n as u64)
 }
 
 /// `bytes` as lowercase hex, two digits per byte (`[0x0f, 0xa0]` is `"0fa0"`).
@@ -516,25 +648,78 @@ mod tests {
     #[test]
     fn sizes() {
         // Base 1000: the same byte count gives a larger number.
-        assert_eq!(format_size_base(999, true), "999 B");
-        assert_eq!(format_size_base(1000, true), "1.0 KB");
-        assert_eq!(format_size_base(1536, true), "1.5 KB");
-        assert_eq!(format_size_base(50 * 1024 * 1024, true), "52 MB");
-        assert_eq!(format_size_base(1536, false), "1.5 KB");
+        let decimal = |bytes| format_size_in(bytes, SizeUnits::Kb1000);
+        assert_eq!(decimal(999), "999 B");
+        assert_eq!(decimal(1000), "1.0 KB");
+        assert_eq!(decimal(1536), "1.5 KB");
+        assert_eq!(decimal(50 * 1024 * 1024), "52 MB");
+        assert_eq!(format_size_in(1536, SizeUnits::Kb1024), "1.5 KB");
+        // The same numbers as Windows', named for what they are.
+        let named = |bytes| format_size_in(bytes, SizeUnits::Kib);
+        assert_eq!(named(1023), "1023 B");
+        assert_eq!(named(1536), "1.5 KiB");
+        assert_eq!(named(50 * 1024 * 1024), "50 MiB");
+        assert_eq!(named(u64::MAX), "16384 PiB");
         assert_eq!(format_size(0), "0 B");
         assert_eq!(format_size(1023), "1023 B");
         assert_eq!(format_size(1536), "1.5 KB");
         assert_eq!(format_size(50 * 1024 * 1024), "50 MB");
     }
 
+    /// #3113: a size that rounds up to the next unit is shown in it.
+    #[test]
+    fn sizes_just_below_the_next_unit() {
+        let size = |bytes| format_size_in(bytes, SizeUnits::Kb1024);
+        assert_eq!(size(1_048_575), "1.0 MB");
+        assert_eq!(size(1_073_741_823), "1.0 GB");
+        assert_eq!(size(1024 * 1023), "1023 KB");
+        assert_eq!(size(1024 * 1023 + 511), "1023 KB");
+        assert_eq!(size(1024 * 1023 + 512), "1.0 MB");
+        assert_eq!(size(10 * 1024 - 1), "10 KB");
+        assert_eq!(size(9 * 1024 + 900), "9.9 KB");
+        assert_eq!(format_size_in(999_499, SizeUnits::Kb1000), "999 KB");
+        assert_eq!(format_size_in(999_500, SizeUnits::Kb1000), "1.0 MB");
+        assert!(size(u64::MAX).ends_with(" PB"));
+    }
+
+    /// #3114: numbers as the regional settings have them.
+    #[test]
+    fn numbers_follow_the_region() {
+        let german = NumberStyle::of_region(",", ".", "3;0");
+        for style in [
+            NumberStyle::PLAIN,
+            german,
+            NumberStyle::of_region("\u{66b}", "\u{202f}", "3;2;0"),
+        ] {
+            assert_eq!(NumberStyle::unpacked(style.packed()), style);
+        }
+        assert_eq!(NumberStyle::of_region(".", ",", "3;0"), NumberStyle::PLAIN);
+        let whole = |group, sizes| NumberStyle::of_region(".", group, sizes).whole(12_345_678);
+        assert_eq!(whole(",", "3;2;0"), "1,23,45,678");
+        assert_eq!(whole("\u{a0}", "3;0"), "12\u{a0}345\u{a0}678");
+        assert_eq!(whole(",", "3"), "12345,678");
+        assert_eq!(whole(",", "0;0"), "12345678");
+        assert_eq!(whole("", "3;0"), "12345678");
+
+        assert!(set_number_style(german));
+        assert!(!set_number_style(german));
+        assert_eq!(format_size(1536), "1,5 KB");
+        assert_eq!(format_count(1_234_567), "1.234.567");
+        assert_eq!(format_kb(1_500_000, SizeUnits::Kb1000), "1.500 KB");
+        assert_eq!(format_decimals(12.34, 1), "12,3");
+        set_number_style(NumberStyle::PLAIN);
+    }
+
     #[test]
     fn kb_column_rounds_up_like_file_explorer() {
-        assert_eq!(format_kb(0, 1024), "0 KB");
-        assert_eq!(format_kb(1, 1024), "1 KB");
-        assert_eq!(format_kb(1024, 1024), "1 KB");
-        assert_eq!(format_kb(1025, 1024), "2 KB");
-        assert_eq!(format_kb(1_500_000, 1000), "1,500 KB");
-        assert_eq!(format_kb(50 * 1024 * 1024, 1024), "51,200 KB");
+        let kb = |bytes| format_kb(bytes, SizeUnits::Kb1024);
+        assert_eq!(kb(0), "0 KB");
+        assert_eq!(kb(1), "1 KB");
+        assert_eq!(kb(1024), "1 KB");
+        assert_eq!(kb(1025), "2 KB");
+        assert_eq!(kb(50 * 1024 * 1024), "51,200 KB");
+        assert_eq!(format_kb(1_500_000, SizeUnits::Kb1000), "1,500 KB");
+        assert_eq!(format_kb(1025, SizeUnits::Kib), "2 KiB");
     }
 
     #[test]

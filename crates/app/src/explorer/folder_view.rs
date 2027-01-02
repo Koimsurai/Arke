@@ -15,7 +15,8 @@
 //!   the rest as it is shown. Leaving a folder records nothing.
 //! - Checking the box records the folder as it is shown, so the ones inside get what is on
 //!   screen. Unchecked again, the folder keeps its view and the ones inside go back to the defaults.
-//! - Search results neither record nor apply: they aren't a folder.
+//! - Search results neither record nor apply: they aren't a folder. They come in the view the
+//!   last search was left in, whatever the setting (`on_screen.rs`).
 //! - Columns view is a way of browsing: moving to the parent, a subfolder, a sibling or a folder in
 //!   a level above that was on screen (what the columns themselves do) keeps the columns and the
 //!   sort instead of switching per folder.
@@ -102,6 +103,8 @@ pub(super) struct State {
     /// The listing of the folder being opened is still to say whether it is mostly pictures and
     /// videos: nothing of its own was remembered and it would open in Details
     media_check: bool,
+    /// Such a folder opens in icons (settings, #1608)
+    media_icons: bool,
     /// `FolderViewStore::resets` last seen
     resets: u64,
     /// The memory had finished loading when last seen
@@ -121,13 +124,19 @@ pub(super) struct State {
 pub(super) type Defaults = (SortSpec, ViewMode, IconSize);
 
 impl State {
-    pub(super) const fn new(enabled: bool, store: &FolderViewStore, defaults: Defaults) -> Self {
+    pub(super) const fn new(
+        enabled: bool,
+        media_icons: bool,
+        store: &FolderViewStore,
+        defaults: Defaults,
+    ) -> Self {
         Self {
             enabled,
             applied: false,
             downloads: false,
             media: false,
             media_check: false,
+            media_icons,
             resets: store.resets(),
             loaded: store.loaded(),
             defaults,
@@ -323,6 +332,7 @@ impl Explorer {
     /// Downloads, which is newest first like in File Explorer.
     fn unremembered_view(&self, path: &Path) -> (SortSpec, ViewMode) {
         let (sort, view, _) = self.folder_view.defaults;
+        let view = self.pick_view(view);
         if self.is_downloads(path) {
             return (
                 SortSpec::by(SortColumn::Modified, false, sort.mixed)
@@ -392,6 +402,7 @@ impl Explorer {
         };
         self.folder_view.media_check = false;
         if !self.folder_view.enabled
+            || !self.folder_view.media_icons
             || self.search.mode
             || self.view_mode != ViewMode::Details
             || !arke_core::filetype::mostly_media(&model.entries)
@@ -402,9 +413,21 @@ impl Explorer {
         self.set_view_mode(ViewMode::Icons, cx);
     }
 
+    /// Settings changed: whether folders of pictures and videos open in Icons (`on`, #1608). Not
+    /// anymore, and the folder shown in them for its pictures goes back to the default view; on
+    /// again, the next one opened does.
+    fn set_media_icons(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.folder_view.media_icons = on;
+        if on || !self.folder_view.media || !self.folder_view.enabled || self.search.mode {
+            return;
+        }
+        self.folder_view.media = false;
+        self.set_view_mode(self.folder_view.defaults.1, cx);
+    }
+
     /// The user picked a view or sort: remember it for the folder shown.
     pub(super) fn remember_folder_view(&mut self, cx: &mut Context<Self>) {
-        if !self.folder_view.enabled || self.search.mode {
+        if !self.folder_view.enabled || self.search.mode || self.picking.is_some() {
             return;
         }
         // Picked while a folder is still opening: it's meant for that folder
@@ -434,7 +457,7 @@ impl Explorer {
     /// Whether "Also apply to subfolders" is checked for the folder shown (#2078, #2116). `None`
     /// where it has nothing to say: the memory is off, or this isn't a folder.
     pub(crate) fn for_subfolders(&self, cx: &App) -> Option<bool> {
-        if !self.folder_view.enabled || self.search.mode {
+        if !self.folder_view.enabled || self.search.mode || self.picking.is_some() {
             return None;
         }
         let path = self.current_path()?;
@@ -533,7 +556,12 @@ impl Explorer {
     }
 
     /// Settings changed: follow the switch, and say how new defaults apply to this tab.
-    pub(super) const fn folder_view_settings(&mut self, remember: bool) -> DefaultsPolicy {
+    /// `media_icons`: folders of pictures open in icons ([`Self::set_media_icons`]).
+    pub(super) fn folder_view_settings(
+        &mut self,
+        (remember, media_icons): (bool, bool),
+        cx: &mut Context<Self>,
+    ) -> DefaultsPolicy {
         let enabled = remember && self.bench.is_none();
         if enabled != self.folder_view.enabled {
             self.folder_view.enabled = enabled;
@@ -551,6 +579,7 @@ impl Explorer {
                 };
             }
         }
+        self.set_media_icons(media_icons, cx);
         let state = &self.folder_view;
         match (state.enabled, state.applied) {
             (false, _) => DefaultsPolicy::FollowUnchanged,
@@ -560,6 +589,11 @@ impl Explorer {
             (true, false) => DefaultsPolicy::Follow,
             (true, true) => DefaultsPolicy::Keep,
         }
+    }
+
+    /// The size icons come in where none was picked, from Settings.
+    pub(super) const fn default_icon_size(&self) -> IconSize {
+        self.folder_view.defaults.2
     }
 
     /// The memory was reset or finished loading.
@@ -574,6 +608,11 @@ impl Explorer {
         };
         if resets != self.folder_view.resets {
             self.folder_view.resets = resets;
+            if self.search.mode {
+                let was = self.shown_view();
+                self.recall_look(cx);
+                self.list_view_changed(was, cx);
+            }
             let picked = self.folder_view.picked != Picked::default();
             if self.folder_view.applied || (self.folder_view.enabled && picked) {
                 self.folder_view.applied = false;
@@ -593,6 +632,11 @@ impl Explorer {
         }
         if loaded && !self.folder_view.loaded {
             self.folder_view.loaded = true;
+            if self.search.mode && self.search.look.is_none() {
+                let was = self.shown_view();
+                self.recall_look(cx);
+                self.list_view_changed(was, cx);
+            }
             // The file arrived after this tab opened its folder: show it the way it was left,
             // unless the user already picked something here
             if self.folder_view.enabled

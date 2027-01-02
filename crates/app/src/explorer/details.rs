@@ -16,6 +16,9 @@
 //! - Right-click the header to switch columns on and off (the same settings as the Settings page).
 //! - Link target is read in the background (`Fs::read_link`, never on the UI thread) and cached
 //!   per listing.
+//! - Age is in a file of its own ([`age`]).
+
+mod age;
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -25,6 +28,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use arke_core::path::JoinName as _;
 use arke_core::recent::Recent;
 use arke_core::{Entry, Gen, SearchColumn};
 use gpui::{
@@ -70,6 +74,7 @@ pub(super) struct DetailsView {
     link_targets: LinkTargets,
     /// Dates as their columns show them (see [`DateTexts`]); drawing reads them through `&self`.
     dates: RefCell<DateTexts>,
+    ages: age::Ages,
 }
 
 impl DetailsView {
@@ -78,6 +83,7 @@ impl DetailsView {
             resizing: Resizing::default(),
             link_targets: LinkTargets::default(),
             dates: RefCell::default(),
+            ages: age::Ages::default(),
         }
     }
 
@@ -150,7 +156,8 @@ impl Explorer {
             .into_iter()
             .chain(Col::OF_ZIP)
             .filter(move |&col| Some(col) != last)
-            .chain(last)
+            // A picker has the room for what tells files apart and nothing to scroll to.
+            .chain(last.filter(|_| self.picking.is_none()))
             .filter(move |&col| shown[col as usize])
     }
 
@@ -159,7 +166,7 @@ impl Explorer {
     /// the size are what is seen first. Asked before each render, not while a column is resized,
     /// which would move it from under the pointer.
     pub(super) fn type_gives_way(&self) -> bool {
-        self.pane.split && self.col_shown(Col::Type) && {
+        (self.pane.split || self.picking.is_some()) && self.col_shown(Col::Type) && {
             let others = self
                 .col_order()
                 .into_iter()
@@ -176,40 +183,47 @@ impl Explorer {
     /// The columns after Name the list shows, left to right: the folder's in Details, those of
     /// the search results, none in the views that show names alone.
     pub(super) fn shown_columns(&self) -> Vec<Col> {
-        if self.search.mode {
-            vec![Col::Location, Col::Modified, Col::Size]
-        } else if self.view_mode == ViewMode::Details {
-            self.detail_columns().collect()
-        } else {
+        if self.shown_view() != ViewMode::Details {
             Vec::new()
+        } else if self.search.mode {
+            vec![Col::Location, Col::Modified, Col::Size]
+        } else {
+            self.detail_columns().collect()
         }
     }
 
-    /// The fixed-width columns of the Details view or search results in this pane (`None` in the
-    /// grid and the column view, whose rows span the list). `held_name` keeps an automatic Name
+    /// The fixed-width columns of the Details view in this pane, the folder's or the search
+    /// results' (`None` in the other views, whose items span the list). `held_name` keeps an automatic Name
     /// width as it is (see `before_render`).
     pub(super) fn compute_columns(&self, held_name: Option<Pixels>) -> Option<layout::Columns> {
+        if self.shown_view() != ViewMode::Details {
+            return None;
+        }
         let others: Vec<Pixels> = if self.search.mode {
             vec![
                 crate::prefs::width(Col::Location),
                 crate::prefs::modified_width(),
                 crate::prefs::size_width(),
             ]
-        } else if self.view_mode == ViewMode::Details {
+        } else {
             self.detail_columns()
                 .map(|col| self.col_width(col))
                 .collect()
-        } else {
-            return None;
         };
         let room = self.measured.pane_width - layout::list_chrome();
         let name = self.col_user_width(Col::Name).or(held_name).or_else(|| {
             // Type behind the others takes nothing from Name: the pane is filled without it.
-            let details = !self.search.mode && self.measured.type_last;
+            let details = !self.search.mode && self.measured.type_last && self.picking.is_none();
             let (_, seen) = others.split_last().filter(|_| details)?;
             Some(layout::columns(room, None, seen).name)
         });
-        Some(layout::columns(room, name, &others))
+        let cols = layout::columns(room, name, &others);
+        if self.picking.is_none() || cols.row <= room {
+            return Some(cols);
+        }
+        // A picker is a small window: Name gives way further there before the list scrolls.
+        let name = (cols.name - (cols.row - room)).max(layout::name_min().min(cols.name));
+        Some(layout::columns(room, Some(name), &others))
     }
 
     /// Width of `col` as laid out now (Name's follows the pane until the user sizes it).
@@ -260,12 +274,7 @@ impl Explorer {
 
     /// The scroll handle of the list under the header (search results or the folder's list).
     fn header_list(&self) -> gpui::ScrollHandle {
-        let handle = if self.search.mode {
-            &self.search.scroll
-        } else {
-            &self.scroll
-        };
-        handle.0.borrow().base_handle.clone()
+        self.list_scroll().0.borrow().base_handle.clone()
     }
 
     // ───────────────────────── Header ─────────────────────────
@@ -522,7 +531,7 @@ impl Explorer {
     /// What comes before the name text in the Name column: the checkbox, the tree's indent and
     /// chevron at `depth`, and the icon, each with its gap.
     pub(super) fn name_lead(&self, depth: Option<u16>) -> Pixels {
-        let mut w = theme::icon() + layout::col_gap();
+        let mut w = self.icon_slot().width + layout::col_gap();
         if self.display.show_checkboxes {
             w += theme::icon() + layout::col_gap();
         }
@@ -612,6 +621,7 @@ impl Explorer {
     /// What `entry`'s cell in `col` shows, for the columns that are a text and nothing more.
     pub(super) fn cell_text(&self, col: Col, entry: &Entry) -> SharedString {
         match col {
+            Col::Age => Self::age_text(entry),
             Col::Extension => shown_extension(entry),
             Col::Dimensions => self.dimensions_text(entry),
             Col::Length => self.length_text(entry),
@@ -680,6 +690,7 @@ impl Explorer {
             .map(|col| {
                 let width = self.col_width(col);
                 match col {
+                    Col::Age => self.age_cell(entry, width),
                     Col::Modified | Col::Created => {
                         let time = if col == Col::Modified {
                             entry.modified
@@ -773,7 +784,7 @@ impl Explorer {
             let found = missing
                 .into_iter()
                 .map(|name| {
-                    let target = fs.read_link(&dir.join(&*name)).ok();
+                    let target = fs.read_link(&dir.join_name(&*name)).ok();
                     (name, target)
                 })
                 .collect();
@@ -987,7 +998,7 @@ impl ColumnList for Explorer {
     }
 
     fn sized_columns(&self, _: &Window) -> Option<Vec<Col>> {
-        let header = self.search.mode || self.view_mode == ViewMode::Details;
+        let header = self.shown_view() == ViewMode::Details;
         (header && self.failed.is_none()).then(|| {
             std::iter::once(Col::Name)
                 .chain(self.shown_columns())
@@ -1049,21 +1060,32 @@ impl ColumnList for Explorer {
 /// The shortcut arrow where Arke draws it (symlinks, junctions, and a shortcut that shows its
 /// target's thumbnail), over the icon's bottom-left corner, `icon` being the icon's size. It looks
 /// like the shell's overlay, which the icons of `.lnk` files have in them: the same shape, colors,
-/// corner and size, so the two don't differ side by side.
-pub(crate) fn with_link_badge(visual: AnyElement, icon: Pixels) -> AnyElement {
+/// corner and size, so the two don't differ side by side. `blank` is what a thumbnail leaves empty
+/// beside and below itself: the arrow is on the picture's own corner.
+pub(crate) fn with_link_badge(
+    visual: AnyElement,
+    icon: Pixels,
+    blank: (Pixels, Pixels),
+) -> AnyElement {
+    let corner = div().absolute().left(blank.0).bottom(blank.1);
     div()
         .relative()
         .flex_none()
         .child(visual)
-        .child(link_arrow(icon))
+        .child(corner.child(link_arrow(icon)))
         .into_any_element()
+}
+
+/// How wide [`link_arrow`] is on an icon `icon` wide.
+fn link_arrow_side(icon: Pixels) -> Pixels {
+    let overlay = arke_core::thumbs::link_overlay_side(f32::from(icon));
+    // Two fifths, as Windows' arrow has of its overlay, and the blank edge of these drawings.
+    px(overlay * 0.41 * 16. / 14.).max(crate::theme::scaled_px(9.))
 }
 
 /// [`with_link_badge`]'s arrow, in the bottom-left corner of what it is put in.
 pub(super) fn link_arrow(icon: Pixels) -> gpui::Div {
-    let overlay = arke_core::thumbs::link_overlay_side(f32::from(icon));
-    // Two fifths, as Windows' arrow has of its overlay, and the blank edge of these drawings.
-    let size = px(overlay * 0.41 * 16. / 14.).max(crate::theme::scaled_px(9.));
+    let size = link_arrow_side(icon);
     let layer = |path: Icon, color: gpui::Rgba| {
         svg()
             .absolute()
@@ -1074,6 +1096,7 @@ pub(super) fn link_arrow(icon: Pixels) -> gpui::Div {
             .text_color(color)
     };
     div()
+        .debug_selector(|| "link-arrow".to_owned())
         .absolute()
         // Out by the drawings' blank edge: the plate sits in the corner, as the overlay's does.
         .left(-(size / 16.))
@@ -1138,7 +1161,7 @@ impl gpui::Element for SideScroll {
             let at = self.handle.offset();
             if at.x < -range || at.x > px(0.) {
                 self.handle
-                    .set_offset(gpui::point(at.x.clamp(-range, px(0.)), at.y));
+                    .correct_offset(gpui::point(at.x.clamp(-range, px(0.)), at.y));
             }
             self.child.prepaint(window, cx);
             return;

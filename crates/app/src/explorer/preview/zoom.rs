@@ -3,7 +3,8 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! Quick Look's zoom: an image fits the stage until the wheel zooms it or a click shows it at
-//! actual size; everything else zooms in steps with Ctrl+wheel or Ctrl+= and Ctrl+-.
+//! actual size; everything else zooms in steps with Ctrl+wheel or Ctrl+= and Ctrl+-, and so does
+//! a PDF in the side pane (#1175).
 
 use std::cell::Cell;
 use std::path::PathBuf;
@@ -15,7 +16,7 @@ use gpui::{Bounds, Context, Pixels, Point, RenderImage, Window, point, px};
 use super::super::{AppEvent, spawn_thread};
 use super::pane::PreviewPane;
 use super::quick_look::{look_stage, pdf_pad, pdf_pad_bottom};
-use super::{IMAGE_SIDE, PageTurn, Preview, PreviewBody};
+use super::{IMAGE_SIDE, PageTurn, PdfView, Preview, PreviewBody};
 
 /// Quick Look zoom: fit to window by default; the wheel zooms around the pointer, a click toggles
 /// actual size (one image pixel per screen pixel), and a drag pans. Everything else (text,
@@ -24,6 +25,8 @@ use super::{IMAGE_SIDE, PageTurn, Preview, PreviewBody};
 pub(super) struct Zoom {
     /// Step in [`DOC_ZOOMS`] for everything but images
     pub(super) doc: usize,
+    /// The same for a PDF in the side pane; the next item starts at 100% again
+    pub(super) pane: usize,
     /// Wheel notches not yet turned into a document zoom step or a page turn (touchpads send
     /// fractions)
     pub(super) wheel: f32,
@@ -33,6 +36,10 @@ pub(super) struct Zoom {
     /// Full-resolution image (long side up to [`ZOOM_SIDE`]); until loaded, the preview image is
     /// scaled up
     pub(super) full: Option<Arc<RenderImage>>,
+    /// It was asked for: once for the picture shown, however often the zoom changes and also when
+    /// it couldn't be loaded. Reading and decoding a big one takes seconds and hundreds of
+    /// megabytes, and a turn of the wheel is many steps (#3394).
+    pub(super) full_asked: bool,
     pub(super) generation: u64,
     /// Image top-left relative to the image area's top-left
     pub(super) pan: Point<Pixels>,
@@ -48,10 +55,12 @@ impl Default for Zoom {
     fn default() -> Self {
         Self {
             doc: DOC_ZOOM_NORMAL,
+            pane: DOC_ZOOM_NORMAL,
             wheel: 0.,
             on: false,
             scale: 0.,
             full: None,
+            full_asked: false,
             generation: 0,
             pan: Point::default(),
             press: None,
@@ -213,7 +222,8 @@ pub(super) fn draw_sharp(
     })
 }
 
-/// Quick Look's document zoom steps (text size, or PDF page size relative to fitting the stage).
+/// The document zoom's steps (text size, or PDF page size relative to fitting the stage or the
+/// side pane's frame).
 pub(super) const DOC_ZOOMS: [f32; 10] = [0.75, 0.9, 1., 1.1, 1.25, 1.5, 1.75, 2., 2.5, 3.];
 pub(super) const DOC_ZOOM_NORMAL: usize = 2;
 /// Longest side (device pixels) a zoomed PDF page is rendered at; past it the page is scaled up
@@ -311,6 +321,33 @@ pub(super) fn clamp_pan(
     )
 }
 
+/// Box a PDF page shown in `area` is rendered for (logical pixels): no larger than
+/// [`PDF_ZOOM_SIDE`] device pixels on its long side (`scale` is the window's).
+pub(super) fn drawn_box(area: gpui::Size<Pixels>, scale: f32) -> gpui::Size<Pixels> {
+    let long = f32::from(area.width.max(area.height)) * scale;
+    let shrink = (PDF_ZOOM_SIDE / long.max(1.)).min(1.);
+    gpui::size(area.width * shrink, area.height * shrink)
+}
+
+/// The scroll offset at which a page zoomed from one place to another (`places`, in what scrolls)
+/// still shows at `at` what it shows there scrolled to `offset`.
+pub(super) fn kept_under(
+    at: Point<Pixels>,
+    offset: Point<Pixels>,
+    [from, to]: [Bounds<Pixels>; 2],
+) -> Point<Pixels> {
+    let axis = |at: Pixels, offset: Pixels, from: (Pixels, Pixels), to: (Pixels, Pixels)| {
+        let part = (at - offset - from.0) / from.1.max(px(1.));
+        (at - to.0 - to.1 * part).min(px(0.))
+    };
+    let across = |place: Bounds<Pixels>| (place.left(), place.size.width);
+    let down = |place: Bounds<Pixels>| (place.top(), place.size.height);
+    point(
+        axis(at.x, offset.x, across(from), across(to)),
+        axis(at.y, offset.y, down(from), down(to)),
+    )
+}
+
 impl PreviewPane {
     /// Back to fit-to-window, dropping the high-res image.
     pub(in crate::explorer) fn reset_zoom(&mut self, cx: &mut Context<Self>) {
@@ -322,6 +359,7 @@ impl PreviewPane {
             crate::media::drop_image_later(sharp.image, cx);
         }
         self.previewer.zoom.svg = SvgZoom::default();
+        self.previewer.zoom.full_asked = false;
         self.previewer.zoom.on = false;
         self.previewer.zoom.press = None;
         self.previewer.zoom.generation += 1;
@@ -438,9 +476,8 @@ impl PreviewPane {
         cx: &mut Context<Self>,
     ) {
         match image {
-            Some(image)
-                if generation == self.previewer.zoom.generation && self.previewer.zoom.on =>
-            {
+            // Also when it was zoomed back out meanwhile: it is not loaded again for this picture.
+            Some(image) if generation == self.previewer.zoom.generation => {
                 if let Some(old) = self.previewer.zoom.full.replace(image) {
                     crate::media::drop_image_later(old, cx);
                 }
@@ -543,10 +580,10 @@ impl PreviewPane {
     }
 
     /// The preview image is at most `IMAGE_SIDE` on the long side; when zoomed, load a sharp one
-    /// in the background if the original is larger.
+    /// in the background if the original is larger, once ([`Zoom::full_asked`]).
     pub(super) fn load_full_image(&mut self, path: PathBuf, width: u32, height: u32) {
-        if self.previewer.zoom.full.is_none() && width.max(height) > IMAGE_SIDE {
-            self.previewer.zoom.generation += 1;
+        if !self.previewer.zoom.full_asked && width.max(height) > IMAGE_SIDE {
+            self.previewer.zoom.full_asked = true;
             let generation = self.previewer.zoom.generation;
             let fs = Arc::clone(&self.services.fs);
             let shell = Arc::clone(&self.services.shell);
@@ -556,8 +593,8 @@ impl PreviewPane {
                     .extension()
                     .and_then(|ext| ext.to_str())
                     .map_or_default(str::to_ascii_lowercase);
-                // A picture only Windows can decode (JPEG XL: the one of these whose size is the
-                // file's, so the only one that gets here) is asked for at the zoom's size.
+                // A picture only Windows can decode (JPEG XL, HEIC, AVIF) is asked for at the zoom's
+                // size. One whose size couldn't be read has the preview's, so it doesn't get here.
                 if arke_core::filetype::is_shell_image_extension(&extension) {
                     let picture = shell.video_thumbnail(&path, ZOOM_SIDE).ok().flatten();
                     let image = picture.and_then(crate::media::to_render_image);
@@ -625,25 +662,50 @@ impl PreviewPane {
         gpui::size(area.width * zoom, area.height * zoom)
     }
 
-    /// Box a Quick Look PDF page is rendered for (logical pixels): the zoomed page area, no
-    /// larger than [`PDF_ZOOM_SIDE`] device pixels on its long side (`scale` is the window's).
+    /// Box a Quick Look PDF page is rendered for (logical pixels; `scale` is the window's).
     pub(super) fn look_pdf_box(&self, scale: f32) -> gpui::Size<Pixels> {
-        let area = self.look_pdf_area();
-        let long = f32::from(area.width.max(area.height)) * scale;
-        let shrink = (PDF_ZOOM_SIDE / long.max(1.)).min(1.);
-        gpui::size(area.width * shrink, area.height * shrink)
+        drawn_box(self.look_pdf_area(), scale)
+    }
+
+    /// Where `view`'s page is on Quick Look's stage at the document zoom `zoom`, before it is
+    /// scrolled: in the middle while it fits, else from the top of what scrolls.
+    fn look_page_place(&self, view: &PdfView, zoom: f32) -> Bounds<Pixels> {
+        let (stage, fits) = (self.look_area(), self.look_page_area());
+        let area = Bounds::new(
+            Point::default(),
+            gpui::size(fits.width * zoom, fits.height * zoom),
+        );
+        let page = fit_rect(area, view.render.width, view.render.height).size;
+        let origin = if zoom <= 1. {
+            point(
+                pdf_pad() + (fits.width - page.width) / 2.,
+                pdf_pad() + (fits.height - page.height) / 2.,
+            )
+        } else {
+            let row = (page.width + pdf_pad() * 2.).max(stage.width);
+            point((row - page.width) / 2., pdf_pad())
+        };
+        Bounds::new(origin, page)
+    }
+
+    /// The document zoom of Quick Look (`look`) or of the side pane's PDF (1.0 = normal).
+    pub(super) fn zoom_of(&self, look: bool) -> f32 {
+        let zoom = &self.previewer.zoom;
+        DOC_ZOOMS[if look { zoom.doc } else { zoom.pane }]
     }
 
     /// Quick Look's document zoom (1.0 = normal).
     pub(crate) fn doc_zoom(&self) -> f32 {
-        DOC_ZOOMS[self.previewer.zoom.doc.min(DOC_ZOOMS.len() - 1)]
+        self.zoom_of(true)
     }
 
-    /// Ctrl+wheel in Quick Look: `notches` (positive = in) zoom an image around `at`, or step the
-    /// document zoom once per whole notch.
-    pub(super) fn look_zoom_wheel(
+    /// Ctrl+wheel over Quick Look's stage (`look`) or the side pane's frame, at `stage`:
+    /// `notches` (positive = in) zoom an image around `at`, or step the document zoom once per
+    /// whole notch.
+    pub(super) fn wheel_zooms(
         &mut self,
-        at: Point<Pixels>,
+        look: bool,
+        (at, stage): (Point<Pixels>, Point<Pixels>),
         notches: f32,
         scale: f32,
         cx: &mut Context<Self>,
@@ -660,60 +722,80 @@ impl PreviewPane {
         if whole != 0. {
             self.previewer.zoom.wheel -= whole;
             // A wheel never sends anywhere near i32's range; the steps are clamped anyway.
-            self.step_doc_zoom(whole.clamp(-16., 16.) as i32, cx);
+            let steps = whole.clamp(-16., 16.) as i32;
+            self.step_doc_zoom(look, Some(steps), Some(at - stage), cx);
         }
     }
 
-    /// Moves the document zoom `steps` steps (clamped to [`DOC_ZOOMS`]).
-    pub(super) fn step_doc_zoom(&mut self, steps: i32, cx: &mut Context<Self>) {
-        let last = DOC_ZOOMS.len() - 1;
-        let next = self
-            .previewer
-            .zoom
-            .doc
-            .saturating_add_signed(steps as isize)
-            .min(last);
-        if next != self.previewer.zoom.doc {
-            self.previewer.zoom.doc = next;
-            cx.notify();
+    /// Moves the document zoom `steps` steps (clamped to [`DOC_ZOOMS`]), or back to 100% without
+    /// any. What a PDF's page shows at `at`, counted from the corner of the surface, stays there:
+    /// its middle when `None`.
+    pub(super) fn step_doc_zoom(
+        &mut self,
+        look: bool,
+        steps: Option<i32>,
+        at: Option<Point<Pixels>>,
+        cx: &mut Context<Self>,
+    ) {
+        let zoom = &self.previewer.zoom;
+        let now = if look { zoom.doc } else { zoom.pane };
+        let next = steps.map_or(DOC_ZOOM_NORMAL, |steps| {
+            now.saturating_add_signed(steps as isize)
+                .min(DOC_ZOOMS.len() - 1)
+        });
+        if next == now {
+            return;
         }
+        let (from, to) = (DOC_ZOOMS[now], DOC_ZOOMS[next]);
+        if let Some(PreviewBody::Pdf(view)) = self.preview.as_ref().map(|p| &p.body) {
+            if look {
+                let scroll = &self.previewer.look_scroll;
+                let stage = self.look_area();
+                let at = at.unwrap_or_else(|| point(stage.width / 2., stage.height / 2.));
+                // A page that fits isn't in what scrolls.
+                let offset = if from <= 1. {
+                    Point::default()
+                } else {
+                    scroll.offset()
+                };
+                let places = [from, to].map(|zoom| self.look_page_place(view, zoom));
+                scroll.set_offset(kept_under(at, offset, places));
+            } else {
+                view.pane.zoom_around(at, to);
+            }
+        }
+        let zoom = &mut self.previewer.zoom;
+        *(if look { &mut zoom.doc } else { &mut zoom.pane }) = next;
+        cx.notify();
     }
 
-    /// Ctrl+= / Ctrl+- (`Some(±1)`) and Ctrl+0 (`None`) while Quick Look is open; otherwise the
-    /// keys pass on.
-    pub(in crate::explorer) fn look_zoom_key(
+    /// Ctrl+= / Ctrl+- (`Some(±1)`) and Ctrl+0 (`None`) while Quick Look is open, or with a PDF
+    /// in the side preview (`side`: it is on screen); otherwise the keys pass on.
+    pub(in crate::explorer) fn zoom_key(
         &mut self,
         steps: Option<i32>,
+        side: bool,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.props.look_open {
+        let look = self.props.look_open;
+        let body = self.preview.as_ref().map(|p| &p.body);
+        let pdf = side && matches!(body, Some(PreviewBody::Pdf(_)));
+        if !look && !pdf {
             cx.propagate();
             return;
         }
-        let image = matches!(
-            self.preview.as_ref().map(|p| &p.body),
-            Some(PreviewBody::Image { .. })
-        );
+        let image = matches!(body, Some(PreviewBody::Image { .. }));
         match steps {
             Some(steps) if image => {
                 let center = self.previewer.zoom.view.get().center();
                 self.wheel_zoom(center, steps as f32, window.scale_factor(), cx);
             }
-            Some(steps) => self.step_doc_zoom(steps, cx),
             None if image => {
                 self.previewer.zoom.on = false;
                 cx.notify();
             }
-            None => self.reset_doc_zoom(cx),
-        }
-    }
-
-    /// Document zoom back to 100%.
-    pub(super) fn reset_doc_zoom(&mut self, cx: &mut Context<Self>) {
-        if self.previewer.zoom.doc != DOC_ZOOM_NORMAL {
-            self.previewer.zoom.doc = DOC_ZOOM_NORMAL;
-            cx.notify();
+            steps => self.step_doc_zoom(look, steps, None, cx),
         }
     }
 
@@ -728,10 +810,9 @@ impl PreviewPane {
         let (pages, scrolls) = match self.preview.as_ref().map(|p| &p.body) {
             // The fitted page isn't in a scroll view; only a zoomed one is.
             Some(PreviewBody::Pdf(view)) => (view.render.pages, self.doc_zoom() > 1.),
-            Some(PreviewBody::Slides(view)) => (
-                u32::try_from(view.deck.slides.len()).unwrap_or(u32::MAX),
-                true,
-            ),
+            Some(PreviewBody::Slides(view)) => {
+                (u32::try_from(view.text.rows()).unwrap_or(u32::MAX), true)
+            }
             _ => return false,
         };
         if pages < 2 || delta.y == px(0.) {

@@ -593,7 +593,7 @@ fn a_saved_web_page_and_its_folder_are_copied_once() {
     let sb = Sandbox::new("webpage");
     sb.file(r"src\test\index.html", "<html></html>");
     sb.file(r"src\test\index_files\a.css", "a");
-    for dest in ["dest", "dest2", "alone", "mixed", "pair"] {
+    for dest in ["dest", "dest2", "alone", "mixed", "pair", "archive"] {
         fs::create_dir_all(sb.0.join(dest)).unwrap();
     }
     let copy = |sources: Vec<PathBuf>, dest: PathBuf| {
@@ -644,6 +644,28 @@ fn a_saved_web_page_and_its_folder_are_copied_once() {
     let (result, _) = copy(pair, sb.0.join("pair"));
     assert_eq!(result.map_err(|e| e.to_string()), Ok(OpOutcome::Done));
     assert_eq!(sb.names("pair"), ["other", "page.html", "page_files"]);
+    // An archive, a folder to the shell, is a file here: the page's folder comes along (#2685).
+    // The bytes are an empty archive's end record.
+    let archive = sb.0.join(r"pages\z.zip");
+    let mut empty = b"PK\x05\x06".to_vec();
+    empty.resize(22, 0);
+    fs::write(&archive, empty).unwrap();
+    let (result, _) = copy(
+        vec![sb.0.join(r"pages\page.html"), archive],
+        sb.0.join("archive"),
+    );
+    assert_eq!(result.map_err(|e| e.to_string()), Ok(OpOutcome::Done));
+    assert_eq!(sb.names("archive"), ["page.html", "page_files", "z.zip"]);
+
+    // Moved, the page takes its folder along too, though a rename would do for the page alone.
+    fs::create_dir_all(sb.0.join("moved")).unwrap();
+    let (result, _) = settled(SettledOp::unchecked(FileOp::Move {
+        sources: vec![sb.0.join(r"pages\page.html")],
+        dest: sb.0.join("moved"),
+    }));
+    assert_eq!(result.map_err(|e| e.to_string()), Ok(OpOutcome::Done));
+    assert_eq!(sb.names("moved"), ["page.html", "page_files"]);
+    assert_eq!(sb.names("pages"), ["other", "z.zip"]);
 }
 
 /// What the conflict dialog settles reaches the engine as it was decided, and Windows asks
@@ -1369,6 +1391,51 @@ fn recycle_keeps_going_and_names_what_failed() {
         Ok(OpOutcome::Done)
     );
     assert!(a.exists() && c.exists());
+}
+
+/// #3222: the engine can finish an item after a cancel and say nothing of it but "cancelled". What
+/// is in the bin all the same counts and is recorded for undo; with all of it there, it is done.
+#[test]
+fn what_went_to_the_bin_after_a_cancel_is_found() {
+    let sb = Sandbox::new("late-recycle");
+    let gone = sb.file(r"in\gone.txt", "1");
+    let stays = sb.file(r"in\stays.txt", "2");
+    let began = crate::windows::recycle::now();
+    run(&FileOp::Delete {
+        paths: vec![gone.clone()],
+        recycle: true,
+    });
+    let stopped = |paths: &[PathBuf]| {
+        let progress = Arc::new(crate::types::OpProgress::default());
+        progress.request_cancel();
+        let sink = Recorder {
+            done: std::cell::RefCell::new(Vec::new()),
+            progress: Some(Arc::clone(&progress)),
+            failed: std::cell::RefCell::new(Vec::new()),
+            top: Some(TopItems::new(paths, &[])),
+            guard: None,
+        };
+        let (mut done, mut failed) = (Vec::new(), Vec::new());
+        let ended = super::engine::recycle_stopped(paths, began, &sink, &mut done, &mut failed);
+        assert!(failed.is_empty());
+        let found: Vec<(PathBuf, bool)> = done
+            .into_iter()
+            .filter_map(|done| match done {
+                super::recorder::Done::Relocated { from, now } => {
+                    Some((from, in_recycle_bin(Path::new(&now))))
+                }
+                super::recorder::Done::Created(_) => None,
+            })
+            .collect();
+        (ended, found, progress.done.load(Ordering::Relaxed))
+    };
+    let found = vec![(gone.clone(), true)];
+    assert_eq!(
+        stopped(&[gone.clone(), stays.clone()]),
+        (OpOutcome::Cancelled, found.clone(), 1)
+    );
+    assert_eq!(stopped(&[gone]), (OpOutcome::Done, found, 1));
+    assert_eq!(stopped(&[stays]), (OpOutcome::Cancelled, Vec::new(), 0));
 }
 
 /// The copy engine gives up silently on a folder holding names like `x.` or `con`. That is

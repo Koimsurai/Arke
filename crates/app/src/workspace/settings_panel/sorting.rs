@@ -9,12 +9,14 @@ use std::borrow::Cow;
 use std::rc::Rc;
 
 use arke_core::SortColumn;
+use arke_core::format::SizeUnits;
 use gpui::{
     AnyElement, App, ClickEvent, Context, SharedString, WeakEntity, Window, div, prelude::*,
 };
 
 use super::rows::{
-    Flag, card, choice, choice_flagged, readable, set, sub_row, switch, text_button, two_controls,
+    Flag, card, choice, choice_flagged, needs, readable, row_over, set, sub_row, sub_row_with,
+    switch, text_button, two_controls,
 };
 use super::{Page, SettingsPanel};
 use crate::a11y::A11yExt as _;
@@ -265,8 +267,8 @@ pub(super) fn folder_order(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyE
 pub(super) fn folder_views(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     let remembered = crate::folder_views::FolderViewStore::global(cx)
         .read(cx)
-        .len();
-    let reset = if remembered > 0 {
+        .remembers();
+    let reset = if remembered {
         text_button(
             "reset-folder-views",
             t!("settings.folder_views_reset"),
@@ -296,16 +298,41 @@ pub(super) fn folder_views(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Any
     )
 }
 
+/// Folders of pictures and videos opening in icons (#1608), a line of "Remember view for each
+/// folder": dimmed while that is off or thumbnails don't show, which keep it from happening.
+pub(super) fn media_icons(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    needs(
+        p.s.media_icons_can_work(),
+        sub_row(
+            t!("settings.media_icons"),
+            switch("media-icons", p.s.media_icons, |st| {
+                st.media_icons = !st.media_icons;
+            }),
+        ),
+    )
+}
+
 pub(super) fn columns(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     div()
         .debug_selector(|| "columns-card".to_owned())
-        .child(card(
+        .child(row_over(
             Icon::ViewColumns,
             t!("settings.columns"),
             Some(t!("settings.columns_desc")),
+            None,
             column_toggles(p, cx),
         ))
         .into_any_element()
+}
+
+/// A line of the columns' card: every other row shaded (#1395).
+pub(super) fn stripe_rows(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    sub_row(
+        t!("settings.stripe_rows"),
+        switch("stripe-rows", p.s.stripe_rows, |st| {
+            st.stripe_rows = !st.stripe_rows;
+        }),
+    )
 }
 
 /// Short or full dates, each with the time now written that way.
@@ -331,11 +358,12 @@ pub(super) fn dates(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement 
     )
 }
 
-/// 1024 or 1000 bytes to a kilobyte.
-pub(super) fn size_units_options() -> [(bool, Cow<'static, str>); 2] {
+/// 1024 or 1000 bytes to a kilobyte, or 1024 to a kibibyte.
+pub(super) fn size_units_options() -> [(SizeUnits, Cow<'static, str>); 3] {
     [
-        (false, t!("settings.size_units_binary")),
-        (true, t!("settings.size_units_decimal")),
+        (SizeUnits::Kb1024, t!("settings.size_units_binary")),
+        (SizeUnits::Kib, t!("settings.size_units_kib")),
+        (SizeUnits::Kb1000, t!("settings.size_units_decimal")),
     ]
 }
 
@@ -347,16 +375,15 @@ pub(super) fn size_units(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEle
         choice(
             "size-units",
             &size_units_options(),
-            p.s.decimal_sizes,
-            |st, v| st.decimal_sizes = v,
+            p.s.size_units(),
+            crate::settings::Settings::set_size_units,
             p.ui,
         ),
     )
 }
 
 pub(super) fn kb_sizes(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
-    card(
-        Icon::Dimensions,
+    sub_row_with(
         t!("settings.kb_sizes"),
         Some(t!("settings.kb_sizes_desc")),
         switch("kb-sizes", p.s.kb_sizes, |st| st.kb_sizes = !st.kb_sizes),
@@ -600,7 +627,6 @@ fn column_toggles(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
         .a11y_announce_each(moves.turn, move || said)
         .flex()
         .flex_wrap()
-        .justify_end()
         .gap(theme::s_6())
         .children(labels)
         // Off the labels it lands nowhere; back over one, that says where.

@@ -138,7 +138,7 @@ fn failure(path: PathBuf, error: &io::Error) -> ItemFailure {
         io::ErrorKind::PermissionDenied => FailReason::AccessDenied,
         io::ErrorKind::NotFound => FailReason::Gone,
         io::ErrorKind::AlreadyExists => FailReason::NameTaken,
-        io::ErrorKind::ReadOnlyFilesystem => FailReason::ReadOnly,
+        io::ErrorKind::ReadOnlyFilesystem => FailReason::WriteProtected,
         io::ErrorKind::StorageFull => FailReason::DiskFull,
         _ => FailReason::Other,
     };

@@ -11,11 +11,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use arke_core::content::LegacyText;
 use arke_core::failure::FailReason;
+use arke_core::path::JoinName as _;
+use arke_core::pdf_text::TextPiece;
 
 pub(crate) use crate::platform::menu_handler;
 pub(crate) use menu_handler::{
     COMMAND_OWNER, HandlerKind, MenuHandler, SEND_TO, VERB_OWNER, item_kind_known, kind_matches,
+    own_verb,
 };
 
 // What platform calls fail with (`platform/error.rs`); [`ShellError`] has the text for it.
@@ -257,6 +261,16 @@ pub(crate) fn open_groups<K: Eq>(
     groups.into_iter().map(|(_, files)| files).collect()
 }
 
+/// Whether `path` is never opened together with others ([`open_groups`]): what starts by itself
+/// ([`runs_itself`]), and paths past `MAX_PATH`, which only opening one file shortens. Pure.
+#[cfg_attr(
+    all(not(windows), not(test)),
+    expect(dead_code, reason = "files open together only through Windows' shell")
+)]
+pub(crate) fn opens_alone(path: &Path) -> bool {
+    runs_itself(path) || arke_core::path::over_max_path(path)
+}
+
 /// Whether opening `path` runs it (a program, a script, an installer, a shortcut) rather than
 /// handing it to a viewer: these are never opened together with others (#747), each starts on its
 /// own as before. By extension, case-insensitive; no extension counts too. Pure.
@@ -350,6 +364,14 @@ pub(crate) enum ShellError {
     /// The file's type opens with Arke itself, so opening it would only come back here (#913).
     #[error("{}", t!("error.opens_with_arke"))]
     OpensWithArke,
+    /// The file is a program that doesn't run before the user said so: it is on a disk that marks
+    /// every file as one.
+    #[error("{}", t!("error.asks_to_run"))]
+    #[cfg_attr(
+        not(any(target_os = "linux", test)),
+        expect(dead_code, reason = "Windows asks about programs itself")
+    )]
+    AsksToRun,
     /// A remote server sent the file on to another server (`https://host:port`) the user hasn't
     /// allowed for the location: they are asked (#381, #1404).
     #[error("{}", arke_remote::RemoteError::Elsewhere(.0.clone()))]
@@ -358,6 +380,13 @@ pub(crate) enum ShellError {
     /// is shown for whichever one hit it (Undo, Choose another app, ...).
     #[error("{}", t!("error.unsupported"))]
     Unsupported,
+    /// Windows' PDF component ended the process it ran in, or never answered (#3226).
+    #[error("{}", t!("preview.pdf_failed"))]
+    #[cfg_attr(
+        not(windows),
+        expect(dead_code, reason = "only Windows' component is run that way")
+    )]
+    PdfFailed,
     /// The system has no way to ask for administrator permission (Linux: no `pkexec`, or no
     /// polkit agent to show its prompt), so nothing ran as administrator.
     #[error("{}", t!("elevate.no_prompt"))]
@@ -515,6 +544,7 @@ pub(crate) fn failure_text(failure: &ItemFailure) -> String {
         FailReason::AccessDenied => t!("fail.access_denied", name = name),
         FailReason::StillBusy => t!("fail.still_busy", name = name),
         FailReason::ReadOnly => t!("fail.read_only", name = name),
+        FailReason::WriteProtected => t!("fail.write_protected", name = name),
         FailReason::PathTooLong => t!("fail.too_long", name = name),
         FailReason::NameTooLong => t!("fail.name_too_long", name = name),
         FailReason::NoRecycleBin => t!("fail.no_recycle_bin", name = name),
@@ -702,6 +732,7 @@ fn failures_summary_text(summary: &FailureSummary) -> String {
         FailReason::AccessDenied => t!("fail.why_denied").into_owned(),
         FailReason::StillBusy => t!("fail.why_still_busy").into_owned(),
         FailReason::ReadOnly => t!("fail.why_read_only").into_owned(),
+        FailReason::WriteProtected => t!("fail.why_write_protected").into_owned(),
         FailReason::PathTooLong => t!("fail.why_too_long").into_owned(),
         FailReason::NameTooLong => t!("fail.why_name_too_long").into_owned(),
         FailReason::NoRecycleBin | FailReason::TooBigForBin => t!("fail.why_no_bin").into_owned(),
@@ -836,8 +867,40 @@ pub(crate) enum PlaceKind {
     Wsl,
     /// Cloud sync folders such as OneDrive (sync roots registered with Windows).
     Cloud,
-    /// A phone or other portable device (`mtp://`, #292).
-    Phone,
+    /// A phone or other portable device (`mtp://`, #292). `space` is of its storages together, once
+    /// it told (`net_space.rs`).
+    Phone {
+        space: Option<(u64, u64)>,
+    },
+    /// A disk that isn't mounted, of `size` bytes: its path is its device file, and opening that
+    /// mounts it (#1702).
+    #[cfg_attr(
+        not(any(target_os = "linux", test)),
+        expect(dead_code, reason = "Windows has no drives that wait to be mounted")
+    )]
+    Unmounted {
+        size: u64,
+        /// It is encrypted: a password is asked for first.
+        locked: bool,
+    },
+}
+
+impl PlaceKind {
+    /// (free, total) bytes, of what has them and as far as they are known.
+    pub(crate) const fn space(self) -> Option<(u64, u64)> {
+        match self {
+            Self::Drive { space, .. } | Self::Phone { space } => space,
+            Self::Folder(_) | Self::Wsl | Self::Cloud | Self::Unmounted { .. } => None,
+        }
+    }
+
+    /// Takes `now` as its space; nothing for what has none.
+    pub(crate) const fn set_space(&mut self, now: (u64, u64)) {
+        match self {
+            Self::Drive { space, .. } | Self::Phone { space } => *space = Some(now),
+            Self::Folder(_) | Self::Wsl | Self::Cloud | Self::Unmounted { .. } => {}
+        }
+    }
 }
 
 /// How cloud files are kept on this machine (`Shell::set_cloud_pin`).
@@ -873,6 +936,8 @@ pub(crate) enum SystemIcon {
     Type(String),
     /// The drive with this root.
     Drive(PathBuf),
+    /// Any mapped drive that isn't connected.
+    UnconnectedDrive,
 }
 
 /// The operation that redoes `op` once its undo `undo` has run: it replays what actually completed
@@ -881,7 +946,7 @@ pub(crate) enum SystemIcon {
 pub(crate) fn redo_of(op: &FileOp, undo: &Undo) -> Option<FileOp> {
     use std::collections::HashSet;
     let done: Vec<PathBuf> = match undo {
-        Undo::PutBack(items) => items.iter().map(|i| i.parent.join(&i.name)).collect(),
+        Undo::PutBack(items) => items.iter().map(|i| i.parent.join_name(&i.name)).collect(),
         Undo::Remove(_) => Vec::new(),
     };
     // Looked up once per source, in a set: in the list, recycling 20,000 files held the UI thread
@@ -1093,7 +1158,7 @@ pub(crate) fn run_menu_verb(
         // Logged: the click does nothing then, and only the log can say why (#1188).
         let verbs = menu_verbs(&menu.entries);
         log::info!(
-            "the Windows menu of {} has no \"{verb}\" item ({} items; verbs: {})",
+            "the Windows menu of \"{}\" has no \"{verb}\" item ({} items; verbs: {})",
             paths
                 .first()
                 .map_or_else(String::new, |p| p.display().to_string()),
@@ -1139,6 +1204,98 @@ pub(crate) struct MarkSource {
     pub(crate) name: gpui::SharedString,
     /// Its marks are Git's or Subversion's, which Arke reads itself in a working copy.
     pub(crate) versions: bool,
+    /// The folders it keeps in the cloud. Its marks there say what Arke's own of the cloud do.
+    pub(crate) synced: Vec<PathBuf>,
+}
+
+/// Kept by a preview while it shows a PDF ([`Shell::preview_pdf`]).
+pub(crate) struct PdfInView {
+    wanted: PdfWanted,
+    /// Nothing is ever sent: `wanted` hears that it is gone.
+    _until: flume::Sender<()>,
+    /// What the shell keeps up meanwhile.
+    _kept: Option<Box<dyn std::any::Any + Send>>,
+}
+
+impl PdfInView {
+    /// With what the shell keeps up until it is dropped.
+    pub(crate) fn new(kept: Option<Box<dyn std::any::Any + Send>>) -> Self {
+        let (until, gone) = flume::bounded(1);
+        Self {
+            wanted: PdfWanted(Some(gone)),
+            _until: until,
+            _kept: kept,
+        }
+    }
+
+    /// For the pages asked for while it is shown.
+    pub(crate) fn wanted(&self) -> PdfWanted {
+        self.wanted.clone()
+    }
+}
+
+/// The PDF whose text is read in this process, where no other one does it.
+static PDF_TEXT: parking_lot::Mutex<arke_core::pdf_text::Reader> =
+    parking_lot::Mutex::new(arke_core::pdf_text::Reader::new());
+
+/// The text on page `page` of the PDF at `path`, read in this process ([`Shell::pdf_text`]). The
+/// file stays parsed for the next page until a [`PdfTextKept`] is dropped.
+pub(crate) fn read_pdf_text(path: &Path, page: u32) -> Option<Vec<TextPiece>> {
+    debug_assert!(!arke_core::fs::is_ui_thread());
+    PDF_TEXT.lock().text(path, page)
+}
+
+/// Held while a PDF is shown: its text goes with it.
+pub(crate) struct PdfTextKept;
+
+impl Drop for PdfTextKept {
+    fn drop(&mut self) {
+        // A page may be being read just now, which nobody waits for here.
+        if let Some(mut kept) = PDF_TEXT.try_lock() {
+            kept.forget();
+        } else {
+            crate::platform::spawn_thread("pdf-text-rest", || PDF_TEXT.lock().forget());
+        }
+    }
+}
+
+/// Whether anybody still waits for a page of a PDF: until its [`PdfInView`] is dropped. The
+/// default is of no preview.
+#[derive(Clone, Default)]
+pub(crate) struct PdfWanted(
+    #[cfg_attr(
+        not(windows),
+        expect(dead_code, reason = "only Windows waits for its PDF process")
+    )]
+    Option<flume::Receiver<()>>,
+);
+
+impl PdfWanted {
+    /// Waits for `answers` as long as the page is wanted; `None` once it isn't, or if no preview
+    /// is behind it.
+    #[cfg(windows)]
+    pub(crate) fn wait<T: 'static>(
+        &self,
+        answers: &flume::Receiver<T>,
+    ) -> Option<Result<T, flume::RecvError>> {
+        let gone = self.0.as_ref()?;
+        flume::Selector::new()
+            .recv(answers, Some)
+            .recv(gone, |_| None)
+            .wait()
+    }
+}
+
+/// [`Shell::decode_ansi`] for a search inside files.
+pub(crate) fn legacy_text(shell: &Arc<dyn Shell>) -> LegacyText {
+    let shell = Arc::clone(shell);
+    LegacyText::new(move |bytes| shell.decode_ansi(bytes))
+}
+
+/// How another program looks ([`Shell::program_look`]).
+pub(crate) struct ProgramLook {
+    pub(crate) name: String,
+    pub(crate) icon: Option<arke_core::thumbs::Thumbnail>,
 }
 
 pub(crate) trait Shell: Send + Sync + 'static {
@@ -1249,7 +1406,14 @@ pub(crate) trait Shell: Send + Sync + 'static {
     /// Opens a file with its default program. Background thread (runs shell extensions and other third-party code).
     /// `sort` is the order of the folder view it is opened from: viewers that step through the folder (Photos'
     /// previous and next) follow it, as when opened from File Explorer. `None` outside a folder view.
-    fn open(&self, path: &Path, sort: Option<arke_core::SortSpec>) -> Result<(), ShellError>;
+    /// `owner` is the window it is opened from: the program starts on the same screen (#3453), and what Windows has
+    /// to say about it is shown over that window. The same goes for the other calls here that start a program.
+    fn open(
+        &self,
+        path: &Path,
+        sort: Option<arke_core::SortSpec>,
+        owner: Option<WindowRef>,
+    ) -> Result<(), ShellError>;
     /// Opens several files with their default programs, handing the files that share a program to
     /// it in one call, as File Explorer does for Enter on a selection (#747): a player gets them
     /// as one playlist in one window instead of one window each. Returns the files that failed,
@@ -1258,10 +1422,11 @@ pub(crate) trait Shell: Send + Sync + 'static {
         &self,
         paths: &[PathBuf],
         sort: Option<arke_core::SortSpec>,
+        owner: Option<WindowRef>,
     ) -> Vec<(PathBuf, ShellError)> {
         paths
             .iter()
-            .filter_map(|path| Some((path.clone(), self.open(path, sort).err()?)))
+            .filter_map(|path| Some((path.clone(), self.open(path, sort, owner).err()?)))
             .collect()
     }
     /// Whether the system opens `path`, a file, with this Arke: its type's default program is
@@ -1532,6 +1697,12 @@ pub(crate) trait Shell: Send + Sync + 'static {
     fn set_clipboard_files(&self, files: &ClipboardFiles) -> Result<u32, ShellError>;
     /// Reads files from the clipboard with the sequence number at read time; `None` if there are no files. Background thread.
     fn clipboard_files(&self) -> Result<Option<(ClipboardFiles, u32)>, ShellError>;
+    /// Whether the files the clipboard lists may only be brought over once they are pasted, as a
+    /// virtual machine's are: then a file listed that is there may be the one of an earlier copy
+    /// (#3399). Checks formats only.
+    fn clipboard_files_may_come_later(&self) -> bool {
+        false
+    }
     /// Reads virtual files from the clipboard (Remote Desktop, Outlook attachments, files in a zip
     /// folder), which have no `CF_HDROP` list on disk (#221); `None` if there are none. The
     /// thread must be set up for it (`platform::sys::clipboard_thread`) for as long as the result
@@ -1676,6 +1847,13 @@ pub(crate) trait Shell: Send + Sync + 'static {
     /// `px` physical pixels wide, for the badge on Arke's own type icons (#280); `None` when no
     /// app is associated or its icon can't be read. Reads no file of that type. Background thread.
     fn app_icon(&self, _ext: &str, _px: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        None
+    }
+
+    /// The icon a thumbnail of type `ext` wears in its corner (#1864), as [`Self::app_icon`]:
+    /// `None` too for the types the system wants none on, ordinary pictures above all. Background
+    /// thread.
+    fn thumbnail_badge(&self, _ext: &str, _px: u32) -> Option<arke_core::thumbs::Thumbnail> {
         None
     }
 
@@ -1926,6 +2104,11 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = (path, fill);
         Err(ShellError::Unsupported)
     }
+    /// Whether other programs add items to the menu of a drop with the right button
+    /// ([`Shell::shell_drop_handlers`]), an archiver's "Extract here" among them.
+    fn adds_to_drop_menu(&self) -> bool {
+        false
+    }
     /// The drag-and-drop handlers of the folder `folder` (`shellex\DragDropHandlers`), whose items
     /// File Explorer adds to the menu of a drop there with the right button. Background thread.
     fn shell_drop_handlers(
@@ -2004,6 +2187,24 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = sources;
         Err(ShellError::Unsupported)
     }
+    /// The patterns (`*.png`) of the names files of the MIME type `mime` have; `image/*` is every
+    /// type of images. Empty when the system doesn't know. May read the system's list of types.
+    /// Background thread.
+    fn type_globs(&self, mime: &str) -> Vec<String> {
+        let _ = mime;
+        Vec::new()
+    }
+    /// The name and the icon, for one drawn `icon_px` physical pixels wide, of the program that
+    /// calls itself `app` (a desktop entry's id, or its file). Background thread.
+    fn program_look(&self, app: &str, icon_px: u32) -> Option<ProgramLook> {
+        let _ = (app, icon_px);
+        None
+    }
+    /// Another program was given `files`, or is about to write them: they go on the system's
+    /// recent files, as those opened from Arke do. Background thread.
+    fn note_picked(&self, app: &str, files: &[PathBuf]) {
+        let _ = (app, files);
+    }
     /// Whether File Explorer's "Show recently used files" is on (not `ShowRecent` = 0 and not
     /// turned off by the "no recent documents history" policy). Home hides its recent files
     /// when it is off. Reads the registry only. Background thread.
@@ -2052,6 +2253,10 @@ pub(crate) trait Shell: Send + Sync + 'static {
     fn disc_media(&self, root: &Path) -> DiscMedia {
         let _ = root;
         DiscMedia::NotOptical
+    }
+    /// Whether the system has a Format dialog and a Disk Cleanup to open for a drive.
+    fn has_drive_tools(&self) -> bool {
+        cfg!(windows)
     }
     /// Windows' Format dialog for the drive at `root`, owned by `owner`. Background thread (the
     /// dialog is modal).
@@ -2132,6 +2337,16 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = path;
         Err(ShellError::Unsupported)
     }
+    /// Whether the drive at `root` stays in the computer and [`Self::eject_drive`] only unmounts
+    /// it. Fast enough to call while opening a menu.
+    fn is_unmountable(&self, root: &Path) -> bool {
+        let _ = root;
+        false
+    }
+    /// How to ask for the password of an encrypted disk that is opened.
+    fn ask_passwords_with(&self, ask: crate::archive_password::AskPassword) {
+        let _ = ask;
+    }
     /// Ejects a drive (Safely Remove Hardware). Returns the reason if it is in use. Background thread.
     fn eject_drive(&self, root: &Path) -> Result<(), ShellError> {
         let _ = root;
@@ -2173,8 +2388,9 @@ pub(crate) trait Shell: Send + Sync + 'static {
         path: &Path,
         id: &str,
         sort: Option<arke_core::SortSpec>,
+        owner: Option<WindowRef>,
     ) -> Result<bool, ShellError> {
-        let _ = (path, id, sort);
+        let _ = (path, id, sort, owner);
         Err(ShellError::Unsupported)
     }
     /// Windows' "How do you want to open .xxx files from now on?" chooser, as File Explorer's
@@ -2195,8 +2411,13 @@ pub(crate) trait Shell: Send + Sync + 'static {
     }
     /// Runs a command line in `dir` (typing `cmd`, `powershell`, `bash`, `wt`, `code .` in the path bar, like Explorer's
     /// address bar). The first word is the program (resolved via PATH and App Paths), the rest are arguments. Background thread.
-    fn run_in(&self, command_line: &str, dir: &Path) -> Result<(), ShellError> {
-        let _ = (command_line, dir);
+    fn run_in(
+        &self,
+        command_line: &str,
+        dir: &Path,
+        owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
+        let _ = (command_line, dir, owner);
         Err(ShellError::Unsupported)
     }
     /// Starts `program` with `args` as its command line, as is (`external.rs` quotes the paths in
@@ -2213,15 +2434,21 @@ pub(crate) trait Shell: Send + Sync + 'static {
         program: &Path,
         args: &std::ffi::OsStr,
         dir: &Path,
+        owner: Option<WindowRef>,
     ) -> Result<(), ShellError> {
-        let _ = (program, args, dir);
+        let _ = (program, args, dir, owner);
         Err(ShellError::Unsupported)
     }
     /// Starts `program` (a program, a batch script or a shortcut to one) with `files` as its
     /// arguments, as File Explorer does for files dropped on it (#458). Returns once it has
     /// started. Background thread.
-    fn run_with_files(&self, program: &Path, files: &[PathBuf]) -> Result<(), ShellError> {
-        let _ = (program, files);
+    fn run_with_files(
+        &self,
+        program: &Path,
+        files: &[PathBuf],
+        owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
+        let _ = (program, files, owner);
         Err(ShellError::Unsupported)
     }
     /// Writes one line to the named pipe `pipe` (`\\.\pipe\...`) and closes it, for the external
@@ -2236,7 +2463,11 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = time;
         None
     }
-    /// Decodes non-UTF-8 archive entry names with the system ANSI code page (Big5 on Traditional Chinese Windows). Pure.
+    /// The local time zone, for the day a file's date falls on. Pure.
+    fn zone(&self) -> arke_core::time::Zone {
+        arke_core::time::Zone::fixed(0)
+    }
+    /// Decodes archive entry names and text that aren't UTF-8 with the system ANSI code page (Big5 on Traditional Chinese Windows). Pure.
     fn decode_ansi(&self, bytes: &[u8]) -> String;
     /// The local drive holding `path` is solid state, where reading or writing many files at once
     /// beats one after another (a zip is extracted on several threads). `false` when unknown.
@@ -2340,12 +2571,32 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = (request, owner);
         Err(ShellError::Unsupported)
     }
+    /// Told that a PDF is previewed, which it is until what this returns is dropped: where another
+    /// process draws the pages, it starts now and stays. Doesn't block.
+    fn preview_pdf(&self) -> PdfInView {
+        PdfInView::new(Some(Box::new(PdfTextKept)))
+    }
     /// Renders page `page` (0-based) of a PDF to fit within `max` (device pixels), with the
-    /// built-in Windows PDF renderer. Never call it on a cloud placeholder: reading would download
-    /// the file. Background thread.
-    fn render_pdf(&self, path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, ShellError> {
-        let _ = (path, page, max);
+    /// built-in Windows PDF renderer: in a separate process, which some files end. A page may take
+    /// as long as it needs while it is `wanted`. Never call it on a cloud placeholder: reading
+    /// would download the file. Background thread.
+    fn render_pdf(
+        &self,
+        path: &Path,
+        page: u32,
+        max: (u32, u32),
+        wanted: &PdfWanted,
+    ) -> Result<PdfRender, ShellError> {
+        let _ = (path, page, max, wanted);
         Err(ShellError::Unsupported)
+    }
+    /// The text on page `page` (0-based) of a PDF and where on the page it is, to be selected.
+    /// Empty where the page has none (a scan); `None` where none can be had: the file needs a
+    /// password or may not be copied from. Waits as [`Self::render_pdf`] does, and like it is never
+    /// for a cloud placeholder. Background thread.
+    fn pdf_text(&self, path: &Path, page: u32, wanted: &PdfWanted) -> Option<Vec<TextPiece>> {
+        let _ = wanted;
+        read_pdf_text(path, page)
     }
     /// The first page of a PDF as a thumbnail fitted within `max_side`, for file lists. Where
     /// the shell can, it renders in a separate process so a malformed file can't stall or crash
@@ -2356,7 +2607,7 @@ pub(crate) trait Shell: Send + Sync + 'static {
         max_side: u32,
     ) -> Result<Option<arke_core::thumbs::Thumbnail>, ShellError> {
         Ok(self
-            .render_pdf(path, 0, (max_side, max_side))
+            .render_pdf(path, 0, (max_side, max_side), &PdfWanted::default())
             .ok()
             .map(|r| r.image))
     }

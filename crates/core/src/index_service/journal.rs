@@ -73,6 +73,9 @@ impl Shared {
         let Some(index) = index else {
             return Start::Build(*self.no_index.lock());
         };
+        if self.sight_changed() {
+            return Start::Build(Rebuild::SightChanged);
+        }
         let mut saved = Vec::with_capacity(now.len());
         let resumed = self.resumed_from.lock().clone();
         for (i, current) in now.iter().enumerate() {
@@ -219,6 +222,10 @@ impl Shared {
                     match shared.follow_root(journal.as_ref(), i, cursor) {
                         Ok(follower) => {
                             shared.followers.lock().push(follower);
+                            // It was updated to one that looks at permissions.
+                            if shared.sight_changed() {
+                                shared.request_build(Rebuild::SightChanged);
+                            }
                             return;
                         }
                         Err(err) => log::info!("global search: index service not back yet: {err}"),

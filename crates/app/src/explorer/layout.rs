@@ -10,7 +10,7 @@
 //!   ([`preview_width`]), and how wide it may be dragged ([`preview_room`]),
 //! - how wide a split tab's shared preview is ([`shared_preview`]),
 //! - how wide the column view's columns may be dragged ([`parent_room`], [`current_room`]), and
-//!   how many levels stay beside the parent ([`levels_beside`]),
+//!   which levels stay beside the parent ([`levels_beside`]),
 //! - which breadcrumb segments collapse into "…" ([`collapse_crumbs`]),
 //! - how wide the title row's search box is ([`search_width`]).
 //!
@@ -89,6 +89,10 @@ pub(super) fn view_column_min() -> gpui::Pixels {
 pub(super) fn view_column_fit_max() -> gpui::Pixels {
     crate::theme::scaled_px(600.)
 }
+/// Column view: narrowest a level's column gets for short names (#2623).
+pub(super) fn level_min() -> gpui::Pixels {
+    crate::theme::scaled_px(80.)
+}
 
 /// A Details row's geometry: the Name column's width (its checkbox, tree indent and icon
 /// included) and the whole row's, padding included. Rows, their selection wash and the header
@@ -150,9 +154,11 @@ pub(super) struct FitInput {
     /// Details view outside search.
     pub(super) details: bool,
     pub(super) checkboxes: bool,
+    /// How wide a row's place for its icon is ([`super::icon_slot`]).
+    pub(super) icon_w: Pixels,
     /// Column view: a fixed parent column instead of Details columns.
     pub(super) columns_view: bool,
-    /// Search results: fixed location, modified and size columns.
+    /// Search results in Details: fixed location, modified and size columns.
     pub(super) search: bool,
     /// Preview pane (or the column view's preview column) is switched on.
     pub(super) wants_preview: bool,
@@ -248,7 +254,7 @@ fn preview_shown(bar: Pixels, stored: Pixels, want: Pixels, min: Pixels) -> Opti
 fn list_min(input: &FitInput) -> Pixels {
     let gap = col_gap();
     let width = |col: Col| input.col_w[col as usize];
-    let mut fixed = row_chrome() + name_min();
+    let mut fixed = row_chrome() - theme::icon() + input.icon_w + name_min();
     if input.checkboxes {
         fixed += theme::icon() + gap;
     }
@@ -397,14 +403,24 @@ pub(super) fn current_column_want(input: &FitInput) -> Pixels {
     (list - paper_margin()).max(input.parent_w)
 }
 
-/// Column view: how many of the `above` levels before the parent's fit whole beside it in a list
-/// `list` wide, every level `step` wide, the current folder's column keeping `current`.
-pub(super) fn levels_beside(list: Pixels, step: Pixels, current: Pixels, above: usize) -> usize {
-    let room = list - step - current;
-    if step <= px(0.) || room <= px(0.) {
-        return 0;
+/// Column view: how wide the levels before the parent's are together that fit whole beside it
+/// (`parent` wide) in a list `list` wide, `before` the width of each, the topmost first, and the
+/// current folder's column keeping `current`.
+pub(super) fn levels_beside(
+    list: Pixels,
+    parent: Pixels,
+    current: Pixels,
+    before: &[Pixels],
+) -> Pixels {
+    let room = list - parent - current;
+    let mut beside = px(0.);
+    for width in before.iter().rev() {
+        if beside + *width > room {
+            break;
+        }
+        beside += *width;
     }
-    ((room / step).floor() as usize).min(above)
+    beside
 }
 
 /// Column view: widest the parent column may be dragged, so the current folder's column keeps
@@ -583,6 +599,7 @@ mod tests {
             window: px(bar) + theme::sidebar_width(),
             details: true,
             checkboxes: false,
+            icon_w: theme::icon(),
             columns_view: false,
             search: false,
             wants_preview: false,
@@ -991,14 +1008,23 @@ mod tests {
     /// column has what it wants, and never more than there are.
     #[test]
     fn levels_fit_beside_the_parent_whole() {
-        let beside = |list: f32, above| levels_beside(px(list), px(240.), px(300.), above);
-        assert_eq!(beside(0., 4), 0, "before the first layout");
-        assert_eq!(beside(779., 4), 0);
-        assert_eq!(beside(780., 4), 1);
-        assert_eq!(beside(1100., 4), 2);
-        assert_eq!(beside(4000., 4), 4);
-        assert_eq!(beside(4000., 0), 0);
-        assert_eq!(levels_beside(px(900.), px(0.), px(300.), 4), 0);
+        let levels = [px(240.); 4];
+        let beside =
+            |list: f32, above| levels_beside(px(list), px(240.), px(300.), &levels[..above]);
+        assert_eq!(beside(0., 4), px(0.), "before the first layout");
+        assert_eq!(beside(779., 4), px(0.));
+        assert_eq!(beside(780., 4), px(240.));
+        assert_eq!(beside(1100., 4), px(480.));
+        assert_eq!(beside(4000., 4), px(960.));
+        assert_eq!(beside(4000., 0), px(0.));
+        // Each as wide as it is, the nearest first; one that doesn't fit isn't skipped.
+        let own = [100., 240., 120.].map(px);
+        let beside = |list: f32| levels_beside(px(list), px(100.), px(300.), &own);
+        assert_eq!(beside(519.), px(0.));
+        assert_eq!(beside(520.), px(120.));
+        assert_eq!(beside(740.), px(120.));
+        assert_eq!(beside(760.), px(360.));
+        assert_eq!(beside(860.), px(460.));
     }
 
     /// Column view with a sized current column: the preview takes what the two columns leave,

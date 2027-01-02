@@ -25,6 +25,8 @@ use crate::known_hosts::KnownHosts;
 use crate::mtp::{AccessBook, Device, Portable};
 use crate::sftp::{self, SftpConn, SshAuth};
 
+pub mod git;
+pub mod opened;
 mod phone;
 
 /// One SFTP request (listing a folder may take a while on slow links).
@@ -81,6 +83,8 @@ pub struct Remotes {
     /// What the devices said they let be done, as last asked (`hub/phone.rs`).
     phones: Arc<AccessBook>,
     cache_dir: PathBuf,
+    /// The files programs have open from servers (`hub/opened.rs`).
+    opened: opened::Opened,
     /// Passwords typed this session, by origin.
     session: Mutex<HashMap<String, String>>,
     /// SFTP key files, by origin.
@@ -95,6 +99,8 @@ pub struct Remotes {
     ftp: Mutex<HashMap<String, Arc<ftp::Server>>>,
     /// The encoding of the system's language ([`Self::set_name_encoding`]).
     name_encoding: OnceLock<&'static encoding_rs::Encoding>,
+    /// Sign-ins typed for Git's servers this session (`hub/git.rs`).
+    git: git::Typed,
 }
 
 async fn timed<T>(limit: Duration, fut: impl Future<Output = RemoteResult<T>>) -> RemoteResult<T> {
@@ -146,6 +152,7 @@ impl Remotes {
             transport: config.transport,
             portable: config.portable,
             phones: Arc::default(),
+            opened: opened::Opened::new(&config.cache_dir),
             cache_dir: config.cache_dir,
             session: Mutex::default(),
             key_files: Mutex::default(),
@@ -154,6 +161,7 @@ impl Remotes {
             conns: Mutex::default(),
             ftp: Mutex::default(),
             name_encoding: OnceLock::new(),
+            git: git::Typed::default(),
         })
     }
 
@@ -236,6 +244,7 @@ impl Remotes {
         SshAuth {
             secret: typed.or_else(|| self.secrets.load(url)),
             key_file: self.key_files.lock().get(&origin).cloned(),
+            keys: Vec::new(),
             allow_sha1: self.insecure_allowed(url),
         }
     }
@@ -275,6 +284,10 @@ impl Remotes {
                 };
             }
         }
+        if result.is_ok() {
+            // What was saved in its files may have waited for this.
+            self.opened.wake(opened::Wake::Server(url.origin()));
+        }
         result
     }
 
@@ -285,6 +298,7 @@ impl Remotes {
     pub fn use_typed_password(&self, url: &RemoteUrl, password: String) {
         self.session.lock().insert(url.origin(), password);
         self.disconnect(url);
+        self.opened.wake(opened::Wake::Server(url.origin()));
     }
 
     /// Forgets the server: session password, saved password and open connection.
@@ -513,6 +527,58 @@ impl Remotes {
         })
     }
 
+    /// [`Self::list`] for a move, which deletes the folder afterwards: one with an item that would
+    /// be skipped can't be copied whole.
+    pub fn list_whole(&self, url: &RemoteUrl) -> RemoteResult<Vec<Entry>> {
+        let entries = self.list_as_given(url)?;
+        if let Some(entry) = entries.iter().find(|entry| !plain_name(&entry.name)) {
+            log::warn!(
+                "{}: can't copy an item listed as {:?}",
+                url.host,
+                &*entry.name
+            );
+            return Err(RemoteError::Incomplete);
+        }
+        Ok(entries)
+    }
+
+    /// The size the server or device gives the contents of the file at `url` now, those a link
+    /// leads to included; `None` when it doesn't say.
+    fn size_now(&self, url: &RemoteUrl) -> RemoteResult<Option<u64>> {
+        if url.scheme.is_mtp() {
+            return Ok(Some(self.portable.stat(&url.host, &url.path)?.size));
+        }
+        if url.scheme.is_dav() {
+            return self.dav(url).size(&url.path);
+        }
+        if url.scheme.is_ftp() {
+            return self.ftp_run(url, true, &|| false, |s| s.size(&url.path, &|| false));
+        }
+        let path = url.path.clone();
+        self.with_sftp(url, |c| {
+            let path = path.clone();
+            async move { c.size(&path).await }
+        })
+    }
+
+    /// Whether `got` bytes are all of the file listed as `entry`. A device's size is the one to
+    /// match: it may hand a photo over in another format than it holds it in. A server's listing
+    /// may be older than the file, or have no size for it (a link, some WebDAV servers), so it is
+    /// asked again before a download is taken for short.
+    fn is_all_of(&self, url: &RemoteUrl, entry: &Entry, got: u64) -> RemoteResult<bool> {
+        if entry.kind == EntryKind::File && got == entry.size {
+            return Ok(true);
+        }
+        if url.scheme.is_mtp() {
+            return Ok(false);
+        }
+        let size = self.size_now(url)?.unwrap_or(entry.size);
+        if got < size {
+            log::warn!("{}: {got} bytes of a file of {size} arrived", url.host);
+        }
+        Ok(got >= size)
+    }
+
     /// Up to `len` bytes from the start of a file (text previews).
     pub fn read_head(&self, url: &RemoteUrl, len: u64) -> RemoteResult<Vec<u8>> {
         if url.scheme.is_mtp() {
@@ -666,6 +732,31 @@ impl Remotes {
         modified: Option<SystemTime>,
         sink: &dyn TransferSink,
     ) -> RemoteResult<()> {
+        self.download_as(url, dest, modified, None, sink)
+    }
+
+    /// [`Self::download_file`] for one whose original, listed as `entry`, goes once it is here:
+    /// when not all of it arrived it is [`RemoteError::Incomplete`], and a file already at `dest`
+    /// stays as it was (#2684).
+    pub fn download_whole(
+        &self,
+        url: &RemoteUrl,
+        dest: &Path,
+        modified: Option<SystemTime>,
+        entry: &Entry,
+        sink: &dyn TransferSink,
+    ) -> RemoteResult<()> {
+        self.download_as(url, dest, modified, Some(entry), sink)
+    }
+
+    fn download_as(
+        &self,
+        url: &RemoteUrl,
+        dest: &Path,
+        modified: Option<SystemTime>,
+        whole: Option<&Entry>,
+        sink: &dyn TransferSink,
+    ) -> RemoteResult<()> {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let new = |path: &Path| {
             std::fs::File::options()
@@ -682,7 +773,14 @@ impl Remotes {
             }
             Err(e) => return Err(e.into()),
         };
-        let result = self.download_to(url, &mut out, sink);
+        let result = self
+            .download_to(url, &mut out, sink)
+            .and_then(|()| match whole {
+                Some(entry) if !self.is_all_of(url, entry, out.metadata()?.len())? => {
+                    Err(RemoteError::Incomplete)
+                }
+                _ => Ok(()),
+            });
         // Once it is all written, while it is still open. A drive that can't take the date
         // (FAT begins in 1980) keeps the file all the same.
         if result.is_ok()
@@ -775,6 +873,31 @@ impl Remotes {
         Ok(())
     }
 
+    /// [`Self::upload_file`] for a file that goes once it is there: one the server holds less of
+    /// than `len` is removed, and is [`RemoteError::Incomplete`]. (More is fine: some servers
+    /// write into documents they are given.) An FTP server and a device were asked already.
+    pub fn upload_whole(
+        &self,
+        source: &Path,
+        url: &RemoteUrl,
+        reader: &mut dyn std::io::Read,
+        len: u64,
+        sink: &dyn TransferSink,
+    ) -> RemoteResult<()> {
+        self.upload_file(source, url, reader, len, sink)?;
+        if url.scheme.is_mtp() || url.scheme.is_ftp() {
+            return Ok(());
+        }
+        match self.size_now(url)? {
+            Some(size) if size < len => {
+                log::warn!("{}: sent {len} bytes, the server has {size}", url.host);
+                let _ = self.delete(url, &NoProgress);
+                Err(RemoteError::Incomplete)
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Dates an item on an SFTP or FTP server (one with `MFMT`). WebDAV has no standard way to,
     /// and a phone is dated as its file is made. Best effort: the copy is whole without it.
     pub fn set_modified(&self, url: &RemoteUrl, time: SystemTime) {
@@ -850,7 +973,8 @@ impl Remotes {
     }
 
     /// A local copy of a remote file in the download cache, fetched only if the server's copy
-    /// changed (size or time). For previews and for opening in other apps.
+    /// changed (size or time). For previews, and for opening a phone's file in other apps; a
+    /// server's is opened with [`Self::open_copy`].
     pub fn fetch(&self, url: &RemoteUrl, max: u64) -> RemoteResult<PathBuf> {
         let entry = self.stat(url)?;
         if entry.is_dir_like() {
@@ -863,7 +987,6 @@ impl Remotes {
         let digest = sha2::Sha256::digest(parent.to_string().as_bytes());
         let folder = arke_core::format::hex(&digest[..8]);
         let dir = self.cache_dir.join(folder);
-        std::fs::create_dir_all(&dir)?;
         let local = dir.join(local_name(&entry.name));
         if let Ok(meta) = std::fs::metadata(&local)
             && meta.len() == entry.size
@@ -872,11 +995,25 @@ impl Remotes {
             mark_used(&local);
             return Ok(local);
         }
+        let (part, local) = self.download_beside(url, &entry, &dir, &entry.name)?;
+        put_in_place(&part, &local)?;
+        Ok(local)
+    }
+
+    /// Downloads the file at `url`, listed as `entry`, into the cache folder `dir`, beside the copy
+    /// there. Where it is now, and where it goes ([`put_in_place`]), named as `name` can be here.
+    fn download_beside(
+        &self,
+        url: &RemoteUrl,
+        entry: &Entry,
+        dir: &Path,
+        name: &str,
+    ) -> RemoteResult<(PathBuf, PathBuf)> {
+        std::fs::create_dir_all(dir)?;
+        let local = dir.join(local_name(name));
         let part = local.with_extension("arke-part");
         self.download_file(url, &part, entry.modified, &NoProgress)?;
-        let _ = std::fs::remove_file(&local);
-        std::fs::rename(&part, &local)?;
-        Ok(local)
+        Ok((part, local))
     }
 
     /// Whole file into memory, through the cache (image previews, archive listings).
@@ -894,6 +1031,12 @@ impl Remotes {
     pub const fn is_dav(url: &RemoteUrl) -> bool {
         matches!(url.scheme, Scheme::Dav | Scheme::Davs)
     }
+}
+
+/// Puts a download that is complete in the place of the older copy.
+fn put_in_place(part: &Path, local: &Path) -> std::io::Result<()> {
+    let _ = std::fs::remove_file(local);
+    std::fs::rename(part, local)
 }
 
 /// Sets a cached copy's last access time to now: the app prunes the cache by when a copy was
@@ -1048,6 +1191,51 @@ mod tests {
         hub.set_redirect_allowed(&file, CDN, false);
         assert!(hub.redirects_allowed(&file).is_empty());
         let _ = std::fs::remove_dir_all(cache);
+    }
+
+    /// A server with an item whose name is no name on Windows.
+    struct Backslash;
+
+    impl Transport for Backslash {
+        fn send(
+            &self,
+            _: crate::dav::Request<'_>,
+            out: &mut dyn std::io::Write,
+            _: crate::dav::Progress<'_>,
+        ) -> RemoteResult<u16> {
+            let item = |href: &str| {
+                format!(
+                    "<d:response><d:href>{href}</d:href><d:propstat><d:prop/>\
+                     <d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+                )
+            };
+            let items = ["/files", "/files/a.txt", "/files/b%5Cc.txt"].map(item);
+            let items = items.concat();
+            write!(
+                out,
+                r#"<d:multistatus xmlns:d="DAV:">{items}</d:multistatus>"#
+            )?;
+            Ok(207)
+        }
+    }
+
+    /// A folder is shown without an item that can't be named here, but it isn't one to move:
+    /// that item would go with it.
+    #[test]
+    fn a_folder_isnt_whole_without_an_item_that_cant_be_named() {
+        let hub = Remotes::new(RemotesConfig {
+            known_hosts: None,
+            cache_dir: std::env::temp_dir().join("arke-hub-names-test"),
+            secrets: Arc::new(crate::creds::NoSecrets),
+            transport: Arc::new(Backslash),
+            portable: Arc::new(crate::mtp::NoDevices),
+        });
+        let url = RemoteUrl::from_path(Path::new("https://u@nas.example.com/files")).unwrap();
+        let shown = hub.list(&url).unwrap();
+        assert_eq!(shown.len(), 1);
+        assert_eq!(&*shown[0].name, "a.txt");
+        let whole = hub.list_whole(&url);
+        assert!(matches!(whole, Err(RemoteError::Incomplete)), "{whole:?}");
     }
 
     #[test]

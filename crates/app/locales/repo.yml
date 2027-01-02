@@ -1,0 +1,769 @@
+_version: 2
+repo.on_branch:
+  en: "On branch %{name}"
+  zh-TW: "目前在分支 %{name}"
+  zh-CN: "当前在分支 %{name}"
+  de: "Auf Branch %{name}"
+  es: "En la rama %{name}"
+  pt-BR: "No branch %{name}"
+  ja: "現在のブランチ: %{name}"
+  ru: "Текущая ветка: %{name}"
+  fr: "Sur la branche %{name}"
+  ko: "현재 브랜치: %{name}"
+  th: "อยู่บนสาขา %{name}"
+  vi: "Đang ở nhánh %{name}"
+  it: "Sul ramo %{name}"
+  pl: "Bieżąca gałąź: %{name}"
+  uk: "Поточна гілка: %{name}"
+  sk: "Aktuálna vetva: %{name}"
+  cs: "Aktuální větev: %{name}"
+  pt-PT: No branch %{name}
+  tr: "Branch: %{name}"
+  hu: "Branch: %{name}"
+  da: På branchen %{name}
+  el: Στον κλάδο %{name}
+  sv: På branchen %{name}
+repo.behind_one:
+  en: "%{count} commit to pull"
+  zh-TW: "%{count} 個提交待拉取"
+  zh-CN: "%{count} 个提交待拉取"
+  de: "%{count} Commit zu pullen"
+  es: "%{count} commit por recibir"
+  pt-BR: "%{count} commit para o pull"
+  ja: "プルするコミット %{count} 件"
+  ru: "Коммитов к получению: %{count}"
+  fr: "%{count} commit à récupérer"
+  ko: "풀할 커밋 %{count}개"
+  th: "คอมมิตที่ต้องดึง %{count} รายการ"
+  vi: "%{count} commit cần kéo về"
+  it: "%{count} commit di cui eseguire il pull"
+  pl: "Commity do pobrania: %{count}"
+  uk: "Комітів до отримання: %{count}"
+  sk: "Commity na stiahnutie: %{count}"
+  cs: "Commity ke stažení: %{count}"
+  pt-PT: "%{count} commit por obter (pull)"
+  tr: Pull edilecek %{count} commit
+  hu: "%{count} commit vár pullra"
+  da: "%{count} commit klar til pull"
+  el: "%{count} commit για pull"
+  sv: "%{count} commit att pulla"
+repo.behind_other:
+  en: "%{count} commits to pull"
+  zh-TW: "%{count} 個提交待拉取"
+  zh-CN: "%{count} 个提交待拉取"
+  de: "%{count} Commits zu pullen"
+  es: "%{count} commits por recibir"
+  pt-BR: "%{count} commits para o pull"
+  ja: "プルするコミット %{count} 件"
+  ru: "Коммитов к получению: %{count}"
+  fr: "%{count} commits à récupérer"
+  ko: "풀할 커밋 %{count}개"
+  th: "คอมมิตที่ต้องดึง %{count} รายการ"
+  vi: "%{count} commit cần kéo về"
+  it: "%{count} commit di cui eseguire il pull"
+  pl: "Commity do pobrania: %{count}"
+  uk: "Комітів до отримання: %{count}"
+  sk: "Commity na stiahnutie: %{count}"
+  cs: "Commity ke stažení: %{count}"
+  pt-PT: "%{count} commits por obter (pull)"
+  tr: Pull edilecek %{count} commit
+  hu: "%{count} commit vár pullra"
+  da: "%{count} commits klar til pull"
+  el: "%{count} commit για pull"
+  sv: "%{count} commits att pulla"
+repo.ahead_one:
+  en: "%{count} commit to push"
+  zh-TW: "%{count} 個提交待推送"
+  zh-CN: "%{count} 个提交待推送"
+  de: "%{count} Commit zu pushen"
+  es: "%{count} commit por enviar"
+  pt-BR: "%{count} commit para o push"
+  ja: "プッシュするコミット %{count} 件"
+  ru: "Коммитов к отправке: %{count}"
+  fr: "%{count} commit à envoyer"
+  ko: "푸시할 커밋 %{count}개"
+  th: "คอมมิตที่ต้องพุช %{count} รายการ"
+  vi: "%{count} commit cần đẩy lên"
+  it: "%{count} commit di cui eseguire il push"
+  pl: "Commity do wypchnięcia: %{count}"
+  uk: "Комітів до надсилання: %{count}"
+  sk: "Commity na odoslanie: %{count}"
+  cs: "Commity k odeslání: %{count}"
+  pt-PT: "%{count} commit por enviar (push)"
+  tr: Push edilecek %{count} commit
+  hu: "%{count} commit vár pushra"
+  da: "%{count} commit klar til push"
+  el: "%{count} commit για push"
+  sv: "%{count} commit att pusha"
+repo.ahead_other:
+  en: "%{count} commits to push"
+  zh-TW: "%{count} 個提交待推送"
+  zh-CN: "%{count} 个提交待推送"
+  de: "%{count} Commits zu pushen"
+  es: "%{count} commits por enviar"
+  pt-BR: "%{count} commits para o push"
+  ja: "プッシュするコミット %{count} 件"
+  ru: "Коммитов к отправке: %{count}"
+  fr: "%{count} commits à envoyer"
+  ko: "푸시할 커밋 %{count}개"
+  th: "คอมมิตที่ต้องพุช %{count} รายการ"
+  vi: "%{count} commit cần đẩy lên"
+  it: "%{count} commit di cui eseguire il push"
+  pl: "Commity do wypchnięcia: %{count}"
+  uk: "Комітів до надсилання: %{count}"
+  sk: "Commity na odoslanie: %{count}"
+  cs: "Commity k odeslání: %{count}"
+  pt-PT: "%{count} commits por enviar (push)"
+  tr: Push edilecek %{count} commit
+  hu: "%{count} commit vár pushra"
+  da: "%{count} commits klar til push"
+  el: "%{count} commit για push"
+  sv: "%{count} commits att pusha"
+repo.current:
+  en: "Current"
+  zh-TW: "現在"
+  zh-CN: "当前"
+  de: "Aktuell"
+  es: "Actual"
+  pt-BR: "Atual"
+  ja: "現在"
+  ru: "Текущая"
+  fr: "Actuelle"
+  ko: "현재"
+  th: "ปัจจุบัน"
+  vi: "Hiện tại"
+  it: "Attuale"
+  pl: "Bieżąca"
+  uk: "Поточна"
+  sk: "Aktuálna"
+  cs: "Aktuální"
+  pt-PT: Atual
+  tr: Geçerli
+  hu: Aktuális
+  da: Aktuel
+  el: Τρέχων
+  sv: Aktuell
+repo.check:
+  en: "Check for updates"
+  zh-TW: "檢查更新"
+  zh-CN: "检查更新"
+  de: "Nach Neuem suchen"
+  es: "Buscar novedades"
+  pt-BR: "Verificar novidades"
+  ja: "更新を確認"
+  ru: "Проверить новое"
+  fr: "Vérifier les nouveautés"
+  ko: "업데이트 확인"
+  th: "ตรวจหาการอัปเดต"
+  vi: "Kiểm tra cập nhật"
+  it: "Cerca novità"
+  pl: "Sprawdź nowości"
+  uk: "Перевірити нове"
+  sk: "Skontrolovať novinky"
+  cs: "Zkontrolovat novinky"
+  pt-PT: Procurar atualizações
+  tr: Güncellemeleri denetle
+  hu: Frissítések keresése
+  da: Søg efter opdateringer
+  el: Έλεγχος για αλλαγές
+  sv: Sök efter uppdateringar
+repo.checked:
+  en: "Checked: %{when}"
+  zh-TW: "%{when} 檢查過"
+  zh-CN: "%{when} 检查过"
+  de: "Geprüft: %{when}"
+  es: "Comprobado: %{when}"
+  pt-BR: "Verificado: %{when}"
+  ja: "%{when} に確認"
+  ru: "Проверено: %{when}"
+  fr: "Vérifié : %{when}"
+  ko: "%{when} 확인함"
+  th: "ตรวจแล้ว %{when}"
+  vi: "Đã kiểm tra: %{when}"
+  it: "Controllato: %{when}"
+  pl: "Sprawdzono: %{when}"
+  uk: "Перевірено: %{when}"
+  sk: "Skontrolované: %{when}"
+  cs: "Zkontrolováno: %{when}"
+  pt-PT: "Verificado: %{when}"
+  tr: "Denetlendi: %{when}"
+  hu: "Ellenőrizve: %{when}"
+  da: "Kontrolleret: %{when}"
+  el: "Ελέγχθηκε: %{when}"
+  sv: "Kontrollerat: %{when}"
+repo.check_done:
+  en: "Checked the server"
+  zh-TW: "已檢查伺服器"
+  zh-CN: "已检查服务器"
+  de: "Server geprüft"
+  es: "Servidor comprobado"
+  pt-BR: "Servidor verificado"
+  ja: "サーバーを確認しました"
+  ru: "Сервер проверен"
+  fr: "Serveur vérifié"
+  ko: "서버를 확인했습니다"
+  th: "ตรวจเซิร์ฟเวอร์แล้ว"
+  vi: "Đã kiểm tra máy chủ"
+  it: "Server controllato"
+  pl: "Sprawdzono serwer"
+  uk: "Сервер перевірено"
+  sk: "Server skontrolovaný"
+  cs: "Server zkontrolován"
+  pt-PT: Servidor verificado
+  tr: Sunucu denetlendi
+  hu: A kiszolgáló ellenőrizve
+  da: Serveren er kontrolleret
+  el: Ο διακομιστής ελέγχθηκε
+  sv: Servern har kontrollerats
+repo.new:
+  en: "New branch…"
+  zh-TW: "新分支…"
+  zh-CN: "新建分支…"
+  de: "Neuer Branch…"
+  es: "Nueva rama…"
+  pt-BR: "Novo branch…"
+  ja: "新しいブランチ…"
+  ru: "Новая ветка…"
+  fr: "Nouvelle branche…"
+  ko: "새 브랜치…"
+  th: "สาขาใหม่…"
+  vi: "Nhánh mới…"
+  it: "Nuovo ramo…"
+  pl: "Nowa gałąź…"
+  uk: "Нова гілка…"
+  sk: "Nová vetva…"
+  cs: "Nová větev…"
+  pt-PT: Novo branch…
+  tr: Yeni branch…
+  hu: Új branch…
+  da: Ny branch…
+  el: Νέος κλάδος…
+  sv: Ny branch…
+repo.name:
+  en: "Branch name"
+  zh-TW: "分支名稱"
+  zh-CN: "分支名称"
+  de: "Name des Branches"
+  es: "Nombre de la rama"
+  pt-BR: "Nome do branch"
+  ja: "ブランチ名"
+  ru: "Имя ветки"
+  fr: "Nom de la branche"
+  ko: "브랜치 이름"
+  th: "ชื่อสาขา"
+  vi: "Tên nhánh"
+  it: "Nome del ramo"
+  pl: "Nazwa gałęzi"
+  uk: "Назва гілки"
+  sk: "Názov vetvy"
+  cs: "Název větve"
+  pt-PT: Nome do branch
+  tr: Branch adı
+  hu: Branch neve
+  da: Navn på branch
+  el: Όνομα κλάδου
+  sv: Branchnamn
+repo.delete:
+  en: "Delete branch"
+  zh-TW: "刪除分支"
+  zh-CN: "删除分支"
+  de: "Branch löschen"
+  es: "Eliminar rama"
+  pt-BR: "Excluir branch"
+  ja: "ブランチを削除"
+  ru: "Удалить ветку"
+  fr: "Supprimer la branche"
+  ko: "브랜치 삭제"
+  th: "ลบสาขา"
+  vi: "Xóa nhánh"
+  it: "Elimina ramo"
+  pl: "Usuń gałąź"
+  uk: "Видалити гілку"
+  sk: "Odstrániť vetvu"
+  cs: "Odstranit větev"
+  pt-PT: Eliminar branch
+  tr: "Branch'i sil"
+  hu: Branch törlése
+  da: Slet branch
+  el: Διαγραφή κλάδου
+  sv: Ta bort branch
+repo.delete_title:
+  en: "Delete this branch?"
+  zh-TW: "要刪除這個分支嗎？"
+  zh-CN: "要删除此分支吗？"
+  de: "Diesen Branch löschen?"
+  es: "¿Eliminar esta rama?"
+  pt-BR: "Excluir este branch?"
+  ja: "このブランチを削除しますか？"
+  ru: "Удалить эту ветку?"
+  fr: "Supprimer cette branche ?"
+  ko: "이 브랜치를 삭제할까요?"
+  th: "ลบสาขานี้หรือไม่"
+  vi: "Xóa nhánh này?"
+  it: "Eliminare questo ramo?"
+  pl: "Usunąć tę gałąź?"
+  uk: "Видалити цю гілку?"
+  sk: "Odstrániť túto vetvu?"
+  cs: "Odstranit tuto větev?"
+  pt-PT: Eliminar este branch?
+  tr: Bu branch silinsin mi?
+  hu: Törli ezt a branchet?
+  da: Vil du slette denne branch?
+  el: Διαγραφή αυτού του κλάδου;
+  sv: Vill du ta bort den här branchen?
+repo.deleted:
+  en: "Deleted the branch “%{name}”"
+  zh-TW: "已刪除分支「%{name}」"
+  zh-CN: "已删除分支“%{name}”"
+  de: "Branch „%{name}“ gelöscht"
+  es: "Rama «%{name}» eliminada"
+  pt-BR: "Branch “%{name}” excluído"
+  ja: "ブランチ「%{name}」を削除しました"
+  ru: "Ветка «%{name}» удалена"
+  fr: "Branche « %{name} » supprimée"
+  ko: "“%{name}” 브랜치를 삭제했습니다"
+  th: "ลบสาขา “%{name}” แล้ว"
+  vi: "Đã xóa nhánh “%{name}”"
+  it: "Ramo “%{name}” eliminato"
+  pl: "Usunięto gałąź „%{name}”"
+  uk: "Гілку «%{name}» видалено"
+  sk: "Vetva „%{name}“ bola odstránená"
+  cs: "Větev „%{name}“ byla odstraněna"
+  pt-PT: O branch “%{name}” foi eliminado
+  tr: "“%{name}” branch'i silindi"
+  hu: "Branch törölve: „%{name}”"
+  da: "Slettede branchen \"%{name}\""
+  el: Ο κλάδος «%{name}» διαγράφηκε
+  sv: Tog bort branchen ”%{name}”
+repo.pull:
+  en: "Pull"
+  zh-TW: "拉取"
+  zh-CN: "拉取"
+  de: "Pullen"
+  es: "Recibir cambios"
+  pt-BR: "Pull"
+  ja: "プル"
+  ru: "Получить"
+  fr: "Récupérer"
+  ko: "풀"
+  th: "ดึง"
+  vi: "Kéo về"
+  it: "Pull"
+  pl: "Pobierz"
+  uk: "Отримати"
+  sk: "Stiahnuť"
+  cs: "Stáhnout"
+  pt-PT: Pull
+  tr: Pull
+  hu: Pull
+  da: Pull
+  el: Pull
+  sv: Pull
+repo.push:
+  en: "Push"
+  zh-TW: "推送"
+  zh-CN: "推送"
+  de: "Pushen"
+  es: "Enviar cambios"
+  pt-BR: "Push"
+  ja: "プッシュ"
+  ru: "Отправить"
+  fr: "Envoyer"
+  ko: "푸시"
+  th: "พุช"
+  vi: "Đẩy lên"
+  it: "Push"
+  pl: "Wypchnij"
+  uk: "Надіслати"
+  sk: "Odoslať"
+  cs: "Odeslat"
+  pt-PT: Push
+  tr: Push
+  hu: Push
+  da: Push
+  el: Push
+  sv: Push
+repo.sync:
+  en: "Sync"
+  zh-TW: "同步"
+  zh-CN: "同步"
+  de: "Synchronisieren"
+  es: "Sincronizar"
+  pt-BR: "Sincronizar"
+  ja: "同期"
+  ru: "Синхронизировать"
+  fr: "Synchroniser"
+  ko: "동기화"
+  th: "ซิงค์"
+  vi: "Đồng bộ"
+  it: "Sincronizza"
+  pl: "Synchronizuj"
+  uk: "Синхронізувати"
+  sk: "Synchronizovať"
+  cs: "Synchronizovat"
+  pt-PT: Sincronizar
+  tr: Eşitle
+  hu: Szinkronizálás
+  da: Synkroniser
+  el: Συγχρονισμός
+  sv: Synkronisera
+repo.stop:
+  en: "Stop"
+  zh-TW: "停止"
+  zh-CN: "停止"
+  de: "Anhalten"
+  es: "Detener"
+  pt-BR: "Parar"
+  ja: "停止"
+  ru: "Остановить"
+  fr: "Arrêter"
+  ko: "중지"
+  th: "หยุด"
+  vi: "Dừng"
+  it: "Interrompi"
+  pl: "Zatrzymaj"
+  uk: "Зупинити"
+  sk: "Zastaviť"
+  cs: "Zastavit"
+  pt-PT: Parar
+  tr: Durdur
+  hu: Leállítás
+  da: Stop
+  el: Διακοπή
+  sv: Stoppa
+repo.checking:
+  en: "Checking…"
+  zh-TW: "正在檢查…"
+  zh-CN: "正在检查…"
+  de: "Wird geprüft…"
+  es: "Comprobando…"
+  pt-BR: "Verificando…"
+  ja: "確認中…"
+  ru: "Проверка…"
+  fr: "Vérification…"
+  ko: "확인 중…"
+  th: "กำลังตรวจ…"
+  vi: "Đang kiểm tra…"
+  it: "Controllo…"
+  pl: "Sprawdzanie…"
+  uk: "Перевірка…"
+  sk: "Kontroluje sa…"
+  cs: "Kontroluje se…"
+  pt-PT: A verificar…
+  tr: Denetleniyor…
+  hu: Ellenőrzés…
+  da: Kontrollerer…
+  el: Έλεγχος…
+  sv: Söker…
+repo.pulling:
+  en: "Pulling…"
+  zh-TW: "正在拉取…"
+  zh-CN: "正在拉取…"
+  de: "Wird gepullt…"
+  es: "Recibiendo…"
+  pt-BR: "Fazendo pull…"
+  ja: "プル中…"
+  ru: "Получение…"
+  fr: "Récupération…"
+  ko: "풀하는 중…"
+  th: "กำลังดึง…"
+  vi: "Đang kéo về…"
+  it: "Pull in corso…"
+  pl: "Pobieranie…"
+  uk: "Отримання…"
+  sk: "Sťahuje sa…"
+  cs: "Stahuje se…"
+  pt-PT: A fazer pull…
+  tr: Pull ediliyor…
+  hu: Pull folyamatban…
+  da: Kører pull…
+  el: Γίνεται pull…
+  sv: Pullar…
+repo.pushing:
+  en: "Pushing…"
+  zh-TW: "正在推送…"
+  zh-CN: "正在推送…"
+  de: "Wird gepusht…"
+  es: "Enviando…"
+  pt-BR: "Fazendo push…"
+  ja: "プッシュ中…"
+  ru: "Отправка…"
+  fr: "Envoi…"
+  ko: "푸시하는 중…"
+  th: "กำลังพุช…"
+  vi: "Đang đẩy lên…"
+  it: "Push in corso…"
+  pl: "Wypychanie…"
+  uk: "Надсилання…"
+  sk: "Odosiela sa…"
+  cs: "Odesílá se…"
+  pt-PT: A fazer push…
+  tr: Push ediliyor…
+  hu: Push folyamatban…
+  da: Kører push…
+  el: Γίνεται push…
+  sv: Pushar…
+repo.syncing:
+  en: "Syncing…"
+  zh-TW: "正在同步…"
+  zh-CN: "正在同步…"
+  de: "Wird synchronisiert…"
+  es: "Sincronizando…"
+  pt-BR: "Sincronizando…"
+  ja: "同期中…"
+  ru: "Синхронизация…"
+  fr: "Synchronisation…"
+  ko: "동기화 중…"
+  th: "กำลังซิงค์…"
+  vi: "Đang đồng bộ…"
+  it: "Sincronizzazione…"
+  pl: "Synchronizowanie…"
+  uk: "Синхронізація…"
+  sk: "Synchronizuje sa…"
+  cs: "Synchronizuje se…"
+  pt-PT: A sincronizar…
+  tr: Eşitleniyor…
+  hu: Szinkronizálás…
+  da: Synkroniserer…
+  el: Συγχρονισμός…
+  sv: Synkroniserar…
+repo.switching:
+  en: "Switching…"
+  zh-TW: "正在切換…"
+  zh-CN: "正在切换…"
+  de: "Wird gewechselt…"
+  es: "Cambiando…"
+  pt-BR: "Mudando…"
+  ja: "切り替え中…"
+  ru: "Переключение…"
+  fr: "Changement de branche…"
+  ko: "전환하는 중…"
+  th: "กำลังสลับ…"
+  vi: "Đang chuyển…"
+  it: "Cambio in corso…"
+  pl: "Przełączanie…"
+  uk: "Перемикання…"
+  sk: "Prepína sa…"
+  cs: "Přepíná se…"
+  pt-PT: A mudar…
+  tr: Geçiliyor…
+  hu: Váltás…
+  da: Skifter…
+  el: Εναλλαγή…
+  sv: Byter…
+repo.deleting:
+  en: "Deleting…"
+  zh-TW: "正在刪除…"
+  zh-CN: "正在删除…"
+  de: "Wird gelöscht…"
+  es: "Eliminando…"
+  pt-BR: "Excluindo…"
+  ja: "削除中…"
+  ru: "Удаление…"
+  fr: "Suppression…"
+  ko: "삭제하는 중…"
+  th: "กำลังลบ…"
+  vi: "Đang xóa…"
+  it: "Eliminazione…"
+  pl: "Usuwanie…"
+  uk: "Видалення…"
+  sk: "Odstraňuje sa…"
+  cs: "Odstraňuje se…"
+  pt-PT: A eliminar…
+  tr: Siliniyor…
+  hu: Törlés…
+  da: Sletter…
+  el: Διαγραφή…
+  sv: Tar bort…
+repo.stopping:
+  en: "Stopping…"
+  zh-TW: "正在停止…"
+  zh-CN: "正在停止…"
+  de: "Wird angehalten…"
+  es: "Deteniendo…"
+  pt-BR: "Parando…"
+  ja: "停止中…"
+  ru: "Остановка…"
+  fr: "Arrêt…"
+  ko: "중지하는 중…"
+  th: "กำลังหยุด…"
+  vi: "Đang dừng…"
+  it: "Interruzione…"
+  pl: "Zatrzymywanie…"
+  uk: "Зупинення…"
+  sk: "Zastavuje sa…"
+  cs: "Zastavuje se…"
+  pt-PT: A parar…
+  tr: Durduruluyor…
+  hu: Leállítás…
+  da: Stopper…
+  el: Διακοπή…
+  sv: Stoppar…
+repo.pulled_one:
+  en: "Pulled %{count} commit"
+  zh-TW: "已拉取 %{count} 個提交"
+  zh-CN: "已拉取 %{count} 个提交"
+  de: "%{count} Commit gepullt"
+  es: "%{count} commit recibido"
+  pt-BR: "Pull de %{count} commit concluído"
+  ja: "%{count} 件のコミットをプルしました"
+  ru: "Получено коммитов: %{count}"
+  fr: "%{count} commit récupéré"
+  ko: "커밋 %{count}개를 풀했습니다"
+  th: "ดึงคอมมิต %{count} รายการแล้ว"
+  vi: "Đã kéo về %{count} commit"
+  it: "Pull di %{count} commit completato"
+  pl: "Pobrane commity: %{count}"
+  uk: "Отримано комітів: %{count}"
+  sk: "Stiahnuté commity: %{count}"
+  cs: "Stažené commity: %{count}"
+  pt-PT: "Pull concluído: %{count} commit"
+  tr: "%{count} commit pull edildi"
+  hu: "Pull: %{count} commit"
+  da: Pullede %{count} commit
+  el: Έγινε pull σε %{count} commit
+  sv: Pullade %{count} commit
+repo.pulled_other:
+  en: "Pulled %{count} commits"
+  zh-TW: "已拉取 %{count} 個提交"
+  zh-CN: "已拉取 %{count} 个提交"
+  de: "%{count} Commits gepullt"
+  es: "%{count} commits recibidos"
+  pt-BR: "Pull de %{count} commits concluído"
+  ja: "%{count} 件のコミットをプルしました"
+  ru: "Получено коммитов: %{count}"
+  fr: "%{count} commits récupérés"
+  ko: "커밋 %{count}개를 풀했습니다"
+  th: "ดึงคอมมิต %{count} รายการแล้ว"
+  vi: "Đã kéo về %{count} commit"
+  it: "Pull di %{count} commit completato"
+  pl: "Pobrane commity: %{count}"
+  uk: "Отримано комітів: %{count}"
+  sk: "Stiahnuté commity: %{count}"
+  cs: "Stažené commity: %{count}"
+  pt-PT: "Pull concluído: %{count} commits"
+  tr: "%{count} commit pull edildi"
+  hu: "Pull: %{count} commit"
+  da: Pullede %{count} commits
+  el: Έγινε pull σε %{count} commit
+  sv: Pullade %{count} commits
+repo.pushed_one:
+  en: "Pushed %{count} commit"
+  zh-TW: "已推送 %{count} 個提交"
+  zh-CN: "已推送 %{count} 个提交"
+  de: "%{count} Commit gepusht"
+  es: "%{count} commit enviado"
+  pt-BR: "Push de %{count} commit concluído"
+  ja: "%{count} 件のコミットをプッシュしました"
+  ru: "Отправлено коммитов: %{count}"
+  fr: "%{count} commit envoyé"
+  ko: "커밋 %{count}개를 푸시했습니다"
+  th: "พุชคอมมิต %{count} รายการแล้ว"
+  vi: "Đã đẩy lên %{count} commit"
+  it: "Push di %{count} commit completato"
+  pl: "Wypchnięte commity: %{count}"
+  uk: "Надіслано комітів: %{count}"
+  sk: "Odoslané commity: %{count}"
+  cs: "Odeslané commity: %{count}"
+  pt-PT: "Push concluído: %{count} commit"
+  tr: "%{count} commit push edildi"
+  hu: "Push: %{count} commit"
+  da: Pushede %{count} commit
+  el: Έγινε push σε %{count} commit
+  sv: Pushade %{count} commit
+repo.pushed_other:
+  en: "Pushed %{count} commits"
+  zh-TW: "已推送 %{count} 個提交"
+  zh-CN: "已推送 %{count} 个提交"
+  de: "%{count} Commits gepusht"
+  es: "%{count} commits enviados"
+  pt-BR: "Push de %{count} commits concluído"
+  ja: "%{count} 件のコミットをプッシュしました"
+  ru: "Отправлено коммитов: %{count}"
+  fr: "%{count} commits envoyés"
+  ko: "커밋 %{count}개를 푸시했습니다"
+  th: "พุชคอมมิต %{count} รายการแล้ว"
+  vi: "Đã đẩy lên %{count} commit"
+  it: "Push di %{count} commit completato"
+  pl: "Wypchnięte commity: %{count}"
+  uk: "Надіслано комітів: %{count}"
+  sk: "Odoslané commity: %{count}"
+  cs: "Odeslané commity: %{count}"
+  pt-PT: "Push concluído: %{count} commits"
+  tr: "%{count} commit push edildi"
+  hu: "Push: %{count} commit"
+  da: Pushede %{count} commits
+  el: Έγινε push σε %{count} commit
+  sv: Pushade %{count} commits
+repo.up_to_date:
+  en: "Everything is up to date"
+  zh-TW: "已經是最新的了"
+  zh-CN: "已经是最新的了"
+  de: "Alles ist aktuell"
+  es: "Todo está al día"
+  pt-BR: "Tudo está atualizado"
+  ja: "すべて最新です"
+  ru: "Всё уже актуально"
+  fr: "Tout est à jour"
+  ko: "모두 최신 상태입니다"
+  th: "ทุกอย่างเป็นปัจจุบันแล้ว"
+  vi: "Mọi thứ đã mới nhất"
+  it: "È tutto aggiornato"
+  pl: "Wszystko jest aktualne"
+  uk: "Усе вже актуальне"
+  sk: "Všetko je aktuálne"
+  cs: "Vše je aktuální"
+  pt-PT: Está tudo atualizado
+  tr: Her şey güncel
+  hu: Minden naprakész
+  da: Alt er opdateret
+  el: Όλα είναι ενημερωμένα
+  sv: Allt är uppdaterat
+repo.sign_in:
+  en: "Git needs a sign-in to %{name}"
+  zh-TW: "Git 需要登入 %{name}"
+  zh-CN: "Git 需要登录 %{name}"
+  de: "Git braucht eine Anmeldung bei %{name}"
+  es: "Git necesita iniciar sesión en %{name}"
+  pt-BR: "O Git precisa entrar em %{name}"
+  ja: "Git で %{name} へのサインインが必要です"
+  ru: "Git нужен вход на %{name}"
+  fr: "Git a besoin d'une connexion à %{name}"
+  ko: "Git에서 %{name}에 로그인해야 합니다"
+  th: "Git ต้องลงชื่อเข้าใช้ %{name}"
+  vi: "Git cần đăng nhập vào %{name}"
+  it: "Git richiede l'accesso a %{name}"
+  pl: "Git wymaga zalogowania do %{name}"
+  uk: "Git потребує входу на %{name}"
+  sk: "Git potrebuje prihlásenie na %{name}"
+  cs: "Git potřebuje přihlášení k %{name}"
+  pt-PT: O Git precisa que inicie sessão em %{name}
+  tr: Git, %{name} için oturum açılmasını istiyor
+  hu: "A Git bejelentkezést kér ehhez: %{name}"
+  da: Git kræver, at du logger på %{name}
+  el: Το Git χρειάζεται σύνδεση στο %{name}
+  sv: Git kräver inloggning till %{name}
+repo.password_or_token:
+  en: "Password or token"
+  zh-TW: "密碼或權杖"
+  zh-CN: "密码或令牌"
+  de: "Kennwort oder Token"
+  es: "Contraseña o token"
+  pt-BR: "Senha ou token"
+  ja: "パスワードまたはトークン"
+  ru: "Пароль или токен"
+  fr: "Mot de passe ou jeton"
+  ko: "암호 또는 토큰"
+  th: "รหัสผ่านหรือโทเค็น"
+  vi: "Mật khẩu hoặc mã token"
+  it: "Password o token"
+  pl: "Hasło lub token"
+  uk: "Пароль або токен"
+  sk: "Heslo alebo token"
+  cs: "Heslo nebo token"
+  pt-PT: Palavra-passe ou token
+  tr: Parola veya belirteç
+  hu: Jelszó vagy token
+  da: Adgangskode eller token
+  el: Κωδικός πρόσβασης ή token
+  sv: Lösenord eller token

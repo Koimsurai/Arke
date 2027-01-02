@@ -2082,7 +2082,7 @@ fn announce(hwnd: HWND, visit: FolderVisit, running: &Arc<Running>) -> windows::
     } = visit;
     if let Some((provider, population)) = crate::windows::cloud::sync_root_provider(&dir) {
         log::info!(
-            "folder visit for {} (sync provider {provider:?}, population policy {population})",
+            "folder visit for \"{}\" (sync provider {provider:?}, population policy {population})",
             dir.display()
         );
     }

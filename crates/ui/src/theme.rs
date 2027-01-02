@@ -630,6 +630,7 @@ text_width!(filter_menu_w, 208.);
 text_width!(col_name, 240.);
 text_width!(col_name_max, 480.);
 text_width!(col_modified, 140.);
+text_width!(col_age, 84.);
 text_width!(col_type, 130.);
 text_width!(col_size, 84.);
 text_width!(col_extension, 72.);
@@ -679,19 +680,20 @@ pub const TILE_LARGE: Tile = Tile {
     image: px(88.),
     icon: px(80.),
 };
-/// Extra large icons.
+/// Extra large icons. Their icons fill as much of the picture's square as large ones do (#3038),
+/// so a folder isn't small beside a photo or a program.
 pub const TILE_XL: Tile = Tile {
     w: px(220.),
     h: px(244.),
     image: px(192.),
-    icon: px(128.),
+    icon: px(176.),
 };
 /// The largest icons, past extra large (slider or Ctrl+wheel only).
 pub const TILE_LARGEST: Tile = Tile {
     w: px(284.),
     h: px(308.),
     image: px(256.),
-    icon: px(160.),
+    icon: px(232.),
 };
 // Details view tree: indent per nesting level and the expand chevron's box.
 scaled!(tree_indent, 18.);
@@ -871,6 +873,8 @@ pub(crate) struct Palette {
     a_line_strong: f32,
     a_wash: f32,
     a_wash_strong: f32,
+    /// Ink over the paper on every other row ([`row_stripe`]).
+    a_stripe: f32,
     a_signal_wash: f32,
     /// The accent over the selected rows of a list that has the keyboard ([`list_selection`]).
     a_selected: f32,
@@ -914,6 +918,7 @@ pub(crate) const LIGHT: Palette = Palette {
     a_line_strong: 0.22,
     a_wash: 0.045,
     a_wash_strong: 0.08,
+    a_stripe: 0.105,
     a_signal_wash: 0.12,
     a_selected: 0.12,
     a_fill_disabled: 0.12,
@@ -948,6 +953,7 @@ pub(crate) const DARK: Palette = Palette {
     a_line_strong: 0.16,
     a_wash: 0.045,
     a_wash_strong: 0.08,
+    a_stripe: 0.11,
     // The signal is bright, so its wash stays low (text on it stays above 9.5:1).
     a_signal_wash: 0.10,
     // Twice the wash: at 0.10 a selected row was hard to find on the dark paper (#1308).
@@ -1699,6 +1705,24 @@ pub fn list_selection(focused: bool) -> Rgba {
     }
 }
 
+/// Every other row of the file list, when the rows are shaded.
+pub fn row_stripe() -> Rgba {
+    alpha(p().ink, p().a_stripe)
+}
+/// [`wash`] in a list whose rows are shaded, on a shaded row and a plain one alike: over a stripe,
+/// so the row under the pointer stands out from both.
+pub fn wash_on_stripes() -> Rgba {
+    alpha(p().ink, p().a_stripe + p().a_wash)
+}
+/// [`list_selection`] in a list whose rows are shaded.
+pub fn list_selection_on_stripes(focused: bool) -> Rgba {
+    if focused {
+        list_selection(true)
+    } else {
+        alpha(p().ink, p().a_stripe + p().a_wash_strong)
+    }
+}
+
 /// What follows the pointer while something is dragged: the overlay, lifted off the page, in the
 /// interface's font.
 pub fn lifted<E: UiFont>(element: E) -> E {
@@ -1852,6 +1876,11 @@ pub fn text_muted() -> Rgba {
 pub fn text_subtle() -> Rgba {
     alpha(p().ink, p().a_subtle)
 }
+/// How much of the ink part of a text loses to be [`text_subtle`] beside the rest: a highlight's
+/// color is laid over the text's own, so a see-through one changes nothing.
+pub fn subtle_fade() -> f32 {
+    1. - p().a_subtle
+}
 /// Tertiary text on floating surfaces (Quick Look's details line and key hints): the dark
 /// overlay is lighter than the paper, so the subtle ink is lifted a little to keep 4.5:1.
 pub fn text_subtle_raised() -> Rgba {
@@ -1958,6 +1987,43 @@ pub fn found_wash() -> Rgba {
     alpha(signal(), FOUND_WASH)
 }
 const FOUND_WASH: f32 = 0.24;
+/// Where the Age column's color starts for an item this many seconds old: warm for a new one,
+/// through yellow, green and blue to gray for an old one. Ages are told apart by their
+/// proportion, minutes from hours as months from years.
+pub fn age_wash(secs: f32) -> Rgba {
+    /// Seconds, and the color at that age on light and on dark paper.
+    const STOPS: [(f32, u32, u32); 9] = [
+        (8. * 60., 0xd2_4a14, 0xe8_602a),
+        (5. * 3_600., 0x93_821a, 0xa9_9830),
+        (86_400., 0x55_8c39, 0x6b_a24f),
+        (3. * 86_400., 0x36_8b60, 0x4c_a176),
+        (7. * 86_400., 0x1d_8a7f, 0x33_a095),
+        (19. * 86_400., 0x26_7f90, 0x3c_95a6),
+        (120. * 86_400., 0x45_6f9c, 0x5b_85b2),
+        (240. * 86_400., 0x5b_708d, 0x71_86a3),
+        (730. * 86_400., 0x7b_7276, 0x91_888c),
+    ];
+    let dark = is_dark();
+    let of = |at: usize| hex(if dark { STOPS[at].2 } else { STOPS[at].1 });
+    let next = STOPS.partition_point(|stop| stop.0 <= secs);
+    let color = if next == 0 {
+        of(0)
+    } else if next == STOPS.len() {
+        of(next - 1)
+    } else {
+        let (from, to) = (STOPS[next - 1].0, STOPS[next].0);
+        blend(
+            of(next - 1),
+            of(next),
+            (secs / from).ln() / (to / from).ln(),
+        )
+    };
+    alpha(color, if dark { 0.26 } else { 0.23 })
+}
+/// [`age_wash`] gone out, at the other side of the column.
+pub fn age_wash_end(start: Rgba) -> Rgba {
+    alpha(start, 0.)
+}
 /// What is drawn over the lights of the highlights after an update, which are the same whatever
 /// the theme's tint.
 pub struct OverLights {
@@ -2633,6 +2699,35 @@ mod tests {
         assert!(dialog_w() < dialog_w_wide());
     }
 
+    /// The Age column's color changes all the way from new to old, is one color at each age, and
+    /// the text on it reads as text (4.5:1) in every theme.
+    #[test]
+    fn ages_have_colors_the_text_reads_on() {
+        let ages: Vec<f32> = (0..60).map(|i| 60. * 1.3_f32.powi(i)).collect();
+        for dark in [false, true] {
+            set_dark(dark);
+            let colors: Vec<Rgba> = ages.iter().map(|&secs| age_wash(secs)).collect();
+            assert_eq!(age_wash(0.), colors[0], "nothing newer than new");
+            for pair in colors.windows(2) {
+                let step = (pair[0].r - pair[1].r).abs() + (pair[0].g - pair[1].g).abs();
+                assert!(step < 0.12, "no jump: {pair:?}");
+            }
+            let palettes: &[&Palette] = if dark {
+                &[&DARK, &GRAY, &PURE]
+            } else {
+                &[&LIGHT]
+            };
+            for (p, color) in palettes
+                .iter()
+                .flat_map(|p| colors.iter().map(move |c| (p, c)))
+            {
+                let on = mix(p.surface, *color, color.a);
+                assert!(contrast(p.ink, on) >= 4.5, "{color:?}");
+            }
+        }
+        set_dark(false);
+    }
+
     /// Places' pictures read as graphics (3:1) on the sidebar and the paper in both themes, badges
     /// too, and no two known folders share a color.
     #[test]
@@ -2755,6 +2850,13 @@ mod tests {
                 contrast(p.ink, mix(p.surface, p.ink, selection))
             );
             assert!(contrast(p.ink, mix(p.surface, p.ink, p.a_wash_strong)) >= 9.5);
+            // Shaded rows: the dates and sizes on them still read, under the pointer and selected
+            // in a pane without the keyboard too.
+            for over in [0., p.a_wash, p.a_wash_strong] {
+                let row = mix(p.surface, p.ink, p.a_stripe + over);
+                let read = contrast(mix(row, p.ink, p.a_muted), row);
+                assert!(read >= 4.5, "stripe + {over} dark={dark}: {read:.2}");
+            }
             // Folder compare badges: their text on their own wash over the paper.
             for color in [p.diff_unique, p.diff_changed] {
                 let washed = mix(p.surface, color, 0.12);

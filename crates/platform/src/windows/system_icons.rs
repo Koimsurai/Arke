@@ -15,7 +15,8 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::Win32::UI::Shell::{
     KF_FLAG_DONT_VERIFY, SHFILEINFOW, SHGFI_PIDL, SHGFI_SYSICONINDEX, SHGSI_ICONLOCATION,
-    SHGetFileInfoW, SHGetKnownFolderIDList, SHGetStockIconInfo, SHSTOCKICONINFO, SIID_DRIVENET,
+    SHGetFileInfoW, SHGetKnownFolderIDList, SHGetStockIconInfo, SHSTOCKICONID, SHSTOCKICONINFO,
+    SIID_DRIVENET, SIID_DRIVENETDISABLED,
 };
 use windows::core::{GUID, PCWSTR};
 
@@ -79,14 +80,28 @@ pub fn known_folder(id: &GUID, px: u32) -> Option<Thumbnail> {
 /// isn't waited for.
 pub fn drive(root: &Path, px: u32) -> Option<Thumbnail> {
     if !crate::windows::is_network_path(root) {
+        if crate::windows::drive_look::names_icon_elsewhere(root) {
+            return None;
+        }
         return icons::file_icon(root, px);
     }
+    stock(SIID_DRIVENET, px)
+}
+
+/// The icon of a mapped drive that isn't connected, with its red cross, for one drawn `px` pixels
+/// wide.
+pub fn unconnected_drive(px: u32) -> Option<Thumbnail> {
+    stock(SIID_DRIVENETDISABLED, px)
+}
+
+/// The icon Windows has for the kind of thing `id`, for one drawn `px` pixels wide.
+fn stock(id: SHSTOCKICONID, px: u32) -> Option<Thumbnail> {
     let mut info = SHSTOCKICONINFO {
         cbSize: size_of::<SHSTOCKICONINFO>() as u32,
         ..Default::default()
     };
     // SAFETY: `info` says its size and is a valid out struct.
-    unsafe { SHGetStockIconInfo(SIID_DRIVENET, SHGSI_ICONLOCATION, &raw mut info) }.ok()?;
+    unsafe { SHGetStockIconInfo(id, SHGSI_ICONLOCATION, &raw mut info) }.ok()?;
     let end = info.szPath.iter().position(|&unit| unit == 0)?;
     let file = String::from_utf16_lossy(&info.szPath[..end]);
     icons::resource_icon(Path::new(&file), info.iIcon, px)
@@ -104,6 +119,14 @@ mod tests {
             assert!(folder.width >= 16 && folder.height >= 16);
             assert!(of_type("txt", px).is_some(), "a text file's");
             assert!(drive(Path::new(r"C:\"), px).is_some(), "the drive's");
+            let away = unconnected_drive(px).expect("one that isn't connected");
+            let marked = away
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|dot| dot[0] > 150 && dot[1] < 100 && dot[2] < 100 && dot[3] > 200);
+            assert!(marked, "its red cross, at {px} px");
         }
         let blank = of_type("", 32).expect("the blank document");
         assert_eq!(Some(blank), of_type("arke-unregistered-type", 32));

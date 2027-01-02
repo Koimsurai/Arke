@@ -21,6 +21,7 @@ use gpui::{
     Pixels, Point, SharedString, Window, div, prelude::*, px,
 };
 
+use super::picking::Fold;
 use super::sections::heading_chevron;
 use super::tree::cut_off;
 use super::{DraggedPin, Sidebar, SidebarAction, SidebarEvent, SidebarRow, row};
@@ -30,7 +31,7 @@ use crate::key_reorder::{KeyMove, position_text, target};
 use crate::settings::{PinSlot, Settings, SettingsStore};
 use crate::theme;
 use crate::workspace::pindrop::PinDrops as _;
-use crate::workspace::sidebar_keys::{Movable, NavRow};
+use crate::workspace::sidebar_keys::{Expand, Movable, NavRow, Open};
 use crate::workspace::tabdrag::{PinSnapshot, PlaceRow, crosses};
 use crate::workspace::{DraggedTab, Workspace};
 
@@ -96,16 +97,13 @@ fn group_menu(name: &str) -> Vec<SidebarRow> {
 /// What a title does for the keyboard and screen readers: Enter folds the group or opens it, and
 /// Shift+Alt with Up or Down moves it among the groups.
 fn title_row(name: &SharedString, folded: bool) -> NavRow {
-    let (open, expand, menu) = (name.clone(), name.clone(), name.clone());
+    let menu = name.clone();
     NavRow {
+        name: Some(name.clone()),
         depth: 1,
         expanded: Some(!folded),
-        open: Rc::new(move |this, _, cx| this.toggle_group(&open, cx)),
-        expand: Some(Rc::new(move |this, want, cx| {
-            if want == folded {
-                this.toggle_group(&expand, cx);
-            }
-        })),
+        open: Open::Group(name.clone()),
+        expand: Some(Expand::Group(name.clone())),
         menu: Some(Rc::new(move |_, _| group_menu(&menu))),
         pin: Some(Movable::Group(name.to_string())),
         section: None,
@@ -125,7 +123,8 @@ impl Sidebar {
                 end = rows.end;
                 GroupBlock {
                     name: group.name.clone().into(),
-                    folded: group.collapsed && !self.renames_one_of(&group.items),
+                    folded: self.is_folded(&group.name, settings)
+                        && !self.renames_one_of(&group.items),
                     rows,
                 }
             })
@@ -300,7 +299,7 @@ impl Sidebar {
         let count = if folded { theme::s_20() } else { Pixels::ZERO };
         let chrome = theme::s_8() * 2. + theme::s_4() * 2. + theme::icon_sm() + count;
         let room = self.places_width() - frame_inset() * 2. - chrome;
-        cut_off(name, theme::FW_STRONG, room, cx)
+        cut_off(name, theme::FW_STRONG, theme::fs_14(), room, cx)
     }
 
     /// A group's title. A click folds the group or opens it (remembered), and it drags the group.
@@ -378,14 +377,8 @@ impl Sidebar {
             .when(!folded, |d| self.title_drops(ix, d))
             .when_some(cut_tip, |d, tip| d.tooltip(crate::workspace::tooltip(tip)));
         let of = name.clone();
-        self.nav_row(
-            title,
-            key,
-            false,
-            move || title_row(&of, folded),
-            self.workspace.clone(),
-        )
-        .into_any_element()
+        self.nav_row(title, key, false, move || title_row(&of, folded))
+            .into_any_element()
     }
 
     /// Over the title of open group `ix`, what is dragged goes first in the group; the frame
@@ -445,13 +438,27 @@ impl Sidebar {
     }
 
     /// Folds the group called `name` to its title, or opens it (remembered).
-    fn toggle_group(&mut self, name: &str, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn toggle_group(&mut self, name: &str, cx: &mut Context<Self>) {
         self.group_cue.0 = Some(name.to_owned());
         self.group_cue.1.fire();
-        SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.toggle_favorite_group(name), cx);
-        });
+        if let Some(pick) = &mut self.pick {
+            pick.folds.toggle(Fold::Group(name.to_owned()), cx);
+        } else {
+            SettingsStore::global(cx).update(cx, |s, cx| {
+                s.update(|st| st.toggle_favorite_group(name), cx);
+            });
+        }
         cx.notify();
+    }
+
+    /// Whether a group is folded to its title, as [`Self::is_collapsed`] says it of a section.
+    pub(in crate::workspace) fn is_folded(&self, name: &str, settings: &Settings) -> bool {
+        (self.pick.as_ref())
+            .and_then(|pick| pick.folds.of(&Fold::Group(name.to_owned())))
+            .unwrap_or_else(|| {
+                let mut groups = settings.favorite_groups.iter();
+                groups.any(|group| group.name == name && group.collapsed)
+            })
     }
 }
 
@@ -506,11 +513,6 @@ impl Workspace {
         self.sidebar.read(cx).favorite_drag.rows.moving();
         move_group(&name, over, cx);
         self.sidebar.update(cx, |s, _| s.favorite_drag.mark_moved());
-    }
-
-    fn toggle_group(&self, name: &str, cx: &mut Context<Self>) {
-        self.sidebar.update(cx, |s, cx| s.toggle_group(name, cx));
-        cx.notify();
     }
 
     /// Shift+Alt with the arrows on a group's title: it moves among the groups, and screen readers

@@ -9,7 +9,6 @@
 
 use super::rename::listed;
 use super::*;
-use crate::explorer::Choice;
 use crate::shell::{PutBack, SettledOp, Undo};
 
 const R: &str = r"C:\r";
@@ -481,7 +480,7 @@ fn clashing(
     cx.simulate_keystrokes("enter");
     wait_until(cx, &view, "asks inside", |v| v.conflict_rows().is_some());
     let rows = view.update(cx, |v, _| v.conflict_rows()).unwrap();
-    assert_eq!(rows, [("same.txt".to_owned(), true, Choice::KeepBoth)]);
+    assert_eq!(rows, [("same.txt".to_owned(), true, None)]);
     assert!(shell.settled.lock().is_empty(), "nothing moves before that");
     (view, cx, fs, shell)
 }

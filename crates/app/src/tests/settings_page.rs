@@ -120,6 +120,46 @@ fn the_settings_icons_open_their_names_while_the_pointer_rests(cx: &mut TestAppC
     assert!(!open(cx), "the names are in the list");
 }
 
+/// The categories' names are whole in every language: the list is wider for a longer name, and
+/// the page starts where the list ends. They were cut off with "…" ("Registerkarten und F…").
+#[gpui::test]
+fn the_settings_categories_names_are_whole_in_every_language(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    cx.simulate_resize(gpui::size(gpui::px(1180.), gpui::px(760.)));
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    let mut wrong = Vec::new();
+    let mut names = 0;
+    for locale in arke_lang::codes() {
+        rust_i18n::set_locale(locale);
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let nav = cx
+            .debug_bounds("settings-nav")
+            .expect("the categories are drawn");
+        let heading = cx
+            .debug_bounds("settings-page-title")
+            .expect("the page has a title");
+        if heading.left() < nav.right() {
+            wrong.push(format!("{locale}: the list covers the page: {nav:?}"));
+        }
+        for ix in 0.. {
+            let Some(name) = cx.debug_bounds(format!("settings-category-name-{ix}").leak()) else {
+                break;
+            };
+            names += 1;
+            // Room for the row's and the list's padding.
+            if name.right() > nav.right() - crate::theme::s_12() - crate::theme::s_8() {
+                wrong.push(format!("{locale}: name {ix} is cut: {name:?} in {nav:?}"));
+            }
+        }
+    }
+    rust_i18n::set_locale("en");
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+    assert!(names > arke_lang::codes().count(), "the names were found");
+}
+
 /// The controls of the Settings page shown that leave their title less than a third of the row or
 /// stick out of their card, and how many titles were measured. Each is found by what a screen
 /// reader calls it, which is its row's title.
@@ -204,6 +244,8 @@ fn settings_rows_keep_their_titles_in_a_narrow_window(cx: &mut TestAppContext) {
         ("pl", 100),
         ("vi", 100),
         ("th", 100),
+        ("el", 100),
+        ("hu", 100),
         ("de", 150),
     ] {
         rust_i18n::set_locale(locale);
@@ -909,10 +951,10 @@ fn browse_buttons_apply_the_chosen_file(cx: &mut TestAppContext) {
     let (_ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\o");
     cx.dispatch_action(crate::workspace::OpenSettings);
     cx.run_until_parked();
-    // Browse on the card shown, with `pick` chosen in the dialog (`None`: Cancel).
-    let browse = |cx: &mut VisualTestContext, pick: Option<&str>| {
+    // The button read as `button`, with `pick` chosen in the dialog (`None`: Cancel).
+    let press = |cx: &mut VisualTestContext, button: &str, pick: Option<&str>| {
         shell.picks.lock().push(pick.map(PathBuf::from));
-        press_as(cx, "Button", &t!("settings.browse"));
+        press_as(cx, "Button", button);
         let deadline = Instant::now() + Duration::from_secs(20);
         while !shell.picks.lock().is_empty() {
             assert!(Instant::now() < deadline, "file dialog never ran");
@@ -924,6 +966,7 @@ fn browse_buttons_apply_the_chosen_file(cx: &mut TestAppContext) {
             std::thread::sleep(Duration::from_millis(5));
         }
     };
+    let browse = |cx: &mut VisualTestContext, pick| press(cx, &t!("settings.browse"), pick);
 
     settings_category(cx, &t!("settings.appearance"));
     expand_card(cx, &t!("settings.background"));
@@ -942,7 +985,9 @@ fn browse_buttons_apply_the_chosen_file(cx: &mut TestAppContext) {
     assert!(request.patterns.contains("*.png"), "{request:?}");
 
     settings_category(cx, &t!("settings.context_menu"));
-    browse(cx, Some(r"C:\tools\editor.exe"));
+    // Read with the title of its row.
+    let button = format!("{}, {}", t!("openwith.add"), t!("settings.browse"));
+    press(cx, &button, Some(r"C:\tools\editor.exe"));
     assert_eq!(
         settings(cx).open_with_extra,
         vec![PathBuf::from(r"C:\tools\editor.exe")]

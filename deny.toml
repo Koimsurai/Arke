@@ -1,5 +1,7 @@
 # cargo deny check: license allowlist and source restrictions.
-# No GPL dependencies (parts of Zed are GPL-3.0 and are only used as reference).
+# No GPL dependencies (parts of Zed are GPL-3.0 and are only used as reference), but for the C code in
+# `libgit2-sys`: libgit2 is GPL-2.0 with an exception for programs it is linked into, which the
+# crate's own license here doesn't say (THIRD_PARTY_NOTICES.md).
 [graph]
 targets = [
   "x86_64-pc-windows-msvc",
@@ -37,23 +39,6 @@ unmaintained = "workspace"
 # advisory was published, and one whose fix can simply be taken is an error.
 ignore-expiry = "P30D"
 patched = "deny"
-
-# zbus 5 (Linux only): a program on the same bus can cut Arke's connection to it. Fixed in 6.9.0,
-# which accesskit_unix and atspi can't take yet (AccessKit/accesskit#881, odilia-app/atspi#391).
-# ci.yml asks crates.io about both and fails once they can. Nothing else may start using zbus 5.
-[[advisories.ignore]]
-id = "RUSTSEC-2026-0724"
-reason = "accesskit_unix and atspi have no release on zbus 6 yet"
-allow = [
-  "accesskit_unix",
-  "arke-platform",
-  "ashpd",
-  "atspi-common",
-  "atspi-proxies",
-  "ksni",
-  "notify-rust",
-  "oo7",
-]
 
 [bans]
 multiple-versions = "allow"

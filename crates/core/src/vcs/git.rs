@@ -129,52 +129,122 @@ pub(super) fn records(
     Ok(named.and_then(|named| led(root, root, named.trim())))
 }
 
+/// Whether `records` are of a repository, as Git tells it from a folder that only has the name
+/// (#3187).
+pub(super) fn is_repository(fs: &dyn Fs, records: &Path) -> Result<bool, Unread> {
+    let head = records.join("HEAD");
+    // One kept in the cloud is there, and isn't fetched for this.
+    Ok(fs.stat(&head).is_ok() || read_if_there(fs, &head)?.is_some())
+}
+
 /// A value of the repository's own settings: `key` under `[section]`, both in lowercase.
 fn setting(config: &str, section: &str, key: &str) -> Option<String> {
+    setting_of(config, section, None, key).map(|value| value.to_ascii_lowercase())
+}
+
+/// The value of `key` under `[section]`, or `[section "name"]`; the last one, as Git takes it.
+pub(super) fn setting_of(
+    config: &str,
+    section: &str,
+    name: Option<&str>,
+    key: &str,
+) -> Option<String> {
     let mut here = false;
     let mut found = None;
     for line in config.lines().map(str::trim) {
         if let Some(head) = line.strip_prefix('[') {
-            here = head
-                .split(']')
-                .next()
-                .is_some_and(|name| name.trim().eq_ignore_ascii_case(section));
+            here = heading(head)
+                .is_some_and(|(of, at)| of.eq_ignore_ascii_case(section) && at.as_deref() == name);
         } else if here
             && let Some((name, value)) = line.split_once('=')
             && name.trim().eq_ignore_ascii_case(key)
         {
-            found = Some(value.trim().to_ascii_lowercase());
+            found = Some(unquoted(value.trim_start(), |c| matches!(c, '#' | ';')));
         }
     }
     found
 }
 
-/// What was read of a repository, for all folders looked at in it.
-pub(super) struct Repository<'a> {
-    /// The top of the working copy.
-    root: PathBuf,
-    records: PathBuf,
-    /// Where its objects, branches and settings are: a further working copy shares them.
-    shared: PathBuf,
-    /// How many bytes an id has.
-    width: usize,
-    /// See [`Tracked::runs`].
-    runs_known: bool,
-    /// The index as it is in the file, and when that was written; `None` with nothing added yet.
-    index: Option<(Vec<u8>, Option<i128>)>,
-    /// The last commit and the objects to read it with, unless it can't be told.
-    last: Option<(Last, Objects<'a>)>,
+/// The names there are sections of this kind for: `[section "name"]`.
+pub(super) fn names_under(config: &str, section: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for line in config.lines() {
+        if let Some((of, Some(name))) = line.trim().strip_prefix('[').and_then(heading)
+            && of.eq_ignore_ascii_case(section)
+            && !names.contains(&name)
+        {
+            names.push(name);
+        }
+    }
+    names
 }
 
-impl<'a> Repository<'a> {
-    /// Reads the `records` of the working copy at `root`. `None` when they lead to another server
-    /// ([`led`]), when reading them would download them, or when they are of no working copy: a
-    /// repository kept for its further working copies alone.
-    pub(super) fn open(
-        fs: &'a dyn Fs,
-        root: &Path,
-        records: PathBuf,
-    ) -> Result<Option<Self>, Unread> {
+/// The section and the name of a heading, without its first bracket.
+fn heading(head: &str) -> Option<(&str, Option<String>)> {
+    let at = head.find(['"', ']'])?;
+    let section = head[..at].trim();
+    let name = head[at..].starts_with('"');
+    Some((section, name.then(|| unquoted(&head[at..], |c| c == ']'))))
+}
+
+/// `text` up to a character that `ends` it outside quotes, with the quotes and what is escaped
+/// resolved.
+fn unquoted(text: &str, ends: impl Fn(char) -> bool) -> String {
+    let mut out = String::new();
+    // How much of it stays when the blanks at its end go.
+    let mut kept = 0;
+    let mut quoted = false;
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => quoted = !quoted,
+            '\\' => out.push(match chars.next() {
+                Some('n') => '\n',
+                Some('t') => '\t',
+                Some(other) => other,
+                None => break,
+            }),
+            c if !quoted && ends(c) => break,
+            c => out.push(c),
+        }
+        if quoted || !c.is_whitespace() {
+            kept = out.len();
+        }
+    }
+    out.truncate(kept);
+    out
+}
+
+/// A small file of the records, if there is one.
+///
+/// # Errors
+/// It can't be read now, or only by fetching it from where a cloud keeps it.
+pub(super) fn text(fs: &dyn Fs, path: &Path) -> Result<Option<String>, Unread> {
+    if fs
+        .stat(path)
+        .is_ok_and(|entry| entry.is_cloud_placeholder())
+    {
+        return Err(Unread);
+    }
+    let bytes = read_if_there(fs, path)?;
+    Ok(bytes.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
+}
+
+/// Where a repository keeps what it knows, and its own settings.
+pub(super) struct Home {
+    /// The top of the working copy.
+    pub(super) root: PathBuf,
+    pub(super) records: PathBuf,
+    /// Where its objects, branches and settings are: a further working copy shares them.
+    pub(super) shared: PathBuf,
+    pub(super) config: String,
+}
+
+impl Home {
+    /// Of the `records` of the working copy at `root`. `None` when they lead to another server
+    /// ([`led`]), or when they are of no working copy: a repository kept for its further working
+    /// copies alone.
+    pub(super) fn open(fs: &dyn Fs, root: &Path, records: PathBuf) -> Result<Option<Self>, Unread> {
         let shared = match read_if_there(fs, &records.join("commondir"))? {
             Some(to) => std::str::from_utf8(&to)
                 .ok()
@@ -190,12 +260,97 @@ impl<'a> Repository<'a> {
         {
             return Ok(None);
         }
-        let long =
-            setting(&config, "extensions", "objectformat").is_some_and(|kind| kind == "sha256");
-        let width = if long { SHA256 } else { SHA1 };
-        let runs_known =
-            cfg!(unix) && setting(&config, "core", "filemode").is_none_or(|value| value != "false");
-        let at = records.join("index");
+        Ok(Some(Self {
+            root: root.to_path_buf(),
+            records,
+            shared,
+            config,
+        }))
+    }
+
+    /// How many bytes an id has.
+    fn width(&self) -> usize {
+        let long = setting(&self.config, "extensions", "objectformat")
+            .is_some_and(|kind| kind == "sha256");
+        if long { SHA256 } else { SHA1 }
+    }
+
+    /// `None` when they are on another server.
+    pub(super) fn objects<'a>(&self, fs: &'a dyn Fs) -> Option<Objects<'a>> {
+        Objects::open(fs, &self.root, self.shared.join("objects"), self.width())
+    }
+
+    /// Whether its branches are in files, not in a table of their own, which isn't read.
+    pub(super) fn has_plain_references(&self) -> bool {
+        setting(&self.config, "extensions", "refstorage").is_none_or(|kind| kind == "files")
+    }
+
+    /// The commit that `at` leads to, the text of a reference: an id, or `ref:` and the name of
+    /// another one. `None` when it can't be told.
+    pub(super) fn follow(&self, fs: &dyn Fs, mut at: String) -> Option<Last> {
+        let mut seen = HashSet::new();
+        loop {
+            let Some(name) = at.strip_prefix("ref:") else {
+                return Oid::from_hex(at.lines().next()?).map(Last::Commit);
+            };
+            let name = name.trim().to_owned();
+            if !self.has_plain_references() || !seen.insert(name.clone()) {
+                return None;
+            }
+            let own = led(&self.root, &self.records, &name)?;
+            let common = led(&self.root, &self.shared, &name)?;
+            let mut found = text(fs, &own).ok()?;
+            if found.is_none() && common != own {
+                found = text(fs, &common).ok()?;
+            }
+            if let Some(found) = found {
+                at = found;
+                continue;
+            }
+            let packed = text(fs, &self.shared.join("packed-refs")).ok()?;
+            let id = packed
+                .as_deref()
+                .unwrap_or_default()
+                .lines()
+                .find_map(|line| {
+                    let (id, of) = line.split_once(' ')?;
+                    (of == name).then_some(id)
+                });
+            return match id {
+                Some(id) => Oid::from_hex(id).map(Last::Commit),
+                None => Some(Last::None),
+            };
+        }
+    }
+}
+
+/// What was read of a repository, for all folders looked at in it.
+pub(super) struct Repository<'a> {
+    home: Home,
+    /// How many bytes an id has.
+    width: usize,
+    /// See [`Tracked::runs`].
+    runs_known: bool,
+    /// The index as it is in the file, and when that was written; `None` with nothing added yet.
+    index: Option<(Vec<u8>, Option<i128>)>,
+    /// The last commit and the objects to read it with, unless it can't be told.
+    last: Option<(Last, Objects<'a>)>,
+}
+
+impl<'a> Repository<'a> {
+    /// Reads the `records` of the working copy at `root`. `None` when there is none ([`Home`]), or
+    /// when reading them would download them.
+    pub(super) fn open(
+        fs: &'a dyn Fs,
+        root: &Path,
+        records: PathBuf,
+    ) -> Result<Option<Self>, Unread> {
+        let Some(home) = Home::open(fs, root, records)? else {
+            return Ok(None);
+        };
+        let runs_known = cfg!(unix)
+            && setting(&home.config, "core", "filemode").is_none_or(|value| value != "false");
+        let at = home.records.join("index");
         let index = match fs.stat(&at) {
             Ok(entry) if entry.is_cloud_placeholder() => return Ok(None),
             Ok(entry) => {
@@ -205,9 +360,10 @@ impl<'a> Repository<'a> {
             Err(err) if err.kind() == ErrorKind::NotFound => None,
             Err(_) => return Err(Unread),
         };
-        let last = match last_commit(fs, root, &records, &shared, &config) {
+        let head = text(fs, &home.records.join("HEAD")).ok().flatten();
+        let last = match head.and_then(|at| home.follow(fs, at)) {
             Some(last) => {
-                let Some(objects) = Objects::open(fs, root, shared.join("objects"), width) else {
+                let Some(objects) = home.objects(fs) else {
                     return Ok(None);
                 };
                 Some((last, objects))
@@ -215,10 +371,8 @@ impl<'a> Repository<'a> {
             None => None,
         };
         Ok(Some(Self {
-            root: root.to_path_buf(),
-            records,
-            shared,
-            width,
+            width: home.width(),
+            home,
             runs_known,
             index,
             last,
@@ -227,7 +381,7 @@ impl<'a> Repository<'a> {
 
     /// Whether these are the `records` of the working copy at `root`.
     pub(super) fn is(&self, root: &Path, records: &Path) -> bool {
-        self.root == root && self.records == records
+        self.home.root == root && self.home.records == records
     }
 
     pub(super) fn scan(
@@ -255,10 +409,10 @@ impl<'a> Repository<'a> {
             commit.compare(&mut index.tree, below, *last)
         });
         look.sure = compared.is_some();
-        let ignored = Ignored::new(look, dir, &self.shared);
+        let ignored = Ignored::new(look, dir, &self.home.shared);
         let (fs, stale) = (look.fs, look.stale);
         let mut scan = VcsScan {
-            records: Some(self.records.clone()),
+            records: Some(self.home.records.clone()),
             ..VcsScan::default()
         };
         look.marks(
@@ -323,7 +477,7 @@ impl<'a> Repository<'a> {
         // Without a commit there is none another repository could have it at.
         look.sure = same.is_some() && (at.is_none() || head.is_some());
         let known = (same == Some(false)).then_some(VcsStatus::Modified);
-        Ok(look.folder(&index.tree, "", &self.root, known))
+        Ok(look.folder(&index.tree, "", &self.home.root, known))
     }
 }
 
@@ -538,54 +692,12 @@ impl Reading<'_, '_> {
     }
 }
 
-/// The last commit of the branch a working copy is on.
+/// The last commit of a branch.
 #[derive(Clone, Copy)]
-enum Last {
+pub(super) enum Last {
     /// The branch has none yet.
     None,
     Commit(Oid),
-}
-
-/// The last commit of the branch the working copy at `root` is on, unless it can't be told.
-fn last_commit(
-    fs: &dyn Fs,
-    root: &Path,
-    records: &Path,
-    shared: &Path,
-    config: &str,
-) -> Option<Last> {
-    let text = |path: &Path| {
-        let bytes = fs.read(path, u64::MAX).ok()?;
-        Some(String::from_utf8_lossy(&bytes).into_owned())
-    };
-    let mut at = text(&records.join("HEAD"))?;
-    let mut seen = HashSet::new();
-    loop {
-        let Some(name) = at.strip_prefix("ref:") else {
-            return Oid::from_hex(at.lines().next()?).map(Last::Commit);
-        };
-        let name = name.trim().to_owned();
-        // Branches kept in a table of their own aren't read.
-        if setting(config, "extensions", "refstorage").is_some_and(|kind| kind != "files")
-            || !seen.insert(name.clone())
-        {
-            return None;
-        }
-        let (own, common) = (led(root, records, &name)?, led(root, shared, &name)?);
-        if let Some(found) = text(&own).or_else(|| text(&common)) {
-            at = found;
-            continue;
-        }
-        let packed = text(&shared.join("packed-refs")).unwrap_or_default();
-        let id = packed.lines().find_map(|line| {
-            let (id, of) = line.split_once(' ')?;
-            (of == name).then_some(id)
-        });
-        return match id {
-            Some(id) => Oid::from_hex(id).map(Last::Commit),
-            None => Some(Last::None),
-        };
-    }
 }
 
 /// Tells what the index has that the last commit doesn't.

@@ -15,6 +15,7 @@
 //! pictures (folders, documents) are square tiles with their icon and name. Their marks (cloud
 //! state, shortcut arrow, dimming) are the other views' ([`Decoration`]), laid over the picture.
 
+use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -22,7 +23,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use arke_core::Entry;
-use arke_core::filetype::{FileKind, file_kind, maybe_transport_stream};
+use arke_core::filetype::{FileKind, file_kind, maybe_video};
 use gpui::{
     AnyElement, ClickEvent, Context, MouseButton, MouseDownEvent, ObjectFit, Pixels, RenderImage,
     SharedString, Window, anchored, deferred, div, img, linear_color_stop, linear_gradient,
@@ -37,7 +38,7 @@ use super::super::photos::Laid;
 use super::super::photos::dates::{Period, Timeline, short_month};
 use super::super::tagging::TagDrag;
 use super::super::{DropPlace, Explorer, Look};
-use super::cells::{RenamePlace, copy_flash, name_cell};
+use super::cells::{RenamePlace, copy_flash, name_cell, play_mark, thumbnail_mark_side};
 use super::decor::Decoration;
 use super::list::flash_at;
 use super::name_text::NameText;
@@ -91,8 +92,13 @@ type Rename = (
 
 impl Explorer {
     /// The photo wall: the timeline bar (when the list runs through time) over the wall itself.
-    pub(super) fn photos_list(&mut self, focused: bool, cx: &mut Context<Self>) -> AnyElement {
-        let Some(list) = self.view() else {
+    pub(super) fn photos_list(
+        &mut self,
+        focused: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(list) = self.list_rows() else {
             return div().flex_1().into_any_element();
         };
         // The list's width as last laid out, as the icons grid takes it.
@@ -102,20 +108,28 @@ impl Explorer {
         } else {
             self.measured.pane_width - layout::paper_margin()
         };
+        self.arrive(window);
         let laid = self.photo_wall(&list, width - self.tag_corner_reserve(cx));
+        self.arrived();
         let first = laid.wall.first_at(self.photo_scroll_top()).unwrap_or(0);
-        if let Some(dir) = self.current_path().map(Path::to_path_buf) {
-            // The headers of the whole folder are read: a few reads for each picture, which over
+        if let Some(dir) = self.list_root().map(Path::to_path_buf) {
+            // The headers of the whole list are read: a few reads for each picture, which over
             // the network is the line taken for pictures not on screen (#1606). There the wall
             // takes the shapes from the thumbnails as they come, as for videos.
-            let allowed = self.media_is_local(&dir, cx);
-            self.photos.headers.want(
+            let below = self.reads_below(&dir, cx);
+            // The pane tells which it may read, so its reader is out of it meanwhile.
+            let mut headers = std::mem::take(&mut self.photos.headers);
+            let mut allowed = |entry: &Entry| self.reads_of(&dir, entry, below, cx).freely;
+            headers.want(
                 &dir,
                 &list,
                 first,
-                allowed,
+                below
+                    .is_none_or(|reads| reads.freely)
+                    .then_some(&mut allowed),
                 (&self.services.fs, &self.events_tx),
             );
+            self.photos.headers = headers;
         }
         let run = laid.timeline.as_ref().map(|t| t.run_at(first));
         self.photos.shown_run.set(run);
@@ -123,7 +137,7 @@ impl Explorer {
         let wall = item_list(
             "photo-wall",
             count,
-            &self.scroll,
+            self.list_scroll(),
             cx.processor(move |this, range: Range<usize>, window, cx| {
                 this.photo_bands(range, focused, window, cx)
             }),
@@ -137,7 +151,7 @@ impl Explorer {
         let scrubber = laid.timeline.is_some().then(|| {
             super::photo_scrubber::scrubber(
                 Rc::clone(&laid),
-                self.scroll.0.borrow().base_handle.clone(),
+                self.list_scroll().0.borrow().base_handle.clone(),
                 Rc::clone(&self.photos.scrubber),
             )
         });
@@ -157,7 +171,7 @@ impl Explorer {
                     .flex_1()
                     .min_h_0()
                     .min_w_0()
-                    .child(self.with_scrollbar(wall, &self.scroll))
+                    .child(self.with_scrollbar(wall, self.list_scroll()))
                     .children(scrubber),
             )
             .into_any_element()
@@ -232,9 +246,13 @@ impl Explorer {
         focused: bool,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let Some(entries) = self.view() else {
+        let Some(entries) = self.list_rows() else {
             return Vec::new();
         };
+        // The columns end at different heights: the last of them in the list's order counts.
+        if let (Some(first), Some(last)) = (shown.iter().min(), shown.iter().max()) {
+            self.drew_items(&(*first..last + 1), cx);
+        }
         let names: Vec<Arc<str>> = shown
             .iter()
             .filter_map(|&ix| entries.get(ix).map(|e| Arc::clone(&e.name)))
@@ -244,7 +262,8 @@ impl Explorer {
         // Items with no header to read (videos, documents) take their thumbnail's shape.
         let scale = self.measured.ui_scale;
         let icon = tile_icon(laid.wall.col_w);
-        if let Some(dir) = self.current_path().map(Path::to_path_buf) {
+        let root = self.list_root().map(Path::to_path_buf);
+        if let Some(dir) = &root {
             for (k, &ix) in shown.iter().enumerate() {
                 if let (Some(entry), Some(Some(picture))) = (entries.get(ix), images.get(k))
                     && !entry.is_dir_like()
@@ -252,19 +271,25 @@ impl Explorer {
                     && is_picture(&picture.image, icon, scale)
                 {
                     let size = picture.image.size(0);
-                    self.note_thumb_shape(&dir, entry, (size.width.0 as f32, size.height.0 as f32));
+                    self.note_thumb_shape(dir, entry, (size.width.0 as f32, size.height.0 as f32));
                 }
             }
         }
-        let marks = self.marks(&entries, &names, shown.iter().copied(), images, icon, cx);
+        let sizes = (px(laid.wall.col_w), icon);
+        let marks = self.marks(&entries, &names, shown.iter().copied(), images, sizes, cx);
         let renaming = self
             .list_renaming()
             .map(|r| (Arc::clone(&r.name), (r.input.clone(), r.problem)));
-        let chosen = self.selection.len();
-        let unread = self
-            .current_path()
-            .map(Path::to_path_buf)
-            .is_some_and(|dir| self.network_unread(&dir, cx));
+        let chosen = self.selected_count();
+        let cursor = self.current_cursor();
+        let below = root.as_ref().and_then(|root| self.reads_below(root, cx));
+        let unread: Vec<bool> = shown
+            .iter()
+            .map(|&ix| {
+                let item = root.as_ref().zip(entries.get(ix));
+                item.is_some_and(|(root, entry)| self.reads_of(root, entry, below, cx).never)
+            })
+            .collect();
         let now = Instant::now();
         let moves = self.photos.moves.borrow();
         let mut tiles = shown
@@ -273,14 +298,14 @@ impl Explorer {
             .filter_map(|(k, &ix)| {
                 let entry = entries.get(ix)?;
                 let cell = *laid.wall.cells.get(ix)?;
-                let is_selected = self.selection.contains(&entry.name);
+                let is_selected = self.drawn_selected(ix, entry);
                 let state = TileState {
                     selected: is_selected,
-                    cursor: has_ring(self.cursor == Some(ix), is_selected, chosen),
+                    cursor: has_ring(cursor == Some(ix), is_selected, chosen),
                     focused,
                     exact: laid.exact.get(ix).copied().unwrap_or(false),
                     size: (cell.w, cell.h),
-                    unread,
+                    unread: unread[k],
                 };
                 let rename = renaming
                     .as_ref()
@@ -325,10 +350,14 @@ impl Explorer {
         if leaving.is_empty() {
             return Vec::new();
         }
-        let Some(dir) = self.current_path().map(Path::to_path_buf) else {
+        let Some(dir) = self.list_root().map(Path::to_path_buf) else {
             return Vec::new();
         };
-        let allowed = self.media_ok(&dir, cx);
+        let below = self.reads_below(&dir, cx);
+        let allowed: Vec<bool> = leaving
+            .iter()
+            .map(|(entry, ..)| self.reads_of(&dir, entry, below, cx).pictures)
+            .collect();
         let thumbnails = self.display.show_thumbnails;
         let scale = self.measured.ui_scale;
         let icon = tile_icon(laid.wall.col_w);
@@ -336,7 +365,8 @@ impl Explorer {
         let media = self.media.read(cx);
         leaving
             .into_iter()
-            .map(|(entry, cell, t)| {
+            .zip(allowed)
+            .map(|((entry, cell, t), allowed)| {
                 let px_size =
                     thumbnails.then(|| arke_core::thumbs::source_size(cell.w.max(cell.h), scale));
                 let own_px = own_icon_px((cell.w, cell.h), icon, scale);
@@ -382,7 +412,6 @@ impl Explorer {
         let picture = decor
             .picture()
             .filter(|image| is_picture(image, icon, scale));
-        let video = file_kind(entry) == FileKind::Video || maybe_transport_stream(entry);
         let pictured =
             picture.is_some() || awaits_picture(file_kind(entry) == FileKind::Image, state.unread);
         let body: AnyElement = match picture {
@@ -411,6 +440,11 @@ impl Explorer {
         // A picture's name shows when hovered (or always while it is renamed); anything else's
         // under its icon.
         let renaming = rename.is_some();
+        // Not over the box its name is typed in; the name shown there keeps clear of it.
+        let (mark, mark_end) = picture
+            .filter(|_| !renaming)
+            .and_then(|_| corner_mark(entry, decor, px(state.size.0)))
+            .unzip();
         let caption = match rename {
             Some(rename) => Some(
                 div()
@@ -429,25 +463,23 @@ impl Explorer {
                     ))
                     .into_any_element(),
             ),
-            None if pictured => Some(hover_name(decor.name_on_picture(), &group)),
+            None if pictured => Some(hover_name(decor.name_on_picture(), &group, mark_end)),
             None => {
                 let lines = if decor.shows_own_icon() { 1 } else { 2 };
                 Some(tile_name(decor.name_text(), lines))
             }
         };
-        let play = (video && picture.is_some()).then(play_mark);
         let corner = self.corner_marks(ix, entry, decor, Self::picture_tag(decor, icon));
         let check = self.check_of(ix, state.selected, cx).map(on_tile);
-        let ime_anchor =
-            (state.focused && self.cursor == Some(ix)).then(|| self.typing.cursor_probe());
+        let here = self.current_cursor() == Some(ix);
+        let ime_anchor = (state.focused && here).then(|| self.typing.cursor_probe());
         let place = self.photo_drop_place(ix, cx);
 
         self.item_events(ix, place, cx)
             .debug_selector(move || format!("photo-{ix}"))
-            .a11y_item(ix, state.selected, self.cursor == Some(ix), || {
-                self.item_a11y_label(entry, decor)
+            .a11y_item(ix, state.selected, here, || {
+                self.item_a11y_label(ix, entry, decor)
             })
-
             .group(group.clone())
             .absolute()
             // Nothing drawn in a tile reaches past it, but the rename box, which grows down.
@@ -458,19 +490,9 @@ impl Explorer {
             .child(body)
             .children(arrow)
             .child(selection_layer(state, radius, &group))
-            .child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .rounded(radius)
-                    .border_2()
-                    .border_color(theme::clear())
-                    .group_drag_over::<TagDrag>(group.clone(), |s| {
-                        s.border_color(theme::signal())
-                    }),
-            )
+            .child(tag_ring(radius, &group))
             .children(caption)
-            .children(play)
+            .children(mark)
             // Last: GPUI paints in order, so they cover the picture (#746).
             .children(check)
             .children(corner)
@@ -497,16 +519,25 @@ impl Explorer {
         ahead: &[usize],
         cx: &mut Context<Self>,
     ) -> Vec<Option<ItemPicture>> {
-        if let (Some(&lo), Some(&hi)) = (shown.first(), shown.last()) {
+        if let (Some(&lo), Some(&hi), false) = (shown.first(), shown.last(), self.search.mode) {
             self.folder_sizes_shown(entries, lo..hi + 1, cx);
             self.cloud_items_shown(entries, lo..hi + 1, cx);
             self.marked_items_shown(entries, lo..hi + 1, cx);
         }
-        let Some(dir) = self.current_path().map(Path::to_path_buf) else {
+        let Some(dir) = self.list_root().map(Path::to_path_buf) else {
             return vec![None; shown.len()];
         };
         // Elsewhere (network shares) only type icons: they read no file.
-        let allowed = self.media_ok(&dir, cx);
+        let below = self.reads_below(&dir, cx);
+        let readable: HashSet<usize> = shown
+            .iter()
+            .chain(ahead)
+            .copied()
+            .filter(|&ix| {
+                let entry = entries.get(ix);
+                entry.is_some_and(|entry| self.reads_of(&dir, entry, below, cx).pictures)
+            })
+            .collect();
         let thumbnails = self.display.show_thumbnails;
         let scale = self.measured.ui_scale;
         let icon = tile_icon(laid.wall.col_w);
@@ -522,16 +553,13 @@ impl Explorer {
             thumbnails.then(|| arke_core::thumbs::source_size(cell.w.max(cell.h), scale))
         };
         // A shortcut to a picture shows the picture's thumbnail (#1660).
-        let shortcuts = if allowed {
-            let wanted = shown.iter().chain(ahead).map(|&ix| (ix, px_of(ix)));
-            self.shortcut_keys(&dir, entries, wanted, cx)
-        } else {
-            std::collections::HashMap::new()
-        };
+        let wanted = readable.iter();
+        let wanted = wanted.map(|&ix| (ix, px_of(ix).map(crate::media::Thumbs::tiles)));
+        let shortcuts = self.shortcut_keys(&dir, entries, wanted, cx);
         let key_of = |entry: &Entry, ix: usize| -> Option<MediaKey> {
             let cell = laid.wall.cells.get(ix)?;
             let px = thumbnails.then(|| arke_core::thumbs::source_size(cell.w.max(cell.h), scale));
-            let key = if allowed {
+            let key = if readable.contains(&ix) {
                 MediaKey::sized(&dir, entry, px)
             } else {
                 MediaKey::unread(&dir, entry, thumbnails)
@@ -557,23 +585,17 @@ impl Explorer {
                 })
                 .collect()
         };
-        let wanted: Vec<MediaKey> = keys
-            .iter()
-            .flatten()
-            .cloned()
-            .chain(ahead.iter().filter_map(|&ix| key(ix)))
-            .collect();
+        let near = ahead.iter().filter_map(|&ix| key(ix));
         let view = cx.entity_id();
-        self.media.update(cx, |m, cx| m.want(view, wanted, cx));
-        let media = self.media.read(cx);
-        keys.iter()
-            .zip(&was)
-            .map(|(k, was)| {
-                k.as_ref()
-                    .and_then(|k| media.picture(k))
-                    .or_else(|| was.as_ref().and_then(|w| media.picture(w)))
-            })
-            .collect()
+        self.media.update(cx, |m, cx| {
+            let mut pictures = m.pictures(view, &keys, near, cx);
+            for (picture, was) in pictures.iter_mut().zip(&was) {
+                if picture.is_none() {
+                    *picture = was.as_ref().and_then(|was| m.picture(was));
+                }
+            }
+            pictures
+        })
     }
 
     /// The timeline bar: the period at the top of the screen, a button opening the jump list (the
@@ -823,16 +845,44 @@ fn icon_body(icon: AnyElement, name: Pixels) -> AnyElement {
         .into_any_element()
 }
 
+/// The ring around a tile while a tag is dragged over it.
+fn tag_ring(radius: Pixels, group: &SharedString) -> gpui::Div {
+    div()
+        .absolute()
+        .inset_0()
+        .rounded(radius)
+        .border_2()
+        .border_color(theme::clear())
+        .group_drag_over::<TagDrag>(group.clone(), |s| s.border_color(theme::signal()))
+}
+
+/// The mark in the bottom-right corner of a picture `width` wide, and how far in it reaches: a
+/// video's play mark (#481), or the icon of the app that opens the file (#1864).
+fn corner_mark(entry: &Entry, decor: &Decoration, width: Pixels) -> Option<(gpui::Div, Pixels)> {
+    let side = thumbnail_mark_side(width)?;
+    let mark = if maybe_video(entry) {
+        play_mark(side, side * 0.5)
+    } else {
+        decor.app_on_picture(side)?
+    };
+    let inset = theme::s_6();
+    Some((mark.right(inset).bottom(inset), inset + side))
+}
+
 /// A picture's name over its bottom while hovered, on a shade that fades in from clear above it,
 /// so it reads as part of the picture rather than a label laid on it (the video player's scrim).
-fn hover_name(name: NameText, group: &SharedString) -> AnyElement {
+/// `mark` is how far the mark in the picture's bottom-right corner reaches in: the name ends
+/// before it.
+fn hover_name(name: NameText, group: &SharedString, mark: Option<Pixels>) -> AnyElement {
+    let before_mark = mark.map_or_else(theme::s_8, |end| end + theme::s_6());
     div()
         .absolute()
         .left_0()
         .right_0()
         .bottom_0()
         .pt(theme::s_24())
-        .px(theme::s_8())
+        .pl(theme::s_8())
+        .pr(before_mark)
         .pb(theme::s_6())
         // All four: the top is clear anyway.
         .rounded(theme::r_photo())
@@ -865,29 +915,6 @@ fn tile_name(name: NameText, lines: usize) -> AnyElement {
         .into_any_element()
 }
 
-/// The play mark on a video's frame, so it isn't taken for a photo (#481).
-fn play_mark() -> AnyElement {
-    div()
-        .debug_selector(|| "video-badge".to_owned())
-        .absolute()
-        .right(theme::s_6())
-        .bottom(theme::s_6())
-        .size(theme::s_24())
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(theme::R_FULL)
-        .bg(theme::overlay())
-        .shadow(theme::elev_tooltip())
-        .child(
-            svg()
-                .path(Icon::PlayBadge.path())
-                .size(theme::s_12())
-                .text_color(theme::text()),
-        )
-        .into_any_element()
-}
-
 /// The bar over a wall whose pictures don't run through time: where the timeline would be, the
 /// offer to sort them by date (newest first, as dates start), which brings it.
 fn photo_sort_hint_bar(cx: &mut Context<Explorer>) -> AnyElement {
@@ -914,6 +941,11 @@ fn photo_sort_hint_bar(cx: &mut Context<Explorer>) -> AnyElement {
         )
         .child(t!("photos.sort_by_date").into_owned())
         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            if this.search.mode {
+                let newest = arke_core::SearchSort::new(arke_core::SearchColumn::Modified);
+                this.sort_results(Some(newest), cx);
+                return;
+            }
             let column = arke_core::SortColumn::Modified;
             let sort = arke_core::SortSpec {
                 column,

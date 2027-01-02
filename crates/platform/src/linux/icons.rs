@@ -469,7 +469,15 @@ pub fn render(path: &Path, px: u32) -> Option<Thumbnail> {
 fn render_svg(bytes: &[u8], px: u32) -> Option<Thumbnail> {
     use resvg::{tiny_skia, usvg};
     let px = px.clamp(1, MAX_SIDE);
-    let tree = usvg::Tree::from_data(bytes, &usvg::Options::default()).ok()?;
+    // Drawn with the pictures in it, without those it only names by a path.
+    let options = usvg::Options {
+        image_href_resolver: usvg::ImageHrefResolver {
+            resolve_data: usvg::ImageHrefResolver::default_data_resolver(),
+            resolve_string: Box::new(|_, _| None),
+        },
+        ..usvg::Options::default()
+    };
+    let tree = usvg::Tree::from_data(bytes, &options).ok()?;
     let size = tree.size();
     let (width, height) = (size.width(), size.height());
     if !(width > 0. && height > 0.) {
@@ -544,6 +552,33 @@ mod tests {
     fn write(path: &Path, text: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
+    }
+
+    /// An SVG icon is drawn without the files it only names.
+    #[test]
+    fn an_svg_icon_is_drawn_from_its_own_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let drawing = |what: &str| {
+            format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="8" height="8">{what}</svg>"#
+            )
+        };
+        let shown = |name: &str| {
+            let icon = render(&dir.path().join(name), 8).expect("an icon");
+            icon.rgba.iter().any(|&value| value != 0)
+        };
+        write(
+            &dir.path().join("own.svg"),
+            &drawing(r#"<rect width="8" height="8"/>"#),
+        );
+        let own = dir.path().join("own.svg");
+        let image = format!(
+            r#"<image width="8" height="8" xlink:href="{}"/>"#,
+            own.display()
+        );
+        write(&dir.path().join("other.svg"), &drawing(&image));
+        assert!(shown("own.svg"));
+        assert!(!shown("other.svg"));
     }
 
     const CHILD_INDEX: &str = "[Icon Theme]\n\

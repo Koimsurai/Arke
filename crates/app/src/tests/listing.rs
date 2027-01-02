@@ -1210,7 +1210,7 @@ fn column_view_moves_with_arrows_and_lists_the_parent(cx: &mut TestAppContext) {
     wait_until_app(cx, &view, "right column lists the folder", |v, cx| {
         matches!(
             v.preview.read(cx).shown().map(|p| &p.body),
-            Some(crate::explorer::PreviewBody::Folder { total: 1, .. })
+            Some(crate::explorer::PreviewBody::Folder { entries }) if entries.len() == 1
         )
     });
     // Right enters the folder; Left goes back up and selects it.
@@ -1547,9 +1547,8 @@ fn grouped_details_have_clickable_headers(cx: &mut TestAppContext) {
     assert_eq!(view.update(cx, |v, _| selected_names(v)), ["banana.txt"]);
 }
 
-/// #313: in a narrow window the column chips of Settings › Browsing › Details view wrap onto
-/// more lines; the card's title keeps a third of the row instead of being squeezed to a letter a
-/// line.
+/// #313: the column chips of Settings › Browsing › Details view are under the card's title, lined
+/// up with it, so they never squeeze it; in a narrow window they wrap onto more lines.
 #[gpui::test]
 fn column_chips_wrap_in_a_narrow_window(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -1570,9 +1569,10 @@ fn column_chips_wrap_in_a_narrow_window(cx: &mut TestAppContext) {
     let chips = cx
         .debug_bounds("column-chips")
         .expect("the chips are drawn");
+    let title = super::kit::bounds(cx, &format!("row-text {}", t!("settings.columns")));
     assert!(
-        chips.left() - card.left() >= card.size.width / 3.,
-        "the title keeps its room: card {card:?}, chips {chips:?}"
+        chips.top() >= title.bottom() && (chips.left() - title.left()).abs() < gpui::px(1.),
+        "under the title: {title:?}, chips {chips:?}"
     );
     assert!(chips.right() <= card.right(), "the chips stay in the card");
     assert!(
@@ -1880,7 +1880,8 @@ fn a_folder_opened_directly_without_the_mark_keeps_its_own_name(cx: &mut TestApp
 #[gpui::test]
 fn a_resource_string_name_reads_the_same_in_the_tab_and_the_list(cx: &mut TestAppContext) {
     let value = r"@%SystemRoot%\system32\shell32.dll,-21798";
-    let wanted = crate::platform::sys::resolve_indirect_string(value);
+    let disk = Path::new(r"E:\Disk");
+    let wanted = crate::platform::sys::resolve_indirect_string(value, disk);
     assert!(!wanted.starts_with('@'), "the string resolves: {wanted:?}");
     let fs = disk_with_renamed_folder(0x1, value);
     let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"E:\Disk\Downloads");

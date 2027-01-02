@@ -13,7 +13,7 @@ it that way. [CONTRIBUTING.md](../CONTRIBUTING.md) has the ground rules for the 
 | `arke-lang` | The one list of Arke's languages: each one's own name, the system locales it stands for, how its menus put access keys, its plural forms (app, platform and xtask) | nothing of Arke |
 | `arke-notes` | The changeset format and the changelogs (app and xtask) | nothing of Arke |
 | `arke-core` | The directory model, sorting, filtering, the index, archives, `wide()` | formats |
-| `arke-remote` | SFTP, WebDAV, FTP and phones behind the `Fs` trait | core |
+| `arke-remote` | SFTP, WebDAV, FTP and phones behind the `Fs` trait; what is done to a Git project's branches and with its server, through libgit2 (what is only read of Git, `arke-core` reads by itself) | core |
 | `arke-ui` | The design system and GPUI widgets: theme, icons, motion, text input, popups | core |
 | `arke-platform` | What the app asks of the operating system, behind neutral types | core, remote |
 | `arke-indexd` | The optional search service (Windows: the NTFS MFT and USN journal; Linux: fanotify and a journal of its own) | core |
@@ -88,6 +88,11 @@ integration API asks `arke_core::site` first:
 `RemoteShell` (the app) lets only paths on the disk through to the system. People see a place in an
 archive as a path through the archive file (`arke_core::path::shown`).
 
+The name of an item is joined to its folder with `join_name` (and `with_name` for the item beside
+another), from `arke_core::path::JoinName`. `Path::join` takes a name such as `D:`, which a server
+can have, for a path of its own and drops the folder: what was meant for the server would then be
+done to this PC's drive.
+
 ## Shared helpers
 
 Use these instead of writing another copy:
@@ -95,7 +100,10 @@ Use these instead of writing another copy:
 - `arke_core::wide(s)`: a NUL-terminated UTF-16 string for the Windows API.
 - `arke_platform::spawn_thread(name, f)`: a named background thread whose spawn failure is logged.
 - `arke_platform::paths`: Arke's folders under `%APPDATA%` and `%LOCALAPPDATA%` (the XDG config,
-  state and cache folders elsewhere).
+  state and cache folders elsewhere). `own_temp_dir` is the place for temporary files on Linux, where
+  everybody shares the system's.
+- `arke_core::at::Folder` (Windows): a folder that is open, and what is in it by name. Work that goes
+  on in a folder for a while uses it, so that it stays in that one when the folder is moved.
 - `crate::ask::on_thread(name, work)` (the app): asks something that may block on a thread of its
   own, and gives a future with the answer. Work that only computes goes to the background executor.
 - `arke_core::pace::Pace`: whether a list is short enough to work over at once on the UI thread,
@@ -120,6 +128,11 @@ own items:
   folder searched, a bin item's where it is in the bin. Never a row: rows move.
 - `explorer/selection.rs`: `press_selection` and `release_selection`, what a press and its release
   select.
+- `explorer/on_screen.rs`: the items a tab's list shows, a folder's or a search's, with their
+  selection, cursor and scrolling. Each of the two keeps its own; what is done to them asks here
+  and never which of the two it is.
+- `explorer/place.rs`: where a list is scrolled to, told by the item at its top
+  (`arke_core::ScrollAnchor`), in every view; Back, Forward and the tree's rows return to it.
 - `explorer/step.rs`: `bind_steps` and `on_steps`, the arrows and the like alone, with Shift and
   with Ctrl, and `Lines`, the item each goes to.
 - `explorer/marquee.rs`: `MarqueeList`, the rectangle: a list says where it lies, and what the
@@ -131,13 +144,19 @@ own items:
 - `explorer/view/shells.rs`: `item_list` and `scrolled`, the list itself, and the row and the tile an
   item is drawn in, with their sizes and washes. What is in them is each list's own.
 - `explorer/view/decor.rs`: `Decoration`, everything an item is marked with: its icon or picture,
-  its name with the words searched for, faded when it is cut.
+  its name with the words searched for, faded when it is cut. The pictures come from
+  `MediaStore::pictures`, which asks for those not loaded yet.
+- `explorer/dnd.rs`: `DragsFiles` and `TakesDrops`, dragging an item and dropping on one.
 - `explorer/checks.rs`, `hover_info.rs`, `icons.rs` and `point.rs`: `CheckList`, `HoverList`,
   `ZoomList` and `PointList`, the check boxes, the tip on an item, Ctrl+wheel and pointing to
   select.
 - `explorer/menu/side.rs`: `PageMenu`, the menu of a page's items. The page says which rows it has
   and what they run (`recycle_bin/menu.rs`); the list of the page's tab draws it as its own, with
   its window, keys and access keys, and what a screen reader is told.
+
+The column view's columns before the current one are drawn, dragged, dropped on and pointed at
+the same way (`Explorer::pointed_at`), but nothing is selected in them: a click there goes to the
+item, so they have no marquee, no check boxes and no keys of their own.
 
 A list too long to sort within a frame is sorted in the background, and the page goes on with the
 one it has (`arke_core::pace::Pace` says which).
@@ -196,7 +215,8 @@ it can't be used; the others take `wash` under the pointer and `wash_strong` whi
 - **Source checks** (`crates/app/src/tests/source_checks.rs`): shared app code names neither the
   `windows` crate nor `platform::windows`; no `#[path]`; no other copy of `wide()`; nothing starts
   PowerShell but "Open in Terminal"; what asks whether a path is on a server is listed with its
-  reason, and `RemoteShell` asks where each path is; UI text comes from the locales; colors and
+  reason, and `RemoteShell` asks where each path is; an item's name is joined with `join_name`, but
+  in the code listed with its reason; UI text comes from the locales; colors and
   sizes come from the theme; controls come from the components (a function named like a control draws one, or
   is on the list of those that stay local, with its reason); no source names one particular
   third-party program.

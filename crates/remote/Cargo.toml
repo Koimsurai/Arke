@@ -13,6 +13,9 @@ parking_lot.workspace = true
 thiserror.workspace = true
 sha2.workspace = true
 rust-i18n.workspace = true
+# The list of the files opened from servers (`hub/opened.rs`)
+serde.workspace = true
+serde_json.workspace = true
 # Names on FTP servers that aren't UTF-8 (the same encoding_rs the platform crate has; no new crate in the build)
 encoding_rs.workspace = true
 tokio = { version = "1", features = ["rt", "time", "sync", "io-util", "macros"] }
@@ -55,6 +58,9 @@ features = [
 
 [target.'cfg(windows)'.dependencies]
 windows-core.workspace = true
+# Git (#268): libgit2, compiled in, with `https` through WinHTTP. Without its `ssh`, which would
+# bring a second SSH library: that goes through russh (`hub/git/ssh.rs`).
+git2 = { version = "0.22", default-features = false, features = ["vendored-libgit2", "https", "cred"] }
 
 # `#[implement]` (wpd/bulk.rs) expands to `::windows_core`, which cargo shear can't see in the
 # source.

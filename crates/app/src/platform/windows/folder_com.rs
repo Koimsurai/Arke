@@ -47,6 +47,7 @@ use windows::Win32::UI::Shell::{
     IExecuteCommand, IExecuteCommand_Impl, IInitializeCommand, IInitializeCommand_Impl,
     IObjectWithSelection, IObjectWithSelection_Impl, IShellItemArray, SIGDN_DESKTOPABSOLUTEPARSING,
 };
+use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 use windows::core::{BOOL, GUID, IUnknown, Interface, PCWSTR, Ref, implement};
 
 use arke_core::takeover::{Repeat, Route, Target};
@@ -135,6 +136,12 @@ impl CalledAs {
             self.show.map_or_else(|| "-".to_owned(), |s| s.to_string()),
         )
     }
+
+    /// The caller asked for a window nobody sees: File Explorer makes one that stays hidden
+    /// (19045 and 28000). "Show in folder" always asks for a shown one.
+    fn hidden(&self) -> bool {
+        self.show == Some(SW_HIDE.0)
+    }
 }
 
 impl IInitializeCommand_Impl for FolderOpen_Impl {
@@ -200,6 +207,11 @@ impl IExecuteCommand_Impl for FolderOpen_Impl {
         );
         if folders.is_empty() {
             return Err(E_FAIL.into());
+        }
+        // Some programs open their working folder like this as they start (#3265).
+        if self.called_as.lock().hidden() {
+            log::info!("folder COM: asked for a hidden window, nothing opened");
+            return Ok(());
         }
         match QUEUE.get() {
             Some(queue) if queue.send(folders).is_ok() => Ok(()),
@@ -596,6 +608,48 @@ mod tests {
         }
         // The log line says what the shell asked, to tell a desktop double click from the menu.
         assert!(command.called_as.lock().describe().contains("explore"));
+    }
+
+    /// A folder opened with a hidden window is answered without queueing it; one opened any other
+    /// way, or by a caller that doesn't say, is queued (#3265). Nothing takes from the queue here,
+    /// so queueing fails.
+    #[test]
+    fn a_folder_asked_for_hidden_is_not_opened() {
+        use windows::Win32::UI::Shell::{
+            IShellItem, SHCreateItemFromParsingName, SHCreateShellItemArrayFromShellItem,
+        };
+        use windows::Win32::UI::WindowsAndMessaging::{
+            SW_SHOWDEFAULT, SW_SHOWMINNOACTIVE, SW_SHOWNORMAL,
+        };
+        use windows::core::{ComObject, HSTRING};
+        // SAFETY: first COM call of this test's thread.
+        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        // SAFETY: a NUL-terminated path that lives for the call.
+        let item: IShellItem =
+            unsafe { SHCreateItemFromParsingName(&HSTRING::from(folder.path()), None) }.unwrap();
+        // SAFETY: a plain call on a live item.
+        let items: IShellItemArray = unsafe { SHCreateShellItemArrayFromShellItem(&item) }.unwrap();
+        for (show, queued) in [
+            (Some(SW_HIDE), false),
+            (Some(SW_SHOWNORMAL), true),
+            (Some(SW_SHOWMINNOACTIVE), true),
+            (Some(SW_SHOWDEFAULT), true),
+            (None, true),
+        ] {
+            let object = ComObject::new(FolderOpen::default());
+            let selection: IObjectWithSelection = object.to_interface();
+            let command: IExecuteCommand = object.to_interface();
+            // SAFETY: a plain call on an object of this test's own.
+            unsafe { selection.SetSelection(&items) }.unwrap();
+            if let Some(show) = show {
+                // SAFETY: as above.
+                unsafe { command.SetShowWindow(show.0) }.unwrap();
+            }
+            // SAFETY: as above.
+            let answer = unsafe { command.Execute() };
+            assert_eq!(answer.is_err(), queued, "{show:?}");
+        }
     }
 
     #[test]

@@ -17,8 +17,13 @@ use std::time::{Duration, Instant};
 
 use gpui::{App, BorrowAppContext, Context, EntityId, Global, Task};
 
+use crate::platform::types::Afterwork;
 use crate::platform::types::TaskbarProgress;
 use crate::shell::{OpOutcome, OpProgress};
+
+/// The job that deletes the oldest items of a full Recycle Bin after a delete
+/// ([`OpCenter::run_afterwork`]).
+pub(crate) const MAKE_ROOM: &str = "op.make_room";
 
 /// A running operation gets its bottom-right progress toast only after this long; shorter ones
 /// are just in the top bar's operation center.
@@ -80,8 +85,6 @@ impl ToastDelays {
     }
 }
 
-/// Finished jobs kept
-const HISTORY_MAX: usize = 20;
 /// Progress poll interval (redraw, speed)
 const TICK: Duration = Duration::from_millis(200);
 /// Speed averages over this window
@@ -98,9 +101,21 @@ const ETA_MIN_ELAPSED: Duration = Duration::from_secs(3);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum JobState {
     Running,
-    Done { took: Duration },
+    /// Cancelled and not stopped in time ([`LET_GO_AFTER`]): the queue goes on without it, and
+    /// nothing waits for it. Windows still has it, so what became of it is told when it comes back.
+    LetGo,
+    Done {
+        took: Duration,
+    },
     Cancelled,
     Failed(String),
+}
+
+impl JobState {
+    /// The job runs, or Windows still has it after a cancel ([`Self::LetGo`]).
+    pub(crate) fn unfinished(&self) -> bool {
+        matches!(self, Self::Running | Self::LetGo)
+    }
 }
 
 pub(crate) struct Job {
@@ -134,6 +149,8 @@ pub(crate) struct Job {
     /// When Cancel was seen while it ran. A job not stopped [`LET_GO_AFTER`] later is let go
     /// ([`OpCenter::tick`]).
     stopping_since: Option<Instant>,
+    /// It told how it ended ([`OpCenter::finish`]), which it does once.
+    reported: bool,
     /// Since when it is paused, as the last poll saw: the time it stays paused counts for neither
     /// the speed nor the time left ([`OpCenter::tick`]).
     paused_at: Option<Instant>,
@@ -218,6 +235,11 @@ pub(crate) fn item_count(op: &crate::shell::FileOp) -> usize {
 impl Job {
     pub(crate) fn running(&self) -> bool {
         self.state == JobState::Running
+    }
+
+    /// It stays in the list when the finished ones are cleared: it isn't over, or its card asks about permission and waits on the user.
+    fn stays(&self) -> bool {
+        self.state.unfinished() || self.admin.is_some()
     }
 
     /// Its card asks to run items as administrator (#586).
@@ -401,7 +423,12 @@ impl Job {
     /// someone to have gone on to something else: a title and a line of text. Whoever cancelled it
     /// knows.
     fn notice(&self) -> Option<(String, String)> {
-        let ended = matches!(self.state, JobState::Done { .. } | JobState::Failed(_));
+        let ended = match self.state {
+            // Nobody waits for it.
+            JobState::Done { .. } => self.verb != MAKE_ROOM,
+            JobState::Failed(_) => true,
+            _ => false,
+        };
         (ended && self.started.elapsed() >= NOTICE_AFTER)
             .then(|| (self.title_parts().text(), self.detail()))
     }
@@ -461,6 +488,7 @@ impl Job {
             JobState::Running if self.progress.cancel.load(Ordering::Relaxed) => {
                 t!("ops.state_stopping").into_owned()
             }
+            JobState::LetGo => t!("ops.state_stopping").into_owned(),
             // Paused: said first, with how far it got (the bar, greyed, shows it too); under it,
             // where the speed was, how much of how much is done.
             JobState::Running if self.paused() => {
@@ -513,6 +541,16 @@ impl Job {
                         t!("ops.state_verifying_percent", percent = percent).into_owned()
                     },
                 )
+            }
+            // One old folder may take minutes: what it is at is said before the first is done.
+            JobState::Running if self.verb == MAKE_ROOM => {
+                let at = t!("ops.state_making_room");
+                if items == 0 {
+                    at.into_owned()
+                } else {
+                    let done = tn!("ops.state_running", items);
+                    format!("{done}{}{at}", t!("ops.separator"))
+                }
             }
             JobState::Running if self.finishing() => t!("ops.state_finishing").into_owned(),
             JobState::Running if self.done_items() == 0 => {
@@ -683,8 +721,9 @@ fn round_eta(left: Duration) -> Duration {
 pub(crate) fn op_icon(verb: &str) -> crate::assets::Icon {
     use crate::assets::Icon;
     match verb {
-        "op.recycle" | "op.delete_permanently" => Icon::Trash,
+        "op.recycle" | "op.delete_permanently" | MAKE_ROOM => Icon::Trash,
         "op.move" => Icon::Cut,
+        "op.save_back" => Icon::ArrowUp,
         _ => Icon::Copy,
     }
 }
@@ -712,7 +751,7 @@ pub(crate) struct OpCenter {
     next_id: u64,
     /// The periodic progress task is running
     ticking: bool,
-    /// Something finished while the list was closed: mark the button (`true` if anything failed)
+    /// See [`Self::unseen`].
     unseen: Option<bool>,
     /// What the windows' taskbar buttons were last told (#895): sent again only when it changes.
     taskbar: TaskbarProgress,
@@ -720,6 +759,8 @@ pub(crate) struct OpCenter {
     news: crate::op_news::OpNews,
     /// Long jobs that just ended, for a system notification: a title and a line of text.
     ended: Vec<(String, String)>,
+    /// Takes what jobs leave to do once they are over ([`OpCenter::run_afterwork`]).
+    afterwork: Option<flume::Sender<Afterwork>>,
     /// Tests: the notifications asked for.
     #[cfg(test)]
     notified: Vec<(String, String)>,
@@ -735,8 +776,48 @@ impl OpCenter {
         subject: Option<(String, usize)>,
     ) -> (u64, Arc<OpProgress>) {
         let progress = Arc::new(OpProgress::default());
+        let left = Self::afterwork(cx);
+        progress.hand_afterwork_to(move |work| {
+            let _ = left.send(work);
+        });
         let id = Self::begin_with(cx, verb, subject, Arc::clone(&progress));
         (id, progress)
+    }
+
+    /// Where jobs leave what is to be done once they are over.
+    fn afterwork(cx: &mut App) -> flume::Sender<Afterwork> {
+        let center = cx.default_global::<Self>();
+        if let Some(tx) = &center.afterwork {
+            return tx.clone();
+        }
+        let (tx, rx) = flume::unbounded();
+        center.afterwork = Some(tx.clone());
+        cx.spawn(async move |cx| {
+            while let Ok(work) = rx.recv_async().await {
+                cx.update(|cx| Self::run_afterwork(cx, work));
+            }
+        })
+        .detach();
+        tx
+    }
+
+    /// Makes room in a full Recycle Bin after a delete (#3535), as a job of its own: the delete is
+    /// over and can be undone, while this may take minutes and can be paused and cancelled.
+    fn run_afterwork(cx: &mut App, work: Afterwork) {
+        let (id, progress) = Self::begin(cx, MAKE_ROOM, None);
+        let (tx, rx) = flume::bounded(1);
+        crate::explorer::spawn_thread("make-room", move || {
+            let _ = tx.send(work(&progress));
+        });
+        cx.spawn(async move |cx| {
+            let ended = rx.recv_async().await;
+            cx.update(|cx| {
+                let ended = ended.map_err(|_crashed| t!("ops.crashed").into_owned());
+                Self::finish(cx, id, MAKE_ROOM, &ended);
+                crate::recycle_bin::bin_changed(cx);
+            });
+        })
+        .detach();
     }
 
     /// A screen reader is told how job `id` ended, however short it was.
@@ -772,6 +853,7 @@ impl OpCenter {
             was_queued: false,
             pace_from: Instant::now(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         });
@@ -792,7 +874,11 @@ impl OpCenter {
             loop {
                 cx.background_executor().timer(TICK).await;
                 let more = cx.update(|cx| {
-                    let more = cx.update_global::<Self, _>(|center, _| center.tick());
+                    let away = Self::away(cx);
+                    let more = cx.update_global::<Self, _>(|center, _| {
+                        center.news.set_away(away);
+                        center.tick()
+                    });
                     Self::show_on_taskbar(cx);
                     Self::notify_ended(cx);
                     more
@@ -863,6 +949,13 @@ impl OpCenter {
         }
     }
 
+    /// No window of Arke is in front: whoever waits for a job is in another program.
+    fn away(cx: &App) -> bool {
+        // Tests have no window on the desktop to be in front.
+        let in_front = cfg!(test) || crate::platform::sys::owns_foreground();
+        cx.active_window().is_none() || !in_front
+    }
+
     /// Long jobs that just ended get a notification of the system's when no window of Arke is in
     /// front: whoever waits for them is in another program, where neither the list nor what a
     /// screen reader is told ([`crate::op_news`]) reaches them.
@@ -873,18 +966,25 @@ impl OpCenter {
         {
             return;
         }
-        // Tests have no window on the desktop to be in front.
-        let in_front = cfg!(test) || crate::platform::sys::owns_foreground();
-        let away = cx.active_window().is_none() || !in_front;
-        cx.update_global::<Self, _>(|center, _| {
-            for (title, text) in std::mem::take(&mut center.ended) {
-                if away {
-                    crate::platform::tray::notify(&title, &text);
-                    #[cfg(test)]
-                    center.notified.push((title, text));
-                }
-            }
-        });
+        let ended = cx.update_global::<Self, _>(|center, _| std::mem::take(&mut center.ended));
+        for (title, text) in ended {
+            Self::notify_away(title, text, cx);
+        }
+    }
+
+    /// Has the system say `title` and `text` when no window of Arke is in front: what its windows
+    /// show isn't seen then.
+    #[cfg_attr(
+        not(test),
+        expect(clippy::needless_pass_by_value, reason = "tests keep them")
+    )]
+    pub(crate) fn notify_away(title: String, text: String, cx: &mut App) {
+        if !Self::away(cx) {
+            return;
+        }
+        crate::platform::tray::notify(&title, &text);
+        #[cfg(test)]
+        cx.default_global::<Self>().notified.push((title, text));
     }
 
     /// Tests: the notifications asked for, a title and a line of text each.
@@ -905,7 +1005,9 @@ impl OpCenter {
         if !cx.has_global::<Self>() {
             return;
         }
+        let away = Self::away(cx);
         cx.update_global::<Self, _>(|center, _| {
+            center.news.set_away(away);
             let Some(job) = center.jobs.iter_mut().find(|job| job.id == id) else {
                 return;
             };
@@ -926,18 +1028,18 @@ impl OpCenter {
             // What the operation did, from the platform layer: one line, for the copies, moves and
             // deletes that leave one (`arke_platform::op_summary`).
             let summary = job.progress.log.take_line();
-            // Let go while stuck (`tick`): it stays cancelled, as its card has said since.
-            if !job.running() && job.stopping_since.is_some() {
-                log::info!(
-                    "op {id} ({verb}): let go before, came back at last: {outcome}{after_cancel}"
-                );
-                if let Some(summary) = summary {
-                    log::info!("op {id} ({verb}): {summary}");
-                }
+            if std::mem::replace(&mut job.reported, true) {
+                log::warn!("op {id} ({verb}): {outcome}, but it ended before");
                 return;
             }
+            // Let go while stuck (`tick`): it ends here like any other, only later.
+            let late = if job.state == JobState::LetGo {
+                ", let go before"
+            } else {
+                ""
+            };
             log::info!(
-                "op {id} ({verb}): {outcome} in {:?}{after_cancel}",
+                "op {id} ({verb}): {outcome} in {:?}{after_cancel}{late}",
                 job.started.elapsed()
             );
             if let Some(summary) = summary {
@@ -962,11 +1064,28 @@ impl OpCenter {
             };
             center.news.finished(job, Instant::now());
             center.ended.extend(job.notice());
-            let failed = matches!(job.state, JobState::Failed(_));
-            center.unseen = Some(center.unseen.unwrap_or(false) || failed);
-            center.trim();
+            let worth_a_look = match job.state {
+                JobState::Failed(_) => Some(true),
+                // It ran long enough to show its progress: whoever waited for it may have looked
+                // away since.
+                JobState::Done { took } if took >= TOAST_DELAY => Some(false),
+                _ => None,
+            };
+            center.unseen = center.unseen.max(worth_a_look);
         });
         Self::notify_ended(cx);
+        // The last window closed while it ran.
+        if crate::resident::is_resident() {
+            Self::forget_ended(cx);
+        }
+    }
+
+    /// The progress of job `id` if it was cancelled and hasn't told how it ended.
+    pub(crate) fn cancel_unanswered(cx: &App, id: u64) -> Option<Arc<OpProgress>> {
+        Self::jobs(cx)
+            .iter()
+            .find(|job| job.id == id && job.stopping_since.is_some() && !job.reported)
+            .map(|job| Arc::clone(&job.progress))
     }
 
     /// Drops a job that stopped only to ask something (an archive's password, #346): the retry
@@ -1114,6 +1233,7 @@ impl OpCenter {
             job.samples.clear();
             job.was_queued = false;
             job.stopping_since = None;
+            job.reported = false;
             job.paused_at = None;
             Some(AdminRun {
                 op,
@@ -1292,8 +1412,9 @@ impl OpCenter {
                 continue;
             }
             // Cancelled, and not stopped a while later: it is stuck in Windows (a drive that
-            // doesn't answer), which may never return. The card says it is cancelled and the
-            // jobs behind it on its drives go on; its thread stays until Windows lets go.
+            // doesn't answer), which may never return. The card goes on saying that it is
+            // stopping, until its thread comes back and tells how it ended ([`Self::finish`]);
+            // the jobs behind it on its drives go on, and nothing else waits for it.
             if job.progress.cancel.load(Ordering::Relaxed) {
                 let id = job.id;
                 let since = *job.stopping_since.get_or_insert_with(|| {
@@ -1307,7 +1428,7 @@ impl OpCenter {
                         now.duration_since(since)
                     );
                     crate::op_queue::let_go(&job.progress);
-                    job.state = JobState::Cancelled;
+                    job.state = JobState::LetGo;
                     continue;
                 }
             }
@@ -1364,6 +1485,18 @@ impl OpCenter {
         });
     }
 
+    /// The cancelled jobs were cancelled long enough ago to be let go at the next poll (tests).
+    #[cfg(test)]
+    pub(crate) fn backdate_cancels(cx: &mut App) {
+        cx.update_global::<Self, _>(|center, _| {
+            for job in center.jobs.iter_mut().filter(|job| job.running()) {
+                if job.progress.cancel.load(Ordering::Relaxed) {
+                    job.stopping_since = Instant::now().checked_sub(LET_GO_AFTER);
+                }
+            }
+        });
+    }
+
     /// What a screen reader is to be told of the jobs now, with the line's number
     /// ([`crate::op_news`]).
     pub(crate) fn news(cx: &App) -> Option<(usize, String)> {
@@ -1371,28 +1504,14 @@ impl OpCenter {
         Some((turn, line.to_owned()))
     }
 
-    /// Keep only the latest finished jobs.
-    fn trim(&mut self) {
-        // A card asking about permission waits on the user, like a running job.
-        let kept = |job: &Job| job.running() || job.admin.is_some();
-        let finished = self.jobs.iter().filter(|job| !kept(job)).count();
-        let mut drop = finished.saturating_sub(HISTORY_MAX);
-        self.jobs.retain(|job| {
-            if drop > 0 && !kept(job) {
-                drop -= 1;
-                false
-            } else {
-                true
-            }
-        });
-    }
-
     pub(crate) fn jobs(cx: &App) -> &[Job] {
         cx.try_global::<Self>()
             .map_or(&[], |center| center.jobs.as_slice())
     }
 
-    /// Finished while the list was closed and not yet seen: `Some(true)` if any failed.
+    /// A job worth a look ended since the list was last seen, which marks its button: one that
+    /// failed (`Some(true)`), or that took long enough to show its progress. One that was done at
+    /// once, or cancelled, is known to whoever did it (#1594).
     pub(crate) fn unseen(cx: &App) -> Option<bool> {
         cx.try_global::<Self>()?.unseen
     }
@@ -1403,15 +1522,26 @@ impl OpCenter {
         }
     }
 
-    /// Remove finished jobs from the list (running ones stay, and so do cards asking about
-    /// permission).
+    /// Remove finished jobs from the list (running ones stay, and so do cancelled ones Windows
+    /// still has and cards asking about permission).
     pub(crate) fn clear_finished(cx: &mut App) {
+        if cx.has_global::<Self>() {
+            cx.update_global::<Self, _>(|center, _| {
+                center.jobs.retain(Job::stays);
+                center.unseen = None;
+            });
+        }
+    }
+
+    /// No window is open: the next one starts without what was done in those before, except the
+    /// jobs that failed (#1594).
+    pub(crate) fn forget_ended(cx: &mut App) {
         if cx.has_global::<Self>() {
             cx.update_global::<Self, _>(|center, _| {
                 center
                     .jobs
-                    .retain(|job| job.running() || job.admin.is_some());
-                center.unseen = None;
+                    .retain(|job| job.stays() || matches!(job.state, JobState::Failed(_)));
+                center.unseen = center.unseen.filter(|failed| *failed);
             });
         }
     }
@@ -1501,6 +1631,7 @@ mod tests {
             was_queued: false,
             pace_from: Instant::now(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         };
@@ -1516,6 +1647,52 @@ mod tests {
             "{}",
             job.title()
         );
+    }
+
+    /// #3535: what a delete leaves to do runs as a job of its own, which says what it is at and
+    /// can be cancelled.
+    #[gpui::test]
+    fn room_in_the_bin_is_made_as_a_job_of_its_own(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        let (going, goes) = flume::bounded::<()>(0);
+        let (_, delete) = cx.update(|cx| OpCenter::begin(cx, "op.recycle", None));
+        delete.leave(Box::new(move |progress| {
+            progress.done.fetch_add(1, Ordering::Relaxed);
+            let _ = goes.recv();
+            if progress.goes_on() {
+                OpOutcome::Done
+            } else {
+                OpOutcome::Cancelled
+            }
+        }));
+        cx.run_until_parked();
+        let progress = cx.update(|cx| {
+            let [delete, room] = OpCenter::jobs(cx) else {
+                panic!("two jobs");
+            };
+            assert_eq!((delete.verb, room.verb), ("op.recycle", MAKE_ROOM));
+            assert!(room.can_pause());
+            assert!(
+                room.detail().ends_with(&*t!("ops.state_making_room")),
+                "{}",
+                room.detail()
+            );
+            Arc::clone(&room.progress)
+        });
+        progress.request_cancel();
+        going.send(()).unwrap();
+        for _ in 0..200 {
+            cx.run_until_parked();
+            if cx.update(|cx| !OpCenter::jobs(cx)[1].running()) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        cx.update(|cx| {
+            assert_eq!(OpCenter::jobs(cx)[1].state, JobState::Cancelled);
+            assert!(OpCenter::jobs(cx)[0].running(), "the delete isn't touched");
+        });
+        assert!(!delete.cancel.load(Ordering::Relaxed));
     }
 
     /// A job counted in bytes that hasn't read any yet (a big file dragged out of a zip while
@@ -1539,6 +1716,7 @@ mod tests {
             was_queued: false,
             pace_from: Instant::now(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         };
@@ -1580,6 +1758,7 @@ mod tests {
             was_queued: false,
             pace_from: Instant::now(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         };
@@ -1611,6 +1790,7 @@ mod tests {
             was_queued: false,
             pace_from: now.checked_sub(Duration::from_secs(20)).unwrap(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         };
@@ -1699,41 +1879,9 @@ mod tests {
         );
     }
 
-    #[test]
-    fn finished_history_is_capped_but_running_jobs_stay() {
-        let job = |id: u64, state: JobState| Job {
-            id,
-            verb: "op.copy",
-            subject: None,
-            progress: Arc::new(OpProgress::default()),
-            started: Instant::now(),
-            state,
-            undo: None,
-            redo: None,
-            retry: None,
-            admin: None,
-            failures: None,
-            answers: Vec::new(),
-            was_queued: false,
-            pace_from: Instant::now(),
-            stopping_since: None,
-            paused_at: None,
-            samples: VecDeque::new(),
-        };
-        let mut center = OpCenter::default();
-        center.jobs.push(job(0, JobState::Running));
-        for id in 1..=(HISTORY_MAX as u64 + 5) {
-            center.jobs.push(job(id, JobState::Cancelled));
-        }
-        center.trim();
-        assert_eq!(center.jobs.len(), HISTORY_MAX + 1);
-        assert!(center.jobs[0].running(), "running jobs are never evicted");
-        assert_eq!(center.jobs[1].id, 6, "the oldest are evicted");
-    }
-
-    /// A cancelled job that doesn't stop (stuck in Windows) is let go after a few seconds: its card
-    /// says cancelled and it no longer counts as running (a quit waits no more); one that stops in
-    /// time isn't.
+    /// A cancelled job that doesn't stop (stuck in Windows) is let go after a few seconds: it no
+    /// longer counts as running (a quit waits no more), while its card says that it is stopping
+    /// (#3222) and stays; one that stops in time isn't.
     #[test]
     fn a_cancelled_job_stuck_in_windows_is_let_go() {
         let mut center = OpCenter::default();
@@ -1754,6 +1902,7 @@ mod tests {
             was_queued: false,
             pace_from: Instant::now(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         });
@@ -1765,7 +1914,10 @@ mod tests {
         assert!(center.jobs[0].stopping_since.is_some());
         center.jobs[0].stopping_since = Instant::now().checked_sub(LET_GO_AFTER);
         assert!(!center.tick(), "nothing runs once it is let go");
-        assert_eq!(center.jobs[0].state, JobState::Cancelled);
+        let job = &center.jobs[0];
+        assert_eq!(job.state, JobState::LetGo);
+        assert!(!job.running() && job.stays());
+        assert_eq!(job.detail(), t!("ops.state_stopping"));
     }
 
     /// Time spent waiting in the queue doesn't count toward the job's duration or speed.
@@ -1791,6 +1943,7 @@ mod tests {
             was_queued: false,
             pace_from: Instant::now(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         });
@@ -1832,6 +1985,7 @@ mod tests {
             was_queued: false,
             pace_from: long_ago,
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         });
@@ -1862,11 +2016,10 @@ mod tests {
         );
     }
 
-    /// A long job is read out once under way, then at every tenth of its work but not more often
-    /// than every ten seconds, and when it is done; a short one, a paused one, and one that gets
-    /// nowhere are not.
+    /// A long job is read out once under way and once when it is done, and not in between: its
+    /// progress bars say how far it got. A short one isn't, nor one while Arke is not in front.
     #[test]
-    fn a_long_job_is_read_out_now_and_then() {
+    fn a_long_job_is_read_out_twice() {
         let progress = Arc::new(OpProgress::default());
         let start = Instant::now();
         let mut job = Job {
@@ -1885,6 +2038,7 @@ mod tests {
             was_queued: false,
             pace_from: start.checked_sub(Duration::from_secs(60)).unwrap(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         };
@@ -1908,19 +2062,18 @@ mod tests {
             None,
             "it may be over in a moment"
         );
+        crate::op_queue::pause_job(&job.progress, true);
+        assert_eq!(at(&mut news, &job, 5, 6), None, "paused");
+        crate::op_queue::pause_job(&job.progress, false);
         let first = at(&mut news, &job, 5, 8).expect("under way");
         assert!(first.contains("big.iso"), "{first}");
         assert!(
             first.contains(&*t!("ops.state_percent", percent = 8)),
             "{first}"
         );
-        assert_eq!(at(&mut news, &job, 12, 15), None, "too soon");
-        assert!(at(&mut news, &job, 16, 19).is_some(), "the next tenth");
-        assert_eq!(at(&mut news, &job, 60, 19), None, "no further");
-        crate::op_queue::pause_job(&job.progress, true);
-        assert_eq!(at(&mut news, &job, 70, 40), None, "paused");
-        crate::op_queue::pause_job(&job.progress, false);
-        assert!(at(&mut news, &job, 71, 40).is_some());
+        for (secs, done) in [(16, 19), (60, 40), (300, 99)] {
+            assert_eq!(at(&mut news, &job, secs, done), None, "{done} percent");
+        }
 
         job.state = JobState::Done {
             took: Duration::from_secs(90),
@@ -1928,6 +2081,20 @@ mod tests {
         news.finished(&job, Instant::now());
         let (_, done) = news.line().expect("done");
         assert!(done.contains(&job.detail()), "{done}");
+
+        // With another program in front, neither.
+        let mut behind = crate::op_news::OpNews::default();
+        behind.set_away(true);
+        job.state = JobState::Running;
+        assert_eq!(at(&mut behind, &job, 5, 8), None);
+        job.state = JobState::Done {
+            took: Duration::from_secs(90),
+        };
+        behind.finished(&job, Instant::now());
+        assert_eq!(behind.line(), None);
+        // Back in front, only what comes then.
+        behind.set_away(false);
+        assert_eq!(behind.line(), None);
 
         // A short one ends without a word.
         let mut quiet = crate::op_news::OpNews::default();
@@ -1966,6 +2133,7 @@ mod tests {
             was_queued: false,
             pace_from: long_ago,
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         });
@@ -2046,6 +2214,7 @@ mod tests {
             was_queued: false,
             pace_from: Instant::now(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         };
@@ -2081,6 +2250,7 @@ mod tests {
             was_queued: false,
             pace_from: Instant::now(),
             stopping_since: None,
+            reported: false,
             paused_at: None,
             samples: VecDeque::new(),
         };
@@ -2126,6 +2296,7 @@ mod tests {
                 was_queued: false,
                 pace_from: Instant::now(),
                 stopping_since: None,
+                reported: false,
                 paused_at: None,
                 samples: VecDeque::new(),
             });

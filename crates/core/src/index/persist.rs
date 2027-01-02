@@ -39,6 +39,9 @@ pub mod tags {
     /// The rules the index follows (exclusions, build folders, default exclusions added back),
     /// as the index service keeps them.
     pub const RULES: u32 = 1;
+    /// Whose eyes the index was built with ([`crate::journal::Sight`]), as the index service
+    /// keeps it. None: nobody's.
+    pub const SIGHT: u32 = 2;
 }
 
 impl Index {

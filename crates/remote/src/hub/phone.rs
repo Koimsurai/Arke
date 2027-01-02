@@ -116,6 +116,15 @@ impl Remotes {
         Ok(self.ask_phone_access(url)?.free)
     }
 
+    /// Free and total bytes of the device `url` is on, its storages together; `None` for servers
+    /// and for a device that doesn't say now.
+    pub fn device_space(&self, url: &RemoteUrl) -> RemoteResult<Option<(u64, u64)>> {
+        if !url.scheme.is_mtp() {
+            return Ok(None);
+        }
+        self.portable.space(&url.host)
+    }
+
     pub(super) fn phone_mkdir(&self, url: &RemoteUrl) -> RemoteResult<()> {
         if !self.phone_access_now(url)?.create {
             return Err(RemoteError::ReadOnly);

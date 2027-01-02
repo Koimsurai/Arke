@@ -30,9 +30,9 @@ pub struct OpenRequest {
     pub unchecked: bool,
     /// Answered `true` once Arke has a window for it; Explorer's window is closed only then.
     pub reply: flume::Sender<bool>,
-    /// Set once the watcher stopped waiting for the answer and showed File Explorer's window
-    /// again: File Explorer shows the folder, so Arke opens nothing, or it would show twice and
-    /// File Explorer's window would stay once Arke's closes (#1336). Never set on the early path,
-    /// whose launcher was ended: Arke is the only one left to show its folder, however late.
+    /// Set once the takeover stopped waiting for the answer and left the folder to File Explorer:
+    /// its window shows again, or, on the early path, is opened anew (#3319). Arke then opens
+    /// nothing, or the folder would show twice and File Explorer's window would stay once Arke's
+    /// closes (#1336).
     pub explorer_kept: Arc<AtomicBool>,
 }

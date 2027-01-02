@@ -5,9 +5,10 @@
 //! Text search inside files (`content:` in the search box, see [`crate::index_query`]).
 //!
 //! - Only text-like files are read: known binary types are skipped by extension, and the first
-//!   block is sniffed (a NUL byte without a UTF-16 byte order mark means binary).
-//! - UTF-8 (with or without BOM) and UTF-16 LE/BE with a BOM are decoded as a stream, block by
-//!   block, so a large log is never loaded whole.
+//!   block is sniffed (NUL bytes in anything but UTF-16 mean binary).
+//! - UTF-8, UTF-16 and the system's legacy encoding (Big5, GBK...), told apart as the preview does
+//!   ([`crate::text`]), are decoded as a stream, block by block, so a large log is never loaded
+//!   whole.
 //! - Case-insensitive, line by line: the first matching line becomes the snippet. Each block is
 //!   scanned whole for the text first ([`Prefilter`]) and only the lines around a hit are
 //!   checked line by line, which decides the result.
@@ -25,6 +26,7 @@ use std::io::{self, Read};
 use std::panic::AssertUnwindSafe;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use aho_corasick::AhoCorasick;
@@ -35,13 +37,14 @@ use crate::filetype::{FileKind, kind_for_extension};
 use crate::fs::Fs;
 use crate::office::{OfficeKind, Searched, office_kind};
 use crate::pdf_text::At;
+use crate::text::{TextEncoding, bom_len, is_legacy, told_by_start};
 
 mod reader;
 pub use reader::{ContentReader, Outcome};
 
 /// Time spent on one document's text before the next file has its turn; when only such documents
-/// are left, on one page of it.
-const DOCUMENT_TIME: Duration = Duration::from_secs(5);
+/// are left, on one page of it. A preview gives a page's text as long.
+pub(crate) const DOCUMENT_TIME: Duration = Duration::from_secs(5);
 /// Bytes read per step.
 const BLOCK: usize = 64 * 1024;
 /// Bytes sniffed for NUL to tell binary files.
@@ -101,11 +104,63 @@ pub fn worth_reading(entry: &Entry) -> bool {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Encoding {
-    Utf8,
-    Utf16Le,
-    Utf16Be,
+type Decode = dyn Fn(&[u8]) -> String + Send + Sync;
+
+/// The system's decoder of its legacy encoding, for text files that are neither UTF-8 nor UTF-16.
+#[derive(Clone)]
+pub struct LegacyText(Arc<Decode>);
+
+impl LegacyText {
+    /// Decodes with `decode`.
+    pub fn new(decode: impl Fn(&[u8]) -> String + Send + Sync + 'static) -> Self {
+        Self(Arc::new(decode))
+    }
+
+    /// `text` in this encoding. `None` when a character has no byte or two bytes that stand for
+    /// it, or more than one such: looking for these bytes would miss it.
+    fn encode(&self, text: &str) -> Option<Vec<u8>> {
+        if text.is_ascii() {
+            return Some(text.as_bytes().to_vec());
+        }
+        // Every byte and pair that can be a character, a line each. A first byte without its
+        // second can take a line break for that: the other one is left.
+        let singles = (0x80..=0xFF).map(|b| vec![b]);
+        let pairs = (0x80..=0xFF).flat_map(|a| (SECOND_BYTES..=0xFF).map(move |b| vec![a, b]));
+        let codes: Vec<Vec<u8>> = singles.chain(pairs).collect();
+        let decoded = (self.0)(&codes.join(&b"\n\n"[..]));
+        let characters: Vec<&str> = decoded.split('\n').filter(|c| !c.is_empty()).collect();
+        if characters.len() != codes.len() {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        for c in text.chars() {
+            if c.is_ascii() {
+                bytes.extend(u8::try_from(c));
+                continue;
+            }
+            let mut buf = [0; 4];
+            let c: &str = c.encode_utf8(&mut buf);
+            let mut found = std::iter::zip(&characters, &codes).filter(|&(&text, _)| text == c);
+            bytes.extend_from_slice(found.next()?.1);
+            if found.next().is_some() {
+                return None;
+            }
+        }
+        Some(bytes)
+    }
+}
+
+/// A system whose text is all UTF-8.
+impl Default for LegacyText {
+    fn default() -> Self {
+        Self::new(|bytes| String::from_utf8_lossy(bytes).into_owned())
+    }
+}
+
+impl std::fmt::Debug for LegacyText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LegacyText").finish_non_exhaustive()
+    }
 }
 
 /// Finds candidate positions in a whole block. It never misses a line that
@@ -122,20 +177,21 @@ enum Prefilter {
 }
 
 impl Prefilter {
-    /// For a lowercase needle.
-    fn new(needle: &str) -> Self {
+    /// For a lowercase needle, whose bytes in the files are what `encode` makes of it.
+    fn new(needle: &str, encode: impl FnOnce(&str) -> Option<Vec<u8>>) -> Self {
         if !needle.is_ascii() && !needle.chars().all(uncased_or_plain_ascii) {
             return Self::Unfiltered;
         }
-        if needle.is_ascii() || needle.bytes().any(|b| b.is_ascii_alphabetic()) {
+        let Some(bytes) = encode(needle) else {
+            return Self::Unfiltered;
+        };
+        if needle.is_ascii() || bytes.iter().any(u8::is_ascii_alphabetic) {
             return AhoCorasick::builder()
                 .ascii_case_insensitive(true)
-                .build([needle])
+                .build([bytes])
                 .map_or(Self::Unfiltered, |ac| Self::Ascii(Box::new(ac)));
         }
-        Self::Literal(Box::new(
-            memmem::Finder::new(needle.as_bytes()).into_owned(),
-        ))
+        Self::Literal(Box::new(memmem::Finder::new(&bytes).into_owned()))
     }
 
     /// Offset of the first candidate in `hay`; for [`Self::Unfiltered`] the start.
@@ -170,6 +226,10 @@ pub struct ContentMatcher {
     needle: String,
     /// Finds candidate lines in a block.
     prefilter: Prefilter,
+    legacy: LegacyText,
+    /// Finds candidate lines in a block of legacy text before it is decoded, which takes longer
+    /// than anything else here. Made when the first such block is read.
+    legacy_prefilter: OnceLock<Prefilter>,
 }
 
 impl ContentMatcher {
@@ -179,10 +239,39 @@ impl ContentMatcher {
         (!text.is_empty()).then(|| {
             let needle = text.to_lowercase();
             Self {
-                prefilter: Prefilter::new(&needle),
+                prefilter: Prefilter::new(&needle, |text| Some(text.as_bytes().to_vec())),
                 needle,
+                legacy: LegacyText::default(),
+                legacy_prefilter: OnceLock::new(),
             }
         })
+    }
+
+    /// Reads text in the system's legacy encoding with `legacy`.
+    #[must_use]
+    pub fn reading(mut self, legacy: &LegacyText) -> Self {
+        self.legacy = legacy.clone();
+        self.legacy_prefilter = OnceLock::new();
+        self
+    }
+
+    /// Adds `bytes` of legacy text, whole characters, to `out`: all of it, or without the lines
+    /// between the first and the last when none of them can have the needle. Those two go on in
+    /// other blocks.
+    fn decode_legacy(&self, bytes: &[u8], out: &mut String) {
+        let prefilter = self
+            .legacy_prefilter
+            .get_or_init(|| Prefilter::new(&self.needle, |text| self.legacy.encode(text)));
+        let first = memchr::memchr(b'\n', bytes).map_or(0, |at| at + 1);
+        let last = memchr::memrchr(b'\n', bytes).map_or(0, |at| at + 1);
+        let parts = if prefilter.find(&bytes[first..last]).is_some() {
+            [bytes, &[]]
+        } else {
+            [&bytes[..first], &bytes[last..]]
+        };
+        for part in parts.into_iter().filter(|part| !part.is_empty()) {
+            out.push_str(&(self.legacy.0)(part));
+        }
     }
 
     /// Searches one file through `fs` for its first matching line (for a document, the matching
@@ -261,7 +350,7 @@ impl ContentMatcher {
         let mut buf = vec![0u8; block.max(4)];
         let mut lines = Lines::new(self);
         let mut decoder: Option<Decoder> = None;
-        // Reused for blocks that are decoded (UTF-16, a character split across blocks).
+        // Reused for blocks that are decoded (UTF-16, legacy, a character split across blocks).
         let mut scratch = String::new();
         loop {
             if cancel.load(Ordering::Relaxed) {
@@ -270,16 +359,18 @@ impl ContentMatcher {
             let n = read_full(reader, &mut buf)?;
             let mut chunk = &buf[..n];
             if decoder.is_none() {
-                let Some((encoding, skip)) = sniff(chunk) else {
+                let Some(encoding) = told_by_start(&chunk[..n.min(SNIFF)]) else {
                     return Ok(None);
                 };
-                chunk = &chunk[skip..];
-                decoder = Some(Decoder::new(encoding));
+                let marked = bom_len(chunk);
+                chunk = &chunk[marked..];
+                decoder = Some(Decoder::new(encoding, (marked == 0).then_some(self)));
             }
             let Some(decoder) = decoder.as_mut() else {
                 return Ok(None);
             };
             let last = n == 0;
+            decoder.ending = n < buf.len();
             let block_text = if let Some(valid) = decoder.valid_utf8(chunk, last) {
                 valid
             } else {
@@ -329,40 +420,62 @@ fn read_full(reader: &mut dyn Read, buf: &mut [u8]) -> io::Result<usize> {
     Ok(filled)
 }
 
-/// Encoding and BOM length from the first block, `None` for binary.
-fn sniff(head: &[u8]) -> Option<(Encoding, usize)> {
-    match head {
-        [0xEF, 0xBB, 0xBF, ..] => Some((Encoding::Utf8, 3)),
-        [0xFF, 0xFE, ..] => Some((Encoding::Utf16Le, 2)),
-        [0xFE, 0xFF, ..] => Some((Encoding::Utf16Be, 2)),
-        _ if head[..head.len().min(SNIFF)].contains(&0) => None,
-        _ => Some((Encoding::Utf8, 0)),
+/// A byte below this is always a character of its own: the later bytes of a character in the
+/// legacy encodings (Big5, GBK, GB18030, Shift-JIS, EUC-KR) are this or above.
+const SECOND_BYTES: u8 = b'0';
+
+/// How much of `bytes` of legacy text to decode without the bytes that follow: up to the last one
+/// that no character can be split after. A text without any such byte is cut anywhere once it is
+/// as long as a line gets.
+fn whole_characters(bytes: &[u8]) -> usize {
+    match bytes.iter().rposition(|&b| b < SECOND_BYTES) {
+        Some(at) => at + 1,
+        None if bytes.len() < MAX_LINE => 0,
+        None => bytes.len(),
     }
 }
 
 /// Streaming decoder: keeps a split character for the next block.
-struct Decoder {
-    encoding: Encoding,
+struct Decoder<'a> {
+    /// What the start of the file told. A block of a "UTF-8" file that isn't valid is judged by
+    /// itself: a log can have both.
+    encoding: TextEncoding,
     pending: Vec<u8>,
+    /// Decodes legacy text. `None` for a file whose byte order mark says what it is.
+    legacy: Option<&'a ContentMatcher>,
+    /// What came last that isn't ASCII was in the legacy encoding.
+    in_legacy: bool,
+    /// The file ends with this block. It can be too short to tell by itself, as a name in a line
+    /// of its own is, so it is in what the text before it was if that was the legacy encoding.
+    ending: bool,
 }
 
-impl Decoder {
-    const fn new(encoding: Encoding) -> Self {
+impl<'a> Decoder<'a> {
+    const fn new(encoding: TextEncoding, legacy: Option<&'a ContentMatcher>) -> Self {
         Self {
             encoding,
             pending: Vec::new(),
+            legacy,
+            in_legacy: false,
+            ending: false,
         }
     }
 
     /// UTF-8 blocks that are valid as they are (or end in a split character, which is kept for
     /// the next block) are searched in place, without decoding into another buffer.
-    fn valid_utf8<'a>(&mut self, chunk: &'a [u8], last: bool) -> Option<&'a str> {
-        if self.encoding != Encoding::Utf8 || !self.pending.is_empty() {
+    fn valid_utf8<'c>(&mut self, chunk: &'c [u8], last: bool) -> Option<&'c str> {
+        if self.encoding != TextEncoding::Utf8
+            || !self.pending.is_empty()
+            || (self.in_legacy && self.ending)
+        {
             return None;
         }
         match std::str::from_utf8(chunk) {
-            Ok(text) => Some(text),
-            Err(err) if err.error_len().is_none() && !last => {
+            Ok(text) => {
+                self.in_legacy = self.in_legacy && text.is_ascii();
+                Some(text)
+            }
+            Err(err) if err.error_len().is_none() && !last && !self.in_legacy => {
                 let (valid, split) = chunk.split_at(err.valid_up_to());
                 self.pending = split.to_vec();
                 // Checked by from_utf8 just now.
@@ -375,9 +488,22 @@ impl Decoder {
     fn decode(&mut self, chunk: &[u8], last: bool, out: &mut String) {
         let mut bytes = std::mem::take(&mut self.pending);
         bytes.extend_from_slice(chunk);
-        match self.encoding {
-            Encoding::Utf8 => self.decode_utf8(bytes, last, out),
-            Encoding::Utf16Le | Encoding::Utf16Be => self.decode_utf16(&bytes, last, out),
+        if matches!(self.encoding, TextEncoding::Utf16Le | TextEncoding::Utf16Be) {
+            self.decode_utf16(&bytes, last, out);
+            return;
+        }
+        if !(self.in_legacy && self.ending) {
+            self.in_legacy = self.legacy.is_some()
+                && (is_legacy(&bytes) || (self.in_legacy && bytes.is_ascii()));
+        }
+        match self.legacy {
+            Some(matcher) if self.in_legacy => {
+                if !last {
+                    self.pending = bytes.split_off(whole_characters(&bytes));
+                }
+                matcher.decode_legacy(&bytes, out);
+            }
+            _ => self.decode_utf8(bytes, last, out),
         }
     }
 
@@ -418,7 +544,7 @@ impl Decoder {
         let mut units: Vec<u16> = (0..pairs)
             .map(|i| {
                 let pair = [bytes[2 * i], bytes[2 * i + 1]];
-                if self.encoding == Encoding::Utf16Le {
+                if self.encoding == TextEncoding::Utf16Le {
                     u16::from_le_bytes(pair)
                 } else {
                     u16::from_be_bytes(pair)
@@ -612,6 +738,213 @@ mod tests {
         }
     }
 
+    /// A small double-byte encoding, as GBK is. The second byte of some characters is a letter or
+    /// a backslash, and 票 is a UTF-8 character as well.
+    const GBK: [(&str, &[u8]); 6] = [
+        ("發", b"\xB0\x6C"),
+        ("票", b"\xC6\xB1"),
+        ("許", b"\xD4\x5C"),
+        ("中", b"\xD6\xD0"),
+        ("文", b"\xCE\xC4"),
+        ("總", b"\xBF\x82"),
+    ];
+
+    fn gbk(text: &str) -> Vec<u8> {
+        let mut out = Vec::new();
+        for c in text.chars() {
+            match GBK.iter().find(|(s, _)| s.starts_with(c)) {
+                Some((_, bytes)) => out.extend_from_slice(bytes),
+                None => out.push(u8::try_from(u32::from(c)).expect("ASCII")),
+            }
+        }
+        out
+    }
+
+    fn from_gbk(bytes: &[u8]) -> String {
+        let mut out = String::new();
+        let mut rest = bytes;
+        while let Some(&first) = rest.first() {
+            let found = GBK.iter().find(|(_, b)| rest.starts_with(b));
+            if let Some((text, _)) = found {
+                out.push_str(text);
+            } else if first.is_ascii() {
+                out.push(char::from(first));
+            } else {
+                out.push(char::REPLACEMENT_CHARACTER);
+            }
+            rest = &rest[found.map_or(1, |(_, b)| b.len())..];
+        }
+        out
+    }
+
+    fn in_gbk(needle: &str) -> ContentMatcher {
+        let matcher = ContentMatcher::new(needle).unwrap();
+        matcher.reading(&LegacyText::new(from_gbk))
+    }
+
+    #[test]
+    fn legacy_text_is_read_as_the_same_text_in_utf8_is() {
+        let cancel = AtomicBool::new(false);
+        let mut text = String::from("plain first line\r\n");
+        for n in 0..3_000 {
+            let _ = std::fmt::Write::write_fmt(
+                &mut text,
+                format_args!("中文 {n} 總票\r\n許總中文發{}\r\n", "文".repeat(n % 40)),
+            );
+        }
+        text.push_str("發票 Total 許\r\nlast 發票");
+        let bytes = gbk(&text);
+        assert!(bytes.len() > BLOCK * 3);
+        for needle in [
+            "發票",
+            "TOTAL 許",
+            "中文 2999 總",
+            "last",
+            "票發",
+            "l",
+            "gone",
+            "\\",
+        ] {
+            let matcher = in_gbk(needle);
+            let utf8 = matcher
+                .find_blocks(&mut text.as_bytes(), &cancel, BLOCK)
+                .unwrap();
+            for block in [256, 1000, 4096, BLOCK] {
+                let got = matcher.find_blocks(&mut &*bytes, &cancel, block).unwrap();
+                assert_eq!(got, utf8, "needle {needle:?}, block {block}");
+                assert_eq!(got, oracle(&matcher, &bytes, block), "needle {needle:?}");
+            }
+        }
+        // A line longer than a block, without a byte to cut at.
+        let long = gbk(&format!("{}\n發票 here\n", "中文".repeat(BLOCK)));
+        let hit = in_gbk("發票").find(&mut &*long, &cancel).unwrap();
+        assert_eq!(hit.as_deref(), Some("發票 here"));
+    }
+
+    /// Looking for the needle's bytes needs one way to write each of its characters.
+    #[test]
+    fn a_needle_is_looked_for_in_legacy_text_before_decoding() {
+        let legacy = LegacyText::new(from_gbk);
+        assert_eq!(
+            legacy.encode("發票 a").as_deref(),
+            Some(&b"\xB0\x6C\xC6\xB1 a"[..])
+        );
+        assert_eq!(legacy.encode("發票 é"), None, "not in the encoding");
+        let twice = LegacyText::new(|bytes| from_gbk(bytes).replace('總', "票"));
+        assert_eq!(twice.encode("票"), None, "written in two ways");
+        assert_eq!(twice.encode("發").as_deref(), Some(&b"\xB0\x6C"[..]));
+        let cancel = AtomicBool::new(false);
+        let matcher = ContentMatcher::new("票").unwrap().reading(&twice);
+        let body = gbk("中文\n發總\n中文\n");
+        let hit = matcher.find(&mut &*body, &cancel).unwrap();
+        assert_eq!(hit.as_deref(), Some("發票"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_systems_own_encoding_is_looked_for_before_decoding() {
+        let legacy = LegacyText::new(system_gbk);
+        assert_eq!(
+            legacy.encode("发票 a").as_deref(),
+            Some(&b"\xB7\xA2\xC6\xB1 a"[..])
+        );
+    }
+
+    /// The end of a file is too short to tell: 票 alone is a UTF-8 character too.
+    #[test]
+    fn the_end_of_legacy_text_is_legacy_text() {
+        let cancel = AtomicBool::new(false);
+        let find = |needle: &str, bytes: &[u8], block| {
+            let hit = in_gbk(needle).find_blocks(&mut &*bytes, &cancel, block);
+            hit.unwrap()
+        };
+        let body = gbk("許總中文發\n許總中文發 a\n票");
+        assert_eq!(find("票", &body, BLOCK).as_deref(), Some("票"));
+        // In a block of its own.
+        assert_eq!(find("票", &body, body.len() - 2).as_deref(), Some("票"));
+    }
+
+    /// A log that two programs write: a line in one encoding doesn't hide those in the other.
+    #[test]
+    fn a_file_in_two_encodings_is_read_in_both() {
+        let mut bytes = gbk("許總中文發\n");
+        bytes.extend("a line of a log\n".repeat(BLOCK / 8).bytes());
+        bytes.extend("總計 in UTF-8\n".repeat(BLOCK / 8).bytes());
+        let cancel = AtomicBool::new(false);
+        for (needle, line) in [("中文", "許總中文發"), ("總計", "總計 in UTF-8")] {
+            let hit = in_gbk(needle).find(&mut &*bytes, &cancel).unwrap();
+            assert_eq!(hit.as_deref(), Some(line));
+        }
+        // A byte order mark says it all.
+        let mut marked = vec![0xEF, 0xBB, 0xBF];
+        marked.extend(gbk("許總中文發\n"));
+        assert_eq!(in_gbk("中文").find(&mut &*marked, &cancel).unwrap(), None);
+    }
+
+    #[test]
+    fn utf16_without_a_mark_is_read_and_binary_is_not() {
+        let cancel = AtomicBool::new(false);
+        let matcher = ContentMatcher::new("total").unwrap();
+        for little in [true, false] {
+            let wide = utf16("a line\nthe Total here\n", little)[2..].to_vec();
+            let hit = matcher.find(&mut &*wide, &cancel).unwrap();
+            assert_eq!(hit.as_deref(), Some("the Total here"));
+        }
+        let binary = b"Total\0\0\x01\0Total\0\x02";
+        assert_eq!(matcher.find(&mut &binary[..], &cancel).unwrap(), None);
+    }
+
+    /// `bytes` of GBK as the system decodes them.
+    #[cfg(windows)]
+    fn system_gbk(bytes: &[u8]) -> String {
+        use windows::Win32::Globalization::{MULTI_BYTE_TO_WIDE_CHAR_FLAGS, MultiByteToWideChar};
+        let flags = MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0);
+        // SAFETY: pure conversion; without a buffer it only returns the length needed.
+        let len = unsafe { MultiByteToWideChar(936, flags, bytes, None) };
+        let mut wide = vec![0u16; usize::try_from(len).unwrap()];
+        // SAFETY: pure conversion into a buffer of the length asked for.
+        unsafe { MultiByteToWideChar(936, flags, bytes, Some(&mut wide)) };
+        String::from_utf16_lossy(&wide)
+    }
+
+    /// Text of 64 MB in memory searched for what it doesn't have, in each encoding. Run with
+    /// `cargo nextest run -p arke-core --release --run-ignored only --no-capture encodings_speed`.
+    #[test]
+    #[ignore = "benchmark; run manually"]
+    #[expect(clippy::print_stderr, reason = "a benchmark prints its timings")]
+    fn encodings_speed() {
+        let line = "2026-12-31 INFO worker: 中文總票 finished in 12 ms, 許發 left\r\n";
+        let ascii = "2026-12-31 INFO worker: one finished in 12 ms, another left it\r\n";
+        let times = 64 * 1024 * 1024 / line.len();
+        let dense = "中文總票發許".repeat(12) + "\r\n";
+        let cancel = AtomicBool::new(false);
+        for (name, bytes) in [
+            ("ASCII", ascii.repeat(times).into_bytes()),
+            ("UTF-8", line.repeat(times).into_bytes()),
+            ("UTF-16", utf16(&line.repeat(times), true)),
+            ("legacy", gbk(line).repeat(times)),
+            ("legacy, dense", gbk(&dense).repeat(times / 3)),
+        ] {
+            for needle in ["absent", "文中"] {
+                #[cfg(windows)]
+                let legacy = LegacyText::new(system_gbk);
+                #[cfg(not(windows))]
+                let legacy = LegacyText::default();
+                let matcher = ContentMatcher::new(needle).unwrap().reading(&legacy);
+                let took = (0..5)
+                    .map(|_| {
+                        let started = Instant::now();
+                        assert_eq!(matcher.find(&mut &*bytes, &cancel).unwrap(), None);
+                        started.elapsed()
+                    })
+                    .min()
+                    .unwrap();
+                let mb = bytes.len() as f64 / f64::from(1024 * 1024);
+                eprintln!("{name}, {needle}: {:.0} MB/s", mb / took.as_secs_f64());
+            }
+        }
+    }
+
     #[test]
     fn non_ascii_text_is_case_insensitive() {
         let dir = TempDir::new("case");
@@ -678,11 +1011,13 @@ mod tests {
             let n = read_full(&mut reader, &mut buf).unwrap();
             let mut chunk = &buf[..n];
             if decoder.is_none() {
-                let (encoding, skip) = sniff(chunk)?;
-                chunk = &chunk[skip..];
-                decoder = Some(Decoder::new(encoding));
+                let encoding = told_by_start(&chunk[..n.min(SNIFF)])?;
+                let marked = bom_len(chunk);
+                chunk = &chunk[marked..];
+                decoder = Some(Decoder::new(encoding, (marked == 0).then_some(matcher)));
             }
             let decoder = decoder.as_mut().unwrap();
+            decoder.ending = n < buf.len();
             let mut text = String::new();
             decoder.decode(chunk, n == 0, &mut text);
             carry.push_str(&text);

@@ -11,8 +11,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use arke_core::path::JoinName as _;
 use arke_core::{SearchHit, SearchResults, SearchService, SearchSort};
-use gpui::{Context, ScrollStrategy, UniformListScrollHandle};
+use gpui::{Context, UniformListScrollHandle};
 
 use super::search_select::Fresh;
 use super::{Explorer, similar};
@@ -44,8 +45,8 @@ pub(crate) struct Search {
     /// The order a header click chose for the results (#55); `None` keeps the relevance order.
     /// Ends with search mode.
     pub(crate) sort: Option<SearchSort>,
-    /// The hits of `results` in relevance order, kept while `sort` reorders them (a click back
-    /// to relevance doesn't search again).
+    /// The hits of `results` in relevance order, kept while `sort` reorders them here (a click back
+    /// to relevance doesn't search again). `None` once they come in that order.
     pub(super) relevance: Option<Arc<Vec<Arc<SearchHit>>>>,
     /// Deleted or moved away since the walk started: the walk doesn't watch for changes, so
     /// hits at or below these are left out of every result until the next fresh walk. Across
@@ -61,10 +62,14 @@ pub(crate) struct Search {
     /// The results are what is on the shelf (`shelf_ops.rs`), listed again whenever it changes
     /// for as long as this is held. `mode` is on meanwhile, with nothing typed too.
     pub(super) shelf: Option<gpui::Subscription>,
+    /// How many hits were asked for (`search_more.rs`).
+    pub(super) asked: super::search_more::Asked,
     /// The keyboard cursor in the results.
     pub(crate) cursor: Option<usize>,
     /// The results list's scroll position.
     pub(super) scroll: UniformListScrollHandle,
+    /// The view the results are drawn in (`on_screen.rs`), `None` while none was ever picked.
+    pub(super) look: Option<crate::folder_views::ListLook>,
 }
 
 impl Search {
@@ -85,8 +90,10 @@ impl Search {
             stale: false,
             tagged: None,
             shelf: None,
+            asked: super::search_more::Asked::default(),
             cursor: None,
             scroll: UniformListScrollHandle::new(),
+            look: None,
         }
     }
 
@@ -104,8 +111,10 @@ impl Search {
         self.stale = false;
         self.tagged = None;
         self.shelf = None;
+        self.asked = super::search_more::Asked::default();
         self.cursor = None;
         self.global = false;
+        self.look = None;
     }
 }
 
@@ -130,12 +139,14 @@ impl Explorer {
         self.search.mode = on;
         self.refresh_placeholders(&rust_i18n::locale(), cx);
         if on {
+            self.recall_look(cx);
             self.update_search(cx);
         } else {
             self.search.end();
             self.reset_search_pick();
             self.pc_query.close();
         }
+        self.photos_list_changed();
         self.ensure_filtered(cx);
         self.resolve_cursor();
         cx.notify();
@@ -146,6 +157,7 @@ impl Explorer {
     pub(super) fn update_search(&mut self, cx: &mut Context<Self>) {
         // A new query starts a new selection.
         self.reset_search_pick();
+        self.list_first_hits();
         if self.shows_shelf() {
             self.list_shelf(Fresh::Query, cx);
             return;
@@ -194,7 +206,7 @@ impl Explorer {
             self.search.root = Some(key);
             self.search.gone.clear();
         }
-        self.search.scroll.scroll_to_item(0, ScrollStrategy::Top);
+        self.scroll_to_top();
         self.search.cursor = None;
         self.similar.unfocus();
     }
@@ -231,15 +243,26 @@ impl Explorer {
             cx.notify();
             return;
         }
-        self.show_search_results(results, Fresh::Query);
+        // Once the walk is done, only what is listed of it changes: more of them, or another order.
+        let done = |shown: &SearchResults| {
+            shown.generation == results.generation && !shown.searching && !results.searching
+        };
+        let why = if self.search.results.as_ref().is_some_and(done) {
+            Fresh::Changed
+        } else {
+            Fresh::Query
+        };
+        self.show_search_results(results, why);
+        self.all_listed(cx);
         cx.notify();
     }
 
-    /// Fresh results in the order the header chose (they arrive in relevance order). Sorting a
-    /// few thousand hits takes about a millisecond, and only happens once a header was clicked.
+    /// Fresh results in the order the header chose, when they didn't come in it.
     pub(super) fn arrange_results(&mut self, mut results: SearchResults) -> SearchResults {
         self.search.relevance = None;
-        if let Some(sort) = self.search.sort {
+        if let Some(sort) = self.search.sort
+            && results.listing.sort != Some(sort)
+        {
             self.search.relevance = Some(Arc::clone(&results.hits));
             results.hits = Arc::new(similar::sort_hits(&results.hits, results.similar, sort));
         }
@@ -247,14 +270,21 @@ impl Explorer {
     }
 
     /// A search results header was clicked: sort by that column, flip it, or (a third click) go
-    /// back to relevance. The results on screen are reordered without searching again (unless "this
-    /// PC" found more than it lists, see [`Self::pc_sorted`]), and the cursor stays on its hit.
+    /// back to relevance.
     pub(crate) fn click_search_header(
         &mut self,
         column: arke_core::SearchColumn,
         cx: &mut Context<Self>,
     ) {
-        self.search.sort = arke_core::SearchSort::after_click(self.search.sort, column);
+        self.sort_results(SearchSort::after_click(self.search.sort, column), cx);
+    }
+
+    /// The results come in the order `sort`, or by relevance. Those on screen are reordered at
+    /// once, and the cursor stays on its hit. When more match than are listed, the first of all in
+    /// that order come in their place ([`Self::tell_listing`], [`Self::pc_sorted`]).
+    pub(super) fn sort_results(&mut self, sort: Option<SearchSort>, cx: &mut Context<Self>) {
+        self.search.sort = sort;
+        self.tell_listing();
         let Some(results) = self.search.results.as_mut() else {
             cx.notify();
             return;
@@ -263,28 +293,37 @@ impl Explorer {
             .search
             .cursor
             .and_then(|ix| results.hits.get(ix).cloned());
-        let relevance = self
-            .search
-            .relevance
-            .take()
-            .unwrap_or_else(|| Arc::clone(&results.hits));
+        let as_sent = || Arc::clone(&results.hits);
+        let relevance = self.search.relevance.take();
+        let relevance = relevance.or_else(|| results.listing.sort.is_none().then(as_sent));
         match self.search.sort {
             Some(sort) => {
-                results.hits = Arc::new(similar::sort_hits(&relevance, results.similar, sort));
-                self.search.relevance = Some(relevance);
+                let hits = relevance.as_ref().unwrap_or(&results.hits);
+                results.hits = Arc::new(similar::sort_hits(hits, results.similar, sort));
+                self.search.relevance = relevance;
             }
-            None => results.hits = relevance,
+            // Sent in another order: they stay until they come in this one.
+            None => {
+                if let Some(relevance) = relevance {
+                    results.hits = relevance;
+                }
+            }
         }
         if let Some(hit) = at
             && let Some(ix) = results.hits.iter().position(|h| Arc::ptr_eq(h, &hit))
         {
-            self.search.cursor = Some(ix);
-            let row = self.search_row_of(ix);
-            self.search
-                .scroll
-                .scroll_to_item(row, ScrollStrategy::Nearest);
+            // The first of all matches in this order are what is wanted, and may be others: the
+            // cursor goes along only when the user put it there, and the list doesn't.
+            let others_to_come = results.more;
+            let picked = self.search_pick.picked;
+            self.search.cursor = Some(if others_to_come && !picked { 0 } else { ix });
+            if others_to_come {
+                self.scroll_to_top();
+            } else {
+                self.show_item(ix);
+            }
         } else {
-            self.search.scroll.scroll_to_item(0, ScrollStrategy::Top);
+            self.scroll_to_top();
         }
         self.pc_sorted(cx);
         cx.notify();
@@ -292,7 +331,7 @@ impl Explorer {
 
     /// Whether the hit (below `root`) was deleted or moved away.
     pub(super) fn hit_gone(&self, root: &Path, hit: &arke_core::SearchHit) -> bool {
-        let path = root.join(&*hit.rel);
+        let path = root.join_name(&*hit.rel);
         self.search
             .gone
             .iter()

@@ -19,17 +19,34 @@
 //!    equal matches, not enough to beat a clearly better one.
 //! 3. Ties: shorter path first.
 //!
-//! Queries without a name (filters only) keep the index order (newest first).
+//! Queries without a name (filters only) keep the index order (newest first), and so do hits
+//! picked in the order of a column ([`BestBy`]).
 
 use std::cmp::Reverse;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
 use crate::frecency::FrecencySnapshot;
-use crate::index::{IndexHit, PathMatcher, split_query};
-use crate::index_query::{BestBy, Query};
+use crate::index::{IndexHit, PathMatcher, best_hits, split_query};
+use crate::index_query::{BestBy, Query, terms};
 use crate::path::key as path_key;
+
+/// How many hits a list of the whole PC's starts with. It asks for more as it needs them, twice as
+/// many as it has each time.
+pub const FIRST_HITS: usize = 1_000;
+
+/// How many of the best hits [`merge`] is given for a list of `limit`: whole batches, for the list
+/// to be the start of every longer one.
+#[must_use]
+pub fn batches(limit: usize) -> usize {
+    let mut end = FIRST_HITS;
+    while end < limit {
+        end = end.saturating_mul(2);
+    }
+    end
+}
 
 /// How well a name matches the typed text, best last (so `Ord` sorts by quality).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -48,15 +65,9 @@ pub enum MatchClass {
 /// letter case ignored).
 #[must_use]
 pub fn match_class(name: &str, name_query: &str) -> MatchClass {
-    let atoms: Vec<String> = name_query
-        .split_whitespace()
-        .filter(|a| !a.starts_with('!'))
-        .map(|a| {
-            a.trim_start_matches(['^', '\''])
-                .trim_end_matches('$')
-                .to_lowercase()
-        })
-        .filter(|a| !a.is_empty())
+    let atoms: Vec<String> = terms(name_query)
+        .filter(|term| !term.excludes() && !term.text.is_empty())
+        .map(|term| term.text.to_lowercase())
         .collect();
     let Some(first) = atoms.first() else {
         return MatchClass::Fuzzy;
@@ -179,12 +190,11 @@ fn rank_key(hit: &IndexHit, name_part: &str, signals: &RankSignals) -> Key {
     Reverse((class, adjusted, Reverse(key.len())))
 }
 
-/// Reorders `hits` for `query` (see the module docs). Those of a filters-only query, and those
-/// picked by date or size ([`BestBy`]), stay in the index's order, in which the hits of several
-/// indexes are joined here.
+/// Reorders `hits` for `query` (see the module docs). Those of a filters-only query stay in the
+/// index's order.
 pub fn rerank(hits: &mut [IndexHit], query: &Query, signals: &RankSignals) {
     let (_, name_part) = split_query(query.text.trim());
-    if name_part.is_empty() || query.best != BestBy::Match {
+    if name_part.is_empty() {
         hits.sort_by_key(|hit| Reverse(hit.score()));
         return;
     }
@@ -192,8 +202,12 @@ pub fn rerank(hits: &mut [IndexHit], query: &Query, signals: &RankSignals) {
     hits.sort_by_cached_key(|hit| rank_key(hit, name_part, signals));
 }
 
-/// Merges index hits with `extra` ones (visited items, [`frecent_hits`]), drops duplicates (any
-/// letter case), reranks and keeps the best `limit`.
+/// Merges index hits (the first `limit` of all, or fewer) with `extra` ones (visited items,
+/// [`frecent_hits`]), drops duplicates (any letter case), reranks and keeps the best `limit`.
+///
+/// They are ranked a batch at a time, the first [`FIRST_HITS`], then as many again as there are
+/// before: a list that asks for twice as many as it has goes on where it ended, and nothing in it
+/// moves.
 #[must_use]
 pub fn merge(
     hits: Vec<IndexHit>,
@@ -202,19 +216,37 @@ pub fn merge(
     signals: &RankSignals,
     limit: usize,
 ) -> Vec<IndexHit> {
-    let mut out = hits;
-    if !extra.is_empty() {
-        let known: std::collections::HashSet<String> =
-            out.iter().map(|h| path_key(&h.path)).collect();
-        out.extend(
-            extra
-                .into_iter()
-                .filter(|h| !known.contains(&path_key(&h.path))),
-        );
+    let mut hits = best_hits(hits, query.best, limit);
+    let (_, name_part) = split_query(query.text.trim());
+    if name_part.is_empty() || query.best != BestBy::Match {
+        return hits;
     }
-    rerank(&mut out, query, signals);
-    out.truncate(limit);
-    out
+    let mut later = hits.split_off(hits.len().min(FIRST_HITS)).into_iter();
+    let mut batch = hits;
+    let mut added = HashSet::new();
+    if !extra.is_empty() {
+        let known: HashSet<String> = batch.iter().map(|h| path_key(&h.path)).collect();
+        for hit in extra {
+            let key = path_key(&hit.path);
+            if !known.contains(&key) && added.insert(key) {
+                batch.push(hit);
+            }
+        }
+    }
+    let mut out: Vec<IndexHit> = Vec::new();
+    let mut end = FIRST_HITS;
+    loop {
+        rerank(&mut batch, query, signals);
+        let left = batch.split_off(batch.len().min(end.min(limit) - out.len()));
+        out.append(&mut batch);
+        if out.len() >= limit || (left.is_empty() && later.len() == 0) {
+            return out;
+        }
+        batch = left;
+        let next = later.by_ref().take(end);
+        batch.extend(next.filter(|h| added.is_empty() || !added.contains(&path_key(&h.path))));
+        end = end.saturating_mul(2);
+    }
 }
 
 /// What [`frecent_hits`] needs to know about a visited item, from the file system.
@@ -497,6 +529,43 @@ mod tests {
             paths(&out),
             [r"C:\Users\me\deep\README.md", r"C:\a\README.md"]
         );
+    }
+
+    /// A list that asks for more goes on where it ended: what ranks better further down doesn't
+    /// come in between, nor does an item visited move from the place it was put.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn a_longer_list_starts_with_the_shorter_one() {
+        let visited = r"C:\Users\me\deep\README.md";
+        let score = |i: usize| 90_000 - i as u32;
+        let all: Vec<IndexHit> = (0..5 * FIRST_HITS)
+            .map(|i| match i {
+                1_500 => hit(visited, score(i)),
+                i if i % 7 == 0 => hit(&format!(r"C:\d{i}\readme {i}.md"), score(i)),
+                i => hit(&format!(r"C:\d{i}\the readme {i}.md"), score(i)),
+            })
+            .collect();
+        let known = signals(&[(visited, 9)]);
+        let list = |limit: usize| {
+            let first = all[..limit.min(all.len())].to_vec();
+            paths(&merge(
+                first,
+                vec![hit(visited, 1)],
+                &q("readme"),
+                &known,
+                limit,
+            ))
+        };
+        let long = list(usize::MAX);
+        assert_eq!(long.len(), all.len());
+        assert_eq!(long[0], visited);
+        for limit in [1, 2, 4].map(|times| times * FIRST_HITS) {
+            assert_eq!(list(limit), long[..limit], "{limit}");
+        }
+        let mut each = long;
+        each.sort();
+        each.dedup();
+        assert_eq!(each.len(), all.len(), "each once");
     }
 
     #[test]

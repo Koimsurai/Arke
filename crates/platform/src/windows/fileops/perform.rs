@@ -6,9 +6,11 @@
 //! for what they can take and the copy engine for the rest, recycling and permanent deletes,
 //! and operations run as administrator; and how their parts' results and undo steps merge.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use arke_core::path::JoinName as _;
 use windows::Win32::Foundation::ERROR_CANCELLED;
 
 use super::engine::{Elevated, EngineUndo, perform_recorded};
@@ -336,11 +338,75 @@ fn split_loose_pages(items: &[Placed]) -> Option<(Vec<Placed>, Vec<Placed>)> {
     (!loose.is_empty() && rest.iter().any(|item| item.source.is_dir())).then_some((loose, rest))
 }
 
+/// The saved pages among `items` that have a folder of their own on the disk (`a_files` beside
+/// `a.html`) which isn't chosen too. Only the engine brings that folder along, as File Explorer
+/// does, so the fast paths leave these pages to it (#2685); any other page is a file like the rest
+/// to them. Pages from WSL aren't among them: the engine can't copy those (#594). The folders the
+/// pages are in are listed once each, and nothing is read when no page is chosen.
+fn pages_with_folders(items: &[Placed]) -> HashSet<PathBuf> {
+    let mut found = HashSet::new();
+    if !items.iter().any(is_page) {
+        return found;
+    }
+    let chosen: HashSet<String> = items
+        .iter()
+        .map(|item| arke_core::path::key(&item.source))
+        .collect();
+    let mut beside: HashMap<String, Vec<String>> = HashMap::new();
+    let pages = items
+        .iter()
+        .filter(|item| is_page(item) && !fast_copy::from_wsl(&item.source));
+    for page in pages {
+        let (Some(folder), Some(stem)) = (page.source.parent(), page.source.file_stem()) else {
+            continue;
+        };
+        let names = beside
+            .entry(arke_core::path::key(folder))
+            .or_insert_with(|| sorted_folder_names(folder));
+        let stem = stem.to_string_lossy().to_lowercase();
+        // Sorted, those that begin with the page's name follow each other. What comes after it is
+        // `_files`, `.files`, `-Dateien` and so on, by the language of the browser.
+        let start = names.partition_point(|name| *name < stem);
+        let mut own = names[start..]
+            .iter()
+            .map_while(|name| name.strip_prefix(stem.as_str()).map(|rest| (name, rest)))
+            .filter(|(_, rest)| rest.starts_with(|c: char| !c.is_alphanumeric()))
+            .map(|(name, _)| arke_core::path::key(&folder.join_name(name)))
+            .peekable();
+        if own.peek().is_some() && !own.any(|folder| chosen.contains(&folder)) {
+            found.insert(page.source.clone());
+        }
+    }
+    found
+}
+
+/// The names of the folders in `folder`, in lower case and in order; none when it can't be read.
+fn sorted_folder_names(folder: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(arke_core::path::verbatim(folder)) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .map(|entry| entry.file_name().to_string_lossy().to_lowercase())
+        .collect();
+    names.sort_unstable();
+    names
+}
+
 /// Whether `placed` goes under its own name straight into the folder `dest`: what the fast paths
 /// may take.
 fn free_in(placed: &Placed, dest: &Path) -> bool {
     placed.landing == Landing::Free
         && arke_core::path::key(&placed.folder) == arke_core::path::key(dest)
+}
+
+/// `items` of a copy into `dest`: what the fast path may take, and what is the engine's.
+fn fast_share<'a>(items: &'a [Placed], dest: &Path) -> (Vec<&'a Placed>, Vec<&'a Placed>) {
+    let pages = pages_with_folders(items);
+    items
+        .iter()
+        .partition(|item| free_in(item, dest) && !pages.contains(&item.source))
 }
 
 /// A settled copy with fast copy on, or with items from WSL (windows/fast_copy.rs): Arke copies
@@ -353,8 +419,7 @@ fn copy_tracked(
     owner: Option<WindowRef>,
     progress: &std::sync::Arc<crate::types::OpProgress>,
 ) -> (Result<OpOutcome, PlatformError>, Option<Undo>) {
-    let (free, others): (Vec<&Placed>, Vec<&Placed>) =
-        op.items.iter().partition(|item| free_in(item, dest));
+    let (free, others) = fast_share(&op.items, dest);
     let sources: Vec<PathBuf> = free.iter().map(|item| item.source.clone()).collect();
     let fast = fast_copy::copy(&sources, dest, progress);
     finish_copy(op, dest, fast, &free, others, &mut |part| {
@@ -494,8 +559,9 @@ fn move_tracked(
     let mut left: Vec<Placed> = Vec::new();
     // The items going under their own names, by the folder they go into, in order.
     let mut groups: Vec<(PathBuf, Vec<&Placed>)> = Vec::new();
+    let pages = pages_with_folders(&op.items);
     for item in &op.items {
-        if item.landing != Landing::Free {
+        if item.landing != Landing::Free || pages.contains(&item.source) {
             left.push(item.clone());
             continue;
         }
@@ -767,14 +833,50 @@ mod tests {
         fn copy(&self, sources: Vec<PathBuf>, engine: &mut Engine<'_>) -> Ran {
             let dest = self.1.join("dst");
             let progress = OpProgress::default();
-            let fast = fast_copy::copy_with(&sources, &dest, &progress, false, true);
             let op = SettledOp::unchecked(FileOp::Copy {
                 sources,
                 dest: dest.clone(),
             });
-            let free: Vec<&Placed> = op.items.iter().collect();
-            finish_copy(&op, &dest, fast, &free, Vec::new(), engine)
+            let (free, others) = fast_share(&op.items, &dest);
+            let sources: Vec<PathBuf> = free.iter().map(|item| item.source.clone()).collect();
+            let fast = fast_copy::copy_with(&sources, &dest, &progress, false, true);
+            finish_copy(&op, &dest, fast, &free, others, engine)
         }
+    }
+
+    /// #2685: a saved page whose folder is beside it goes through Windows, which brings the folder
+    /// along; one without a folder, or chosen with it, is copied here like any other file.
+    #[test]
+    fn a_saved_page_brings_its_folder_past_the_fast_copy() {
+        let at = Place::new();
+        at.file(r"page_files\a.css");
+        at.file(r"both_files\b.css");
+        at.file(r"plainer\c.txt");
+        let sources = vec![
+            at.file("page.html"),
+            at.file("plain.html"),
+            at.file("both.html"),
+            at.src("both_files"),
+            at.file("z.zip"),
+        ];
+        let mut asked = Vec::new();
+        let (result, _) = at.copy(sources, &mut |part| {
+            asked.extend(part.items.iter().map(|item| item.source.clone()));
+            windows(part)
+        });
+        assert!(matches!(result, Ok(OpOutcome::Done)), "{result:?}");
+        assert_eq!(asked, [at.src("page.html")], "only the page that needs it");
+        for rel in [
+            r"page_files\a.css",
+            r"both_files\b.css",
+            "page.html",
+            "plain.html",
+            "both.html",
+            "z.zip",
+        ] {
+            assert_eq!(fs::read_to_string(at.dst(rel)).unwrap(), *rel);
+        }
+        assert!(!at.dst("plainer").exists(), "no page's folder");
     }
 
     /// The Windows engine, which the test refusal doesn't reach.

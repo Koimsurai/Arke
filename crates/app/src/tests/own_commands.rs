@@ -41,6 +41,8 @@ fn commands_run_from_the_menu(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\w");
     wait_until(cx, &view, "load", loaded(r"C:\w"));
+    let window = Some(WindowRef::from_raw(7));
+    view.update(cx, |v, _| v.owner = window);
     change(cx, |s| {
         s.commands = vec![
             CustomCommand {
@@ -100,6 +102,8 @@ fn commands_run_from_the_menu(cx: &mut TestAppContext) {
         *shell.command_dirs.lock(),
         [r"C:\w", r"C:\w"].map(PathBuf::from)
     );
+    // From the window they were picked in: they open on its screen (#3453).
+    assert_eq!(*shell.started_from.lock(), [window, window]);
 
     // Several selected: only what takes several, and all of them.
     cx.simulate_keystrokes("ctrl-a");

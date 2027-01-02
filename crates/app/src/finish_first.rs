@@ -58,9 +58,10 @@ pub(crate) fn deliver(tab: &flume::Sender<AppEvent>, event: AppEvent) -> bool {
 }
 
 /// Shows what an operation whose tab is gone needs the user for. One that simply ended needs
-/// nothing: the operation center notices by itself.
+/// nothing: the operation center notices by itself, and is told how a cancelled one ended.
 fn show(event: AppEvent, services: &Services, cx: &mut App) {
     if !Explorer::needs_user(&event) {
+        Explorer::end_cancelled(&event, cx);
         return;
     }
     let open = last_window(cx);

@@ -48,14 +48,23 @@ fn window_following(
     cx: &mut TestAppContext,
     follow: bool,
 ) -> (Entity<Workspace>, &mut VisualTestContext) {
-    let shell = Arc::new(FakeShell::default());
+    window_on(cx, fs(), Arc::default(), follow)
+}
+
+/// The same window over the folders of `fs` and with `shell`.
+fn window_on(
+    cx: &mut TestAppContext,
+    fs: Arc<FakeFs>,
+    shell: Arc<FakeShell>,
+    follow: bool,
+) -> (Entity<Workspace>, &mut VisualTestContext) {
     shell.extra_places.lock().extend([drive('C'), drive('D')]);
     // The tree opens to the folder: off by default (#416), most of these tests are about it.
     cx.update(|cx| {
         crate::settings::SettingsStore::global(cx)
             .update(cx, |s, cx| s.update(|st| st.sidebar_follow = follow, cx));
     });
-    let (ws, cx) = setup_workspace_with(cx, fs(), shell, r"C:\work");
+    let (ws, cx) = setup_workspace_with(cx, fs, shell, r"C:\work");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", |v| {
         loaded(r"C:\work")(v) && v.places.len() > 2
@@ -920,6 +929,101 @@ fn sidebar_rows_follow_the_density(cx: &mut TestAppContext) {
     // Icons: compact rows of tiles sit 4 px closer; the others keep the tile's height.
     assert_eq!(tiles[0], tiles[1] - gpui::px(4.));
     assert_eq!(tiles[1], tiles[2]);
+}
+
+/// Waits until the next letter starts another name.
+fn pause_typing(ws: &Entity<Workspace>, cx: &mut VisualTestContext) {
+    use crate::explorer::TypedList as _;
+    while ws.update(cx, |ws, cx| ws.sidebar().read(cx).typing().under_way()) {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+/// D#2201: a name typed in the sidebar goes to its row, by its start before anything further in; a
+/// space is part of it and opens nothing, and the system's sound says when there is none.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn typing_in_the_sidebar_goes_to_a_row(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = window_on(cx, fs(), Arc::clone(&shell), true);
+    let beeps = || shell.beeps.load(std::sync::atomic::Ordering::Relaxed);
+    key(cx, "f6");
+    cx.simulate_input("mus");
+    refresh(cx);
+    assert_eq!(cursor(&ws, cx).as_deref(), Some(r"tree-1-C:\music"));
+    pause_typing(&ws, cx);
+    cx.simulate_input("disk (d");
+    refresh(cx);
+    assert_eq!(
+        cursor(&ws, cx).as_deref(),
+        Some(r"tree-0-D:\"),
+        "further in, with a space"
+    );
+    assert_eq!(region(&ws, cx), "sidebar", "the space opened nothing");
+    assert_eq!(beeps(), 0);
+    pause_typing(&ws, cx);
+    cx.simulate_input("~");
+    refresh(cx);
+    assert_eq!(beeps(), 1, "no row has it");
+    assert_eq!(cursor(&ws, cx).as_deref(), Some(r"tree-0-D:\"));
+    // Outside a name Space opens the row, as before.
+    pause_typing(&ws, cx);
+    key(cx, "space");
+    assert_eq!(region(&ws, cx), "list");
+}
+
+/// Of a folder with many others in it only the rows in view are drawn: typing goes to the others
+/// too, and scrolls there.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn typing_in_the_sidebar_goes_to_a_row_out_of_view(cx: &mut TestAppContext) {
+    let fs = fs();
+    let mut inside: Vec<_> = (0..300).map(|n| dir(&format!("folder {n:03}"))).collect();
+    inside.push(dir("zebra"));
+    inside.push(dir("work"));
+    fs.insert_dir(r"C:\", inside);
+    let (ws, cx) = window_on(cx, fs, Arc::default(), true);
+    key(cx, "f6");
+    assert!(
+        cx.debug_bounds("sidebar folder 003").is_none(),
+        "the tree is scrolled to the folder shown, far below"
+    );
+    cx.simulate_input("folder 003");
+    settle(cx, "the row is drawn", |cx| {
+        cx.debug_bounds("sidebar folder 003").is_some()
+    });
+    assert_eq!(cursor(&ws, cx).as_deref(), Some(r"tree-1-C:\folder 003"));
+    pause_typing(&ws, cx);
+    cx.simulate_input("zeb");
+    settle(cx, "the last one too", |cx| {
+        cx.debug_bounds("sidebar zebra").is_some()
+    });
+    assert_eq!(cursor(&ws, cx).as_deref(), Some(r"tree-1-C:\zebra"));
+}
+
+/// An input method composes in the sidebar as in a list: what it commits is typed.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn an_input_method_types_in_the_sidebar(cx: &mut TestAppContext) {
+    use crate::explorer::TypedList as _;
+    let fs = fs();
+    fs.insert_dir(r"C:\", vec![dir("\u{7167}\u{7247}"), dir("work")]);
+    let (ws, cx) = window_on(cx, fs, Arc::default(), true);
+    key(cx, "f6");
+    let sidebar = ws.update(cx, |ws, _| ws.sidebar().clone());
+    sidebar.update(cx, |s, cx| s.compose("zhao", cx));
+    refresh(cx);
+    assert!(cx.debug_bounds("list-ime-composition").is_some());
+    assert_eq!(cursor(&ws, cx).as_deref(), Some(r"tree-1-C:\work"));
+    cx.update(|window, cx| {
+        sidebar.update(cx, |s, cx| s.commit("\u{7167}", window, cx));
+    });
+    refresh(cx);
+    assert!(cx.debug_bounds("list-ime-composition").is_none());
+    assert_eq!(
+        cursor(&ws, cx),
+        Some("tree-1-C:\\\u{7167}\u{7247}".to_owned())
+    );
 }
 
 /// #795: F2 on a favorite in the sidebar renames it, as its menu's Rename does; the keyboard goes

@@ -33,7 +33,8 @@
 //!   with a line where it lands, and the others slide out of the way (the sidebar's rows too).
 //! - Hidden items keep their place, faded with a badge: a click shows one again. Dragged to the
 //!   red bin at the dock's end an item is hidden; one that can't be (the tabs) isn't taken, the
-//!   bin fading and saying so. The sidebar's button only hides: it stays where it is (#948).
+//!   bin fading and saying so. The sidebar's button (#948) and the title row's search box (#3090)
+//!   only hide: they stay where they are, and only the bin takes them.
 //! - The dock lies under the window's content (which it pushes up, so it covers nothing):
 //!   "Edit layout" with a one-line hint (the tip, the first time; under the pointer, what the
 //!   item is), Reset all, Cancel and Done; the preview, where the tabs go (the sidebar, the title
@@ -84,6 +85,7 @@ pub(in crate::workspace) const fn item_icon(item: Item) -> Icon {
         Item::Refresh => Icon::Refresh,
         Item::EditLayout | Item::Rename => Icon::Rename,
         Item::SidebarToggle => Icon::Sidebar,
+        Item::SearchBox => Icon::Search,
         Item::Paste => Icon::Paste,
         Item::NewFolder => Icon::FolderPlus,
         Item::Peer | Item::Copy => Icon::Copy,
@@ -102,6 +104,7 @@ pub(in crate::workspace) const fn item_icon(item: Item) -> Icon {
         Item::ThisPc => Icon::Drive,
         Item::Network => Icon::NetDrive,
         Item::Tabs => Icon::TabsSide,
+        Item::RecentFolders | Item::Operations => Icon::History,
     }
 }
 
@@ -113,9 +116,9 @@ enum Scene {
     All,
     /// Nothing selected: the folder's buttons.
     Plain,
-    /// Files selected: the selection's buttons.
+    /// Files selected: the folder's and the selection's buttons.
     Selected,
-    /// Files selected in split view: the selection's and the split view's buttons.
+    /// Files selected in split view: the split view's buttons too.
     Split,
 }
 
@@ -124,17 +127,15 @@ impl Scene {
 
     /// Whether the pane bar draws `item` in this state.
     const fn shows(self, item: Item) -> bool {
-        let folder = matches!(item, Item::Paste | Item::NewFolder);
         let selection = matches!(
             item,
             Item::Open | Item::Cut | Item::Copy | Item::Rename | Item::Delete
         );
         let split = matches!(item, Item::Peer | Item::Sync | Item::Compare);
         match self {
-            Self::All => true,
+            Self::All | Self::Split => true,
             Self::Plain => !selection && !split,
-            Self::Selected => !folder && !split,
-            Self::Split => !folder,
+            Self::Selected => !split,
         }
     }
 
@@ -226,6 +227,8 @@ enum Target {
     Nav(NavPlace),
     /// On the sidebar's bottom row.
     Foot,
+    /// On the title row: the operations' button goes back there.
+    Title,
     /// On the bin.
     Tray,
 }
@@ -380,14 +383,15 @@ struct Arrangement {
 
 /// The items `item` moves among where it is drawn (hidden ones too): the navigation group's
 /// at its place, the pane bar's in `scene`, the sidebar's sections (the tabs only while they
-/// are in the sidebar). One in the sidebar's bottom row keeps its place there.
+/// are in the sidebar). One in the sidebar's bottom row keeps its place there, and so does the
+/// operations' button in the title row.
 fn drawn_among(item: Item, s: &Settings, scene: Scene) -> Vec<Item> {
     let region = item.region();
+    if item == Item::Operations || layout::foot(s).contains(&item) {
+        return vec![item];
+    }
     if region == Region::Nav {
         return layout::nav_order(layout::nav_item_place(item, s), s);
-    }
-    if layout::foot(s).contains(&item) {
-        return vec![item];
     }
     let vertical = s.tab_layout == TabLayout::Vertical;
     let order = if region == Region::Sidebar {
@@ -443,9 +447,8 @@ impl Arrangement {
         let mut stops: Vec<Stop> = self.nav_top.iter().map(|i| Stop::Piece(*i)).collect();
         stops.extend(places::with_places(&self.sections, &self.places));
         stops.extend(self.foot.iter().map(|i| Stop::Piece(*i)));
-        // The sidebar's button (#948), which only hides: after the sections, so they keep
-        // their places after the navigation group's.
-        stops.push(Stop::Piece(Item::SidebarToggle));
+        // After the sections, so they keep their places after the navigation group's.
+        stops.extend(self.in_title().map(Stop::Piece));
         stops.extend(self.nav_pane.iter().map(|i| Stop::Piece(*i)));
         stops.extend(
             self.actions
@@ -476,15 +479,24 @@ impl Arrangement {
         stops
     }
 
+    /// What doesn't move among others: the sidebar's button (#948) and the search box (#3090),
+    /// which only hide, and the operations' button (#1793) unless it is in the bottom row.
+    fn in_title(&self) -> impl Iterator<Item = Item> + '_ {
+        [Item::SidebarToggle, Item::SearchBox, Item::Operations]
+            .into_iter()
+            .filter(|item| !self.foot.contains(item))
+    }
+
     /// The items the window draws itself, which the editor puts its handles over: the
-    /// navigation group's and the sidebar's sections (the pane bar's are the editor's own).
+    /// navigation group's, the sidebar's sections and the title row's (the pane bar's are the
+    /// editor's own).
     fn window_pieces(&self) -> impl Iterator<Item = Item> + '_ {
         self.nav_top
             .iter()
             .chain(&self.sections)
             .chain(&self.foot)
             .copied()
-            .chain(std::iter::once(Item::SidebarToggle))
+            .chain(self.in_title())
     }
 }
 
@@ -591,7 +603,7 @@ const fn target_region(target: Target) -> Option<Region> {
     match target {
         Target::Item(item) => Some(item.region()),
         Target::Region(region) => Some(region),
-        Target::Nav(_) | Target::Foot | Target::Tray => None,
+        Target::Nav(_) | Target::Foot | Target::Title | Target::Tray => None,
     }
 }
 
@@ -604,10 +616,15 @@ fn on_pane_bar(target: Target) -> bool {
     )
 }
 
+/// Whether `item` is one of the navigation group's buttons that move. The sidebar's button and the
+/// search box stay where they are: only the bin takes them.
+fn moves_in_nav(item: Item) -> bool {
+    item.region() == Region::Nav && item.orderable()
+}
+
 /// Whether `target` takes `item`: what a drag over it lights up for.
 fn takes(target: Target, item: Item) -> bool {
-    // The sidebar's button stays where it is: only the bin takes it.
-    let nav = item.region() == Region::Nav && item.orderable();
+    let nav = moves_in_nav(item);
     if nav && on_pane_bar(target) {
         return true;
     }
@@ -615,6 +632,7 @@ fn takes(target: Target, item: Item) -> bool {
         Target::Tray => hideable(item),
         Target::Nav(_) => nav,
         Target::Foot => layout::fits_foot(item),
+        Target::Title => item == Item::Operations,
         Target::Region(region) => item.region() == region,
         Target::Item(other) => item.region() == other.region(),
     }
@@ -625,7 +643,7 @@ fn takes(target: Target, item: Item) -> bool {
 /// region is where the drag left it. What screen readers are told, or `None` when nothing
 /// changed.
 fn land(s: &mut Settings, target: Target, item: Item, scene: Scene) -> Option<String> {
-    let nav = item.region() == Region::Nav && item.orderable();
+    let nav = moves_in_nav(item);
     if nav && on_pane_bar(target) {
         return place_nav(s, item, NavPlace::PaneBar, None);
     }
@@ -641,7 +659,10 @@ fn land(s: &mut Settings, target: Target, item: Item, scene: Scene) -> Option<St
         Target::Foot => place_foot(s, item, true),
         // Over the bottom row's own buttons, or from there onto the list.
         Target::Item(other) if layout::foot(s).contains(&other) => place_foot(s, item, true),
-        Target::Item(_) | Target::Region(Region::Sidebar) if layout::foot(s).contains(&item) => {
+        Target::Title if item == Item::Operations => place_foot(s, item, false),
+        Target::Item(_) | Target::Region(Region::Sidebar)
+            if item != Item::Operations && layout::foot(s).contains(&item) =>
+        {
             place_foot(s, item, false)
         }
         Target::Item(other)
@@ -1388,7 +1409,7 @@ impl Paint {
                 this.hover_layout(stop, *over, cx);
             }))
             // The Shelf moves with the favorites (R-7): picked up, it went nowhere (#1027).
-            .when(item.orderable(), |d| d.on_drag(
+            .when(item.orderable() || hideable(item) || layout::fits_foot(item), |d| d.on_drag(
                 DraggedPiece { item },
                 move |dragged: &DraggedPiece, grab, _, cx| {
                     reorder.lift(dragged.item, grab);
@@ -1539,10 +1560,10 @@ impl Paint {
     /// the drop and lighting while it is over it. Nothing otherwise, so no empty box asks what
     /// it is for.
     fn places(&self, arrangement: &Arrangement, cx: &Context<Workspace>) -> Vec<AnyElement> {
-        let dragging_nav = self
-            .dragging
-            .is_some_and(|item| item.region() == Region::Nav);
-        if !dragging_nav || !arrangement.nav_top.is_empty() {
+        if self.dragging == Some(Item::Operations) {
+            return self.title_place(cx).into_iter().collect();
+        }
+        if !self.dragging.is_some_and(moves_in_nav) || !arrangement.nav_top.is_empty() {
             return Vec::new();
         }
         // The sidebar's top row, after its mark (the pane bar's place is the editor's bar's own,
@@ -1564,6 +1585,24 @@ impl Paint {
             .child(slot)
             .into_any_element(),
         ]
+    }
+
+    /// While the operations' button is dragged from the bottom row: its slot in the title row,
+    /// all of the row up to there taking the drop.
+    fn title_place(&self, cx: &Context<Workspace>) -> Option<AnyElement> {
+        let slot = self.drawn.get(&Mark::TitleOps)?;
+        let foot = self.drawn.get(&Mark::SidebarFoot)?;
+        let row = Bounds::from_corners(
+            point(foot.right(), slot.top() - theme::s_4()),
+            point(slot.right(), slot.bottom() + theme::s_4()),
+        );
+        let id = "layout-place-title-bar";
+        let name: SharedString = t!("layout.place_title_bar").into();
+        Some(
+            over(target_box(id, name, Target::Title, cx), row)
+                .child(drop_slot().absolute().right_0().top(theme::s_4()))
+                .into_any_element(),
+        )
     }
 
     /// Each region's outline, around its items where the window draws them: what an item let
@@ -1760,9 +1799,7 @@ impl Paint {
                         .map(|item| self.bar_tile(*item, arrangement.is_hidden(*item), cx)),
                 )
         };
-        let dragging_nav = self
-            .dragging
-            .is_some_and(|item| item.region() == Region::Nav);
+        let dragging_nav = self.dragging.is_some_and(moves_in_nav);
         let nav = (!arrangement.nav_pane.is_empty() || dragging_nav).then(|| {
             tiles(
                 "layout-region-nav-pane",
@@ -2744,6 +2781,8 @@ mod tests {
         assert_eq!(
             selected.actions,
             [
+                Item::Paste,
+                Item::NewFolder,
                 Item::Open,
                 Item::Cut,
                 Item::Copy,

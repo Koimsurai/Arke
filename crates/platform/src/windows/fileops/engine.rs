@@ -7,16 +7,18 @@
 //! by the engine (paths past `MAX_PATH`), and turning what the progress sink recorded into
 //! failures and an undo.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use arke_core::wide;
-use windows::Win32::Foundation::{ERROR_CANCELLED, HWND};
+use windows::Win32::Foundation::{ERROR_CANCELLED, HWND, S_OK};
 use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL};
 use windows::Win32::System::Com::{
     BIND_OPTS, BIND_OPTS3, CLSCTX_ALL, CLSCTX_LOCAL_SERVER, CoCreateInstance, CoGetObject,
     IClassFactory,
 };
-use windows::Win32::System::SystemServices::SFGAO_FOLDER;
+use windows::Win32::System::SystemServices::{SFGAO_FOLDER, SFGAO_STREAM};
 use windows::Win32::UI::Shell::{
     FILEOPERATION_FLAGS, FOF_ALLOWUNDO, FOF_NO_CONNECTED_ELEMENTS, FOF_NO_UI, FOF_NOCONFIRMATION,
     FOF_NOCONFIRMMKDIR, FOF_NOERRORUI, FOF_RENAMEONCOLLISION, FOF_SILENT, FOF_WANTNUKEWARNING,
@@ -32,7 +34,9 @@ use super::{
 };
 use crate::error::PlatformError;
 use crate::types::WindowRef;
-use crate::types::{FileOp, ItemFailure, Landing, OpOutcome, PutBack, SettledOp, Undo};
+use crate::types::{
+    FileOp, ItemFailure, Landing, OpOutcome, PutBack, RecycledItem, SettledOp, Undo,
+};
 use crate::windows::stuck_io::{Cutter, IoThreads};
 use crate::windows::{long_path, shell_notify};
 
@@ -175,6 +179,7 @@ pub(super) fn perform_recorded(
         guard,
     }
     .into();
+    let began = crate::windows::recycle::now();
     let mut failed = Vec::new();
     let mut unrecorded = false;
     let mut direct = Vec::new();
@@ -203,12 +208,12 @@ pub(super) fn perform_recorded(
     done.extend(sink.done.take());
     failed.extend(failures(sink.failed.take()));
     long_names_back(&shorts, &mut done);
-    if let Some(paths) = recycled {
-        let cancelled = cancel.is_some_and(|p| p.cancel.load(std::sync::atomic::Ordering::Relaxed));
-        if matches!(result, Ok(OpOutcome::Cancelled)) && !cancelled {
-            bad_names_inside(paths, &done, &mut failed);
+    let result = match (recycled, result) {
+        (Some(paths), Ok(OpOutcome::Cancelled)) => {
+            Ok(recycle_stopped(paths, began, sink, &mut done, &mut failed))
         }
-    }
+        (_, result) => result,
+    };
     explain(&mut failed);
     // With Arke's own progress there is no error UI (FOF_NOERRORUI); report failures at the end.
     // An item refused because its name was taken stops the engine, which may then report the
@@ -455,6 +460,98 @@ fn direct_rename(
     }
 }
 
+/// How recycling `paths`, begun at `began`, ended when the engine says it was cancelled.
+///
+/// Not cancelled by the user: the engine gave up on a name it can't handle ([`bad_names_inside`]).
+/// Cancelled by the user: the engine may still finish the item it was at, and say that it was
+/// cancelled (#3222). An item that is gone and not in `done` is looked up in the Recycle Bin, so
+/// it counts and can be undone. With every item in the bin, the cancel came too late: it is done.
+/// The bin is read only when something is missing.
+pub(super) fn recycle_stopped(
+    paths: &[PathBuf],
+    began: SystemTime,
+    sink: &Recorder,
+    done: &mut Vec<Done>,
+    failed: &mut Vec<ItemFailure>,
+) -> OpOutcome {
+    use arke_core::path::{key, verbatim};
+    let cancelled = sink
+        .progress
+        .as_ref()
+        .is_some_and(|p| p.cancel.load(std::sync::atomic::Ordering::Relaxed));
+    if !cancelled {
+        bad_names_inside(paths, done, failed);
+        return OpOutcome::Cancelled;
+    }
+    let mut recycled: HashSet<String> = done
+        .iter()
+        .filter_map(|d| match d {
+            Done::Relocated { from, .. } => Some(key(from)),
+            Done::Created(_) => None,
+        })
+        .collect();
+    let gone = |path: &Path| {
+        std::fs::symlink_metadata(verbatim(path))
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+    };
+    let missing: Vec<&PathBuf> = paths
+        .iter()
+        .filter(|path| !recycled.contains(&key(path)) && gone(path))
+        .collect();
+    if !missing.is_empty() {
+        let listed = crate::windows::recycle::list().unwrap_or_else(|err| {
+            log::warn!("recycle: the bin can't be read after a cancel: {err}");
+            Vec::new()
+        });
+        let found = in_bin_since(&missing, &listed, began);
+        log::info!(
+            "recycle: cancelled, {} items gone without a word, {} of them in the bin",
+            missing.len(),
+            found.len()
+        );
+        for (from, now) in found {
+            if sink.top.as_ref().is_some_and(|top| top.first_finish(&from)) {
+                sink.tick_for(S_OK);
+            }
+            recycled.insert(key(&from));
+            done.push(Done::Relocated { from, now });
+        }
+    }
+    if paths.iter().all(|path| recycled.contains(&key(path))) {
+        OpOutcome::Done
+    } else {
+        OpOutcome::Cancelled
+    }
+}
+
+/// Those of `paths` that went to the Recycle Bin, which holds `listed`, at `began` or later, each
+/// with where it is in there.
+fn in_bin_since(
+    paths: &[&PathBuf],
+    listed: &[RecycledItem],
+    began: SystemTime,
+) -> Vec<(PathBuf, String)> {
+    let mut newest: HashMap<String, &RecycledItem> = HashMap::new();
+    for item in listed {
+        if item.deleted.is_none_or(|at| at < began) {
+            continue;
+        }
+        let slot = newest
+            .entry(arke_core::path::key(&item.from.join(&item.name)))
+            .or_insert(item);
+        if item.deleted > slot.deleted {
+            *slot = item;
+        }
+    }
+    paths
+        .iter()
+        .filter_map(|path| {
+            let item = newest.get(&arke_core::path::key(path))?;
+            Some(((*path).clone(), item.now.clone()))
+        })
+        .collect()
+}
+
 /// Entries looked at, at most, when finding out why a folder couldn't be recycled.
 const SCAN_MAX: usize = 20_000;
 
@@ -511,11 +608,13 @@ fn holds_bad_name(root: &Path) -> bool {
 }
 
 /// Whether the shell item is a folder, as the shell's own attributes say (read from what it
-/// already holds: no look at the disk).
+/// already holds: no look at the disk). A .zip file, which the shell opens like a folder, is a
+/// file (#2685).
 fn is_folder(item: &IShellItem) -> bool {
     // SAFETY: a valid interface.
-    unsafe { item.GetAttributes(SFGAO_FOLDER) }
-        .is_ok_and(|attributes| attributes.0 & SFGAO_FOLDER.0 != 0)
+    unsafe { item.GetAttributes(SFGAO_FOLDER | SFGAO_STREAM) }.is_ok_and(|attributes| {
+        attributes.0 & SFGAO_FOLDER.0 != 0 && attributes.0 & SFGAO_STREAM.0 == 0
+    })
 }
 
 /// Why a path to delete couldn't even be handed to the copy engine; `None` when it is already
@@ -1033,6 +1132,36 @@ mod tests {
         assert_eq!(prefix, "Elevation:Administrator");
         let clsid = clsid.strip_prefix('{').unwrap().strip_suffix('}').unwrap();
         assert_eq!(windows::core::GUID::try_from(clsid).unwrap(), FileOperation);
+    }
+
+    /// #3222: what went to the bin after a cancel is found by where it was, whatever the letter
+    /// case; what the bin had of the same path before the delete began isn't it.
+    #[test]
+    fn recycled_items_are_found_by_where_they_were() {
+        let began = SystemTime::now();
+        let after = |secs| began.checked_add(std::time::Duration::from_secs(secs));
+        let item = |now: &str, name: &str, deleted| RecycledItem {
+            now: now.to_owned(),
+            name: name.to_owned(),
+            from: PathBuf::from(r"C:\Work"),
+            deleted,
+            size: 0,
+            is_dir: true,
+        };
+        let earlier = began.checked_sub(std::time::Duration::from_secs(60));
+        let listed = [
+            item("old one", "One", earlier),
+            item("one", "One", after(1)),
+            item("one again", "One", after(2)),
+            item("old two", "Two", earlier),
+            item("undated", "Three", None),
+        ];
+        let paths = [r"c:\work\one", r"C:\Work\Two", r"C:\Work\Three"].map(PathBuf::from);
+        let asked: Vec<&PathBuf> = paths.iter().collect();
+        assert_eq!(
+            in_bin_since(&asked, &listed, began),
+            [(paths[0].clone(), "one again".to_owned())]
+        );
     }
 
     /// No copy or move lets the engine ask about a name: a run of files to replace writes over

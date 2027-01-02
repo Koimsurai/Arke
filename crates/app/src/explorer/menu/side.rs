@@ -128,7 +128,7 @@ fn entries_of(rows: Vec<SideRow>) -> Vec<MenuEntry> {
 /// The menu entry of `row`: an item, or a submenu of its own rows.
 fn entry_of(row: SideRow) -> MenuEntry {
     if row.children.is_empty() {
-        let shortcut = row.shortcut.as_deref().map(kept);
+        let shortcut = row.shortcut.as_deref().map(crate::commands::kept);
         return MenuEntry::Item(MenuItem {
             access: row.access,
             glyph: row.icon,
@@ -171,19 +171,6 @@ pub(crate) struct PlaceMenu {
     pub(crate) position: Point<Pixels>,
     /// What has the keyboard now, and gets it back.
     pub(crate) back: Option<FocusHandle>,
-}
-
-/// `text` for as long as Arke runs: a row's shortcut, which the menu holds as `&'static str`.
-/// Each distinct text is kept once (a few, one per language at most), not once per menu.
-fn kept(text: &str) -> &'static str {
-    static KEPT: parking_lot::Mutex<Vec<&'static str>> = parking_lot::Mutex::new(Vec::new());
-    let mut kept = KEPT.lock();
-    if let Some(&have) = kept.iter().find(|&&k| k == text) {
-        return have;
-    }
-    let new: &'static str = Box::leak(text.to_owned().into_boxed_str());
-    kept.push(new);
-    new
 }
 
 /// The commands that are icon buttons in a menu, as in the list's, with the name of their letter:

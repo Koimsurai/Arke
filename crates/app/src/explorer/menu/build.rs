@@ -15,7 +15,9 @@ use gpui::{App, Context, MouseDownEvent, Pixels, Point, Window, point};
 
 use super::access::{Cues, add_rows, own_access};
 use super::archive::{is_archive, zip_stem_for_targets};
+use super::drop_parts::drop_on_disk;
 use super::new_types::{NewList, new_rows};
+use super::put_in;
 use super::tags::add_tags_row;
 use super::{
     ContextMenu, EarlyMenu, KEYED, Label, MenuCommand, MenuEntry, MenuItem, OpenContextMenu,
@@ -42,6 +44,25 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let pick = |this: &mut Self| {
+            if this.item_selected(ix) {
+                this.similar.unfocus();
+                this.set_current_cursor(Some(ix));
+            } else {
+                this.pick_only(ix);
+            }
+        };
+        self.on_right_down(pick, event, window, cx);
+    }
+
+    /// Right press on an item that `pick` makes the one the menu is for.
+    pub(in crate::explorer) fn on_right_down(
+        &mut self,
+        pick: impl FnOnce(&mut Self),
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         cx.stop_propagation();
         // Lets go of the tag the pointer carries, and nothing else.
         if self.renaming.is_some() || self.stop_sticking(cx) {
@@ -50,16 +71,7 @@ impl Explorer {
         window.focus(&self.list_focus, cx);
         // This press decides what the menu is for; a pending point-to-select must not (#935).
         self.press.hover_pick.clear();
-        if self.search.mode {
-            self.search_right_press(ix);
-        } else if let Some(view) = self.view()
-            && let Some(entry) = view.get(ix)
-        {
-            if !self.selection.contains(&entry.name) {
-                self.selection.select_only(&view, ix);
-            }
-            self.cursor = Some(ix);
-        }
+        pick(self);
         // The menu opens on release (`right_press_released`), so the press can still become a
         // right-button drag. It is made now, so what it reads from Windows is under way (#278).
         self.note_right_press(event.position, cx);
@@ -79,10 +91,7 @@ impl Explorer {
             return;
         }
         self.press.hover_pick.clear();
-        if !self.search.mode {
-            self.selection.clear();
-            self.drop_level_pick();
-        }
+        self.press_beside_items(false);
         self.open_context_menu(event.position, window, cx);
         // The list is focusable. Without this GPUI hands focus back to the list afterwards and the
         // menu
@@ -150,19 +159,7 @@ impl Explorer {
     }
 
     pub(in crate::explorer) fn menu_targets(&self) -> Vec<(PathBuf, bool)> {
-        if self.search.mode {
-            return self.selected_hit_items();
-        }
-        if let Some(picked) = self.level_pick_item() {
-            return vec![picked];
-        }
-        let (Some(model), Some(view)) = (self.model.as_ref(), self.view()) else {
-            return Vec::new();
-        };
-        view.iter()
-            .filter(|e| self.selection.contains(&e.name))
-            .map(|e| (model.path.join(&*e.name), e.is_dir_like()))
-            .collect()
+        self.selected_items(|path, entry| (path, entry.is_dir_like()))
     }
 
     /// Opens the menu at `position`; with Shift held, the extended one (Windows' Shift-only
@@ -333,6 +330,7 @@ impl Explorer {
             add_cloud_items(&mut entries, kept);
         }
         let tags = add_tags_row(&mut entries, &targets, cx);
+        let put_in = self.fill_put_in(&mut entries, &targets, cx);
         add_custom_rows(&mut entries, self.custom_rows(&targets, cx), KEYED);
         let entries = as_set(entries, extended, None, cx);
         let place = targets
@@ -349,30 +347,9 @@ impl Explorer {
         } else {
             self.without_empty_more_options(entries, &targets)
         };
-        // Opened from the pane row's "⋯" with Sort folded into it (#474): its choices come along.
-        // The background menu has them anyway.
-        // The background menu has "Sort by" anyway, and while searching there is no Sort.
-        let from_more = std::mem::take(&mut self.row_fold.menu_from_more);
-        let row = self.row_fold.row.filter(|_| from_more);
-        // "New folder" folded in with a selection (#2385): the selection's menu has none.
-        if row.is_some_and(|row| self.new_folder_folded(&row)) && !targets.is_empty() {
-            let new_folder = item(
-                lab("new_folder", t!("ctx.new_folder")),
-                KEYED,
-                MenuCommand::NewFolder,
-            );
-            add_rows(&mut entries, vec![MenuEntry::Separator, new_folder]);
-        }
-        if row.is_some_and(|row| row.sort_folded()) && !self.search.mode && !targets.is_empty() {
-            add_rows(
-                &mut entries,
-                vec![MenuEntry::Separator, self.sort_submenu()],
-            );
-        }
-        // With synchronized browsing and compare folded into it: they come along, checked while
-        // on, as the buttons show them (#474).
-        if row.is_some_and(|row| row.toggles_folded()) && self.pane.pair_toggles {
-            add_rows(&mut entries, self.dual_toggle_items());
+        self.add_folded_rows(&mut entries, !targets.is_empty());
+        if self.picking().is_some() {
+            entries = hide_entries(crate::explorer::picking::menu(entries), &[]);
         }
         let mut menu = ContextMenu::new(position, entries, cx.focus_handle(), targets, Some(&**cx));
         menu.timeline.made = asked;
@@ -383,9 +360,49 @@ impl Explorer {
         // A server's "New" and a zip's have Arke's own rows only, and keep them.
         menu.new_list = new_list.filter(|_| !off_disk);
         menu.tags = tags;
+        menu.put_in = put_in;
         self.add_windows_menu(&mut menu, cx);
         menu.mark("made");
         menu
+    }
+
+    /// Adds to a menu opened from the pane row's "⋯" what is folded into that (#474). `selection`:
+    /// it is the menu of what is selected, not of the folder.
+    fn add_folded_rows(&mut self, entries: &mut Vec<MenuEntry>, selection: bool) {
+        let from_more = std::mem::take(&mut self.row_fold.menu_from_more);
+        let Some(row) = self.row_fold.row.filter(|_| from_more) else {
+            return;
+        };
+        if selection {
+            // "New folder" (#2385) and Paste, which a selection's menu has neither of.
+            let folded = self.folder_commands_folded(&row);
+            if !folded.is_empty() {
+                let rows = folded.into_iter().map(|command| {
+                    let label = if command == MenuCommand::Paste {
+                        lab("paste", t!("ctx.paste"))
+                    } else {
+                        lab("new_folder", t!("ctx.new_folder"))
+                    };
+                    item(label, KEYED, command)
+                });
+                let rows = std::iter::once(MenuEntry::Separator).chain(rows).collect();
+                add_rows(entries, rows);
+            }
+            // Sort's choices. The background menu has "Sort by" anyway, and while searching there
+            // is no Sort.
+            if row.sort_folded() && !self.search.mode {
+                let rows = vec![
+                    MenuEntry::Separator,
+                    self.sort_submenu(),
+                    self.group_submenu(),
+                ];
+                add_rows(entries, rows);
+            }
+        }
+        // Synchronized browsing and compare come along checked while on, as the buttons show them.
+        if row.toggles_folded() && self.pane.pair_toggles {
+            add_rows(entries, self.dual_toggle_items());
+        }
     }
 
     /// Asks for the Windows menu of `menu`'s items, where it has "More options", and for its
@@ -426,6 +443,7 @@ impl Explorer {
             }
             menu.pin_rows = super::submenus::PinRows::new(plan);
             menu.pin_verbs.clone_from(&settings.menu_pin_verbs);
+            menu.pin_names = super::pin_names::PinNames::of(settings);
         }
         // The items of "More options" in the main menu, asked for as the menu opens whatever the
         // prefetch setting says: there is no submenu to open them from. Empty rows hold their
@@ -516,7 +534,7 @@ impl Explorer {
     /// Files' menus.
     fn view_submenu(&self) -> MenuEntry {
         use MenuCommand as C;
-        let mode = self.view_mode;
+        let mode = self.shown_view();
         let label = t!("menu.view");
         let access = own_access("view", &label, None);
         MenuEntry::Submenu {
@@ -544,11 +562,12 @@ impl Explorer {
                     C::ViewIcons,
                     mode == ViewMode::Icons,
                 ),
-                checked_item(
+                // Search results have no levels to show in columns.
+                checked_item_if(
                     lab("view_columns", t!("settings.view_columns")),
-                    None,
                     C::ViewColumns,
                     mode == ViewMode::Columns,
+                    !self.search.mode,
                 ),
                 checked_item(
                     lab("view_photos", t!("view.photos")),
@@ -645,27 +664,48 @@ impl Explorer {
         children.extend(crate::explorer::sortopts::folder_orders().into_iter().map(
             |(value, label)| checked_item(label, None, C::FolderOrder(value), order == value),
         ));
-        children.extend([MenuEntry::Separator, self.group_submenu()]);
-        let label = t!("settings.sort_by");
-        let access = own_access("sort_by", &label, None);
-        MenuEntry::Submenu {
-            label: label.into(),
-            access,
-            enabled: true,
-            icon: None,
-            glyph: Some(Icon::Sort),
-            children,
-            shell: false,
-            lazy: None,
-            // No entry of its own in Settings › Context menu: it is shown or hidden with View,
-            // whose switch covers "Sort by" (#1372).
-            key: Some("view"),
-            pin: None,
-        }
+        Self::sort_by(children)
     }
 
-    /// "Group by" (#402), under "Sort by" and on a group's header: not grouped, by the sort's
-    /// column, or by another; and folders as a group of their own (#995). For this folder.
+    /// "Sort by" in search results: by relevance, as they come, or by what their headers sort by,
+    /// which only Details has.
+    fn sort_results_submenu(&self) -> MenuEntry {
+        use MenuCommand as C;
+        use arke_core::SearchColumn as By;
+        let sort = self.search.sort;
+        let by = |label, column: By| {
+            let checked = sort.is_some_and(|sort| sort.column == column);
+            checked_item(label, None, C::SortResults(Some(column)), checked)
+        };
+        let direction = |label, ascending: bool| {
+            let checked = sort.is_some_and(|sort| sort.ascending == ascending);
+            checked_item_if(label, C::SortDirection(ascending), checked, sort.is_some())
+        };
+        Self::sort_by(vec![
+            checked_item(
+                t!("menu.sort_relevance"),
+                None,
+                C::SortResults(None),
+                sort.is_none(),
+            ),
+            by(t!("col.name"), By::Name),
+            by(t!("col.location"), By::Location),
+            by(t!("col.modified"), By::Modified),
+            by(t!("col.size"), By::Size),
+            MenuEntry::Separator,
+            direction(lab("asc", t!("settings.ascending")), true),
+            direction(lab("desc", t!("settings.descending")), false),
+        ])
+    }
+
+    /// "Sort by", with `children`.
+    fn sort_by(children: Vec<MenuEntry>) -> MenuEntry {
+        arrange_submenu("sort_by", &t!("settings.sort_by"), Icon::Sort, children)
+    }
+
+    /// "Group by" (#402), under "Sort by" as in File Explorer's menu (#2651) and on a group's
+    /// header: not grouped, by the sort's column, or by another; and folders as a group of their
+    /// own (#995). For this folder.
     fn group_submenu(&self) -> MenuEntry {
         use MenuCommand as C;
         let grouping = self.group_choice();
@@ -697,18 +737,7 @@ impl Explorer {
                 grouping.folders_own_counts(&self.sort),
             ),
         ]);
-        MenuEntry::Submenu {
-            label: t!("menu.group_by").into(),
-            access: None,
-            enabled: true,
-            icon: None,
-            glyph: None,
-            children,
-            shell: false,
-            lazy: None,
-            key: None,
-            pin: None,
-        }
+        arrange_submenu("group_by", &t!("menu.group_by"), Icon::Group, children)
     }
 
     #[expect(
@@ -764,9 +793,10 @@ impl Explorer {
                 // Icon size, grouping and the other view switches are in the view options flyout.
                 self.view_submenu(),
             ]);
-            // Search results keep their own order (relevance, or their headers).
-            if !self.search.mode {
-                entries.push(self.sort_submenu());
+            if self.search.mode {
+                entries.push(self.sort_results_submenu());
+            } else {
+                entries.extend([self.sort_submenu(), self.group_submenu()]);
             }
             entries.extend([
                 item(lab("refresh", t!("menu.refresh")), KEYED, C::Refresh),
@@ -817,7 +847,8 @@ impl Explorer {
         let new_in = single && *is_dir && arke_core::net::bare_server(path).is_none();
         // One folder or several, without a file among them: what opens each on its own.
         let all_folders = targets.iter().all(|(_, dir)| *dir);
-        let mut entries = vec![item(lab("open", t!("menu.open")), Some("Enter"), C::Open)];
+        let enter = crate::commands::fixed_key("Enter");
+        let mut entries = vec![item(lab("open", t!("menu.open")), Some(enter), C::Open)];
         // Open may hand them to a program; this always goes in.
         if targets
             .iter()
@@ -888,30 +919,10 @@ impl Explorer {
             .map_or_default(|n| n.to_string_lossy().into_owned());
         if single && !*is_dir && archive_kind(&name).is_some() {
             entries.push(MenuEntry::Separator);
-            let folder = menu_name(&folder_name_for(&name));
-            entries.push(item(
-                lab_with("extract_to", t!("menu.extract_to", name = folder), &folder),
-                None,
-                C::ExtractToFolder,
-            ));
-            entries.push(item(
-                lab("extract_here", t!("menu.extract_here")),
-                None,
-                C::ExtractHere,
-            ));
+            entries.extend(extract_rows(Some(&name)));
         } else if !single && targets.iter().all(|(path, dir)| !dir && is_archive(path)) {
-            // Several archives: each into a folder of its own, one after another (#407).
             entries.push(MenuEntry::Separator);
-            entries.push(item(
-                lab("extract_each", t!("menu.extract_each")),
-                None,
-                C::ExtractToFolder,
-            ));
-            entries.push(item(
-                lab("extract_here", t!("menu.extract_here")),
-                None,
-                C::ExtractHere,
-            ));
+            entries.extend(extract_rows(None));
         }
         if single && !*is_dir && is_backdrop_image(&name) {
             entries.push(MenuEntry::Separator);
@@ -932,8 +943,8 @@ impl Explorer {
             ));
         }
         // Search results may span folders, so compress is only offered in the normal list.
+        entries.push(MenuEntry::Separator);
         if !self.search.mode {
-            entries.push(MenuEntry::Separator);
             let zip = menu_name(&format!(
                 "{}.zip",
                 zip_stem_for_targets(self.current_path(), targets)
@@ -949,12 +960,15 @@ impl Explorer {
                 C::MoveToNewFolder,
             ));
         }
-        // Split view: Alt+C / Alt+M are hard to find from the keyboard alone.
-        if self.pane.peer.is_some() {
-            entries.push(MenuEntry::Separator);
-            entries.push(item(t!("menu.copy_to_other_pane"), KEYED, C::CopyToPeer));
-            entries.push(item(t!("menu.move_to_other_pane"), KEYED, C::MoveToPeer));
+        entries.extend(put_in::submenus());
+        if !single {
+            entries.push(item(
+                lab("batch_rename", t!("menu.batch_rename")),
+                KEYED,
+                C::BatchRename,
+            ));
         }
+        entries.push(MenuEntry::Separator);
         // An archive's contents, or a new one, straight into the other pane's folder (#1501).
         if self.peer_on_disk().is_some() {
             if targets.iter().all(|(path, dir)| !dir && is_archive(path)) {
@@ -983,10 +997,10 @@ impl Explorer {
         if single && *is_dir {
             entries.push(item(t!("menu.open_in_split"), None, C::OpenInSplit));
         }
-        // Into this folder, when the clipboard has something to paste (a format check only). It
-        // has no key of its own on the right: Ctrl+V pastes into the folder shown (#1087).
+        // Into this folder, when the clipboard has something to paste (a format check only): Ctrl+V
+        // pastes into the folder shown (#1087).
         if new_in && self.can_paste_here() {
-            entries.push(item(t!("menu.paste"), None, C::PasteInto));
+            entries.push(item(t!("menu.paste"), KEYED, C::PasteInto));
         }
         // Apps the user added, single selection only: a folder's as rows of their own, a file's
         // in its "Open with" submenu (#821).
@@ -1057,12 +1071,15 @@ impl Explorer {
                 C::CopyRelativePath,
             ));
         }
+        entries.push(item(
+            lab("reveal", super::reveal_in_file_manager_label()),
+            None,
+            C::RevealInExplorer,
+        ));
+        if !all_folders {
+            entries.push(item(t!("props.hashes"), None, C::Checksums));
+        }
         entries.extend([
-            item(
-                lab("reveal", super::reveal_in_file_manager_label()),
-                None,
-                C::RevealInExplorer,
-            ),
             item(lab("props", t!("menu.properties")), KEYED, C::Properties),
             MenuEntry::Separator,
             more_options(),
@@ -1142,7 +1159,7 @@ impl Explorer {
             item_if(
                 selected,
                 lab("copy", t!("menu.copy")),
-                Some("Ctrl+C"),
+                Some(crate::commands::fixed_key("Ctrl+C")),
                 C::CopyText,
             ),
             item(
@@ -1317,6 +1334,20 @@ impl Explorer {
                 .map(entry),
         );
         entries.push(MenuEntry::Separator);
+        // Where the system's archivers add rows of their own, they follow below (`drop_parts`).
+        if matches!(offers, Offers::Transfers(_))
+            && !self.services.shell.adds_to_drop_menu()
+            && drop_on_disk(&drop).is_some()
+            && !drop.held
+            && drop.sources.iter().all(|path| is_archive(path))
+        {
+            let one = match drop.sources.as_slice() {
+                [one] => one.file_name().map(|name| name.to_string_lossy()),
+                _ => None,
+            };
+            entries.extend(extract_rows(one.as_deref()));
+            entries.push(MenuEntry::Separator);
+        }
         entries.push(item(
             lab("drop_cancel", t!("dnd.menu_cancel")),
             Some("Esc"),
@@ -1332,6 +1363,43 @@ impl Explorer {
         self.show_menu(menu, window, cx);
         self.pending_drop = Some(drop);
     }
+}
+
+/// "Sort by" or "Group by": `label` under the letter of `access.<name>`, and its `children`.
+fn arrange_submenu(name: &str, label: &str, glyph: Icon, children: Vec<MenuEntry>) -> MenuEntry {
+    MenuEntry::Submenu {
+        label: label.to_owned().into(),
+        access: own_access(name, label, None),
+        enabled: true,
+        icon: None,
+        glyph: Some(glyph),
+        children,
+        shell: false,
+        lazy: None,
+        // No entry of its own in Settings › Context menu: it is shown or hidden with View, whose
+        // switch covers it (#1372).
+        key: Some("view"),
+        pin: None,
+    }
+}
+
+/// The rows that extract: the one archive called `one`, or several, each into a folder of its own
+/// one after another (#407).
+fn extract_rows(one: Option<&str>) -> [MenuEntry; 2] {
+    use MenuCommand as C;
+    let folder = one.map(|name| menu_name(&folder_name_for(name)));
+    let label = match &folder {
+        Some(folder) => lab_with("extract_to", t!("menu.extract_to", name = folder), folder),
+        None => lab("extract_each", t!("menu.extract_each")),
+    };
+    [
+        item(label, None, C::ExtractToFolder),
+        item(
+            lab("extract_here", t!("menu.extract_here")),
+            None,
+            C::ExtractHere,
+        ),
+    ]
 }
 
 /// Which entry of Settings › Context menu turns this row off (`menu_entries.rs`). Basic entries have
@@ -1462,7 +1530,7 @@ const fn takes_away(command: &MenuCommand) -> bool {
 }
 
 const fn renames(command: &MenuCommand) -> bool {
-    matches!(command, MenuCommand::Rename)
+    matches!(command, MenuCommand::Rename | MenuCommand::BatchRename)
 }
 
 /// The menu for items on a phone or other device (`entries` as [`remote_menu`] made it): without
@@ -1535,7 +1603,7 @@ fn menu_without(entries: Vec<MenuEntry>, left_out: fn(&MenuCommand) -> bool) -> 
                 // The tags' is greyed there, and its rows are no commands to leave out.
                 MenuEntry::Submenu { children, key, .. } if *key != Some(super::tags::TAGS) => {
                     *children = menu_without(std::mem::take(children), left_out);
-                    if children.is_empty() {
+                    if children.iter().all(put_in::between_rows) {
                         return None;
                     }
                 }
@@ -1602,6 +1670,7 @@ fn without_programs(mut entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
                 | C::ImportSettings
                 | C::ToggleSearchNetwork
                 | C::Properties
+                | C::Checksums
         ),
         MenuEntry::Submenu { shell, key, .. } => !shell && *key != Some("open_with"),
         MenuEntry::Actions(_) | MenuEntry::Separator => true,
@@ -1724,7 +1793,7 @@ fn part_cloud_items(mut entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
         has(&pair[0], &["cloud"])
             && has(
                 &pair[1],
-                &["copy_path", "relative_path", "reveal", "properties"],
+                &["copy_path", "relative_path", "reveal", "hash", "properties"],
             )
     });
     if let Some(at) = at {
@@ -1754,7 +1823,7 @@ pub(super) fn more_options() -> MenuEntry {
 /// `report.zip`).
 /// A file name inside a menu label: a long one keeps its start and end (the extension) around an
 /// ellipsis, so the menu keeps its usual width (#87).
-fn menu_name(name: &str) -> String {
+pub(super) fn menu_name(name: &str) -> String {
     use unicode_segmentation::UnicodeSegmentation as _;
     const MAX: usize = 28;
     const HEAD: usize = 14;

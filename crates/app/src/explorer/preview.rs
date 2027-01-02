@@ -21,13 +21,14 @@
 //!   and its text when it is small text. Only the header, the size field and the first 64 KB are
 //!   read.
 //! - Archives: list the contents without extracting (zip reads only the central directory, tar
-//!   stops at a limit).
+//!   stops at a limit, and goes on from there as the list is scrolled).
 //! - Folders: list the contents (in column view the third column is the next level; clicking enters
 //!   and selects).
 //! - Office Open XML (`explorer/preview/office.rs`): Word text with basic structure, Excel sheets as a grid
 //!   (Quick Look switches sheets), PowerPoint's embedded thumbnail and every slide's text in the
 //!   pane, slide text cards in Quick Look (page keys turn slides). Parsed by Arke itself; no
-//!   Office or preview handlers.
+//!   Office or preview handlers. Read from its start, and on as it is scrolled
+//!   (`explorer/preview/more.rs`).
 //! - Anything else: large icon and details. The icon is the list's for it, as in File Explorer
 //!   (#1138): a program's own, or Windows' for a type Arke has no icon for, asked of the shared
 //!   media cache at the preview's size.
@@ -59,6 +60,7 @@ use arke_core::archive::ArchiveListing;
 use arke_core::exif::PhotoInfo;
 use arke_core::format::format_size;
 use arke_core::highlight::Token;
+use arke_core::path::JoinName as _;
 use arke_core::text::TextEncoding;
 use gpui::{
     AnyElement, Context, Entity, MouseDownEvent, MouseMoveEvent, Pixels, RenderImage, SharedString,
@@ -66,14 +68,20 @@ use gpui::{
 };
 
 use super::{AppEvent, Explorer, kind_icon, spawn_thread};
-use office::{SlidesView, WorkbookView};
+use contents::ArchiveView;
+use document::{DocHead, DocView};
+use office::{Grid, SlidesView, WorkbookView};
 
+mod contents;
+mod document;
+mod document_view;
 mod folder_total;
 mod heights;
 mod load;
-mod markdown;
-mod markdown_view;
+mod more;
 mod office;
+mod office_page;
+mod page_text;
 mod pane;
 mod pdf_pane;
 mod quick_look;
@@ -85,8 +93,7 @@ use crate::splitter::{DragEnd, Splitter};
 use crate::theme;
 // The Length and Bitrate columns read the way the preview's details do (`explorer/reads.rs`).
 pub(super) use load::media_details_of;
-pub(crate) use markdown::Page as MarkdownPage;
-use markdown::{MdHead, MdView};
+pub(crate) use more::Asker;
 pub(super) use pane::preview_frame;
 pub(crate) use pane::{PreviewEvent, PreviewIcon, PreviewPane, PreviewProps, program_rows};
 pub(crate) use pdf_pane::RenderedPage;
@@ -113,9 +120,7 @@ const SKELETON_PULSE: Duration = Duration::from_millis(1200);
 const IMAGE_SIDE: u32 = 1600;
 /// Bytes read for text previews (scrolled past, the rest of the file is read as needed)
 const TEXT_HEAD: u64 = 64 * 1024;
-/// Max folder preview entries (beyond that only the total is shown)
-const FOLDER_ITEMS: usize = 500;
-/// Max archive preview entries
+/// Items of an archive listed at first (scrolled past, more of it is listed)
 const ARCHIVE_ITEMS: usize = 300;
 
 /// One text preview line: the text and its highlight ranges (byte offsets within the line).
@@ -208,6 +213,9 @@ pub(crate) enum PreviewBody {
         /// Original size (already rotated per EXIF orientation)
         width: u32,
         height: u32,
+        /// Whether that size is the file's, to show as its dimensions; else it is only the size
+        /// of the picture that stands for it
+        own_size: bool,
         /// Capture info (photos only)
         info: Option<PhotoInfo>,
     },
@@ -224,16 +232,13 @@ pub(crate) enum PreviewBody {
     Pdf(PdfView),
     /// Markdown, parsed, and the pictures in it from its folder (#554); the rest of a long file
     /// and the pictures are read as they come into view
-    Markdown(Rc<MdView>),
+    Markdown(Rc<DocView>),
     /// Archive contents
-    Archive(Arc<ArchiveListing>),
-    /// Folder contents (folders first, natural name order) and total count
-    Folder {
-        entries: Arc<Vec<Entry>>,
-        total: usize,
-    },
+    Archive(ArchiveView),
+    /// Folder contents (folders first, natural name order)
+    Folder { entries: Arc<Vec<Entry>> },
     /// Word document text
-    Document(Arc<arke_core::office::Document>),
+    Document(Rc<DocView>),
     /// Excel workbook: one sheet's grid
     Workbook(WorkbookView),
     /// PowerPoint slides (and the embedded thumbnail for the pane)
@@ -281,6 +286,8 @@ pub(crate) enum PreviewData {
         /// Original size (already rotated per EXIF orientation)
         width: u32,
         height: u32,
+        /// See [`PreviewBody::Image`]
+        own_size: bool,
         /// Capture info (photos only)
         info: Option<PhotoInfo>,
     },
@@ -291,7 +298,7 @@ pub(crate) enum PreviewData {
         target: (u32, u32),
         render: PdfPage,
     },
-    Markdown(MdHead),
+    Markdown(DocHead),
     Archive(ArchiveListing),
     /// A `.gz` file, with its content's text when that is small text
     Gzip {
@@ -300,12 +307,14 @@ pub(crate) enum PreviewData {
     },
     Folder {
         entries: Vec<Entry>,
-        total: usize,
     },
-    Document(arke_core::office::Document),
-    Workbook(arke_core::office::Workbook),
+    Document(DocHead),
+    Workbook(Grid),
     Slides {
-        deck: arke_core::office::Presentation,
+        /// The slides read so far
+        head: DocHead,
+        /// How many the presentation has
+        count: usize,
         thumb: Option<Arc<RenderImage>>,
     },
     Unreadable(String),
@@ -332,6 +341,8 @@ pub(crate) struct PdfView {
     pending: Option<(u32, (u32, u32))>,
     /// The pane's own pages, scrolled through
     pane: pdf_pane::PanePages,
+    /// The text on its pages, as far as it was asked for
+    text: page_text::PageTexts,
 }
 
 #[cfg(test)]
@@ -443,7 +454,7 @@ impl Explorer {
     /// nothing to preview, even though the keyboard cursor still rests on an item; showing it
     /// would contradict the status line. Quick Look follows the cursor regardless, since Space on
     /// the cursor item asks for it explicitly.
-    fn preview_target(&self) -> Option<(PathBuf, Entry)> {
+    pub(super) fn preview_target(&self) -> Option<(PathBuf, Entry)> {
         self.item_target(self.quick_look.open)
     }
 
@@ -458,7 +469,7 @@ impl Explorer {
                 return None;
             }
             let root = &self.search.results.as_ref()?.root;
-            return Some((root.join(&*hit.rel), hit.entry.clone()));
+            return Some((root.join_name(&*hit.rel), hit.entry.clone()));
         }
         let model = self.model.as_ref()?;
         let view = self.view()?;
@@ -471,7 +482,7 @@ impl Explorer {
                 view.iter().find(|e| e.name == *name)?
             }
         };
-        Some((model.path.join(&*entry.name), entry.clone()))
+        Some((model.path.join_name(&*entry.name), entry.clone()))
     }
 
     /// What the preview draws from this pane's state.
@@ -492,6 +503,7 @@ impl Explorer {
             sort: self.sort,
             position: (self.current_cursor(), self.list_len()),
             side_by_side: self.side_by_side(),
+            picking: self.picking.is_some(),
             icon: PreviewIcon::default(),
         }
     }
@@ -568,6 +580,7 @@ impl Explorer {
         if !(self.quick_look.open || self.preview_shown() || self.hosts_shared_preview()) {
             return;
         }
+        self.sync_pick_preview(cx);
         let Some((path, entry)) = self.preview_target() else {
             // A delete in Quick Look has cleared the selection and waits for the list to lose the
             // item, which then selects the next one: Quick Look stays open for it (it closes by
@@ -603,10 +616,12 @@ impl Explorer {
                 }
                 if *is_dir {
                     self.navigate(path.clone(), arke_core::NavKind::New, cx);
-                } else {
+                } else if !self.accept_pick(cx) {
                     self.open_file(path.clone(), cx);
                 }
             }
+            // A picker's file goes to the program that asked.
+            PreviewEvent::OpenWith(_) if self.picking.is_some() => {}
             PreviewEvent::OpenWith(path) => self.choose_app(path.clone(), window, cx),
             PreviewEvent::GivePassword(path) => self.give_password(path.clone()),
             PreviewEvent::CopyPath { path, is_dir } => {
@@ -685,6 +700,11 @@ impl Explorer {
             AppEvent::Preview { generation, data } => p.handle_preview(generation, data, cx),
             AppEvent::PreviewUnpacked { generation, copy } => p.unpacked(generation, copy),
             AppEvent::PanePdfPage(page) => p.handle_pane_pdf_page(page, cx),
+            AppEvent::PreviewPdfText {
+                generation,
+                page,
+                text,
+            } => p.handle_page_text(generation, page, text, cx),
             AppEvent::PreviewText { generation, update } => {
                 p.handle_preview_text(generation, update, cx);
             }
@@ -705,9 +725,7 @@ impl Explorer {
                 src,
                 image,
             } => p.handle_preview_picture(generation, src, image, cx),
-            AppEvent::PreviewMarkdown { generation, page } => {
-                p.handle_preview_markdown(generation, page, cx);
-            }
+            AppEvent::PreviewMore { asker, data } => p.handle_preview_more(&asker, data, cx),
             AppEvent::ZoomImage { generation, image } => {
                 p.handle_zoom_image(generation, image, cx);
             }
@@ -723,8 +741,10 @@ impl Explorer {
             }
             _ => {}
         });
-        if folder_total && let Some((path, bytes)) = self.preview.read(cx).known_folder_total() {
-            self.keep_asked_size(&path, bytes, cx);
+        if folder_total
+            && let Some((path, bytes, asked)) = self.preview.read(cx).known_folder_total()
+        {
+            self.keep_asked_size(&path, bytes, asked, cx);
         }
     }
 
@@ -741,15 +761,17 @@ impl Explorer {
         self.preview.update(cx, |p, cx| p.turn_pdf_page(turn, cx))
     }
 
-    /// Ctrl+= / Ctrl+- / Ctrl+0 in Quick Look (see [`PreviewPane::look_zoom_key`]).
-    pub(super) fn look_zoom_key(
+    /// Ctrl+= / Ctrl+- / Ctrl+0: Quick Look's zoom, or that of the PDF in the side preview (see
+    /// [`PreviewPane::zoom_key`]).
+    pub(super) fn preview_zoom_key(
         &mut self,
         steps: Option<i32>,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
+        let side = (self.preview_shown() || self.hosts_shared_preview()) && !self.shows_summary();
         self.preview
-            .update(cx, |p, cx| p.look_zoom_key(steps, window, cx));
+            .update(cx, |p, cx| p.zoom_key(steps, side, window, cx));
     }
 
     /// Ctrl+Shift+Enter in Quick Look (see [`PreviewPane::look_open_with_key`]).
@@ -1005,7 +1027,7 @@ impl Explorer {
                 // In the column view this edge is the current folder column's divider.
                 this.column_view.drag = (this.columns_active() && !in_gap).then(|| {
                     let current = crate::prefs::ViewColumn::Current;
-                    (current, e.position.x, this.view_column_shown_width(current))
+                    (current, e.position.x, this.current_column_width())
                 });
             }))
             .on_double_click(cx.listener(move |this, _: &MouseDownEvent, window, cx| {
@@ -1112,10 +1134,15 @@ impl Explorer {
         self.display.preview_pane && self.measured.fit.preview
     }
 
+    /// The side preview shows a summary of the selection, not an item.
+    fn shows_summary(&self) -> bool {
+        self.selection.len() > 1 && !self.search.mode
+    }
+
     /// Side preview pane (inside the paper, right of the list).
     /// What the preview pane shows, for screen readers: the item's name and details.
     pub(super) fn preview_a11y_description(&self, cx: &gpui::App) -> Option<String> {
-        if self.selection.len() > 1 && !self.search.mode {
+        if self.shows_summary() {
             return Some(tn!("preview.selected", self.selection.len()).into_owned());
         }
         self.preview.read(cx).a11y_description(cx)
@@ -1144,8 +1171,14 @@ impl Explorer {
     /// props (`sync_preview` hands them over before this is drawn). Drawn as its own view, the
     /// preview redraws without this pane when a read lands.
     pub(super) fn side_preview(&self, frame: impl FnOnce() -> gpui::Div) -> AnyElement {
-        if self.selection.len() > 1 && !self.search.mode {
+        if self.shows_summary() {
             return self.selection_summary(frame());
+        }
+        if self.picking.is_some()
+            && self.preview_target().is_none()
+            && let Some(folder) = self.current_path()
+        {
+            return self.pick_folder_preview(folder, frame());
         }
         self.preview.clone().into_any_element()
     }
@@ -1175,7 +1208,7 @@ impl Explorer {
                 .text_color(theme::text_subtle())
                 .child(text)
         };
-        let pane = pane.child(
+        let pane = pane.children(self.pick_stack()).child(
             div()
                 .font_weight(theme::FW_STRONG)
                 .text_size(theme::fs_15())

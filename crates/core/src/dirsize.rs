@@ -16,6 +16,8 @@ use std::time::SystemTime;
 
 use crate::entry::{Entry, EntryKind};
 use crate::fs::{Fs, SizeItem};
+use crate::index::Boundary;
+use crate::path::JoinName as _;
 
 /// Size of one folder.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -49,6 +51,12 @@ pub struct SubSize {
 
 type SubDir = (PathBuf, Option<SystemTime>);
 
+/// Whether what is in `dir` is the kernel's state shown as files (`/proc`, `/sys`), which is on no
+/// disk: `/proc/kcore` alone says 128 TB (#2599).
+fn shows_the_kernel(dir: &Path) -> bool {
+    cfg!(unix) && ["/proc", "/sys"].iter().any(|place| dir.starts_with(place))
+}
+
 /// How a folder size walk goes ([`dir_size_tree_with`]).
 pub struct SizeWalk<'a> {
     /// Stops the walk at the next folder.
@@ -80,13 +88,16 @@ fn scan(
     total: &mut DirSize,
 ) -> Option<Vec<SubDir>> {
     let mut dirs = Vec::new();
+    if shows_the_kernel(dir) {
+        return Some(dirs);
+    }
     let held = turn.map(parking_lot::Mutex::lock);
     let listed = fs.scan_sizes(dir, &mut |item| match item {
         SizeItem::File(bytes) => {
             total.bytes += bytes;
             total.files += 1;
         }
-        SizeItem::Dir { name, modified } => dirs.push((dir.join(name), modified)),
+        SizeItem::Dir { name, modified } => dirs.push((dir.join_name(name), modified)),
         SizeItem::Unreadable => total.partial = true,
         // Links are skipped; the target is counted wherever it lives.
         SizeItem::Link | SizeItem::Skip => {}
@@ -395,7 +406,7 @@ pub fn count_file(total: &mut Usage, entry: &Entry, cluster: u64) {
 pub fn count_file_in(total: &mut Usage, entry: &Entry, dir: &Path, cluster: u64) {
     let mut on_disk = file_on_disk(entry, cluster);
     if takes_less_than_its_size(entry) {
-        on_disk = stored_on_disk(&dir.join(&*entry.name), cluster).unwrap_or(on_disk);
+        on_disk = stored_on_disk(&dir.join_name(&*entry.name), cluster).unwrap_or(on_disk);
     }
     count_with(total, entry, on_disk);
 }
@@ -428,7 +439,8 @@ const PROGRESS_TICK: std::time::Duration = std::time::Duration::from_millis(100)
 /// Walks everything below the folder `root` and counts it, calling `progress` now and then with
 /// what is known so far. Only lists folders (names, sizes, attributes), so files are never opened
 /// and cloud placeholders are not downloaded. Links are not followed. `None` when cancelled; an
-/// unreadable folder makes the result `partial`.
+/// unreadable folder makes the result `partial`. A root folder (`/`) is counted as the drive it is:
+/// no other file system mounted in it is gone into, as the index walk keeps to its roots.
 ///
 /// [`WALKERS`] threads share the folders still to list; `progress` runs on the calling thread.
 pub fn usage(
@@ -442,6 +454,13 @@ pub fn usage(
     let mut space = Space::default();
     // The folder itself: its files count here, its folders are the children the rest is split by.
     let mut todo: Vec<(PathBuf, usize)> = Vec::new();
+    if shows_the_kernel(root) {
+        return Some(space);
+    }
+    let boundary = root
+        .parent()
+        .is_none()
+        .then(|| Boundary::of(&[root.to_path_buf()]));
     match fs.read_dir(root) {
         Ok(entries) => {
             for entry in entries {
@@ -450,9 +469,11 @@ pub fn usage(
                         EntryKind::File => count_file_in(&mut space.usage, &e, root, cluster),
                         EntryKind::Dir => {
                             space.usage.folders += 1;
-                            let path = root.join(&*e.name);
+                            let path = root.join_name(&*e.name);
                             space.children.push((path.clone(), 0));
-                            todo.push((path, space.children.len() - 1));
+                            if !boundary.as_ref().is_some_and(|b| b.stops(&path)) {
+                                todo.push((path, space.children.len() - 1));
+                            }
                         }
                         EntryKind::Link { .. } => {}
                     },
@@ -477,6 +498,7 @@ pub fn usage(
             busy: 0,
             walkers: WALKERS,
         }),
+        boundary,
         work: parking_lot::Condvar::new(),
         finished: parking_lot::Condvar::new(),
     };
@@ -521,6 +543,7 @@ pub fn usage_of_many(
             busy: 0,
             walkers: WALKERS,
         }),
+        boundary: None,
         work: parking_lot::Condvar::new(),
         finished: parking_lot::Condvar::new(),
     };
@@ -589,6 +612,8 @@ fn run_walkers<T>(
 /// What [`usage`]'s walkers share.
 struct Walk {
     state: parking_lot::Mutex<WalkState>,
+    /// Which folders are not gone into, for a drive counted from its root.
+    boundary: Option<Boundary>,
     /// More folders to list, or the walk is over.
     work: parking_lot::Condvar,
     /// Nothing left to list.
@@ -679,7 +704,10 @@ fn walker(fs: &dyn Fs, cluster: u64, cancel: &AtomicBool, walk: &Walk) {
                             }
                             EntryKind::Dir => {
                                 usage.folders += 1;
-                                found.push((dir.join(&*e.name), child));
+                                let path = dir.join_name(&*e.name);
+                                if !walk.boundary.as_ref().is_some_and(|b| b.stops(&path)) {
+                                    found.push((path, child));
+                                }
                             }
                             EntryKind::Link { .. } => {}
                         },
@@ -804,7 +832,8 @@ pub fn listed_to_end(err: &std::io::Error) -> bool {
 /// The service lists other people's profile folders (`profiles`) without their contents: those
 /// below `dir` are walked too, so what the user can read counts (`C:\Users\Default`) and the rest
 /// makes the count `partial`, as a walk would. `PermissionDenied` at once when `dir` is in one
-/// of them: walk it instead.
+/// of them: walk it instead. A folder the user may not list ([`crate::journal::Listed::withheld`])
+/// makes the count `partial` too; `dir` being one is `Unsupported`, as above.
 #[expect(
     clippy::too_many_lines,
     reason = "one pass over the streamed listing, its state shared by the steps"
@@ -874,7 +903,7 @@ pub fn usage_from_listing(
                     && item.name.to_lowercase() == *name
                 {
                     here_level = parent_level + 1;
-                    if !crate::index::descends_into(&item.to_entry()) {
+                    if item.withheld || !crate::index::descends_into(&item.to_entry()) {
                         // The listing has nothing below: neither `dir` nor anything on the way.
                         target_unlisted = true;
                     }
@@ -890,8 +919,9 @@ pub fn usage_from_listing(
                 // Below `dir`.
                 if is_dir {
                     space.usage.folders += 1;
+                    space.usage.partial |= item.withheld;
                     here_slot = if parent_slot == TARGET {
-                        space.children.push((dir.join(&item.name), 0));
+                        space.children.push((dir.join_name(&item.name), 0));
                         u32::try_from(space.children.len() - 1).unwrap_or(OUT)
                     } else {
                         parent_slot
@@ -963,7 +993,7 @@ pub fn usage_from_listing(
         if cancel.load(Ordering::Relaxed) {
             return Err(std::io::ErrorKind::Interrupted.into());
         }
-        let path = listed_path(dir, target_ix, &dirs, parent).join(name);
+        let path = listed_path(dir, target_ix, &dirs, parent).join_name(name);
         if let Some(real) = stored_on_disk(&path, cluster) {
             space.usage.on_disk = space.usage.on_disk.saturating_sub(estimate) + real;
         }
@@ -991,7 +1021,10 @@ fn listed_path(
         names.push(name.as_str());
         at = *parent;
     }
-    names.iter().rev().fold(dir.to_path_buf(), |p, n| p.join(n))
+    names
+        .iter()
+        .rev()
+        .fold(dir.to_path_buf(), |at, name| at.join_name(name))
 }
 
 /// Walks folders and adds them to `space`, each to its child of the folder counted (`slot`).
@@ -1043,6 +1076,7 @@ mod tests {
             size,
             mtime: 0,
             link: false,
+            withheld: false,
         };
         // C:\w\{a.mp4, docs\{x.pdf, old\y.txt}, src\main.rs, junction}, C:\other\z.bin
         let mut junction = item(0, "jl", true, 0);
@@ -1180,6 +1214,7 @@ mod tests {
             size,
             mtime: 0,
             link: false,
+            withheld: false,
         };
         let journal = FakeJournal::new(1);
         journal.set_listing(
@@ -1246,6 +1281,44 @@ mod tests {
         );
         assert_eq!(profiles.way_down(Path::new(r"C:\Users\me")), None);
         assert_eq!(profiles.way_down(Path::new(r"D:\")), None);
+    }
+
+    /// A folder the listing leaves empty because the user may not list it makes the count "at
+    /// least", as a walk would; a count of that folder, or inside it, is left to a walk.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn a_folder_without_permission_makes_the_file_table_count_partial() {
+        use crate::journal::{FakeJournal, LISTED_ROOT, Listed};
+        let item = |parent: u32, name: &str, dir: bool, withheld: bool| Listed {
+            parent,
+            name: name.into(),
+            attributes: if dir { 0x10 } else { 0x20 },
+            size: if dir { 0 } else { 10 },
+            mtime: 0,
+            link: false,
+            withheld,
+        };
+        let journal = FakeJournal::new(1);
+        journal.set_listing(
+            r"C:\",
+            vec![
+                item(LISTED_ROOT, "w", true, false), // 0
+                item(0, "open", true, false),        // 1
+                item(0, "closed", true, true),       // 2
+                item(1, "a.txt", false, false),      // 3
+            ],
+        );
+        let fs = FakeFs::new();
+        let cancel = AtomicBool::new(false);
+        let count =
+            |dir: &str| usage_from_listing(&*journal, &*fs, Path::new(dir), 0, None, &cancel);
+        for (dir, partial) in [(r"C:\", true), (r"C:\w", true), (r"C:\w\open", false)] {
+            let usage = count(dir).unwrap().usage;
+            assert_eq!((usage.bytes, usage.partial), (10, partial), "{dir}");
+        }
+        for dir in [r"C:\w\closed", r"C:\w\closed\in"] {
+            assert!(count(dir).is_err(), "{dir}");
+        }
     }
 
     /// Several roots in one pass count the same as walking each one alone, each into its own
@@ -1367,6 +1440,34 @@ mod tests {
         }
         let space = usage(&*fs, Path::new(r"C:\all"), 0, &cancel, &mut |_| {}).unwrap();
         assert!(space.usage.partial);
+    }
+
+    /// `/proc/kcore` says it is as big as the address space (#2599).
+    #[cfg(unix)]
+    #[test]
+    fn the_kernels_files_take_no_space() {
+        const KCORE: u64 = 140_737_471_590_400;
+        let fs = FakeFs::new();
+        fs.insert_dir(
+            "/",
+            vec![dir("proc"), dir("sys"), dir("arke-test"), file("a", 5)],
+        );
+        fs.insert_dir("/proc", vec![file("kcore", KCORE), dir("1")]);
+        fs.insert_dir("/proc/1", vec![file("maps", KCORE)]);
+        fs.insert_dir("/sys", vec![file("uevent", 4096)]);
+        fs.insert_dir("/arke-test", vec![file("b", 7)]);
+        let cancel = AtomicBool::new(false);
+        let counted = |at: &str| {
+            let space = usage(&*fs, Path::new(at), 0, &cancel, &mut |_| {}).unwrap();
+            (space.usage.bytes, space.usage.partial)
+        };
+        let sized = |at: &str| dir_size(&*fs, Path::new(at), &cancel).unwrap().bytes;
+        assert_eq!(counted("/"), (12, false));
+        assert_eq!(counted("/proc"), (0, false));
+        assert_eq!([sized("/"), sized("/proc"), sized("/proc/1")], [12, 0, 0]);
+        // A name that only starts like one of them is an ordinary folder.
+        fs.insert_dir("/process", vec![file("c", 3)]);
+        assert_eq!((counted("/process").0, sized("/process")), (3, 3));
     }
 
     #[test]

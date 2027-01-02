@@ -5,8 +5,8 @@
 //! Journal records to paths. A record only carries the parent folder's FRN and a name, so the
 //! parent's current path has to be looked up.
 //!
-//! Also filters out other people's data: changes inside other users' profiles
-//! (`C:\Users\<other>`) are not sent.
+//! Also filters out what isn't the user's to see: changes inside other users' profiles
+//! (`C:\Users\<other>`) and in folders they couldn't list themself are not sent.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -15,12 +15,17 @@ use arke_core::journal::Change;
 use arke_core::recent::Recent;
 
 use crate::usn::{
-    INTERESTING, REASON_FILE_DELETE, REASON_RENAME_NEW_NAME, REASON_RENAME_OLD_NAME, Record,
+    Place, REASON_FILE_DELETE, REASON_RENAME_NEW_NAME, REASON_RENAME_OLD_NAME, Record,
 };
 
 /// Folder FRN to its current path.
 pub(crate) trait Resolve {
     fn dir_path(&mut self, frn: u128) -> Option<PathBuf>;
+    /// Whether the user could list folder `frn` and every folder above it, so could find what is
+    /// in it themself.
+    fn is_reachable(&mut self, frn: u128) -> bool;
+    /// The permissions of folder `frn` were changed.
+    fn forget_access(&mut self, frn: u128);
     /// Folder `frn` was deleted. NTFS only deletes empty folders, so nothing looked up below it
     /// is affected, and its FRN won't come back (FRNs carry a sequence number).
     fn forget_deleted(&mut self, frn: u128);
@@ -34,29 +39,57 @@ pub(crate) trait Resolve {
 /// every such change made deleting a large tree look up each parent again.
 pub(crate) struct Cached<F> {
     lookup: F,
-    cache: Recent<u128, Option<PathBuf>>,
+    cache: Recent<u128, Option<Place>>,
 }
 
 /// Folders kept: those with changes lately.
 const KEPT: usize = 25_000;
 
-impl<F: FnMut(u128) -> Option<PathBuf>> Cached<F> {
+impl<F: FnMut(u128) -> Option<Place>> Cached<F> {
     pub(crate) fn new(lookup: F) -> Self {
         Self {
             lookup,
             cache: Recent::new(KEPT),
         }
     }
+
+    /// What `take` takes of where folder `frn` is, looked up when it isn't known.
+    fn place<T>(&mut self, frn: u128, take: impl Fn(&Place) -> T) -> Option<T> {
+        if let Some(hit) = self.cache.get(&frn) {
+            return hit.as_ref().map(take);
+        }
+        let place = (self.lookup)(frn);
+        let taken = place.as_ref().map(take);
+        self.cache.insert(frn, place);
+        taken
+    }
 }
 
-impl<F: FnMut(u128) -> Option<PathBuf>> Resolve for Cached<F> {
+impl<F: FnMut(u128) -> Option<Place>> Resolve for Cached<F> {
     fn dir_path(&mut self, frn: u128) -> Option<PathBuf> {
-        if let Some(hit) = self.cache.get(&frn) {
-            return hit.clone();
+        self.place(frn, |place| place.path.clone())
+    }
+
+    fn is_reachable(&mut self, frn: u128) -> bool {
+        let (mut at, mut below) = (frn, Vec::new());
+        loop {
+            let step = self.place(at, |place| {
+                (place.listed, place.path.parent().is_none(), place.parent)
+            });
+            match step {
+                Some((true, true, _)) => return true,
+                // Not in a circle: a folder moved meanwhile can be known by its old place.
+                Some((true, false, Some(parent))) if !below.contains(&parent) => {
+                    below.push(at);
+                    at = parent;
+                }
+                _ => return false,
+            }
         }
-        let path = (self.lookup)(frn);
-        self.cache.insert(frn, path.clone());
-        path
+    }
+
+    fn forget_access(&mut self, frn: u128) {
+        self.cache.remove(&frn);
     }
 
     fn forget_deleted(&mut self, frn: u128) {
@@ -72,7 +105,7 @@ impl<F: FnMut(u128) -> Option<PathBuf>> Resolve for Cached<F> {
         // Failed lookups go too, as the full clear did: they are rare, and keeping one that a
         // rename made wrong would drop that folder's changes.
         self.cache
-            .retain(|_, path| path.as_ref().is_some_and(|p| !p.starts_with(old)));
+            .retain(|_, place| place.as_ref().is_some_and(|p| !p.path.starts_with(old)));
     }
 }
 
@@ -137,6 +170,9 @@ impl Privacy {
 /// When only one side is one the client may see (moved out of or into another user's profile,
 /// into the recycle bin), or the batch ends between the two, the two paths go as plain changes,
 /// as without `renames`.
+///
+/// What is in a folder the user couldn't list isn't sent. When a folder's permissions are changed
+/// the folder itself is, and Arke looks at what it may list there now.
 pub(crate) fn to_changes(
     records: &[Record],
     resolve: &mut impl Resolve,
@@ -160,7 +196,14 @@ pub(crate) fn to_changes(
         out.push(change);
     };
     for rec in records {
-        if rec.reason & INTERESTING == 0 {
+        if !rec.is_interesting() {
+            continue;
+        }
+        if rec.changes_access() {
+            resolve.forget_access(rec.frn);
+        }
+        // The root itself, named "." in itself: it stays where it is.
+        if rec.frn == rec.parent {
             continue;
         }
         let path = resolve
@@ -176,7 +219,9 @@ pub(crate) fn to_changes(
             continue;
         };
         let moved_in = rec.is_dir() && rec.reason & REASON_RENAME_NEW_NAME != 0;
-        let visible = privacy.allows(&path) && !inside_skipped(&path);
+        let visible = privacy.allows(&path)
+            && !inside_skipped(&path)
+            && (privacy.everything || resolve.is_reachable(rec.parent));
         if renames && rec.is_dir() {
             if rec.reason & REASON_RENAME_OLD_NAME != 0 && visible {
                 // Held for the record of the new name.
@@ -243,13 +288,120 @@ mod tests {
         }
     }
 
+    /// Where the folders are that `dirs` names, and those above them up to the drive (numbered
+    /// from 1000 where `dirs` doesn't). The user may list all of them.
+    fn places(dirs: &[(u128, &str)]) -> HashMap<u128, Place> {
+        let mut known: Vec<(u128, &Path)> = dirs
+            .iter()
+            .map(|&(frn, dir)| (frn, Path::new(dir)))
+            .collect();
+        for (_, dir) in dirs {
+            for above in Path::new(dir).ancestors().skip(1) {
+                if !known.iter().any(|(_, dir)| *dir == above) {
+                    known.push((1000 + known.len() as u128, above));
+                }
+            }
+        }
+        let frn_of = |dir: &Path| known.iter().find(|(_, d)| *d == dir).map(|(frn, _)| *frn);
+        known
+            .iter()
+            .map(|&(frn, dir)| {
+                let place = Place {
+                    path: dir.to_path_buf(),
+                    parent: dir.parent().and_then(frn_of),
+                    listed: true,
+                };
+                (frn, place)
+            })
+            .collect()
+    }
+
+    /// A change is sent when the user could list the folder it is in and all above it. Changed
+    /// permissions of a folder are, as a change of the folder, and are asked about anew.
+    #[test]
+    fn sends_what_the_user_could_find_themself() {
+        let dirs = std::cell::RefCell::new(places(&[
+            (1, r"C:\"),
+            (2, r"C:\data"),
+            (3, r"C:\data\team"),
+            (4, r"C:\data\team\deep"),
+            (5, r"C:\open"),
+        ]));
+        let allow = |frn: u128, listed: bool| {
+            dirs.borrow_mut().get_mut(&frn).unwrap().listed = listed;
+        };
+        allow(3, false);
+        let mut resolve = Cached::new(|frn| dirs.borrow().get(&frn).cloned());
+        let batch = |resolve: &mut _, records: &[Record], renames| {
+            to_changes(records, resolve, &privacy(), renames)
+        };
+        let files = [
+            rec(10, 2, REASON_FILE_CREATE, false, "a.txt"),
+            rec(11, 3, REASON_FILE_CREATE, false, "b.txt"),
+            rec(12, 4, REASON_FILE_CREATE, false, "c.txt"),
+            // The folder itself is in one they may list; so its permissions, a file's aren't.
+            rec(3, 2, 0x800, true, "team"),
+            rec(13, 2, 0x800, false, "d.txt"),
+            // The drive's own.
+            rec(1, 1, 0x800, true, "."),
+        ];
+        assert_eq!(
+            batch(&mut resolve, &files, false),
+            [
+                Change::at(r"C:\data\a.txt", false),
+                Change::at(r"C:\data\team", false),
+            ]
+        );
+        // Moved out of it and into it: only the side they can see.
+        let moves = [
+            rec(20, 3, REASON_RENAME_OLD_NAME, true, "out"),
+            rec(20, 5, REASON_RENAME_NEW_NAME, true, "out"),
+            rec(21, 5, REASON_RENAME_OLD_NAME, true, "in"),
+            rec(21, 3, REASON_RENAME_NEW_NAME, true, "in"),
+        ];
+        assert_eq!(
+            batch(&mut resolve, &moves, true),
+            [
+                Change::at(r"C:\open\out", true),
+                Change::at(r"C:\open\in", false),
+            ]
+        );
+        // Allowed now: known once its change comes.
+        allow(3, true);
+        assert_eq!(batch(&mut resolve, &files[1..2], false), []);
+        assert_eq!(
+            batch(&mut resolve, &files[3..4], false),
+            [Change::at(r"C:\data\team", false)]
+        );
+        assert_eq!(
+            batch(&mut resolve, &files[1..3], false),
+            [
+                Change::at(r"C:\data\team\b.txt", false),
+                Change::at(r"C:\data\team\deep\c.txt", false),
+            ]
+        );
+        // And not allowed any more.
+        allow(2, false);
+        batch(&mut resolve, &[rec(2, 1, 0x800, true, "data")], false);
+        assert_eq!(batch(&mut resolve, &files[..3], false), []);
+    }
+
+    /// A folder whose parents can't be told up to the drive isn't taken for one the user can get
+    /// to, nor does a circle of them (known by old places) keep it busy.
+    #[test]
+    fn a_folder_without_a_way_up_is_not_reachable() {
+        let mut dirs = places(&[(1, r"C:\a"), (2, r"C:\a\b"), (3, r"C:\x\y")]);
+        dirs.get_mut(&1).unwrap().parent = Some(2);
+        dirs.get_mut(&3).unwrap().parent = None;
+        let mut resolve = Cached::new(|frn| dirs.get(&frn).cloned());
+        for frn in [1, 2, 3, 99] {
+            assert!(!resolve.is_reachable(frn), "{frn}");
+        }
+    }
+
     #[test]
     fn resolves_dedupes_and_marks_moved_folders() {
-        let dirs: HashMap<u128, PathBuf> = [
-            (5, PathBuf::from(r"C:\Users\Me\Docs")),
-            (6, PathBuf::from(r"C:\")),
-        ]
-        .into();
+        let dirs = places(&[(5, r"C:\Users\Me\Docs"), (6, r"C:\")]);
         let mut lookups = 0;
         let mut resolve = Cached::new(|frn| {
             lookups += 1;
@@ -275,7 +427,8 @@ mod tests {
             ]
         );
         drop(resolve);
-        assert_eq!(lookups, 3, "each folder is looked up once");
+        // Those two, the one not found, and `Me` and `Users` on the way to the first.
+        assert_eq!(lookups, 5, "each folder is looked up once");
     }
 
     /// For a client that takes them, a folder's rename goes as one change with both paths; a
@@ -283,13 +436,12 @@ mod tests {
     /// as plain changes, and a client that doesn't take them gets those for all.
     #[test]
     fn a_folder_rename_goes_as_one_change_with_both_paths() {
-        let dirs: HashMap<u128, PathBuf> = [
-            (5, PathBuf::from(r"C:\Users\Me\Docs")),
-            (6, PathBuf::from(r"C:\Users\Me")),
-            (7, PathBuf::from(r"C:\Users\Bob")),
-            (8, PathBuf::from(r"C:\$Recycle.Bin")),
-        ]
-        .into();
+        let dirs = places(&[
+            (5, r"C:\Users\Me\Docs"),
+            (6, r"C:\Users\Me"),
+            (7, r"C:\Users\Bob"),
+            (8, r"C:\$Recycle.Bin"),
+        ]);
         let records = [
             // Docs\Old -> Me\New.
             rec(20, 5, REASON_RENAME_OLD_NAME, true, "Old"),
@@ -341,6 +493,10 @@ mod tests {
             fn dir_path(&mut self, frn: u128) -> Option<PathBuf> {
                 (frn == 2).then(|| PathBuf::from(r"C:\x"))
             }
+            fn is_reachable(&mut self, _: u128) -> bool {
+                true
+            }
+            fn forget_access(&mut self, _: u128) {}
             fn forget_deleted(&mut self, frn: u128) {
                 self.deleted.push(frn);
             }
@@ -372,13 +528,7 @@ mod tests {
 
     #[test]
     fn a_rename_forgets_only_paths_below_the_old_place() {
-        let dirs: HashMap<u128, PathBuf> = [
-            (1, PathBuf::from(r"C:\a")),
-            (2, PathBuf::from(r"C:\a\b")),
-            (3, PathBuf::from(r"C:\ab")),
-            (4, PathBuf::from(r"C:\c")),
-        ]
-        .into();
+        let dirs = places(&[(1, r"C:\a"), (2, r"C:\a\b"), (3, r"C:\ab"), (4, r"C:\c")]);
         let mut lookups: Vec<u128> = Vec::new();
         let mut resolve = Cached::new(|frn| {
             lookups.push(frn);
@@ -455,13 +605,12 @@ mod tests {
     /// themselves are.
     #[test]
     fn changes_inside_skipped_folders_are_not_sent() {
-        let dirs: HashMap<u128, PathBuf> = [
-            (5, PathBuf::from(r"C:\$Recycle.Bin\S-1-5-21-1-2-3-1002")),
-            (6, PathBuf::from(r"C:\System Volume Information")),
-            (7, PathBuf::from(r"C:\")),
-            (8, PathBuf::from(r"C:\$RECYCLE.BIN")),
-        ]
-        .into();
+        let dirs = places(&[
+            (5, r"C:\$Recycle.Bin\S-1-5-21-1-2-3-1002"),
+            (6, r"C:\System Volume Information"),
+            (7, r"C:\"),
+            (8, r"C:\$RECYCLE.BIN"),
+        ]);
         let mut resolve = Cached::new(|frn| dirs.get(&frn).cloned());
         let records = [
             rec(10, 5, REASON_FILE_CREATE, false, "$RABC123.docx"),

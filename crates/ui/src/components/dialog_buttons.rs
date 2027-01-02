@@ -14,15 +14,16 @@ use crate::theme;
 /// stops, with the ring while one has the keyboard.
 ///
 /// Children given with `.child(...)` go at the start of the row, on the left (a link to another
-/// way of signing in).
+/// way of signing in). With [`Self::cancel_apart`] Cancel is before them, at the far left.
 #[derive(IntoElement)]
 #[must_use]
 pub struct DialogButtons {
     cancel: Button,
-    between: Option<Button>,
+    between: Vec<Button>,
     ok: Button,
     danger: bool,
     default_cancel: bool,
+    cancel_apart: bool,
     leading: Vec<AnyElement>,
     refine: StyleRefinement,
 }
@@ -33,19 +34,27 @@ impl DialogButtons {
     pub fn new(cancel: Button, ok: Button) -> Self {
         Self {
             cancel,
-            between: None,
+            between: Vec::new(),
             ok,
             danger: false,
             default_cancel: false,
+            cancel_apart: false,
             leading: Vec::new(),
             refine: StyleRefinement::default(),
         }
     }
 
-    /// A third answer, outlined, between Cancel and OK. Where a language's three don't fit side by
-    /// side, the last ones go on a line of their own instead of being cut off.
+    /// One more answer, outlined, between Cancel and OK, after those added before. Where a
+    /// language's buttons don't fit side by side, the last ones go on a line of their own instead
+    /// of being cut off.
     pub fn between(mut self, button: Button) -> Self {
-        self.between = Some(button);
+        self.between.push(button);
+        self
+    }
+
+    /// Cancel at the far left, away from the answers, for a dialog whose answers run at once.
+    pub fn cancel_apart(mut self) -> Self {
+        self.cancel_apart = true;
         self
     }
 
@@ -84,6 +93,7 @@ impl RenderOnce for DialogButtons {
             ok,
             danger,
             default_cancel,
+            cancel_apart,
             leading,
             refine,
         } = self;
@@ -93,14 +103,22 @@ impl RenderOnce for DialogButtons {
                 .size(ButtonSize::Regular)
                 .key_stop()
         };
-        let three = between.is_some();
+        let more = !between.is_empty();
+        // How far from the row's end Cancel is, when it isn't apart.
+        let after_cancel = 1 + between.len();
         let ok_variant = if danger {
             ButtonVariant::Danger
         } else {
             ButtonVariant::Primary
         };
         // What leads stays on the left; the buttons go to the right either way.
-        let spacer = (!leading.is_empty()).then(|| div().flex_1());
+        let spacer = (cancel_apart || !leading.is_empty()).then(|| div().flex_1());
+        let cancel = outlined(cancel);
+        let (apart, beside) = if cancel_apart {
+            (Some(cancel), None)
+        } else {
+            (None, Some(cancel))
+        };
         let mut el = div()
             // Enter on a focused button presses that button, not the dialog's default one.
             .key_context(super::dialog::BUTTONS_CONTEXT)
@@ -108,25 +126,26 @@ impl RenderOnce for DialogButtons {
             // that moves the pointer to it. Only noted when the app asked for that.
             .on_children_prepainted(move |bounds, _, cx| {
                 if cx.has_global::<super::dialog::SnapToDefault>() {
-                    let from_end = if default_cancel {
-                        1 + usize::from(three)
-                    } else {
-                        0
-                    };
-                    let button = bounds.iter().rev().nth(from_end).copied();
+                    let button = match (default_cancel, cancel_apart) {
+                        (false, _) => bounds.last(),
+                        (true, true) => bounds.first(),
+                        (true, false) => bounds.iter().rev().nth(after_cancel),
+                    }
+                    .copied();
                     cx.set_global(super::dialog::DefaultButton(button));
                 }
             })
             .pt(theme::s_8())
             .flex()
-            .when(three, gpui::Styled::flex_wrap)
+            .when(more, gpui::Styled::flex_wrap)
             .items_center()
             .justify_end()
             .gap(theme::s_8())
+            .children(apart)
             .children(leading)
             .children(spacer)
-            .child(outlined(cancel))
-            .children(between.map(outlined))
+            .children(beside)
+            .children(between.into_iter().map(outlined))
             .child(ok.variant(ok_variant).size(ButtonSize::Regular).key_stop());
         el.style().refine(&refine);
         el
@@ -153,10 +172,12 @@ mod tests {
                 },
             );
         });
-        for (default_cancel, three, id) in [
-            (false, false, "ask-ok"),
-            (true, false, "ask-cancel"),
-            (true, true, "ask-cancel"),
+        for (default_cancel, three, apart, id) in [
+            (false, false, false, "ask-ok"),
+            (true, false, false, "ask-cancel"),
+            (true, true, false, "ask-cancel"),
+            (true, true, true, "ask-cancel"),
+            (false, true, true, "ask-ok"),
         ] {
             let cx = open(cx, move || {
                 DialogButtons::new(
@@ -164,6 +185,7 @@ mod tests {
                     Button::new("ask-ok", "Delete"),
                 )
                 .when(three, |d| d.between(Button::new("ask-between", "Some")))
+                .when(apart, DialogButtons::cancel_apart)
                 .danger(true)
                 .default_cancel(default_cancel)
                 .into_any_element()

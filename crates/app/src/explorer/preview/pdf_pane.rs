@@ -11,19 +11,27 @@
 //! and leave the GPU atlas, so memory stays at a few frames' worth of pixels however long the PDF
 //! is. Quick Look keeps its own page (`PdfView::page`); the page the pane opened with is drawn as
 //! is instead of being rendered again.
+//!
+//! Zoomed (#1175), the slots grow with the page and are rendered at that size; a page wider than
+//! the frame scrolls sideways, and a drag moves it. The text on the pages is selected as anywhere
+//! (`page_text.rs`).
 
+use std::cell::Cell;
 use std::ops::Range;
-use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Context, Pixels, UniformListScrollHandle, div, prelude::*, px, uniform_list,
+    AnyElement, App, Bounds, Context, ListHorizontalSizingBehavior, Pixels, Point, Size,
+    UniformListScrollHandle, div, point, prelude::*, px, size, uniform_list,
 };
 
 use super::super::{AppEvent, spawn_thread};
+use super::load::draw_pdf;
+use super::page_text::{Surface, text_layer};
 use super::pane::PreviewPane;
+use super::zoom::{drawn_box, kept_under};
 use super::{PdfPage, PdfView, PreviewBody};
-use crate::shell::Shell;
 use crate::theme;
 
 /// Pages rendered and kept on each side of the ones in view.
@@ -56,12 +64,87 @@ pub(crate) struct PanePages {
     failed: Vec<u32>,
     /// Pages the last layout showed
     visible: Range<u32>,
+    /// Pages worth keeping: those and the ones close by ([`Slots::near`])
+    near: Range<u32>,
+    /// How the pages were laid out last
+    slots: Cell<Slots>,
+}
+
+/// How the pages are laid out: in equal slots one below the other.
+#[derive(Clone, Copy, Default)]
+struct Slots {
+    frame: Size<Pixels>,
+    /// Height to width of the first page.
+    aspect: f32,
+    zoom: f32,
+    pages: u32,
+}
+
+impl Slots {
+    /// The first page as shown: as large as the frame lets it be, times the zoom.
+    fn page(&self) -> Size<Pixels> {
+        let slot = slot_h(self.frame.width, self.frame.height, self.aspect);
+        let fits = self.frame.width.min(slot / self.aspect);
+        size(fits * self.zoom, slot * self.zoom)
+    }
+
+    /// A slot: as wide as the frame, or as the page where that is wider.
+    fn area(&self) -> Size<Pixels> {
+        let page = self.page();
+        size(self.frame.width.max(page.width), page.height)
+    }
+
+    /// From one slot to the next.
+    fn pitch(&self) -> Pixels {
+        self.area().height + gap()
+    }
+
+    /// Room above the pages: a single one shorter than the frame sits in its middle.
+    fn above(&self) -> Pixels {
+        if self.pages == 1 {
+            ((self.frame.height - self.area().height) / 2.).max(px(0.))
+        } else {
+            px(0.)
+        }
+    }
+
+    /// Where page `page` is in what scrolls.
+    fn place(&self, page: u32) -> Bounds<Pixels> {
+        let (shown, area) = (self.page(), self.area());
+        let origin = point(
+            (area.width - shown.width) / 2.,
+            self.above() + self.pitch() * page as f32,
+        );
+        Bounds::new(origin, shown)
+    }
+
+    /// The pages to have ready when `visible` are in view, scrolled `top` down: [`NEAR`] more on
+    /// each side, unless they are further than a frame away, as zoomed in they can be, where each
+    /// takes tens of megabytes.
+    fn near(&self, visible: &Range<u32>, top: Pixels) -> Range<u32> {
+        let frame = self.frame.height;
+        let close = in_view(top - frame, frame * 3., self.pitch(), self.pages);
+        let start = visible.start.saturating_sub(NEAR).max(close.start);
+        let end = (visible.end + NEAR).min(close.end).max(visible.end);
+        start.min(visible.start)..end
+    }
 }
 
 impl PanePages {
-    /// Pages worth keeping: the ones in view and [`NEAR`] on each side.
-    fn keep(&self, pages: u32) -> Range<u32> {
-        self.visible.start.saturating_sub(NEAR)..(self.visible.end + NEAR).min(pages)
+    /// The pages are about to be zoomed to `zoom`: what they show at `at` in the frame (its
+    /// middle when `None`) stays there.
+    pub(super) fn zoom_around(&self, at: Option<Point<Pixels>>, zoom: f32) {
+        let from = self.slots.get();
+        let to = Slots { zoom, ..from };
+        let at = at.unwrap_or_else(|| point(from.frame.width / 2., from.frame.height / 2.));
+        let base = self.scroll.0.borrow().base_handle.clone();
+        let offset = base.offset();
+        let down = (at.y - offset.y) / from.pitch().max(px(1.));
+        let page = (down.max(0.) as u32).min(from.pages.saturating_sub(1));
+        let places = [from.place(page), to.place(page)];
+        base.set_offset(kept_under(at, offset, places));
+        // Turned again before it is drawn, the next step goes on from here.
+        self.slots.set(to);
     }
 
     /// The best image of `page`: rendered for the current box, or for an older one meanwhile.
@@ -153,122 +236,195 @@ pub(super) fn fills(have: (u32, u32), slot: (u32, u32)) -> bool {
         && (near(have.0, slot.0) || near(have.1, slot.1))
 }
 
-/// Renders one page on a background thread.
-fn render_page(shell: &dyn Shell, path: &Path, page: u32, target: (u32, u32)) -> Option<PdfPage> {
-    match shell.render_pdf(path, page, target) {
-        Ok(render) => {
-            let (width, height, pages) = (render.image.width, render.image.height, render.pages);
-            crate::media::to_render_image(render.image).map(|image| PdfPage {
-                image,
-                width,
-                height,
-                pages,
-            })
-        }
-        Err(e) => {
-            log::info!("pdf page {page} of {} failed: {e}", path.display());
-            None
-        }
+/// What tells of the pages at the bottom of the frame, as it looks over them.
+fn afloat<E: Styled>(pill: E) -> E {
+    pill.rounded(theme::R_FULL)
+        .bg(theme::overlay())
+        .shadow(theme::elev_float())
+        .text_size(theme::fs_11())
+        .text_color(theme::text_muted())
+}
+
+/// Until page `page` renders: a blank sheet of the slot's shape, pulsing like the other
+/// placeholders (still once it failed, so nothing keeps drawing).
+fn blank_sheet(page: u32, failed: bool) -> AnyElement {
+    let sheet = div()
+        .size_full()
+        .rounded(theme::r_4())
+        .border_1()
+        .border_color(theme::line())
+        .bg(theme::wash());
+    if failed {
+        return sheet.into_any_element();
     }
+    let id = gpui::ElementId::NamedInteger("pane-pdf-wait".into(), u64::from(page));
+    super::pane::pulsing(sheet, id)
 }
 
 impl PreviewPane {
-    /// The pane's frame on a PDF with several pages: the pages, scrolled through, with the page
-    /// in the middle of the frame named at the bottom.
-    pub(super) fn pane_pdf_pages(
+    /// The pane's frame on a PDF: its page, or its pages scrolled through, with the page in the
+    /// middle of the frame named at the bottom, and the zoom beside it while there is one.
+    pub(super) fn pane_pdf(
         &self,
         view: &PdfView,
-        frame: gpui::Size<Pixels>,
+        frame: Size<Pixels>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let aspect = view.pane.aspect.unwrap_or_else(|| aspect_of(&view.render));
-        let slot = slot_h(frame.width, frame.height, aspect);
-        let pages = view.render.pages;
-        let base = view.pane.scroll.0.borrow().base_handle.clone();
-        // From the scroll offset, not the range the list asks to build: it also builds the first
-        // row on every frame to measure it, which would keep the first pages wanted.
-        let top = -base.offset().y;
-        let visible = in_view(top, frame.height, slot + gap(), pages);
-        // The page in the middle; at the end the last one, which may never get there.
-        let at_end = top > px(0.) && top + frame.height + px(1.) >= (slot + gap()) * pages as f32;
-        let middle = if at_end {
-            pages.saturating_sub(1)
-        } else {
-            in_view(top + frame.height / 2., px(0.), slot + gap(), pages).start
+        let slots = Slots {
+            frame,
+            aspect: view.pane.aspect.unwrap_or_else(|| aspect_of(&view.render)),
+            zoom: self.zoom_of(false),
+            pages: view.render.pages,
         };
-        let width = frame.width;
-        let list = uniform_list(
-            "pane-pdf-pages",
-            pages as usize,
-            cx.processor(move |this, range: Range<usize>, _window, cx| {
-                this.pane_pdf_rows(range, visible.clone(), width, slot, cx)
-            }),
-        )
-        .track_scroll(&view.pane.scroll)
-        .size_full();
+        view.pane.slots.set(slots);
+        let (pages, label) = if slots.pages > 1 || slots.zoom > 1. {
+            self.pane_pdf_pages(view, slots, cx)
+        } else {
+            let text = text_layer(
+                &self.previewer.pane_select,
+                view.page,
+                view.text.of(view.page),
+                cx.entity(),
+            );
+            let area = size(frame.width * slots.zoom, frame.height * slots.zoom);
+            let page = Self::pdf_page_view(&view.render, area, false, text);
+            let surface = Surface {
+                look: false,
+                scroll: None,
+                pans: false,
+            };
+            (self.page_surface(page, surface, cx), None)
+        };
+        let label = label.map(|label| {
+            let label = div().px(theme::s_8()).py(theme::s_2()).child(label);
+            afloat(div()).child(label)
+        });
+        let chip = self
+            .doc_zoom_chip(false, cx)
+            .map(|chip| afloat(chip).occlude());
         div()
             .relative()
             .size_full()
-            .debug_selector(|| "pane-pdf-pages".into())
-            .child(list)
-            .child(crate::scrollbar::scrollbar(
-                base,
-                std::rc::Rc::clone(&self.previewer.scrollbar),
-            ))
+            .child(pages)
+            .child(Self::wheel_capture(false, cx))
             .child(
                 div()
                     .absolute()
-                    .bottom(theme::s_8())
+                    // Above the scrollbar a page wider than the frame has.
+                    .bottom(if slots.zoom > 1. {
+                        theme::s_16()
+                    } else {
+                        theme::s_8()
+                    })
                     .left_0()
                     .right_0()
                     .flex()
+                    .items_center()
                     .justify_center()
-                    .child(
-                        div()
-                            .px(theme::s_8())
-                            .py(theme::s_2())
-                            .rounded(theme::R_FULL)
-                            .bg(theme::overlay())
-                            .shadow(theme::elev_float())
-                            .text_size(theme::fs_11())
-                            .text_color(theme::text_muted())
-                            .child(
-                                t!(
-                                    "preview.page_of",
-                                    page = arke_core::format::format_count(
-                                        middle.min(pages.saturating_sub(1)) as usize + 1
-                                    ),
-                                    pages = arke_core::format::format_count(pages as usize)
-                                )
-                                .into_owned(),
-                            ),
-                    ),
+                    .gap(theme::s_8())
+                    .children(label)
+                    .children(chip),
             )
             .into_any_element()
     }
 
-    /// The slots the list builds (`range`), asking for the pages in view (`visible`) and their
-    /// neighbors.
+    /// The pages of a PDF in the pane, scrolled through; and, with several, which is in the
+    /// middle.
+    fn pane_pdf_pages(
+        &self,
+        view: &PdfView,
+        slots: Slots,
+        cx: &mut Context<Self>,
+    ) -> (AnyElement, Option<String>) {
+        let (frame, pages) = (slots.frame, slots.pages);
+        let base = view.pane.scroll.0.borrow().base_handle.clone();
+        // From the scroll offset, not the range the list asks to build: it also builds the first
+        // row on every frame to measure it, which would keep the first pages wanted.
+        // The wheel can have put it past either end, which the list only takes back as it lays out.
+        let end = slots.pitch() * pages as f32 - frame.height;
+        let top = (-base.offset().y).min(end).max(px(0.));
+        let visible = in_view(top, frame.height, slots.pitch(), pages);
+        let near = slots.near(&visible, top);
+        // The page in the middle; at the end the last one, which may never get there.
+        let at_end = top > px(0.) && top + frame.height + px(1.) >= slots.pitch() * pages as f32;
+        let middle = if at_end {
+            pages.saturating_sub(1)
+        } else {
+            in_view(top + frame.height / 2., px(0.), slots.pitch(), pages).start
+        };
+        let wide = slots.area().width > frame.width;
+        let list = uniform_list(
+            "pane-pdf-pages",
+            pages as usize,
+            cx.processor(move |this, range: Range<usize>, _window, cx| {
+                this.pane_pdf_rows(range, (visible.clone(), near.clone()), slots.area(), cx)
+            }),
+        )
+        .when(wide, |list| {
+            list.with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+        })
+        .track_scroll(&view.pane.scroll)
+        .size_full();
+        let surface = Surface {
+            look: false,
+            scroll: Some(base.clone()),
+            pans: slots.zoom > 1.,
+        };
+        let list = self.page_surface(list.into_any_element(), surface, cx);
+        let pages_shown = div()
+            .relative()
+            .size_full()
+            .pt(slots.above())
+            .debug_selector(|| "pane-pdf-pages".into())
+            .child(list)
+            .child(crate::scrollbar::scrollbar(
+                base.clone(),
+                Rc::clone(&self.previewer.scrollbar),
+            ))
+            .when(wide, |d| {
+                d.child(crate::scrollbar::hscrollbar(
+                    base,
+                    Rc::clone(&self.previewer.hscrollbar),
+                ))
+            })
+            .into_any_element();
+        let label = (pages > 1).then(|| {
+            t!(
+                "preview.page_of",
+                page = arke_core::format::format_count(
+                    middle.min(pages.saturating_sub(1)) as usize + 1
+                ),
+                pages = arke_core::format::format_count(pages as usize)
+            )
+            .into_owned()
+        });
+        (pages_shown, label)
+    }
+
+    /// The slots of `area` the list builds (`range`), asking for the pages in view (`visible`)
+    /// and their neighbors (`near`).
     fn pane_pdf_rows(
         &mut self,
         range: Range<usize>,
-        visible: Range<u32>,
-        width: Pixels,
-        slot: Pixels,
+        (visible, near): (Range<u32>, Range<u32>),
+        area: Size<Pixels>,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let scale = self.props.screen.1;
-        let target = (device(width, scale), device(slot, scale));
+        let drawn = drawn_box(area, scale);
+        let target = (device(drawn.width, scale), device(drawn.height, scale));
         let generation = self.previewer.generation;
+        let ask = self.previewer.pdf_ask(target);
+        let select = self.previewer.pane_select.clone();
+        let this = cx.entity();
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
-        let Some(preview) = self.preview.as_mut() else {
+        let Some(file) = self.file_to_read() else {
             return Vec::new();
         };
-        let PreviewBody::Pdf(view) = &mut preview.body else {
+        let Some(PreviewBody::Pdf(view)) = self.preview.as_mut().map(|p| &mut p.body) else {
             return Vec::new();
         };
-        let pages = view.render.pages;
         // The page the pane opened with, when it was rendered for about this slot.
         let opened = (view.pending.is_none()
             && fills((view.render.width, view.render.height), target))
@@ -279,7 +435,8 @@ impl PreviewPane {
         list.target = target;
         let (start, end) = (visible.start, visible.end);
         list.visible = visible;
-        let keep = list.keep(pages);
+        list.near = near.clone();
+        let keep = near;
         // The pages in view first, then the next one and the previous one.
         let wanted = (start..end)
             .chain(end..keep.end)
@@ -296,9 +453,14 @@ impl PreviewPane {
                 continue;
             }
             list.pending.push((page, target));
-            let (shell, tx, path) = (Arc::clone(&shell), tx.clone(), preview.path.clone());
+            let (shell, tx, path) = (Arc::clone(&shell), tx.clone(), file.clone());
+            let ask = ask.clone();
             spawn_thread("pdf-pane-page", move || {
-                let render = render_page(shell.as_ref(), &path, page, target);
+                let render = draw_pdf(shell.as_ref(), &path, page, &ask)
+                    .inspect_err(|e| {
+                        log::info!("pdf page {page} of {} failed: {e}", path.display());
+                    })
+                    .ok();
                 let _ = tx.send(AppEvent::PanePdfPage(RenderedPage {
                     generation,
                     page,
@@ -314,43 +476,29 @@ impl PreviewPane {
             let this = cx.entity();
             cx.defer(move |cx| this.update(cx, Self::evict_pane_pages));
         }
-        let area = gpui::size(width, slot);
+        let on_screen = view.page;
+        let texts = &view.text;
         range
             .map(|ix| {
                 let page = u32::try_from(ix).unwrap_or(u32::MAX);
                 let image = if opened == Some(page) {
                     Some(&first)
                 } else {
+                    // The one it opened with stands in while it is drawn at another size.
                     list.image(page)
+                        .or_else(|| (page == on_screen).then_some(&first))
                 };
                 let failed = list.failed.contains(&page);
                 div()
-                    .w(width)
-                    .h(slot + gap())
+                    .w(area.width)
+                    .h(area.height + gap())
                     .pb(gap())
                     .debug_selector(move || format!("pane-pdf-page-{}", page + 1))
                     .child(if let Some(render) = image {
-                        Self::pdf_page_view(render, area, false)
+                        let text = text_layer(&select, page, texts.of(page), this.clone());
+                        Self::pdf_page_view(render, area, false, text)
                     } else {
-                        // Until it renders: a blank sheet of the slot's shape, pulsing like the
-                        // other placeholders (still once it failed, so nothing keeps drawing).
-                        let sheet = div()
-                            .size_full()
-                            .rounded(theme::r_4())
-                            .border_1()
-                            .border_color(theme::line())
-                            .bg(theme::wash());
-                        if failed {
-                            sheet.into_any_element()
-                        } else {
-                            super::pane::pulsing(
-                                sheet,
-                                gpui::ElementId::NamedInteger(
-                                    "pane-pdf-wait".into(),
-                                    u64::from(page),
-                                ),
-                            )
-                        }
+                        blank_sheet(page, failed)
                     })
                     .into_any_element()
             })
@@ -372,12 +520,11 @@ impl PreviewPane {
         let Some(PreviewBody::Pdf(view)) = self.preview.as_mut().map(|p| &mut p.body) else {
             return;
         };
-        let pages = view.render.pages;
         let list = &mut view.pane;
         list.pending.retain(|&(p, t)| (p, t) != (page, target));
         match render {
             None => list.failed.push(page),
-            Some(render) if list.keep(pages).contains(&page) => {
+            Some(render) if list.near.contains(&page) => {
                 for (_, _, old) in list.kept.extract_if(.., |(p, _, _)| *p == page) {
                     crate::media::drop_image_later(old.image, cx);
                 }
@@ -394,9 +541,8 @@ impl PreviewPane {
         let Some(PreviewBody::Pdf(view)) = self.preview.as_mut().map(|p| &mut p.body) else {
             return;
         };
-        let pages = view.render.pages;
         let list = &mut view.pane;
-        let keep = list.keep(pages);
+        let keep = list.near.clone();
         let mut gone: Vec<PdfPage> = list
             .kept
             .extract_if(.., |(p, _, _)| !keep.contains(p))

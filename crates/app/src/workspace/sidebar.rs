@@ -53,7 +53,10 @@ mod foot;
 mod groups;
 mod layout;
 mod menu;
+mod menu_find;
+mod picking;
 mod pin_drag;
+mod recent;
 mod sections;
 mod submenu;
 mod tabs;
@@ -61,10 +64,13 @@ mod tiles;
 mod tree;
 mod tree_run;
 
-pub(super) use favorites::{favorite_label, home_favorites, recycle_menu};
-pub(super) use foot::{Place as DrawnAt, Shape, noting};
+pub(crate) use favorites::favorite_folders;
+pub(super) use favorites::{bin_commands, favorite_label, home_favorites, recycle_menu};
+pub(super) use foot::{Place as DrawnAt, RESTART_ROW, Shape, noting};
 pub(super) use layout::{SectionRuns, TABS_GIVE_WAY, scrolling};
 pub(super) use menu::{MenuFor, SidebarMenu, file_menu};
+pub(crate) use picking::PickPlace;
+pub(crate) use recent::{folder_of, recent_label};
 pub(super) use sections::{section_hidden, section_label, section_menu};
 pub(super) use submenu::{OpenPlaceMenu, SubMenu};
 pub(super) use tabs::tab_layout_button;
@@ -197,6 +203,8 @@ pub(super) enum SidebarAction {
     DisconnectDrive(PathBuf),
     /// Eject a removable drive.
     EjectDrive(PathBuf),
+    /// Unmount a drive that stays in the computer.
+    UnmountDrive(PathBuf),
     /// Rename a mapped drive or network place in place (the name is Arke's own).
     RenamePlace(PathBuf),
     /// Give a favorite a name of its own, shown on its tile or row (#259).
@@ -255,6 +263,10 @@ pub(super) enum SidebarAction {
     RevealFile(PathBuf),
     /// Takes a recent file off Windows' recent list and off Home at once (#696).
     RemoveRecent(PathBuf),
+    /// Takes a folder off the recent folders (#1779), the path bar's list of them too.
+    ForgetRecentFolder(PathBuf),
+    /// Forgets all of them, as "Clear recent folders" of the path bar's list.
+    ClearRecentFolders,
     CopyPath(PathBuf),
     /// Puts the folder itself on the clipboard, to be pasted as a copy of it, beside "Copy path"
     /// (D#774: only the path was offered, and pasting it made a text file).
@@ -397,6 +409,8 @@ pub(super) struct TabRow {
     pub(super) tip: Option<String>,
     /// The serial of the flash it plays when asked for again in the background.
     pub(super) flash: Option<u32>,
+    /// Its pin shakes (Ctrl+W on a pinned tab): which time it is.
+    pub(super) shake: Option<usize>,
     /// Where files dropped on it go: its active side's folder; none under a page.
     pub(super) drop_folder: Option<PathBuf>,
     /// Its active pane, which a drag resting on the tab brings forward.
@@ -503,8 +517,14 @@ pub(super) type SectionRow = (crate::layout::Item, u64, usize);
 pub(crate) struct Sidebar {
     /// The window this sidebar is in: drops and the rows' keyboard actions go to it.
     pub(super) workspace: gpui::WeakEntity<Workspace>,
+    /// This sidebar, for what its rows do later.
+    pub(super) me: gpui::WeakEntity<Self>,
     /// What the sidebar draws from the window's state, kept current by the window.
     pub(super) props: SidebarProps,
+    /// It is a picker's, with what only that one has (`sidebar/picking.rs`).
+    pub(super) pick: Option<picking::PickSide>,
+    /// What the folders of its trees are listed with.
+    services: crate::explorer::Services,
     /// The active pane, which the sidebar draws from (its places, its folder, Back and
     /// Forward): the sidebar redraws when it changes.
     view_watch: Option<(gpui::EntityId, Subscription)>,
@@ -517,6 +537,10 @@ pub(crate) struct Sidebar {
     pub(super) peek: super::rail::Peek,
     /// The sidebar has the keyboard (F6, `sidebar_keys`).
     pub(super) focus: gpui::FocusHandle,
+    /// The name being typed there, which the keyboard goes to.
+    pub(super) typing: crate::explorer::ListTyping,
+    /// The rows of the names that were looked through for it.
+    pub(super) typed_rows: Vec<SharedString>,
     /// Where dragged folders would be added to the sidebar, as of this frame (`pindrop.rs` keeps
     /// it).
     pub(super) pin_target: pindrop::PinTarget,
@@ -584,8 +608,9 @@ pub(crate) struct Sidebar {
     /// The window's scale factor as of the last frame: what a favorite's icon is asked for at
     /// (#761). The active view's own is only set while it draws a list, which a page hides.
     pub(super) window_scale: std::cell::Cell<f32>,
-    /// The window's height as of the last frame: how many of a folder's rows can be in view.
-    window_height: std::cell::Cell<Pixels>,
+    /// The window's size as of the last frame: how many of a folder's rows can be in view, and the
+    /// room the list of operations has.
+    window_size: std::cell::Cell<gpui::Size<Pixels>>,
     /// The current folder's row in the tree (under This PC or Network) as drawn last: the list it
     /// is in and its index there. A favorite's own row isn't one.
     pub(super) here_row: std::cell::Cell<Option<(Part, usize)>>,
@@ -643,11 +668,18 @@ pub(crate) struct Sidebar {
 }
 
 impl Sidebar {
-    pub(super) fn new(workspace: gpui::WeakEntity<Workspace>, cx: &mut Context<Self>) -> Self {
+    pub(super) fn new(
+        workspace: gpui::WeakEntity<Workspace>,
+        services: crate::explorer::Services,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let focus = cx.focus_handle();
         Self {
             workspace,
+            me: cx.weak_entity(),
             props: SidebarProps::default(),
+            pick: None,
+            services,
             view_watch: None,
             _stores_watch: crate::redraw::follow(
                 Stores::SETTINGS
@@ -661,6 +693,8 @@ impl Sidebar {
             tree: Tree::default(),
             peek: super::rail::Peek::default(),
             focus,
+            typing: crate::explorer::ListTyping::default(),
+            typed_rows: Vec::new(),
             pin_target: pindrop::PinTarget::default(),
             places_divider: None,
             favorite_drag: super::tabdrag::FavoriteDrag::default(),
@@ -692,7 +726,7 @@ impl Sidebar {
             reveal: std::cell::Cell::new(false),
             fav_here: std::cell::Cell::new(false),
             window_scale: std::cell::Cell::new(1.),
-            window_height: std::cell::Cell::default(),
+            window_size: std::cell::Cell::default(),
             here_row: std::cell::Cell::new(None),
             snap_tiles: std::cell::Cell::new(false),
             tile_rows: std::cell::Cell::new(0),
@@ -938,6 +972,8 @@ pub(super) enum SidebarEvent {
         path: PathBuf,
         modifiers: gpui::Modifiers,
     },
+    /// Home's row was clicked.
+    OpenHome { modifiers: gpui::Modifiers },
     /// A row of `path` was middle clicked: it opens in a new tab, or flashes the one it is in.
     OpenMiddle {
         path: PathBuf,
@@ -953,12 +989,11 @@ pub(super) enum SidebarEvent {
         position: Point<Pixels>,
         items: Vec<SidebarRow>,
     },
-    /// A tree row was right clicked at `position`: its menu (a favorite's at depth 0 under the
-    /// favorites, a folder's otherwise).
+    /// A folder's row (or a favorite file's) was right clicked at `position`: its menu, for where
+    /// the row is.
     FolderMenu {
         path: PathBuf,
-        depth: usize,
-        favorite: bool,
+        at: MenuFor,
         position: Point<Pixels>,
     },
 }
@@ -987,9 +1022,9 @@ pub(crate) const fn place_icon(kind: PlaceKind) -> Icon {
     match kind {
         PlaceKind::Folder(kf) => known_icon(kf),
         PlaceKind::Drive { remote: true, .. } => Icon::NetDrive,
-        PlaceKind::Drive { .. } => Icon::Drive,
+        PlaceKind::Drive { .. } | PlaceKind::Unmounted { .. } => Icon::Drive,
         PlaceKind::Wsl => Icon::Terminal,
-        PlaceKind::Phone => Icon::Phone,
+        PlaceKind::Phone { .. } => Icon::Phone,
         PlaceKind::Cloud => Icon::Cloud,
     }
 }
@@ -1003,7 +1038,10 @@ pub(crate) fn root_icon(path: &Path, places: &[Place]) -> Option<Icon> {
     let listed = places.iter().find(|place| {
         matches!(
             place.kind,
-            PlaceKind::Drive { .. } | PlaceKind::Wsl | PlaceKind::Phone
+            PlaceKind::Drive { .. }
+                | PlaceKind::Wsl
+                | PlaceKind::Phone { .. }
+                | PlaceKind::Unmounted { .. }
         ) && bare_text(&place.path).eq_ignore_ascii_case(bare_text(path))
     });
     if let Some(place) = listed {
@@ -1255,6 +1293,7 @@ impl Workspace {
                 pinned: tab.pinned,
                 active_pane: tab.active_pane,
                 flash: self.tab_flash(ix),
+                shake: self.pin_shake(ix),
                 drop_folder: self.tab_drop_folder(ix, cx),
                 view: tab.view().downgrade(),
             });
@@ -1331,7 +1370,7 @@ impl Render for Sidebar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::redraw::drawing(cx.entity_id());
         self.window_scale.set(window.scale_factor());
-        self.window_height.set(window.viewport_size().height);
+        self.window_size.set(window.viewport_size());
         // Each is noted again where it is drawn, if it still is.
         for place in [
             &self.foot_here,
@@ -1353,6 +1392,9 @@ impl Render for Sidebar {
             self.sections_flip_on.set(editing);
         }
         self.sections_flip.frame();
+        if self.pick.is_some() {
+            return self.render_pick_side(window, cx);
+        }
         let collapsed = theme::sidebar_collapsed();
         // The column takes its new width at once (see `Workspace::slide_sidebar`): only the full
         // sidebar slides, so the panes are laid out once, at their new size.
@@ -1371,7 +1413,7 @@ impl Render for Sidebar {
         if self.frame_wanted.take() {
             window.request_animation_frame();
         }
-        column
+        column.into_any_element()
     }
 }
 
@@ -1443,16 +1485,6 @@ pub(crate) fn reload_remote_everywhere(folder: &Path, cx: &mut App) {
     }
 }
 
-/// Windows is removing or dismounting `drive` (from the taskbar or another app): every window moves
-/// its tabs off it.
-pub(crate) fn leave_drive_everywhere(drive: &Path, cx: &mut App) {
-    for window in cx.windows() {
-        if let Some(workspace) = window.downcast::<Workspace>() {
-            let _ = workspace.update(cx, |ws, _, cx| ws.leave_drive(drive, cx));
-        }
-    }
-}
-
 #[cfg(test)]
 mod tab_row_tests {
     use super::*;
@@ -1472,6 +1504,7 @@ mod tab_row_tests {
             active_pane: 0,
             tip: tip.map(str::to_owned),
             flash: None,
+            shake: None,
             drop_folder: None,
             view: gpui::WeakEntity::new_invalid(),
         }
@@ -1492,7 +1525,7 @@ mod tab_row_tests {
             (r"R:\", drive(true)),
             (r"C:\Users\me\Cloud", PlaceKind::Cloud),
             (r"\\wsl.localhost\Ubuntu", PlaceKind::Wsl),
-            ("mtp://phone1", PlaceKind::Phone),
+            ("mtp://phone1", PlaceKind::Phone { space: None }),
         ]
         .into_iter()
         .map(|(path, kind)| Place {

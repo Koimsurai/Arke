@@ -108,6 +108,9 @@ pub fn run(args: Vec<String>, prefix: Option<&'static str>) -> ExitCode {
             let pipe_name = values(&args, "--pipe")
                 .first()
                 .map_or_else(|| PIPE_NAME.to_string(), |s| (*s).to_string());
+            if let Err(err) = crate::access::read_all_permissions() {
+                log::warn!("some folders' permissions can't be read: {err}");
+            }
             let server = Server::new(Config {
                 allowed,
                 pipe_name,
@@ -142,7 +145,8 @@ fn mft_probe(args: &[String]) -> ExitCode {
         everything: true,
     };
     let (mut items, mut dirs, mut bytes) = (0usize, 0usize, 0u64);
-    crate::mft::listing(&mut table, &root, &privacy, |l| {
+    let everything = |_| true;
+    crate::mft::listing(&mut table, &root, &privacy, everything, |l| {
         items += 1;
         dirs += usize::from(l.attributes & 0x10 != 0);
         bytes += l.size;
@@ -196,7 +200,15 @@ fn probe(args: &[String]) -> ExitCode {
     let mut usn = data.first;
     let mut buf = vec![0u8; 64 * 1024];
     let mut count = 0usize;
-    let mut resolve = changes::Cached::new(|frn| lent.with(|v| v.path_of(frn)).flatten());
+    // Everything is shown (`privacy` below), so nobody's permissions are asked about.
+    let mut resolve = changes::Cached::new(|frn| {
+        let path = lent.with(|v| v.path_of(frn)).flatten()?;
+        Some(usn::Place {
+            path,
+            parent: None,
+            listed: true,
+        })
+    });
     let privacy = changes::Privacy {
         profiles: None,
         mine: None,

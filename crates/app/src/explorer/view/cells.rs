@@ -15,10 +15,10 @@ use arke_core::Entry;
 use arke_core::file_look::Look;
 use arke_core::filetype::{FileKind, file_kind};
 use arke_core::format::format_size_column;
-use arke_core::path::NameError;
+use arke_core::path::{JoinName as _, NameError};
 use gpui::{
-    AnyElement, App, Div, Entity, MouseButton, ObjectFit, Pixels, RenderImage, SharedString,
-    Window, anchored, deferred, div, img, prelude::*, px, svg,
+    AnyElement, App, Div, Entity, MouseButton, ObjectFit, Pixels, RenderImage, SharedString, Size,
+    Window, anchored, deferred, div, img, prelude::*, px, size, svg,
 };
 
 use super::super::told_highlight;
@@ -68,16 +68,25 @@ pub(crate) fn shown_file_name(path: &Path, show_ext: bool) -> SharedString {
 /// highlighted rows keep a gap, as in File Explorer (#448), while the whole row stays the pointer
 /// target. It lies under the row's content and follows the row's hover and the drag over it
 /// through the row's `group`; `drop_ok` is the row's own answer to that drag (`None`: the row
-/// isn't a drop target).
+/// isn't a drop target). A shaded row's `stripe` has the same shape, and gives way to the others.
 pub(crate) fn row_wash(
     ix: usize,
     group: &SharedString,
     is_selected: bool,
     is_cursor: bool,
     focused: bool,
+    stripe: Stripe,
     drop_ok: Option<Rc<Cell<bool>>>,
 ) -> gpui::Div {
     let inset = theme::row_wash_inset();
+    let (selection, hover) = if stripe == Stripe::Off {
+        (theme::list_selection(focused), theme::wash())
+    } else {
+        (
+            theme::list_selection_on_stripes(focused),
+            theme::wash_on_stripes(),
+        )
+    };
     div()
         .debug_selector(move || format!("row-wash-{ix}"))
         .absolute()
@@ -92,13 +101,35 @@ pub(crate) fn row_wash(
         } else {
             theme::clear()
         })
-        .when(is_selected, |d| d.bg(theme::list_selection(focused)))
+        .when(is_selected, |d| d.bg(selection))
         .when(!is_selected, |d| {
-            d.group_hover(group.clone(), |s| s.bg(theme::wash()))
+            d.when(stripe == Stripe::Shaded, |d| d.bg(theme::row_stripe()))
+                .group_hover(group.clone(), |s| s.bg(hover))
         })
         .when_some(drop_ok, |d, drop_ok| {
             told_highlight(d, group.clone(), drop_ok)
         })
+}
+
+/// A row's part in a list that shades every other row (#1395).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Stripe {
+    /// The list doesn't.
+    Off,
+    Plain,
+    Shaded,
+}
+
+impl Stripe {
+    /// The row at `place`, counted from 0 at the top of the list or its section: the second is
+    /// the first one shaded, which leaves the one under a heading plain.
+    pub(crate) const fn at(on: bool, place: usize) -> Self {
+        match (on, place % 2) {
+            (false, _) => Self::Off,
+            (true, 0) => Self::Plain,
+            (true, _) => Self::Shaded,
+        }
+    }
 }
 
 /// Over a row or a tile just copied (Ctrl+C, Copy): the accent's wash once more, fading out, as a
@@ -411,7 +442,7 @@ impl KnownHere {
         if self.places.is_empty() || !entry.is_dir_like() {
             return None;
         }
-        let key = arke_core::path::key(&self.dir.join(&*entry.name));
+        let key = arke_core::path::key(&self.dir.join_name(&*entry.name));
         self.places
             .iter()
             .find(|(place, _)| *place == key)
@@ -465,11 +496,65 @@ pub(crate) fn known_folder_icon(kind: KnownFolder, size: Pixels) -> Option<gpui:
     Some(folder.child(layer(glyph, color)))
 }
 
-/// The play mark on a video's frame in the icons view (#481): a small round badge in the
-/// picture's bottom-right corner, on the overlay surface like the app's other badges. `frame` is
-/// drawn contained in a `side` square, so the mark sits on the picture, not on the space beside
-/// it. `None` for an image drawn as an icon (a video's type icon, see [`own_visual`]: `icon` is
-/// the icon size on a display scaled by `scale`), and on tiles smaller than large icons.
+/// How much of the box `place` is left empty at the left and right, and at the top and bottom, by
+/// `image` drawn contained in it.
+pub(super) fn bands(image: &RenderImage, place: Size<Pixels>) -> (Pixels, Pixels) {
+    let frame = image.size(0);
+    let (w, h) = (frame.width.0 as f32, frame.height.0 as f32);
+    if w <= 0. || h <= 0. {
+        return (px(0.), px(0.));
+    }
+    let fit = (place.width / w).min(place.height / h);
+    ((place.width - fit * w) / 2., (place.height - fit * h) / 2.)
+}
+
+/// How wide the mark in a thumbnail's bottom-right corner is, as a share of the thumbnail's: about
+/// what File Explorer's program icons take of theirs.
+const THUMBNAIL_MARK_SHARE: f32 = 0.23;
+
+/// How big the one mark on a thumbnail drawn in a square `side` wide is, a video's play mark
+/// (#481) or the icon of the program that opens the file (#1864); `None` on a picture too small to
+/// carry one ([`APP_BADGE_MIN_ICON`]).
+pub(super) fn thumbnail_mark_side(side: Pixels) -> Option<Pixels> {
+    (side >= theme::scaled_px(APP_BADGE_MIN_ICON)).then(|| {
+        (side * THUMBNAIL_MARK_SHARE)
+            .max(theme::s_16())
+            .min(theme::s_24())
+    })
+}
+
+/// `mark` in the bottom-right corner of `picture`, which is drawn contained in a `side` square: on
+/// the picture, not on the space beside it.
+fn on_thumbnail(mark: gpui::Div, picture: &RenderImage, side: Pixels) -> gpui::Div {
+    let (band_x, band_y) = bands(picture, size(side, side));
+    let inset = theme::s_4();
+    mark.right(band_x + inset).bottom(band_y + inset)
+}
+
+/// The play mark on a video's frame, so it isn't taken for a photo (#481): a small round badge
+/// `side` wide on the overlay surface, like the app's other badges, with its triangle `glyph` wide.
+pub(super) fn play_mark(side: Pixels, glyph: Pixels) -> gpui::Div {
+    div()
+        .debug_selector(|| "video-badge".to_owned())
+        .absolute()
+        .size(side)
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(theme::R_FULL)
+        .bg(theme::overlay())
+        .shadow(theme::elev_tooltip())
+        .child(
+            svg()
+                .path(Icon::PlayBadge.path())
+                .size(glyph)
+                .text_color(theme::text()),
+        )
+}
+
+/// [`play_mark`] in the icons view, on `frame` contained in a `side` square. `None` for an image
+/// drawn as an icon (a video's type icon, see [`own_visual`]: `icon` is the icon size on a display
+/// scaled by `scale`), and on tiles smaller than large icons.
 pub(super) fn video_badge(
     frame: &RenderImage,
     side: Pixels,
@@ -477,44 +562,14 @@ pub(super) fn video_badge(
     scale: f32,
 ) -> Option<AnyElement> {
     let frame_size = frame.size(0);
-    let (w, h) = (frame_size.width.0 as f32, frame_size.height.0 as f32);
     // Small and medium icons have no room for it beside the picture's own content.
     if is_system_icon_image(frame_size.width.0, frame_size.height.0, icon, scale)
-        || h <= 0.
         || side < theme::scaled_px(72.)
     {
         return None;
     }
-    let side_px = f32::from(side);
-    // The empty bands beside a contained picture.
-    let (band_x, band_y) = if w >= h {
-        (0., (side_px - side_px * h / w) / 2.)
-    } else {
-        ((side_px - side_px * w / h) / 2., 0.)
-    };
-    let mark = (side * 0.14).max(theme::s_16()).min(theme::s_24());
-    let inset = theme::s_4();
-    Some(
-        div()
-            .debug_selector(|| "video-badge".to_owned())
-            .absolute()
-            .right(px(band_x) + inset)
-            .bottom(px(band_y) + inset)
-            .size(mark)
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(theme::R_FULL)
-            .bg(theme::overlay())
-            .shadow(theme::elev_tooltip())
-            .child(
-                svg()
-                    .path(Icon::PlayBadge.path())
-                    .size(mark * 0.6)
-                    .text_color(theme::text()),
-            )
-            .into_any_element(),
-    )
+    let mark = thumbnail_mark_side(side)?;
+    Some(on_thumbnail(play_mark(mark, mark * 0.6), frame, side).into_any_element())
 }
 
 /// The default app's badge on Arke's own type icons (#280): its side as a share of the icon's,
@@ -557,15 +612,36 @@ pub(crate) fn with_app_badge(
         .size(icon)
         .flex_none()
         .child(visual)
-        .child(
-            div()
-                .debug_selector(|| "app-badge".to_owned())
-                .absolute()
-                .right_0()
-                .bottom_0()
-                .size(side)
-                .child(img(badge).size(side).object_fit(ObjectFit::Contain)),
-        )
+        .child(app_badge(badge, side).right_0().bottom_0())
+        .into_any_element()
+}
+
+/// The default app's icon as a badge `side` wide, to be put in a corner.
+pub(super) fn app_badge(badge: Arc<RenderImage>, side: Pixels) -> gpui::Div {
+    div()
+        .debug_selector(|| "app-badge".to_owned())
+        .absolute()
+        .size(side)
+        .child(img(badge).size(side).object_fit(ObjectFit::Contain))
+}
+
+/// [`with_app_badge`] for a thumbnail (#1864): `visual` is `picture` contained in a `side` square,
+/// and the badge is where and as big as a video's play mark ([`video_badge`]).
+pub(super) fn with_thumbnail_badge(
+    visual: AnyElement,
+    badge: Option<Arc<RenderImage>>,
+    picture: &RenderImage,
+    side: Pixels,
+) -> AnyElement {
+    let (Some(badge), Some(mark)) = (badge, thumbnail_mark_side(side)) else {
+        return visual;
+    };
+    div()
+        .relative()
+        .size(side)
+        .flex_none()
+        .child(visual)
+        .child(on_thumbnail(app_badge(badge, mark), picture, side))
         .into_any_element()
 }
 
@@ -592,32 +668,56 @@ pub(crate) fn file_icon(icon: Arc<RenderImage>, size: Pixels) -> AnyElement {
     img(icon)
         .debug_selector(|| "file-icon".to_owned())
         .size(size)
+        // As in [`own_visual`].
+        .aspect_square()
         .flex_none()
         .object_fit(ObjectFit::Contain)
         .into_any_element()
 }
 
-/// An item's own picture: its thumbnail, `image_size` wide, or the icon of its type or the one its
-/// folder was given, `icon_size` wide.
-pub(super) fn own_visual(
-    image: Arc<RenderImage>,
+/// How wide the square is that an item's own picture is drawn in ([`own_visual`]).
+pub(super) fn own_visual_side(
+    image: &RenderImage,
     image_size: Pixels,
     icon_size: Pixels,
     scale: f32,
-) -> AnyElement {
+) -> Pixels {
     // System icons are squares asked for at the size they are drawn at (the icon size on a display
     // scaled by `scale`) and keep icon size; thumbnails are decoded bigger and fill the image
     // area, and so does a photo's preview standing in for one, however small.
     let frame = image.size(0);
-    let size = if is_system_icon_image(frame.width.0, frame.height.0, icon_size, scale)
-        && !crate::media::is_preview(&image)
+    if is_system_icon_image(frame.width.0, frame.height.0, icon_size, scale)
+        && !crate::media::is_preview(image)
     {
         icon_size
     } else {
         image_size
-    };
+    }
+}
+
+/// An item's own picture, `side` wide ([`own_visual_side`]): its thumbnail, or the icon of its type
+/// or the one its folder was given.
+pub(super) fn own_visual(image: Arc<RenderImage>, side: Pixels) -> AnyElement {
     img(image)
-        .size(size)
+        .debug_selector(|| "own-picture".to_owned())
+        .size(side)
+        // Else it takes the picture's shape, and in a plain block (under a badge or an arrow) a
+        // portrait one grows past the square, over the name below.
+        .aspect_square()
+        .flex_none()
+        .rounded(theme::r_4())
+        .object_fit(ObjectFit::Contain)
+        .into_any_element()
+}
+
+/// An item's thumbnail in a row's `slot` (#1376), which is no square.
+pub(super) fn row_thumbnail(image: Arc<RenderImage>, slot: Size<Pixels>) -> AnyElement {
+    img(image)
+        .debug_selector(|| "row-thumbnail".to_owned())
+        .w(slot.width)
+        .h(slot.height)
+        // As in [`own_visual`].
+        .aspect_ratio(slot.width / slot.height)
         .flex_none()
         .rounded(theme::r_4())
         .object_fit(ObjectFit::Contain)
@@ -629,8 +729,15 @@ pub(super) fn own_visual(
 /// folder's back and its front flap, so they look tucked into it. They replace the sheet of paper
 /// the plain large folder shows.
 ///
-/// With the system's icons folders show none (`MediaKey::shows_pictures`).
+/// With the system's icons `pictures` is the whole folder, as the system draws it (#2673).
 pub(crate) fn folder_with_pictures(pictures: Arc<RenderImage>, size: Pixels) -> AnyElement {
+    if system_look::is_on() {
+        return div()
+            .debug_selector(|| "system-folder-pictures".to_owned())
+            .flex_none()
+            .child(file_icon(pictures, size))
+            .into_any_element();
+    }
     let layer = |icon: Icon, color: gpui::Rgba| {
         svg()
             .absolute()
@@ -787,7 +894,7 @@ pub(in crate::explorer) fn hit_location(base: Option<&Path>, hit: &arke_core::Se
         .parent()
         .filter(|p| !p.as_os_str().is_empty());
     match (base, parent) {
-        (Some(base), Some(parent)) => arke_core::path::shown_text(&base.join(parent)),
+        (Some(base), Some(parent)) => arke_core::path::shown_text(&base.join_name(parent)),
         (Some(base), None) => arke_core::path::shown_text(base),
         (None, Some(parent)) => parent.display().to_string(),
         (None, None) => t!("list.here").into_owned(),

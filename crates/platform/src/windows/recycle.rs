@@ -104,7 +104,7 @@ pub fn list() -> Result<Vec<RecycledItem>, crate::error::PlatformError> {
 pub fn list_each(
     found: &mut dyn FnMut(Vec<RecycledItem>) -> bool,
 ) -> Result<usize, crate::error::PlatformError> {
-    let Some(sid) = crate::windows::fast_recycle::user_sid() else {
+    let Some(sid) = crate::windows::elevation::user_sid() else {
         log::warn!("recycle bin: the user's SID is unknown, listing through the shell");
         return shell_list(found).map(|()| 0);
     };
@@ -128,7 +128,7 @@ pub fn list_each(
 /// drive's root, where the bin folder shows up with the first delete on that drive. The folders
 /// are hidden system folders: the watch hears them all the same. Call from a background thread.
 pub fn watch_dirs() -> Vec<PathBuf> {
-    let sid = crate::windows::fast_recycle::user_sid();
+    let sid = crate::windows::elevation::user_sid();
     bin_drives()
         .into_iter()
         .map(|root| {
@@ -416,6 +416,14 @@ fn full_name(display: String, now: &Path, is_dir: bool) -> String {
     } else {
         format!("{display}.{ext}")
     }
+}
+
+/// Now, by the clock deletions are stamped with. `SystemTime::now` runs a few milliseconds ahead
+/// of it, so an item deleted right after could seem older.
+pub(crate) fn now() -> SystemTime {
+    // SAFETY: no preconditions.
+    let ft = unsafe { windows::Win32::System::SystemInformation::GetSystemTimeAsFileTime() };
+    system_time(ft).unwrap_or_else(SystemTime::now)
 }
 
 /// FILETIME (100 ns ticks since 1601, UTC) to `SystemTime`.

@@ -843,6 +843,8 @@ fn commands_in(entries: &[MenuEntryForTest], found: &mut Vec<MenuCommand>) {
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_menus_offer_only_what_works(cx: &mut TestAppContext) {
     use MenuCommand as C;
+
+    use crate::explorer::PutIn;
     /// Changes what is in the archive: what a folder, a file and the background have of it.
     const CHANGES: [&[MenuCommand]; 3] = [
         &[
@@ -853,7 +855,13 @@ fn the_menus_offer_only_what_works(cx: &mut TestAppContext) {
             C::NewFileIn,
             C::PasteInto,
         ],
-        &[C::Cut, C::Rename, C::Delete, C::MoveToNewFolder],
+        &[
+            C::Cut,
+            C::Rename,
+            C::Delete,
+            C::MoveToNewFolder,
+            C::MoveTo(PutIn::Choose),
+        ],
         &[C::NewFolder, C::NewTextFile, C::Paste],
     ];
     /// Takes a path on the disk.
@@ -906,7 +914,13 @@ fn the_menus_offer_only_what_works(cx: &mut TestAppContext) {
         assert!(menu(cx, None).contains(&C::ExtractAll), "the background");
         assert!(menu(cx, Some(0)).contains(&C::OpenInNewTab), "a folder");
         let found = menu(cx, Some(1));
-        for command in [C::CopyPath, C::Copy, C::Compress, C::ChooseApp] {
+        for command in [
+            C::CopyPath,
+            C::Copy,
+            C::CopyTo(PutIn::Choose),
+            C::Compress,
+            C::ChooseApp,
+        ] {
             assert!(found.contains(&command), "a file: {command:?}");
         }
     }
@@ -1502,6 +1516,8 @@ fn a_tool_is_told_the_archive(cx: &mut TestAppContext) {
             };
             assert_eq!(pane.location, location);
             assert_eq!(pane.selection, Vec::<String>::new(), "{root}");
+            let folder = ws.read_with(cx, Workspace::folder_for_programs);
+            assert_eq!(folder, None, "{root}");
         }
     }
 }
@@ -1527,27 +1543,29 @@ fn the_system_is_never_told_a_place_in_an_archive() {
             paths: items.to_vec(),
             cut: false,
         };
-        refused("open", system.open(item, None));
+        refused("open", system.open(item, None, None));
         refused("clipboard", system.set_clipboard_files(&files).map(drop));
         refused("share", system.share(items.to_vec(), "", None));
         refused("reveal", system.reveal_in_explorer(item, true));
         refused("terminal", system.open_terminal(folder));
-        refused("command", system.run_in("dir", folder));
+        refused("command", system.run_in("dir", folder, None));
         refused("menu", system.shell_menu(&items, false, false).map(drop));
-        refused("run", system.run_with_files(&on_disk[0], &items));
-        refused("run in it", system.run_with_files(item, &on_disk));
+        refused("run", system.run_with_files(&on_disk[0], &items, None));
+        refused("run in it", system.run_with_files(item, &on_disk, None));
         refused("choose", system.choose_app(item, None));
         refused("default", system.set_default_app(item, None));
         refused("sheet", system.show_properties(&items, None));
         refused("attributes", system.set_attributes(&items, 1, 0));
         refused("unblock", system.unblock(item));
-        refused("pdf", system.render_pdf(item, 0, (9, 9)).map(drop));
+        let wanted = crate::shell::PdfWanted::default();
+        let page = system.render_pdf(item, 0, (9, 9), &wanted);
+        refused("pdf", page.map(drop));
         refused("link", system.create_shortcuts(&items, disk).map(drop));
         refused(
             "restore",
             system.recycle_restore_to(&[], folder, None).map(drop),
         );
-        let failed = system.open_many(&items, None);
+        let failed = system.open_many(&items, None, None);
         assert_eq!(failed.len(), 1, "{root}: open_many");
 
         assert!(system.file_icon(item, 32).is_none());

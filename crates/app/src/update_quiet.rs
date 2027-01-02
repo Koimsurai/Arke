@@ -275,11 +275,12 @@ pub(crate) fn restart_waiting(cx: &App) -> bool {
     cx.try_global::<Quiet>().is_some_and(|q| q.restart_waiting)
 }
 
-/// Whether a file operation runs or waits for its turn.
+/// Whether a file operation runs or waits for its turn, or something is done to a Git repository.
 pub(crate) fn ops_running(cx: &App) -> bool {
-    crate::op_center::OpCenter::jobs(cx)
-        .iter()
-        .any(crate::op_center::Job::running)
+    crate::explorer::git::working()
+        || crate::op_center::OpCenter::jobs(cx)
+            .iter()
+            .any(crate::op_center::Job::running)
 }
 
 fn visible_on(release: &Release, channel: Channel) -> bool {
@@ -1063,9 +1064,13 @@ impl Host for RealHost {
             Err(err) => return AsAdmin::NotInstalled(err.to_string()),
         };
         // The flags of any other run, without /LAUNCH: what the installer started would run as
-        // administrator. The install mode stays the one Arke was installed in: the installer goes
-        // by the install it finds; approval only lets it write to the folder.
-        let args = update::setup_args(file, self.installs_silently(), true).join(" ");
+        // administrator. The install mode stays the one Arke was installed in; approval only lets
+        // the installer write to the folder. No path has a quote in it.
+        let args = update::setup_args(file, self.installs_silently(), true)
+            .iter()
+            .map(|arg| format!("\"{arg}\""))
+            .collect::<Vec<_>>()
+            .join(" ");
         let ran = crate::platform::sys::run_elevated(file, &args);
         drop(checked);
         match ran {

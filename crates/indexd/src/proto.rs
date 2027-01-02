@@ -35,9 +35,12 @@ pub const MIN_VERSION: u32 = 1;
 /// (a [`Change`]'s `renamed_from`), so Arke moves what it has instead of listing the folder
 /// again.
 pub const CAP_RENAMES: u64 = 1;
+/// Capability: a listing and the changes leave out what is in folders the user couldn't list
+/// themself, and a listing marks those folders ([`Listed::withheld`]).
+pub const CAP_WITHHELD: u64 = 2;
 /// Everything this build can read and send. A service sends only what it makes (see
-/// [`answer`]): the Linux one doesn't pair renames.
-pub const CAPS: u64 = CAP_RENAMES;
+/// [`answer`]): the Linux one doesn't pair renames, and lists nothing.
+pub const CAPS: u64 = CAP_RENAMES | CAP_WITHHELD;
 
 /// What both sides of a connection use, agreed in the Hello exchange.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +61,11 @@ impl Agreed {
     /// Whether renamed folders come as one change with their old path ([`CAP_RENAMES`]).
     pub const fn renames(self) -> bool {
         self.caps & CAP_RENAMES != 0
+    }
+
+    /// Whether folders whose contents were left out are marked ([`CAP_WITHHELD`]).
+    pub const fn withheld(self) -> bool {
+        self.caps & CAP_WITHHELD != 0
     }
 }
 
@@ -256,7 +264,9 @@ impl Writer {
         self.u32(l.attributes);
         self.u64(l.size);
         self.u32(l.mtime);
-        self.u8(u8::from(l.link));
+        // Flags. An older Arke takes any of them for a link, so the second is only sent to one
+        // that knows it ([`Agreed::withheld`]).
+        self.u8(u8::from(l.link) | (u8::from(l.withheld) << 1));
         self.str(&l.name);
     }
 }
@@ -320,12 +330,16 @@ impl Reader<'_> {
         Some((version, caps))
     }
     fn listed(&mut self) -> Option<Listed> {
+        let (parent, attributes) = (self.u32()?, self.u32()?);
+        let (size, mtime) = (self.u64()?, self.u32()?);
+        let flags = self.u8()?;
         Some(Listed {
-            parent: self.u32()?,
-            attributes: self.u32()?,
-            size: self.u64()?,
-            mtime: self.u32()?,
-            link: self.u8()? != 0,
+            parent,
+            attributes,
+            size,
+            mtime,
+            link: flags & 1 != 0,
+            withheld: flags & 2 != 0,
             name: self.str()?,
         })
     }
@@ -600,6 +614,16 @@ mod tests {
                     size: u64::MAX,
                     mtime: 1_700_000_000,
                     link: false,
+                    withheld: false,
+                },
+                Listed {
+                    parent: 0,
+                    name: "Private".into(),
+                    attributes: 0x10,
+                    size: 0,
+                    mtime: 0,
+                    link: false,
+                    withheld: true,
                 },
                 Listed {
                     parent: 0,
@@ -608,6 +632,7 @@ mod tests {
                     size: 0,
                     mtime: 0,
                     link: true,
+                    withheld: false,
                 },
             ]),
             Reply::Listing(vec![]),
@@ -659,11 +684,15 @@ mod tests {
         let mine = agreed(&sent, &reply).unwrap();
         assert_eq!(theirs, Some(mine));
         assert_eq!(mine.version, VERSION);
-        assert!(mine.renames());
-        // The Linux service pairs no renames.
+        assert!(mine.renames() && mine.withheld());
+        // The Linux service pairs no renames and lists nothing.
         let (reply, theirs) = answer(&sent, 0);
-        assert!(!theirs.unwrap().renames());
-        assert!(!agreed(&sent, &reply).unwrap().renames());
+        for both in [theirs.unwrap(), agreed(&sent, &reply).unwrap()] {
+            assert!(!both.renames() && !both.withheld());
+        }
+        // An Arke from before folders were marked isn't sent any mark.
+        let (_, theirs) = answer(&hello(false, CAP_RENAMES), CAPS);
+        assert!(theirs.unwrap().renames() && !theirs.unwrap().withheld());
     }
 
     /// An Arke of version 1 talking to this service: the reply is the bytes it expects, and the

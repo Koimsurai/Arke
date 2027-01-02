@@ -6,7 +6,7 @@
 //! Arke's known_hosts, and signs in with a key file, a password or a running SSH agent
 //! (Windows OpenSSH agent or Pageant).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -14,7 +14,10 @@ use arke_core::remote::RemoteUrl;
 use arke_core::{Entry, EntryKind};
 use parking_lot::Mutex;
 use russh::client::{self, Handle};
-use russh::keys::{Algorithm, HashAlg, PrivateKeyWithHashAlg, PublicKey, PublicKeyOrCertificate};
+use russh::kex;
+use russh::keys::{
+    Algorithm, HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKey, PublicKeyOrCertificate,
+};
 use russh_sftp::client::SftpSession;
 use russh_sftp::client::error::Error as SftpError;
 use russh_sftp::protocol::StatusCode;
@@ -38,6 +41,9 @@ pub(crate) struct SshAuth {
     pub(crate) secret: Option<String>,
     /// Private key in OpenSSH or PEM format.
     pub(crate) key_file: Option<PathBuf>,
+    /// With neither of these: key files to try before the SSH agent. One that asks for its
+    /// passphrase is passed over, and asked for when nothing else is taken.
+    pub(crate) keys: Vec<PathBuf>,
     /// The user allowed a server that proves its key with SHA-1 only.
     pub(crate) allow_sha1: bool,
 }
@@ -48,6 +54,7 @@ impl std::fmt::Debug for SshAuth {
         f.debug_struct("SshAuth")
             .field("secret", &self.secret.as_ref().map(|_| "***"))
             .field("key_file", &self.key_file)
+            .field("keys", &self.keys)
             .field("allow_sha1", &self.allow_sha1)
             .finish()
     }
@@ -68,10 +75,31 @@ pub(crate) fn host_key(pattern: &str, key: &PublicKey) -> HostKey {
 /// An RSA host key signed with SHA-1, as SSH names it.
 const SHA1_RSA: Algorithm = Algorithm::Rsa { hash: None };
 
-/// What to offer the server: as russh has it, with the SHA-1 signature (its last choice) only
-/// where the user allowed that.
+/// The key exchanges on the NIST curves, which russh knows but doesn't offer by itself. Some
+/// servers have no other curve, such as older ones written in Java (#1169).
+const NIST_CURVES: [kex::Name; 3] = [
+    kex::ECDH_SHA2_NISTP256,
+    kex::ECDH_SHA2_NISTP384,
+    kex::ECDH_SHA2_NISTP521,
+];
+
+/// The sizes of prime asked for where the server picks it: from what OpenSSH takes at least, no
+/// weaker than the fixed prime of 2048 bits russh offers.
+fn primes() -> client::GexParams {
+    client::GexParams::new(2048, 8192, 8192).unwrap_or_default()
+}
+
+/// What to offer the server: as russh has it, with the NIST curves where OpenSSH has them, before
+/// the first exchange without a curve, and the SHA-1 signature (its last choice) only where the
+/// user allowed that.
 fn offered(allow_sha1: bool) -> russh::Preferred {
     let mut offered = russh::Preferred::DEFAULT;
+    let exchanges = offered.kex.to_mut();
+    let curveless = exchanges
+        .iter()
+        .position(|name| *name == kex::DH_GEX_SHA256)
+        .unwrap_or(0);
+    exchanges.splice(curveless..curveless, NIST_CURVES);
     if !allow_sha1 {
         offered.key.to_mut().retain(|key| *key != SHA1_RSA);
     }
@@ -154,6 +182,101 @@ pub(crate) async fn connect(
     auth: &SshAuth,
     known: Arc<KnownHosts>,
 ) -> RemoteResult<SftpConn> {
+    let handle = session(url, auth, known).await?;
+    timed(HANDSHAKE_TIMEOUT, async {
+        let channel = handle.channel_open_session().await.map_err(ssh_error)?;
+        channel
+            .request_subsystem(true, "sftp")
+            .await
+            .map_err(ssh_error)?;
+        let sftp = SftpSession::new(channel.into_stream())
+            .await
+            .map_err(sftp_error)?;
+        sftp.set_timeout(REQUEST_TIMEOUT_SECS);
+        Ok(SftpConn { handle, sftp })
+    })
+    .await
+}
+
+/// A program running on the server. The connection lasts as long as this does.
+#[cfg(windows)]
+pub(crate) struct Exec {
+    _handle: Handle<Client>,
+    channel: russh::Channel<client::Msg>,
+    /// What it wrote and nobody read yet, from `at` on.
+    came: Vec<u8>,
+    at: usize,
+    ended: bool,
+    /// The last it had to say beside its answer (`stderr`): why it won't, when it won't.
+    pub(crate) said: String,
+}
+
+#[cfg(windows)]
+impl Exec {
+    /// Connects, signs in and runs `command` there.
+    pub(crate) async fn start(
+        url: &RemoteUrl,
+        auth: &SshAuth,
+        known: Arc<KnownHosts>,
+        command: &str,
+    ) -> RemoteResult<Self> {
+        let handle = session(url, auth, known).await?;
+        let channel = timed(HANDSHAKE_TIMEOUT, async {
+            let channel = handle.channel_open_session().await.map_err(ssh_error)?;
+            channel.exec(true, command).await.map_err(ssh_error)?;
+            Ok(channel)
+        })
+        .await?;
+        Ok(Self {
+            _handle: handle,
+            channel,
+            came: Vec::new(),
+            at: 0,
+            ended: false,
+            said: String::new(),
+        })
+    }
+
+    /// The next of what it writes; none once it ended.
+    pub(crate) async fn read(&mut self, buf: &mut [u8]) -> usize {
+        use russh::ChannelMsg;
+        while self.at == self.came.len() && !self.ended {
+            match self.channel.wait().await {
+                Some(ChannelMsg::Data { data }) => {
+                    self.came = data.to_vec();
+                    self.at = 0;
+                }
+                Some(ChannelMsg::ExtendedData { data, .. }) => {
+                    let said = String::from_utf8_lossy(&data);
+                    if !said.trim().is_empty() {
+                        said.trim().clone_into(&mut self.said);
+                    }
+                }
+                Some(ChannelMsg::Eof | ChannelMsg::Close | ChannelMsg::Failure) | None => {
+                    self.ended = true;
+                }
+                Some(_) => {}
+            }
+        }
+        let next = &self.came[self.at..];
+        let len = next.len().min(buf.len());
+        buf[..len].copy_from_slice(&next[..len]);
+        self.at += len;
+        len
+    }
+
+    /// Gives it more to read.
+    pub(crate) async fn write(&self, bytes: &[u8]) -> RemoteResult<()> {
+        (self.channel.data_bytes(bytes.to_vec()).await).map_err(ssh_error)
+    }
+}
+
+/// A connection to the server of `url`, signed in.
+async fn session(
+    url: &RemoteUrl,
+    auth: &SshAuth,
+    known: Arc<KnownHosts>,
+) -> RemoteResult<Handle<Client>> {
     let user = url.user.clone().ok_or(RemoteError::NeedsLogin)?;
     let host = url.host.clone();
     let addrs: Vec<std::net::SocketAddr> = timed(CONNECT_TIMEOUT, async {
@@ -187,6 +310,7 @@ pub(crate) async fn connect(
         keepalive_interval: Some(Duration::from_secs(30)),
         keepalive_max: 3,
         preferred: offered(auth.allow_sha1),
+        gex: primes(),
         ..client::Config::default()
     });
     timed(HANDSHAKE_TIMEOUT, async {
@@ -201,18 +325,34 @@ pub(crate) async fn connect(
             }
         };
         sign_in(&mut handle, &user, auth).await?;
-        let channel = handle.channel_open_session().await.map_err(ssh_error)?;
-        channel
-            .request_subsystem(true, "sftp")
-            .await
-            .map_err(ssh_error)?;
-        let sftp = SftpSession::new(channel.into_stream())
-            .await
-            .map_err(sftp_error)?;
-        sftp.set_timeout(REQUEST_TIMEOUT_SECS);
-        Ok(SftpConn { handle, sftp })
+        Ok(handle)
     })
     .await
+}
+
+/// The private key in the file at `path`, which has this `text`, with the passphrase typed for it.
+fn read_key(path: &Path, text: &str, passphrase: Option<&str>) -> RemoteResult<PrivateKey> {
+    use russh::keys::Error;
+    use russh::keys::ssh_key::Error as KeyError;
+    russh::keys::load_secret_key(path, passphrase).map_err(|err| {
+        let locked = match &err {
+            Error::KeyIsEncrypted => true,
+            // What the formats say of a key opened with another passphrase than its own.
+            Error::Unpad(_) | Error::SshKey(KeyError::Crypto) => passphrase.is_some(),
+            // Its reasons have no name to tell them by. A PuTTY key says itself that it is locked.
+            Error::SshKey(KeyError::Ppk(_)) => (text.lines())
+                .filter_map(|line| line.strip_prefix("Encryption:"))
+                .any(|how| how.trim() != "none"),
+            // One in 256 other passphrases opens a PEM key to what only looks padded right: it is
+            // then no key.
+            _ => passphrase.is_some() && text.contains("ENCRYPTED"),
+        };
+        match passphrase {
+            _ if !locked => RemoteError::BadKey(err.to_string()),
+            Some(_) => RemoteError::LoginFailed,
+            None => RemoteError::NeedsLogin,
+        }
+    })
 }
 
 fn ssh_error(err: russh::Error) -> RemoteError {
@@ -241,33 +381,44 @@ pub(crate) fn sftp_error(err: SftpError) -> RemoteError {
     }
 }
 
+/// Whether the key file at `path` asks for a passphrase.
+#[cfg(windows)]
+pub(crate) fn is_locked(path: &Path) -> bool {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    RsaKey::from_pem(&text).is_none()
+        && matches!(read_key(path, &text, None), Err(RemoteError::NeedsLogin))
+}
+
+/// Signs in with the key file at `path`.
+async fn key_sign_in(
+    handle: &mut Handle<Client>,
+    user: &str,
+    path: &Path,
+    passphrase: Option<&str>,
+) -> RemoteResult<()> {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    if let Some(rsa) = RsaKey::from_pem(&text) {
+        return rsa_sign_in(handle, user, &rsa?).await;
+    }
+    let key = read_key(path, &text, passphrase)?;
+    if let Some(rsa) = RsaKey::from_openssh(&key) {
+        return rsa_sign_in(handle, user, &rsa?).await;
+    }
+    let key = PrivateKeyWithHashAlg::new(Arc::new(key), None);
+    let result = handle
+        .authenticate_publickey(user, key)
+        .await
+        .map_err(ssh_error)?;
+    if result.success() {
+        Ok(())
+    } else {
+        Err(RemoteError::LoginFailed)
+    }
+}
+
 async fn sign_in(handle: &mut Handle<Client>, user: &str, auth: &SshAuth) -> RemoteResult<()> {
     if let Some(path) = &auth.key_file {
-        let text = std::fs::read_to_string(path).unwrap_or_default();
-        if let Some(rsa) = RsaKey::from_pem(&text) {
-            return rsa_sign_in(handle, user, &rsa?).await;
-        }
-        let key = match russh::keys::load_secret_key(path, auth.secret.as_deref()) {
-            Ok(key) => key,
-            Err(russh::keys::Error::KeyIsEncrypted) if auth.secret.is_none() => {
-                return Err(RemoteError::NeedsLogin);
-            }
-            Err(russh::keys::Error::KeyIsEncrypted) => return Err(RemoteError::LoginFailed),
-            Err(err) => return Err(RemoteError::BadKey(err.to_string())),
-        };
-        if let Some(rsa) = RsaKey::from_openssh(&key) {
-            return rsa_sign_in(handle, user, &rsa?).await;
-        }
-        let key = PrivateKeyWithHashAlg::new(Arc::new(key), None);
-        let result = handle
-            .authenticate_publickey(user, key)
-            .await
-            .map_err(ssh_error)?;
-        return if result.success() {
-            Ok(())
-        } else {
-            Err(RemoteError::LoginFailed)
-        };
+        return key_sign_in(handle, user, path, auth.secret.as_deref()).await;
     }
     if let Some(password) = &auth.secret {
         let result = handle
@@ -280,10 +431,20 @@ async fn sign_in(handle: &mut Handle<Client>, user: &str, auth: &SshAuth) -> Rem
             Err(RemoteError::LoginFailed)
         };
     }
+    let mut locked = false;
+    for path in &auth.keys {
+        match key_sign_in(handle, user, path, None).await {
+            Ok(()) => return Ok(()),
+            Err(RemoteError::NeedsLogin) => locked = true,
+            Err(err) if handle.is_closed() => return Err(err),
+            Err(err) => log::info!("ssh: a key file wasn't taken: {err}"),
+        }
+    }
     // No password and no key file: the SSH agent's keys are all there is to try (#1628), and when
     // none worked the failure says which way, so an empty password isn't taken for the problem.
     match agent_sign_in(handle, user).await {
         AgentTry::Signed => Ok(()),
+        _ if locked => Err(RemoteError::NeedsLogin),
         AgentTry::NoKey => {
             log::info!("sftp: no password, and no SSH agent key to try");
             Err(RemoteError::NoAgentKey)
@@ -469,6 +630,13 @@ impl SftpConn {
         Ok(entry_of(name, &meta, link_is_dir))
     }
 
+    /// The size of the file at `path`, of what it leads to for a link; `None` when the server
+    /// doesn't say.
+    pub(crate) async fn size(&self, path: &str) -> RemoteResult<Option<u64>> {
+        let meta = self.sftp.metadata(path).await.map_err(sftp_error)?;
+        Ok(meta.size)
+    }
+
     /// Opens for reading.
     pub(crate) async fn open(&self, path: &str) -> RemoteResult<russh_sftp::client::fs::File> {
         self.sftp.open(path).await.map_err(sftp_error)
@@ -498,6 +666,32 @@ impl SftpConn {
             .set_metadata(path, times)
             .await
             .map_err(sftp_error)
+    }
+
+    /// Where the item at `path` really is, every link on the way followed.
+    pub(crate) async fn real_path(&self, path: &str) -> RemoteResult<String> {
+        self.sftp.canonicalize(path).await.map_err(sftp_error)
+    }
+
+    /// Gives the file at `to` the permissions of the one at `from`, where the server says them.
+    /// Whether both belong to the same user and group, as far as the server says.
+    pub(crate) async fn copy_permissions(&self, from: &str, to: &str) -> RemoteResult<bool> {
+        /// What `chmod` sets; the rest of the number says what kind of item it is.
+        const MODE: u32 = 0o7777;
+        let old = self.sftp.metadata(from).await.map_err(sftp_error)?;
+        let new = self.sftp.metadata(to).await.map_err(sftp_error)?;
+        let mode = |meta: &russh_sftp::client::fs::Metadata| meta.permissions.map(|p| p & MODE);
+        if let Some(wanted) = mode(&old).filter(|wanted| mode(&new) != Some(*wanted)) {
+            let wanted = russh_sftp::client::fs::Metadata {
+                permissions: Some(wanted),
+                ..russh_sftp::client::fs::Metadata::empty()
+            };
+            self.sftp
+                .set_metadata(to, wanted)
+                .await
+                .map_err(sftp_error)?;
+        }
+        Ok((old.uid, old.gid) == (new.uid, new.gid))
     }
 
     /// Up to `len` bytes from the start.
@@ -553,4 +747,50 @@ pub(crate) async fn read_chunk(
     buf: &mut [u8],
 ) -> RemoteResult<usize> {
     file.read(buf).await.map_err(lost)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rsa_key::tests::make;
+
+    /// A key with a passphrase asks for it, and says so when it was another one.
+    #[test]
+    fn a_wrong_passphrase_is_a_wrong_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let pass = ["-N", "open sesame"];
+        let Some(rsa) = make(dir.path(), "rsa", &pass) else {
+            return;
+        };
+        let pem = make(dir.path(), "pem", &[&pass[..], &["-m", "PEM"]].concat()).unwrap();
+        let ecdsa = make(dir.path(), "ecdsa", &[&pass[..], &["-t", "ecdsa"]].concat()).unwrap();
+        for file in [rsa, pem, ecdsa] {
+            let text = std::fs::read_to_string(&file).unwrap();
+            let read = |passphrase| read_key(&file, &text, passphrase);
+            assert!(matches!(read(None), Err(RemoteError::NeedsLogin)));
+            let wrong = read(Some("open says me"));
+            assert!(matches!(wrong, Err(RemoteError::LoginFailed)), "{wrong:?}");
+            assert!(read(Some("open sesame")).is_ok());
+        }
+        // Enough of them that some open the older kind to something that isn't a key.
+        let pem = dir.path().join("pem");
+        let text = std::fs::read_to_string(&pem).unwrap();
+        for n in 0..2000 {
+            let wrong = read_key(&pem, &text, Some(&n.to_string()));
+            assert!(matches!(wrong, Err(RemoteError::LoginFailed)), "{wrong:?}");
+        }
+
+        let read = |text: &str, passphrase| {
+            let file = dir.path().join("other");
+            std::fs::write(&file, text).unwrap();
+            read_key(&file, text, passphrase)
+        };
+        let putty = "PuTTY-User-Key-File-3: ssh-ed25519\nEncryption: aes256-cbc\nComment: x\n";
+        assert!(matches!(read(putty, None), Err(RemoteError::NeedsLogin)));
+        let wrong = read(putty, Some("x"));
+        assert!(matches!(wrong, Err(RemoteError::LoginFailed)));
+        // What isn't a key stays one that can't be used, whatever is typed.
+        let none = read("not a key", Some("x"));
+        assert!(matches!(none, Err(RemoteError::BadKey(_))));
+    }
 }

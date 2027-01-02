@@ -28,6 +28,7 @@ use arke_core::filter::NameHits;
 use arke_core::index_query::{
     self as iq, DatePreset, Facet, FacetState, Query, SizePreset, TypeFilter,
 };
+use arke_core::path::JoinName as _;
 use arke_core::site::{Site, site_of};
 use arke_core::{Entry, Gen, SortSpec};
 use gpui::{
@@ -631,7 +632,9 @@ impl Explorer {
             .a11y_open_close(open, cx.entity().downgrade(), move |this, window, cx| {
                 this.toggle_filter_menu(facet, true, window, cx);
             })
-            .when(set, |d| d.aria_keyshortcuts("Delete"))
+            .when(set, |d| {
+                d.aria_keyshortcuts(crate::commands::localized("Delete"))
+            })
             .when(
                 at && !open,
                 gpui::StatefulInteractiveElement::aria_active_descendant,
@@ -916,8 +919,10 @@ impl Explorer {
         among: Option<Among>,
         cx: &mut Context<Self>,
     ) {
+        let legacy = crate::shell::legacy_text(&self.services.shell);
+        let text = query.content_needle();
         let (Some(reader), Some(dir)) = (
-            query.content_needle().and_then(ContentReader::new),
+            text.and_then(|text| ContentReader::new(text, &legacy)),
             self.model.as_ref().map(|m| m.path.clone()),
         ) else {
             return;
@@ -927,7 +932,7 @@ impl Explorer {
             self.filter.content = None;
             self.filter.inflight = None;
             self.filter.result = Some(Filtered::new(key, &query, NameHits::default()));
-            self.notice.text = Some(why.into_owned());
+            self.notice.explain(why.into_owned());
             cx.notify();
             return;
         }
@@ -1029,7 +1034,7 @@ impl Reading {
             if self.cancel.load(Ordering::Relaxed) {
                 return None;
             }
-            let (path, size) = (self.dir.join(&*entry.name), entry.size);
+            let (path, size) = (self.dir.join_name(&*entry.name), entry.size);
             let file = Match { similar, at, entry };
             Some(self.reader.read(&*self.fs, path, size, file, &self.cancel))
         })

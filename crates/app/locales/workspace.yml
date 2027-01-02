@@ -6,6 +6,30 @@ _version: 2
 # %{name} is substituted; %USERPROFILE% (no braces) is left as is.
 
 # ─── Sidebar
+sidebar.recent_folders:
+  en: Recent folders
+  zh-TW: 最近的資料夾
+  zh-CN: 最近的文件夹
+  de: Zuletzt besuchte Ordner
+  es: Carpetas recientes
+  pt-BR: Pastas recentes
+  ja: 最近のフォルダー
+  ru: "Недавние папки"
+  fr: "Dossiers récents"
+  ko: "최근 폴더"
+  th: "โฟลเดอร์ล่าสุด"
+  vi: Thư mục gần đây
+  it: Cartelle recenti
+  pl: Ostatnie foldery
+  uk: Недавні папки
+  sk: Nedávne priečinky
+  cs: Nedávné složky
+  pt-PT: Pastas recentes
+  tr: Son klasörler
+  hu: Legutóbbi mappák
+  da: Seneste mapper
+  el: Πρόσφατοι φάκελοι
+  sv: Senaste mappar
 sidebar.this_pc:
   en: This PC
   zh-TW: 此電腦
@@ -24,6 +48,12 @@ sidebar.this_pc:
   uk: Цей ПК
   sk: Tento počítač
   cs: Tento počítač
+  pt-PT: Este PC
+  tr: Bu bilgisayar
+  hu: Ez a gép
+  da: Denne pc
+  el: Αυτός ο υπολογιστής
+  sv: Den här datorn
 sidebar.collapse:
   en: Collapse sidebar
   zh-TW: 收合側邊欄
@@ -42,6 +72,12 @@ sidebar.collapse:
   uk: Згорнути бічну панель
   sk: Zbaliť bočný panel
   cs: Sbalit boční panel
+  pt-PT: Recolher barra lateral
+  tr: Kenar çubuğunu daralt
+  hu: Oldalsáv összecsukása
+  da: Skjul sidepanelet
+  el: Σύμπτυξη πλαϊνής γραμμής
+  sv: Fäll ihop sidofältet
 sidebar.peek_on:
   en: Open the sidebar when the pointer rests on it
   zh-TW: 滑鼠停在側邊欄上時展開
@@ -60,6 +96,12 @@ sidebar.peek_on:
   uk: Розгортати бічну панель, коли на ній зупиняється вказівник
   sk: Otvárať bočný panel, keď na ňom ukazovateľ spočinie
   cs: Otevřít boční panel, když na něm spočine ukazatel
+  pt-PT: Abrir a barra lateral quando o ponteiro pousa sobre ela
+  tr: İşaretçi üzerinde beklediğinde kenar çubuğunu aç
+  hu: Az oldalsáv megnyitása, ha a mutató megáll rajta
+  da: Åbn sidepanelet, når markøren holdes over det
+  el: Άνοιγμα της πλαϊνής γραμμής όταν ο δείκτης μένει πάνω της
+  sv: Öppna sidofältet när pekaren vilar på det
 sidebar.peek_off:
   en: Don't open the sidebar when the pointer rests on it
   zh-TW: 滑鼠停在側邊欄上時不要展開
@@ -78,6 +120,12 @@ sidebar.peek_off:
   uk: Не розгортати бічну панель, коли на ній зупиняється вказівник
   sk: Neotvárať bočný panel, keď na ňom ukazovateľ spočinie
   cs: Neotevírat boční panel, když na něm spočine ukazatel
+  pt-PT: Não abrir a barra lateral quando o ponteiro pousa sobre ela
+  tr: İşaretçi üzerinde beklediğinde kenar çubuğunu açma
+  hu: Ne nyíljon meg az oldalsáv, ha a mutató megáll rajta
+  da: Åbn ikke sidepanelet, når markøren holdes over det
+  el: Να μην ανοίγει η πλαϊνή γραμμή όταν ο δείκτης μένει πάνω της
+  sv: Öppna inte sidofältet när pekaren vilar på det
 sidebar.expand:
   en: Expand sidebar
   zh-TW: 展開側邊欄
@@ -96,6 +144,12 @@ sidebar.expand:
   uk: Розгорнути бічну панель
   sk: Rozbaliť bočný panel
   cs: Rozbalit boční panel
+  pt-PT: Expandir barra lateral
+  tr: Kenar çubuğunu genişlet
+  hu: Oldalsáv kibontása
+  da: Udvid sidepanelet
+  el: Ανάπτυξη πλαϊνής γραμμής
+  sv: Fäll ut sidofältet
 sidebar.tabs:
   en: Tabs
   zh-TW: 分頁
@@ -114,6 +168,12 @@ sidebar.tabs:
   uk: Вкладки
   sk: Karty
   cs: Karty
+  pt-PT: Separadores
+  tr: Sekmeler
+  hu: Lapok
+  da: Faner
+  el: Καρτέλες
+  sv: Flikar
 sidebar.new_tab:
   en: New tab
   zh-TW: 新分頁
@@ -132,6 +192,12 @@ sidebar.new_tab:
   uk: Нова вкладка
   sk: Nová karta
   cs: Nová karta
+  pt-PT: Novo separador
+  tr: Yeni sekme
+  hu: Új lap
+  da: Ny fane
+  el: Νέα καρτέλα
+  sv: Ny flik
 sidebar.tile_tooltip:
   en: "%{path} (middle-click opens a new tab)"
   zh-TW: "%{path}（中鍵在新分頁開啟）"
@@ -150,6 +216,12 @@ sidebar.tile_tooltip:
   uk: "%{path} (клацання середньою кнопкою відкриває нову вкладку)"
   sk: "%{path} (kliknutie stredným tlačidlom otvorí novú kartu)"
   cs: "%{path} (kliknutí prostředním tlačítkem otevře novou kartu)"
+  pt-PT: "%{path} (clique com o botão do meio para abrir num novo separador)"
+  tr: "%{path} (orta tıklama yeni sekme açar)"
+  hu: "%{path} (középső kattintás: új lap)"
+  da: "%{path} (midterklik åbner en ny fane)"
+  el: "%{path} (μεσαίο κλικ για νέα καρτέλα)"
+  sv: "%{path} (mittenklick öppnar en ny flik)"
 sidebar.search_network:
   en: "Include in PC search"
   zh-TW: "加入整台電腦搜尋"
@@ -168,6 +240,12 @@ sidebar.search_network:
   uk: Включити до пошуку на цьому ПК
   sk: Zahrnúť do vyhľadávania v počítači
   cs: Zahrnout do hledání v počítači
+  pt-PT: Incluir na pesquisa do PC
+  tr: Bilgisayar aramasına dahil et
+  hu: Bevonás a gépen való keresésbe
+  da: Medtag i pc-søgning
+  el: Συμπερίληψη στην αναζήτηση
+  sv: Ta med i datorsökningen
 sidebar.unsearch_network:
   en: "Exclude from PC search"
   zh-TW: "從整台電腦搜尋排除"
@@ -186,6 +264,12 @@ sidebar.unsearch_network:
   uk: Виключити з пошуку на цьому ПК
   sk: Vylúčiť z vyhľadávania v počítači
   cs: Vyloučit z hledání v počítači
+  pt-PT: Excluir da pesquisa do PC
+  tr: Bilgisayar aramasından hariç tut
+  hu: Kizárás a gépen való keresésből
+  da: Udeluk fra pc-søgning
+  el: Εξαίρεση από την αναζήτηση
+  sv: Uteslut från datorsökningen
 sidebar.add_location:
   en: Add network location…
   zh-TW: 新增網路位置…
@@ -204,6 +288,12 @@ sidebar.add_location:
   uk: Додати мережеве розташування…
   sk: Pridať sieťové umiestnenie…
   cs: Přidat síťové umístění…
+  pt-PT: Adicionar localização de rede…
+  tr: Ağ konumu ekle…
+  hu: Hálózati hely hozzáadása…
+  da: Tilføj netværksplacering…
+  el: Προσθήκη θέσης δικτύου…
+  sv: Lägg till nätverksplats…
 # ─── Ctrl+T
 palette.placeholder:
   en: Type a folder or path, or > for commands
@@ -223,6 +313,12 @@ palette.placeholder:
   uk: Введіть папку чи шлях або > для команд
   sk: Zadajte priečinok alebo cestu, alebo > pre príkazy
   cs: Zadejte složku nebo cestu, nebo > pro příkazy
+  pt-PT: Escreva uma pasta ou caminho, ou > para comandos
+  tr: Klasör veya yol yazın, komutlar için >
+  hu: "Írjon be mappát vagy elérési utat, parancsokhoz: >"
+  da: Skriv en mappe eller sti, eller > for kommandoer
+  el: Πληκτρολογήστε φάκελο ή διαδρομή, ή > για εντολές
+  sv: Skriv en mapp eller sökväg, eller > för kommandon
 palette.current:
   en: New tab here
   zh-TW: 在目前的資料夾開新分頁
@@ -241,6 +337,12 @@ palette.current:
   uk: Нова вкладка тут
   sk: Nová karta tu
   cs: Nová karta zde
+  pt-PT: Novo separador aqui
+  tr: Burada yeni sekme
+  hu: Új lap itt
+  da: Ny fane her
+  el: Νέα καρτέλα εδώ
+  sv: Ny flik här
 palette.typed:
   en: Go to this path
   zh-TW: 前往這個路徑
@@ -259,6 +361,12 @@ palette.typed:
   uk: Перейти за цим шляхом
   sk: Prejsť na túto cestu
   cs: Přejít na tuto cestu
+  pt-PT: Ir para este caminho
+  tr: Bu yola git
+  hu: Ugrás erre az elérési útra
+  da: Gå til denne sti
+  el: Μετάβαση στη διαδρομή
+  sv: Gå till den här sökvägen
 palette.tab:
   en: Switch to tab
   zh-TW: "切換到分頁"
@@ -277,6 +385,12 @@ palette.tab:
   uk: Перейти до вкладки
   sk: Prepnúť na kartu
   cs: Přepnout na kartu
+  pt-PT: Mudar para o separador
+  tr: Sekmeye geç
+  hu: Váltás lapra
+  da: Skift til fanen
+  el: Εναλλαγή σε καρτέλα
+  sv: Byt till flik
 palette.recent:
   en: Recent
   zh-TW: 最近
@@ -295,6 +409,12 @@ palette.recent:
   uk: Недавні
   sk: Nedávne
   cs: Nedávné
+  pt-PT: Recentes
+  tr: Son kullanılanlar
+  hu: Legutóbbi
+  da: Seneste
+  el: Πρόσφατα
+  sv: Senaste
 palette.place:
   en: Place
   zh-TW: 常用位置
@@ -313,6 +433,12 @@ palette.place:
   uk: Розташування
   sk: Umiestnenie
   cs: Umístění
+  pt-PT: Local
+  tr: Konum
+  hu: Hely
+  da: Sted
+  el: Θέση
+  sv: Plats
 palette.no_match:
   en: "No matching places; type a full path to go there"
   zh-TW: "沒有符合的位置；輸入完整路徑可以直接前往"
@@ -331,6 +457,12 @@ palette.no_match:
   uk: Немає відповідних розташувань; введіть повний шлях, щоб перейти до нього
   sk: Žiadne zodpovedajúce umiestnenia; zadajte úplnú cestu, aby ste tam prešli
   cs: Žádná odpovídající umístění; zadejte úplnou cestu, abyste tam přešli
+  pt-PT: Nenhum local correspondente; escreva um caminho completo para lá ir
+  tr: Eşleşen konum yok; oraya gitmek için tam yolu yazın
+  hu: Nincs egyező hely; írjon be teljes elérési utat az odaugráshoz
+  da: Ingen steder matcher. Skriv en hel sti for at gå dertil
+  el: Δεν υπάρχουν θέσεις που να αντιστοιχούν. Πληκτρολογήστε πλήρη διαδρομή για μετάβαση
+  sv: Inga matchande platser; skriv en fullständig sökväg för att gå dit
 palette.hint_open:
   en: Open in new tab
   zh-TW: 開新分頁
@@ -349,6 +481,12 @@ palette.hint_open:
   uk: Відкрити в новій вкладці
   sk: Otvoriť na novej karte
   cs: Otevřít na nové kartě
+  pt-PT: Abrir em novo separador
+  tr: Yeni sekmede aç
+  hu: Megnyitás új lapon
+  da: Åbn i ny fane
+  el: Άνοιγμα σε νέα καρτέλα
+  sv: Öppna på ny flik
 palette.hint_split:
   en: "Open side by side"
   zh-TW: "並排開啟"
@@ -367,6 +505,12 @@ palette.hint_split:
   uk: Відкрити поруч
   sk: Otvoriť vedľa seba
   cs: Otevřít vedle sebe
+  pt-PT: Abrir lado a lado
+  tr: Yan yana aç
+  hu: Megnyitás egymás mellett
+  da: Åbn side om side
+  el: Άνοιγμα δίπλα δίπλα
+  sv: Öppna sida vid sida
 palette.find_files_hint:
   en: "Find files: search box at the top right"
   zh-TW: 找檔案：右上角的搜尋框
@@ -385,6 +529,12 @@ palette.find_files_hint:
   uk: "Пошук файлів: поле пошуку вгорі праворуч"
   sk: "Hľadanie súborov: vyhľadávacie pole vpravo hore"
   cs: "Hledání souborů: vyhledávací pole vpravo nahoře"
+  pt-PT: "Para procurar ficheiros: caixa de pesquisa no canto superior direito"
+  tr: "Dosya bulmak için: sağ üstteki arama kutusu"
+  hu: "Fájlkeresés: keresőmező jobbra fent"
+  da: "Find filer: søgefeltet øverst til højre"
+  el: "Εύρεση αρχείων: πλαίσιο αναζήτησης επάνω δεξιά"
+  sv: "Hitta filer: sökrutan längst upp till höger"
 palette.hint_close:
   en: Close
   zh-TW: 關閉
@@ -403,6 +553,12 @@ palette.hint_close:
   uk: Закрити
   sk: Zavrieť
   cs: Zavřít
+  pt-PT: Fechar
+  tr: Kapat
+  hu: Bezárás
+  da: Luk
+  el: Κλείσιμο
+  sv: Stäng
 # ─── Sidebar：釘選、最愛、右鍵選單
 sidebar.favorites:
   en: Favorites
@@ -422,6 +578,12 @@ sidebar.favorites:
   uk: Вибране
   sk: Obľúbené
   cs: Oblíbené
+  pt-PT: Favoritos
+  tr: Sık kullanılanlar
+  hu: Kedvencek
+  da: Favoritter
+  el: Αγαπημένα
+  sv: Favoriter
 # A drive or a folder of This PC taken off the sidebar on its own (#670); "Show hidden items"
 # brings it back. Home and the path bar still list it.
 sidebar.hide_place:
@@ -442,6 +604,12 @@ sidebar.hide_place:
   uk: Приховати з бічної панелі
   sk: Skryť z bočného panela
   cs: Skrýt z bočního panelu
+  pt-PT: Ocultar da barra lateral
+  tr: Kenar çubuğundan gizle
+  hu: Elrejtés az oldalsávból
+  da: Skjul i sidepanelet
+  el: Απόκρυψη από την πλαϊνή γραμμή
+  sv: Dölj från sidofältet
 sidebar.open_in_new_tab:
   en: Open in new tab
   zh-TW: 在新分頁開啟
@@ -460,6 +628,12 @@ sidebar.open_in_new_tab:
   uk: Відкрити в новій вкладці
   sk: Otvoriť na novej karte
   cs: Otevřít na nové kartě
+  pt-PT: Abrir em novo separador
+  tr: Yeni sekmede aç
+  hu: Megnyitás új lapon
+  da: Åbn i ny fane
+  el: Άνοιγμα σε νέα καρτέλα
+  sv: Öppna på ny flik
 sidebar.move_to_list:
   en: Move to the list below
   zh-TW: 移到下面的清單
@@ -478,6 +652,12 @@ sidebar.move_to_list:
   uk: Перемістити до списку нижче
   sk: Presunúť do zoznamu nižšie
   cs: Přesunout do seznamu níže
+  pt-PT: Mover para a lista abaixo
+  tr: Alttaki listeye taşı
+  hu: Áthelyezés az alsó listába
+  da: Flyt til listen nedenfor
+  el: Μετακίνηση στην παρακάτω λίστα
+  sv: Flytta till listan nedanför
 sidebar.change_icon:
   en: Change icon…
   zh-TW: 變更圖示…
@@ -496,6 +676,12 @@ sidebar.change_icon:
   uk: Змінити значок…
   sk: Zmeniť ikonu…
   cs: Změnit ikonu…
+  pt-PT: Alterar ícone…
+  tr: Simgeyi değiştir…
+  hu: Ikon módosítása…
+  da: Skift ikon…
+  el: Αλλαγή εικονιδίου…
+  sv: Byt ikon…
 sidebar.reset_icon:
   en: Restore default icon
   zh-TW: 還原預設圖示
@@ -514,6 +700,12 @@ sidebar.reset_icon:
   uk: Відновити стандартний значок
   sk: Obnoviť predvolenú ikonu
   cs: Obnovit výchozí ikonu
+  pt-PT: Repor ícone predefinido
+  tr: Varsayılan simgeyi geri yükle
+  hu: Alapértelmezett ikon visszaállítása
+  da: Gendan standardikonet
+  el: Επαναφορά εικονιδίου
+  sv: Återställ standardikonen
 sidebar.icon_pick_title:
   en: Choose an icon
   zh-TW: 選擇圖示
@@ -532,6 +724,12 @@ sidebar.icon_pick_title:
   uk: Виберіть значок
   sk: Vyberte ikonu
   cs: Vyberte ikonu
+  pt-PT: Escolher um ícone
+  tr: Simge seçin
+  hu: Ikon kiválasztása
+  da: Vælg et ikon
+  el: Επιλέξτε εικονίδιο
+  sv: Välj en ikon
 sidebar.icon_filter:
   en: Icons and images
   zh-TW: 圖示與圖片
@@ -550,6 +748,12 @@ sidebar.icon_filter:
   uk: Значки та зображення
   sk: Ikony a obrázky
   cs: Ikony a obrázky
+  pt-PT: Ícones e imagens
+  tr: Simgeler ve resimler
+  hu: Ikonok és képek
+  da: Ikoner og billeder
+  el: Εικονίδια και εικόνες
+  sv: Ikoner och bilder
 sidebar.icon_unusable:
   en: "That file can't be used as an icon. Choose an icon or image saved on this PC."
   zh-TW: 這個檔案不能當圖示。請選擇存在這台電腦上的圖示或圖片。
@@ -568,6 +772,12 @@ sidebar.icon_unusable:
   uk: "Цей файл не можна використати як значок. Виберіть значок або зображення, збережені на цьому комп’ютері."
   sk: Tento súbor nie je možné použiť ako ikonu. Vyberte ikonu alebo obrázok uložený v tomto počítači.
   cs: Tento soubor nelze použít jako ikonu. Vyberte ikonu nebo obrázek uložený v tomto počítači.
+  pt-PT: Não é possível utilizar esse ficheiro como ícone. Escolha um ícone ou uma imagem guardados neste PC.
+  tr: Bu dosya simge olarak kullanılamaz. Bu bilgisayarda kayıtlı bir simge veya resim seçin.
+  hu: Ez a fájl nem használható ikonként. Válasszon ezen a gépen mentett ikont vagy képet.
+  da: Den fil kan ikke bruges som ikon. Vælg et ikon eller billede, der er gemt på denne pc.
+  el: Αυτό το αρχείο δεν μπορεί να χρησιμοποιηθεί ως εικονίδιο. Επιλέξτε εικονίδιο ή εικόνα που είναι αποθηκευμένη σε αυτόν τον υπολογιστή.
+  sv: Filen kan inte användas som ikon. Välj en ikon eller bild som är sparad på den här datorn.
 sidebar.move_to_tiles:
   en: Move to the tiles
   zh-TW: 移到方塊
@@ -586,6 +796,12 @@ sidebar.move_to_tiles:
   uk: Перемістити до плиток
   sk: Presunúť do dlaždíc
   cs: Přesunout do dlaždic
+  pt-PT: Mover para os mosaicos
+  tr: Kutucuklara taşı
+  hu: Áthelyezés a csempék közé
+  da: Flyt til felterne
+  el: Μετακίνηση στα πλακίδια
+  sv: Flytta till brickorna
 sidebar.move_to_group:
   en: Move to group
   zh-TW: 移到分組
@@ -604,6 +820,12 @@ sidebar.move_to_group:
   uk: Перемістити до групи
   sk: Presunúť do skupiny
   cs: Přesunout do skupiny
+  pt-PT: Mover para o grupo
+  tr: Gruba taşı
+  hu: Áthelyezés csoportba
+  da: Flyt til gruppe
+  el: Μετακίνηση σε ομάδα
+  sv: Flytta till grupp
 sidebar.no_group:
   en: No group
   zh-TW: 不分組
@@ -622,6 +844,12 @@ sidebar.no_group:
   uk: Без групи
   sk: Bez skupiny
   cs: Bez skupiny
+  pt-PT: Sem grupo
+  tr: Grup yok
+  hu: Nincs csoport
+  da: Ingen gruppe
+  el: Χωρίς ομάδα
+  sv: Ingen grupp
 sidebar.new_group:
   en: New group…
   zh-TW: 新增分組…
@@ -640,6 +868,12 @@ sidebar.new_group:
   uk: Нова група…
   sk: Nová skupina…
   cs: Nová skupina…
+  pt-PT: Novo grupo…
+  tr: Yeni grup…
+  hu: Új csoport…
+  da: Ny gruppe…
+  el: Νέα ομάδα…
+  sv: Ny grupp…
 sidebar.new_group_name:
   en: New group
   zh-TW: 新分組
@@ -658,6 +892,12 @@ sidebar.new_group_name:
   uk: Нова група
   sk: Nová skupina
   cs: Nová skupina
+  pt-PT: Novo grupo
+  tr: Yeni grup
+  hu: Új csoport
+  da: Ny gruppe
+  el: Νέα ομάδα
+  sv: Ny grupp
 sidebar.delete_group:
   en: Delete group
   zh-TW: 刪除分組
@@ -676,6 +916,12 @@ sidebar.delete_group:
   uk: Видалити групу
   sk: Odstrániť skupinu
   cs: Odstranit skupinu
+  pt-PT: Eliminar grupo
+  tr: Grubu sil
+  hu: Csoport törlése
+  da: Slet gruppe
+  el: Διαγραφή ομάδας
+  sv: Ta bort grupp
 sidebar.group_removed:
   en: "Group “%{name}” deleted; its favorites are still in the list"
   zh-TW: "已刪除分組「%{name}」，裡面的最愛還在清單裡"
@@ -694,6 +940,12 @@ sidebar.group_removed:
   uk: "Групу «%{name}» видалено; її вибране залишилося в списку"
   sk: "Skupina „%{name}“ bola odstránená; jej obľúbené zostali v zozname"
   cs: "Skupina „%{name}“ byla odstraněna; její oblíbené zůstaly v seznamu"
+  pt-PT: Grupo “%{name}” eliminado; os respetivos favoritos continuam na lista
+  tr: "“%{name}” grubu silindi; içindeki sık kullanılanlar listede duruyor"
+  hu: "Törölt csoport: „%{name}”; a kedvencei a listában maradnak"
+  da: "Gruppen \"%{name}\" er slettet. Dens favoritter er stadig på listen"
+  el: Η ομάδα «%{name}» διαγράφηκε. Τα αγαπημένα της μένουν στη λίστα
+  sv: Gruppen ”%{name}” har tagits bort; dess favoriter finns kvar i listan
 sidebar.group_empty:
   en: Drag favorites here
   zh-TW: 把最愛拖曳到這裡
@@ -712,6 +964,12 @@ sidebar.group_empty:
   uk: Перетягніть сюди вибране
   sk: Sem presuňte obľúbené
   cs: Sem přetáhněte oblíbené
+  pt-PT: Arraste favoritos para aqui
+  tr: Sık kullanılanları buraya sürükleyin
+  hu: Húzzon ide kedvenceket
+  da: Træk favoritter hertil
+  el: Σύρετε αγαπημένα εδώ
+  sv: Dra favoriter hit
 sidebar.show_all_as_list:
   en: Show all as list
   zh-TW: 全部用清單顯示
@@ -730,6 +988,12 @@ sidebar.show_all_as_list:
   uk: Показати все списком
   sk: Zobraziť všetko ako zoznam
   cs: Zobrazit vše jako seznam
+  pt-PT: Mostrar tudo como lista
+  tr: Tümünü liste olarak göster
+  hu: Az összes megjelenítése listaként
+  da: Vis alle som liste
+  el: Εμφάνιση όλων ως λίστας
+  sv: Visa alla som lista
 sidebar.pinned_to_list:
   en: "Tiles are full; added to the list below"
   zh-TW: "方塊已滿，已加入下方清單"
@@ -748,6 +1012,12 @@ sidebar.pinned_to_list:
   uk: Плитки заповнені; додано до списку нижче
   sk: Dlaždice sú plné; pridané do zoznamu nižšie
   cs: Dlaždice jsou plné; přidáno do seznamu níže
+  pt-PT: Os mosaicos estão cheios; adicionado à lista abaixo
+  tr: Kutucuklar dolu; alttaki listeye eklendi
+  hu: A csempék megteltek; az alsó listába került
+  da: Felterne er fyldt. Føjet til listen nedenfor
+  el: Τα πλακίδια γέμισαν. Προστέθηκε στην παρακάτω λίστα
+  sv: Brickorna är fulla; tillagd i listan nedanför
 sidebar.favorite_removed:
   en: "Removed from favorites"
   zh-TW: "已從最愛移除"
@@ -766,6 +1036,12 @@ sidebar.favorite_removed:
   uk: Вилучено з вибраного
   sk: Odstránené z obľúbených
   cs: Odebráno z oblíbených
+  pt-PT: Removido dos Favoritos
+  tr: Sık kullanılanlardan kaldırıldı
+  hu: Eltávolítva a Kedvencekből
+  da: Fjernet fra Favoritter
+  el: Καταργήθηκε από τα Αγαπημένα
+  sv: Borttagen från Favoriter
 sidebar.recycle_on_home:
   en: "The Recycle Bin is on the Home page now, next to the drives."
   zh-TW: "資源回收筒現在在首頁，就在磁碟旁邊。"
@@ -784,6 +1060,12 @@ sidebar.recycle_on_home:
   uk: Кошик тепер на Головній, поруч із дисками.
   sk: Kôš je teraz na domovskej stránke, vedľa jednotiek.
   cs: Koš je nyní na úvodní stránce, vedle disků.
+  pt-PT: A Reciclagem está agora na Página inicial, junto às unidades.
+  tr: Geri Dönüşüm Kutusu artık Giriş sayfasında, sürücülerin yanında.
+  hu: A Lomtár mostantól a Kezdőlapon van, a meghajtók mellett.
+  da: Papirkurven ligger nu på Startsiden, ved siden af drevene.
+  el: Ο Κάδος Ανακύκλωσης βρίσκεται πλέον στην Αρχική, δίπλα στις μονάδες.
+  sv: Papperskorgen finns nu på Start-sidan, bredvid enheterna.
 sidebar.duplicate_tab:
   en: Duplicate tab
   zh-TW: 複製分頁
@@ -802,6 +1084,12 @@ sidebar.duplicate_tab:
   uk: Дублювати вкладку
   sk: Duplikovať kartu
   cs: Duplikovat kartu
+  pt-PT: Duplicar separador
+  tr: Sekmeyi çoğalt
+  hu: Lap duplikálása
+  da: Dupliker fane
+  el: Δημιουργία διπλότυπης καρτέλας
+  sv: Duplicera flik
 sidebar.close_other_tabs:
   en: Close other tabs
   zh-TW: 關閉其他分頁
@@ -820,6 +1108,12 @@ sidebar.close_other_tabs:
   uk: Закрити інші вкладки
   sk: Zavrieť ostatné karty
   cs: Zavřít ostatní karty
+  pt-PT: Fechar os outros separadores
+  tr: Diğer sekmeleri kapat
+  hu: Többi lap bezárása
+  da: Luk andre faner
+  el: Κλείσιμο άλλων καρτελών
+  sv: Stäng övriga flikar
 sidebar.close_tabs_right:
   en: Close tabs to the right
   zh-TW: 關閉右側分頁
@@ -838,6 +1132,12 @@ sidebar.close_tabs_right:
   uk: Закрити вкладки праворуч
   sk: Zavrieť karty vpravo
   cs: Zavřít karty vpravo
+  pt-PT: Fechar separadores à direita
+  tr: Sağdaki sekmeleri kapat
+  hu: Jobbra lévő lapok bezárása
+  da: Luk faner til højre
+  el: Κλείσιμο καρτελών στα δεξιά
+  sv: Stäng flikarna till höger
 sidebar.close_tabs_below:
   en: Close tabs below
   zh-TW: 關閉下方分頁
@@ -856,6 +1156,12 @@ sidebar.close_tabs_below:
   uk: Закрити вкладки нижче
   sk: Zavrieť karty nižšie
   cs: Zavřít karty níže
+  pt-PT: Fechar separadores abaixo
+  tr: Alttaki sekmeleri kapat
+  hu: Lejjebb lévő lapok bezárása
+  da: Luk faner nedenfor
+  el: Κλείσιμο των παρακάτω καρτελών
+  sv: Stäng flikarna nedanför
 sidebar.close_duplicate_tabs:
   en: Close duplicate tabs
   zh-TW: 關閉重複的分頁
@@ -874,6 +1180,12 @@ sidebar.close_duplicate_tabs:
   uk: Закрити дубльовані вкладки
   sk: Zavrieť duplicitné karty
   cs: Zavřít duplicitní karty
+  pt-PT: Fechar separadores duplicados
+  tr: Yinelenen sekmeleri kapat
+  hu: Ismétlődő lapok bezárása
+  da: Luk dubletfaner
+  el: Κλείσιμο διπλότυπων καρτελών
+  sv: Stäng dubblettflikar
 sidebar.reopen_closed_tab:
   en: Reopen closed tab
   zh-TW: 重新開啟關閉的分頁
@@ -892,6 +1204,12 @@ sidebar.reopen_closed_tab:
   uk: Повторно відкрити закриту вкладку
   sk: Znova otvoriť zavretú kartu
   cs: Znovu otevřít zavřenou kartu
+  pt-PT: Reabrir separador fechado
+  tr: Kapatılan sekmeyi yeniden aç
+  hu: Bezárt lap újbóli megnyitása
+  da: Genåbn lukket fane
+  el: Άνοιγμα ξανά κλειστής καρτέλας
+  sv: Öppna stängd flik igen
 sidebar.drop_to_list:
   en: "Drop here to add to the list"
   zh-TW: "放到這裡以加入清單"
@@ -910,6 +1228,12 @@ sidebar.drop_to_list:
   uk: Перетягніть сюди, щоб додати до списку
   sk: Pustením sem pridáte do zoznamu
   cs: Uvolněním sem přidáte do seznamu
+  pt-PT: Largue aqui para adicionar à lista
+  tr: Listeye eklemek için buraya bırakın
+  hu: Ejtse ide a listához adáshoz
+  da: Slip her for at føje til listen
+  el: Αποθέστε εδώ για προσθήκη στη λίστα
+  sv: Släpp här för att lägga till i listan
 sidebar.eject:
   en: Eject
   zh-TW: 退出
@@ -928,6 +1252,36 @@ sidebar.eject:
   uk: Витягнути
   sk: Vysunúť
   cs: Vysunout
+  pt-PT: Ejetar
+  tr: Çıkar
+  hu: Kiadás
+  da: Skub ud
+  el: Εξαγωγή
+  sv: Mata ut
+sidebar.unmount:
+  en: "Unmount"
+  zh-TW: "卸載"
+  zh-CN: "卸载"
+  de: "Aushängen"
+  es: "Desmontar"
+  pt-BR: "Desmontar"
+  ja: "アンマウント"
+  ru: "Размонтировать"
+  fr: "Démonter"
+  ko: "마운트 해제"
+  th: "เลิกเมานต์"
+  vi: "Ngắt gắn"
+  it: "Smonta"
+  pl: "Odmontuj"
+  uk: "Відмонтувати"
+  sk: "Odpojiť"
+  cs: "Odpojit"
+  pt-PT: Desmontar
+  tr: Ayır
+  hu: Leválasztás
+  da: Afmonter
+  el: Αποπροσάρτηση
+  sv: Avmontera
 home.title:
   en: Home
   zh-TW: 首頁
@@ -946,6 +1300,12 @@ home.title:
   uk: Головна
   sk: Domov
   cs: Úvodní stránka
+  pt-PT: Página inicial
+  tr: Giriş
+  hu: Kezdőlap
+  da: Startside
+  el: Αρχική
+  sv: Start
 home.move_to_sidebar_list:
   en: Move to the list in the sidebar
   zh-TW: 移到側邊欄的清單
@@ -964,6 +1324,12 @@ home.move_to_sidebar_list:
   uk: Перемістити до списку в бічній панелі
   sk: Presunúť do zoznamu na bočnom paneli
   cs: Přesunout do seznamu v bočním panelu
+  pt-PT: Mover para a lista da barra lateral
+  tr: Kenar çubuğundaki listeye taşı
+  hu: Áthelyezés az oldalsáv listájába
+  da: Flyt til listen i sidepanelet
+  el: Μετακίνηση στη λίστα της πλαϊνής γραμμής
+  sv: Flytta till listan i sidofältet
 home.recent:
   en: Recent files
   zh-TW: 最近使用的檔案
@@ -982,6 +1348,12 @@ home.recent:
   uk: Нещодавні файли
   sk: Posledné súbory
   cs: Nedávné soubory
+  pt-PT: Ficheiros recentes
+  tr: Son dosyalar
+  hu: Legutóbbi fájlok
+  da: Seneste filer
+  el: Πρόσφατα αρχεία
+  sv: Senaste filer
 home.drives:
   en: Drives
   zh-TW: 磁碟
@@ -1000,6 +1372,12 @@ home.drives:
   uk: Диски
   sk: Jednotky
   cs: Disky
+  pt-PT: Unidades
+  tr: Sürücüler
+  hu: Meghajtók
+  da: Drev
+  el: Μονάδες
+  sv: Enheter
 home.network:
   en: Network locations
   zh-TW: 網路位置
@@ -1018,6 +1396,12 @@ home.network:
   uk: Мережеві розташування
   sk: Sieťové umiestnenia
   cs: Síťová umístění
+  pt-PT: Localizações de rede
+  tr: Ağ konumları
+  hu: Hálózati helyek
+  da: Netværksplaceringer
+  el: Θέσεις δικτύου
+  sv: Nätverksplatser
 home.just_now:
   en: Just now
   zh-TW: 剛剛
@@ -1036,6 +1420,12 @@ home.just_now:
   uk: Щойно
   sk: Práve teraz
   cs: Právě teď
+  pt-PT: Agora mesmo
+  tr: Az önce
+  hu: Épp most
+  da: Lige nu
+  el: Μόλις τώρα
+  sv: Nyss
 home.minutes_ago_one:
   en: "%{count} minute ago"
   zh-TW: "%{count} 分鐘前"
@@ -1054,6 +1444,12 @@ home.minutes_ago_one:
   uk: "%{count} хв тому"
   sk: pred %{count} minútou
   cs: před %{count} minutou
+  pt-PT: há %{count} minuto
+  tr: "%{count} dakika önce"
+  hu: "%{count} perce"
+  da: For %{count} minut siden
+  el: πριν από %{count} λεπτό
+  sv: för %{count} minut sedan
 home.minutes_ago_other:
   en: "%{count} minutes ago"
   zh-TW: "%{count} 分鐘前"
@@ -1072,6 +1468,12 @@ home.minutes_ago_other:
   uk: "%{count} хв тому"
   sk: pred %{count} minútami
   cs: před %{count} minutami
+  pt-PT: há %{count} minutos
+  tr: "%{count} dakika önce"
+  hu: "%{count} perce"
+  da: For %{count} minutter siden
+  el: πριν από %{count} λεπτά
+  sv: för %{count} minuter sedan
 home.hours_ago_one:
   en: "%{count} hour ago"
   zh-TW: "%{count} 小時前"
@@ -1090,6 +1492,12 @@ home.hours_ago_one:
   uk: "%{count} год тому"
   sk: pred %{count} hodinou
   cs: před %{count} hodinou
+  pt-PT: há %{count} hora
+  tr: "%{count} saat önce"
+  hu: "%{count} órája"
+  da: For %{count} time siden
+  el: πριν από %{count} ώρα
+  sv: för %{count} timme sedan
 home.hours_ago_other:
   en: "%{count} hours ago"
   zh-TW: "%{count} 小時前"
@@ -1108,6 +1516,12 @@ home.hours_ago_other:
   uk: "%{count} год тому"
   sk: pred %{count} hodinami
   cs: před %{count} hodinami
+  pt-PT: há %{count} horas
+  tr: "%{count} saat önce"
+  hu: "%{count} órája"
+  da: For %{count} timer siden
+  el: πριν από %{count} ώρες
+  sv: för %{count} timmar sedan
 home.yesterday:
   en: Yesterday
   zh-TW: 昨天
@@ -1126,6 +1540,12 @@ home.yesterday:
   uk: Учора
   sk: Včera
   cs: Včera
+  pt-PT: Ontem
+  tr: Dün
+  hu: Tegnap
+  da: I går
+  el: Χθες
+  sv: I går
 home.days_ago_one:
   en: "%{count} day ago"
   zh-TW: "%{count} 天前"
@@ -1144,6 +1564,12 @@ home.days_ago_one:
   uk: "%{count} дн. тому"
   sk: pred %{count} dňom
   cs: před %{count} dnem
+  pt-PT: há %{count} dia
+  tr: "%{count} gün önce"
+  hu: "%{count} napja"
+  da: For %{count} dag siden
+  el: πριν από %{count} ημέρα
+  sv: för %{count} dag sedan
 home.days_ago_other:
   en: "%{count} days ago"
   zh-TW: "%{count} 天前"
@@ -1162,6 +1588,12 @@ home.days_ago_other:
   uk: "%{count} дн. тому"
   sk: pred %{count} dňami
   cs: před %{count} dny
+  pt-PT: há %{count} dias
+  tr: "%{count} gün önce"
+  hu: "%{count} napja"
+  da: For %{count} dage siden
+  el: πριν από %{count} ημέρες
+  sv: för %{count} dagar sedan
 home.loading:
   en: Loading…
   zh-TW: "載入中…"
@@ -1180,6 +1612,12 @@ home.loading:
   uk: Завантаження…
   sk: Načítava sa…
   cs: Načítání…
+  pt-PT: A carregar…
+  tr: Yükleniyor…
+  hu: Betöltés…
+  da: Indlæser…
+  el: Φόρτωση…
+  sv: Läser in…
 home.no_recent:
   en: No recent files yet
   zh-TW: 還沒有最近使用的檔案
@@ -1198,6 +1636,12 @@ home.no_recent:
   uk: Недавніх файлів ще немає
   sk: Zatiaľ žiadne posledné súbory
   cs: Zatím žádné nedávné soubory
+  pt-PT: Ainda não há ficheiros recentes
+  tr: Henüz son kullanılan dosya yok
+  hu: Még nincsenek legutóbbi fájlok
+  da: Ingen seneste filer endnu
+  el: Δεν υπάρχουν ακόμη πρόσφατα αρχεία
+  sv: Inga senaste filer än
 home.nothing_shown:
   en: Nothing is shown on Home
   zh-TW: 首頁沒有顯示任何內容
@@ -1216,6 +1660,12 @@ home.nothing_shown:
   uk: На Головній нічого не показано
   sk: Na domovskej stránke sa nič nezobrazuje
   cs: Na úvodní stránce se nic nezobrazuje
+  pt-PT: A Página inicial não mostra nada
+  tr: "Giriş'te hiçbir şey gösterilmiyor"
+  hu: A Kezdőlapon semmi sem látható
+  da: Der vises intet på Startsiden
+  el: Δεν εμφανίζεται τίποτα στην Αρχική
+  sv: Inget visas på Start
 home.reveal:
   en: Show in folder
   zh-TW: 在資料夾中顯示
@@ -1234,6 +1684,12 @@ home.reveal:
   uk: Показати в папці
   sk: Zobraziť v priečinku
   cs: Zobrazit ve složce
+  pt-PT: Mostrar na pasta
+  tr: Klasörde göster
+  hu: Megjelenítés a mappában
+  da: Vis i mappen
+  el: Εμφάνιση στον φάκελο
+  sv: Visa i mappen
 home.space:
   en: "%{free} free of %{total}"
   zh-TW: 剩餘 %{free}，共 %{total}
@@ -1252,6 +1708,12 @@ home.space:
   uk: Вільно %{free} із %{total}
   sk: "Voľné: %{free} z %{total}"
   cs: "Volné místo: %{free} z %{total}"
+  pt-PT: "%{free} livres de %{total}"
+  tr: "%{free} boş, toplam %{total}"
+  hu: "%{free} szabad, összesen %{total}"
+  da: "%{free} ledig af %{total}"
+  el: "%{free} ελεύθερα από %{total}"
+  sv: "%{free} ledigt av %{total}"
 sidebar.close_tab:
   en: Close tab
   zh-TW: 關閉分頁
@@ -1270,6 +1732,12 @@ sidebar.close_tab:
   uk: Закрити вкладку
   sk: Zavrieť kartu
   cs: Zavřít kartu
+  pt-PT: Fechar separador
+  tr: Sekmeyi kapat
+  hu: Lap bezárása
+  da: Luk fane
+  el: Κλείσιμο καρτέλας
+  sv: Stäng flik
 sidebar.scroll_tabs_left:
   en: Scroll tabs left
   zh-TW: 向左捲動分頁
@@ -1288,6 +1756,12 @@ sidebar.scroll_tabs_left:
   uk: Прокрутити вкладки ліворуч
   sk: Posunúť karty doľava
   cs: Posunout karty doleva
+  pt-PT: Deslocar separadores para a esquerda
+  tr: Sekmeleri sola kaydır
+  hu: Lapok görgetése balra
+  da: Rul fanerne til venstre
+  el: Κύλιση καρτελών αριστερά
+  sv: Rulla flikarna åt vänster
 sidebar.scroll_tabs_right:
   en: Scroll tabs right
   zh-TW: 向右捲動分頁
@@ -1306,6 +1780,12 @@ sidebar.scroll_tabs_right:
   uk: Прокрутити вкладки праворуч
   sk: Posunúť karty doprava
   cs: Posunout karty doprava
+  pt-PT: Deslocar separadores para a direita
+  tr: Sekmeleri sağa kaydır
+  hu: Lapok görgetése jobbra
+  da: Rul fanerne til højre
+  el: Κύλιση καρτελών δεξιά
+  sv: Rulla flikarna åt höger
 sidebar.tab_side:
   en: Move to the other side
   zh-TW: 移到另一側
@@ -1324,6 +1804,12 @@ sidebar.tab_side:
   uk: Перемістити на інший бік
   sk: Presunúť na druhú stranu
   cs: Přesunout na druhou stranu
+  pt-PT: Mover para o outro lado
+  tr: Diğer tarafa taşı
+  hu: Áthelyezés a másik oldalra
+  da: Flyt til den anden side
+  el: Μετακίνηση στην άλλη πλευρά
+  sv: Flytta till andra sidan
 sidebar.tab_beside:
   en: Show beside the current tab
   zh-TW: 與目前的分頁並排
@@ -1342,6 +1828,12 @@ sidebar.tab_beside:
   uk: Показати поруч із поточною вкладкою
   sk: Zobraziť vedľa aktuálnej karty
   cs: Zobrazit vedle aktuální karty
+  pt-PT: Mostrar ao lado do separador atual
+  tr: Geçerli sekmenin yanında göster
+  hu: Megjelenítés az aktuális lap mellett
+  da: Vis ved siden af den aktuelle fane
+  el: Εμφάνιση δίπλα στην τρέχουσα καρτέλα
+  sv: Visa bredvid den aktuella fliken
 sidebar.tab_copy_side:
   en: Open on the other side too
   zh-TW: 在另一側也開啟
@@ -1360,6 +1852,12 @@ sidebar.tab_copy_side:
   uk: Відкрити також на іншому боці
   sk: Otvoriť aj na druhej strane
   cs: Otevřít také na druhé straně
+  pt-PT: Abrir também no outro lado
+  tr: Diğer tarafta da aç
+  hu: Megnyitás a másik oldalon is
+  da: Åbn også i den anden side
+  el: Άνοιγμα και στην άλλη πλευρά
+  sv: Öppna även på andra sidan
 sidebar.close_side:
   en: Close active side
   zh-TW: 關閉目前這一側
@@ -1378,6 +1876,12 @@ sidebar.close_side:
   uk: Закрити активну сторону
   sk: Zavrieť aktívnu stranu
   cs: Zavřít aktivní stranu
+  pt-PT: Fechar o lado ativo
+  tr: Etkin tarafı kapat
+  hu: Aktív oldal bezárása
+  da: Luk den aktive side
+  el: Κλείσιμο ενεργής πλευράς
+  sv: Stäng den aktiva sidan
 sidebar.unsplit:
   en: "Back to one pane"
   zh-TW: 取消分割
@@ -1396,6 +1900,12 @@ sidebar.unsplit:
   uk: Повернутися до однієї панелі
   sk: Späť na jeden panel
   cs: Zpět na jeden panel
+  pt-PT: Voltar a um painel
+  tr: Tek bölmeye dön
+  hu: Vissza egy panelre
+  da: Tilbage til én rude
+  el: Επιστροφή σε ένα τμήμα
+  sv: Tillbaka till en ruta
 # ─── Tab placement
 sidebar.tabs_to_top:
   en: Move tabs to the top
@@ -1415,6 +1925,12 @@ sidebar.tabs_to_top:
   uk: Перемістити вкладки вгору
   sk: Presunúť karty nahor
   cs: Přesunout karty nahoru
+  pt-PT: Mover separadores para cima
+  tr: Sekmeleri üste taşı
+  hu: Lapok áthelyezése felülre
+  da: Flyt fanerne til toppen
+  el: Μετακίνηση των καρτελών επάνω
+  sv: Flytta flikarna överst
 sidebar.tabs_to_side:
   en: Move tabs to the sidebar
   zh-TW: 分頁改放到側邊欄
@@ -1433,6 +1949,12 @@ sidebar.tabs_to_side:
   uk: Перемістити вкладки до бічної панелі
   sk: Presunúť karty na bočný panel
   cs: Přesunout karty do bočního panelu
+  pt-PT: Mover separadores para a barra lateral
+  tr: Sekmeleri kenar çubuğuna taşı
+  hu: Lapok áthelyezése az oldalsávba
+  da: Flyt fanerne til sidepanelet
+  el: Μετακίνηση των καρτελών στην πλαϊνή γραμμή
+  sv: Flytta flikarna till sidofältet
 sidebar.network:
   en: Network
   zh-TW: 網路
@@ -1451,6 +1973,12 @@ sidebar.network:
   uk: Мережа
   sk: Sieť
   cs: Síť
+  pt-PT: Rede
+  tr: Ağ
+  hu: Hálózat
+  da: Netværk
+  el: Δίκτυο
+  sv: Nätverk
 sidebar.share_label:
   en: "%{share} (%{server})"
   zh-TW: "%{share}（%{server}）"
@@ -1469,6 +1997,12 @@ sidebar.share_label:
   uk: "%{share} (%{server})"
   sk: "%{share} (%{server})"
   cs: "%{share} (%{server})"
+  pt-PT: "%{share} (%{server})"
+  tr: "%{share} (%{server})"
+  hu: "%{share} (%{server})"
+  da: "%{share} (%{server})"
+  el: "%{share} (%{server})"
+  sv: "%{share} (%{server})"
 sidebar.disconnect_drive:
   en: Disconnect network drive
   zh-TW: "中斷網路磁碟機連線"
@@ -1487,6 +2021,12 @@ sidebar.disconnect_drive:
   uk: Відключити мережевий диск
   sk: Odpojiť sieťovú jednotku
   cs: Odpojit síťovou jednotku
+  pt-PT: Desligar unidade de rede
+  tr: Ağ sürücüsünün bağlantısını kes
+  hu: Hálózati meghajtó leválasztása
+  da: Afbryd netværksdrev
+  el: Αποσύνδεση μονάδας δικτύου
+  sv: Koppla från nätverksenhet
 sidebar.drive_unconnected:
   en: Not connected
   zh-TW: "未連線"
@@ -1505,6 +2045,36 @@ sidebar.drive_unconnected:
   uk: Не підключено
   sk: Nepripojená
   cs: Nepřipojeno
+  pt-PT: Não ligada
+  tr: Bağlı değil
+  hu: Nincs csatlakoztatva
+  da: Ikke forbundet
+  el: Χωρίς σύνδεση
+  sv: Inte ansluten
+sidebar.drive_unmounted:
+  en: "Not mounted, %{size}"
+  zh-TW: "未掛載，%{size}"
+  zh-CN: "未挂载，%{size}"
+  de: "Nicht eingehängt, %{size}"
+  es: "Sin montar, %{size}"
+  pt-BR: "Não montado, %{size}"
+  ja: "未マウント、%{size}"
+  ru: "Не смонтирован, %{size}"
+  fr: "Non monté, %{size}"
+  ko: "마운트되지 않음, %{size}"
+  th: "ยังไม่ได้เมานต์, %{size}"
+  vi: "Chưa gắn, %{size}"
+  it: "Non montato, %{size}"
+  pl: "Niezamontowany, %{size}"
+  uk: "Не змонтовано, %{size}"
+  sk: "Nepripojený, %{size}"
+  cs: "Nepřipojeno, %{size}"
+  pt-PT: Não montado, %{size}
+  tr: Bağlı değil, %{size}
+  hu: Nincs csatlakoztatva, %{size}
+  da: Ikke monteret, %{size}
+  el: Μη προσαρτημένος, %{size}
+  sv: Inte monterad, %{size}
 sidebar.require_secure:
   en: "Require a secure connection"
   zh-TW: "改回只用加密連線"
@@ -1523,6 +2093,12 @@ sidebar.require_secure:
   uk: Вимагати захищене підключення
   sk: Vyžadovať zabezpečené pripojenie
   cs: Vyžadovat zabezpečené připojení
+  pt-PT: Exigir ligação segura
+  tr: Güvenli bağlantı iste
+  hu: Biztonságos kapcsolat megkövetelése
+  da: Kræv en sikker forbindelse
+  el: Απαίτηση ασφαλούς σύνδεσης
+  sv: Kräv en säker anslutning
 sidebar.forget_share:
   en: Remove from this list
   zh-TW: 從清單移除
@@ -1541,6 +2117,12 @@ sidebar.forget_share:
   uk: Вилучити з цього списку
   sk: Odstrániť z tohto zoznamu
   cs: Odebrat z tohoto seznamu
+  pt-PT: Remover desta lista
+  tr: Bu listeden kaldır
+  hu: Eltávolítás a listából
+  da: Fjern fra denne liste
+  el: Κατάργηση από αυτήν τη λίστα
+  sv: Ta bort från listan
 palette.workspace:
   en: Workspace
   zh-TW: 工作區
@@ -1559,6 +2141,12 @@ palette.workspace:
   uk: Робоча область
   sk: Pracovný priestor
   cs: Pracovní prostor
+  pt-PT: Área de trabalho
+  tr: Çalışma alanı
+  hu: Munkaterület
+  da: Arbejdsområde
+  el: Χώρος εργασίας
+  sv: Arbetsyta
 sidebar.pin_tab:
   en: Pin tab
   zh-TW: 釘選分頁
@@ -1577,6 +2165,12 @@ sidebar.pin_tab:
   uk: Закріпити вкладку
   sk: Pripnúť kartu
   cs: Připnout kartu
+  pt-PT: Afixar separador
+  tr: Sekmeyi sabitle
+  hu: Lap rögzítése
+  da: Fastgør fane
+  el: Καρφίτσωμα καρτέλας
+  sv: Fäst flik
 sidebar.unpin_tab:
   en: Unpin tab
   zh-TW: 取消釘選分頁
@@ -1595,6 +2189,12 @@ sidebar.unpin_tab:
   uk: Відкріпити вкладку
   sk: Odopnúť kartu
   cs: Odepnout kartu
+  pt-PT: Desafixar separador
+  tr: Sekmenin sabitlemesini kaldır
+  hu: Lap rögzítésének feloldása
+  da: Frigør fane
+  el: Ξεκαρφίτσωμα καρτέλας
+  sv: Lossa flik
 sidebar.tab_pinned:
   en: Pinned
   zh-TW: 已釘選
@@ -1613,6 +2213,12 @@ sidebar.tab_pinned:
   uk: Закріплені
   sk: Pripnuté
   cs: Připnuto
+  pt-PT: Afixado
+  tr: Sabitlendi
+  hu: Rögzített
+  da: Fastgjort
+  el: Καρφιτσωμένη
+  sv: Fäst
 sidebar.add_favorite:
   en: Add to favorites
   zh-TW: 加入最愛
@@ -1631,6 +2237,12 @@ sidebar.add_favorite:
   uk: Додати до вибраного
   sk: Pridať do obľúbených
   cs: Přidat do oblíbených
+  pt-PT: Adicionar aos Favoritos
+  tr: Sık kullanılanlara ekle
+  hu: Hozzáadás a Kedvencekhez
+  da: Føj til Favoritter
+  el: Προσθήκη στα Αγαπημένα
+  sv: Lägg till i Favoriter
 sidebar.follow_folder:
   en: Expand to open folder
   zh-TW: 展開到目前資料夾
@@ -1649,6 +2261,12 @@ sidebar.follow_folder:
   uk: Розгорнути до відкритої папки
   sk: Rozbaliť na otvorený priečinok
   cs: Rozbalit až k otevřené složce
+  pt-PT: Expandir até à pasta aberta
+  tr: Açık klasöre kadar genişlet
+  hu: Kibontás az aktuális mappáig
+  da: Udvid til den åbne mappe
+  el: Ανάπτυξη έως τον ανοιχτό φάκελο
+  sv: Fäll ut till öppen mapp
 # The section of the Windows folders that aren't favorites: Desktop, Downloads, Documents,
 # Pictures, Music, Videos (#1081).
 sidebar.add_back_defaults:
@@ -1669,6 +2287,12 @@ sidebar.add_back_defaults:
   uk: Повернути типові папки
   sk: Pridať späť predvolené priečinky
   cs: Přidat zpět výchozí složky
+  pt-PT: Voltar a adicionar as pastas predefinidas
+  tr: Varsayılan klasörleri geri ekle
+  hu: Alapértelmezett mappák visszaállítása
+  da: Tilføj standardmapperne igen
+  el: Επαναφορά προεπιλεγμένων φακέλων
+  sv: Lägg tillbaka standardmapparna
 sidebar.remove_favorite:
   en: Remove from favorites
   zh-TW: 從最愛移除
@@ -1687,6 +2311,12 @@ sidebar.remove_favorite:
   uk: Вилучити з вибраного
   sk: Odstrániť z obľúbených
   cs: Odebrat z oblíbených
+  pt-PT: Remover dos Favoritos
+  tr: Sık kullanılanlardan kaldır
+  hu: Eltávolítás a Kedvencekből
+  da: Fjern fra Favoritter
+  el: Κατάργηση από τα Αγαπημένα
+  sv: Ta bort från Favoriter
 sidebar.drop_to_pin_tab:
   en: Drop here to pin
   zh-TW: 放到這裡以釘選
@@ -1705,6 +2335,12 @@ sidebar.drop_to_pin_tab:
   uk: Перетягніть сюди, щоб закріпити
   sk: Pustením sem pripnete
   cs: Uvolněním sem připnete
+  pt-PT: Largue aqui para afixar
+  tr: Sabitlemek için buraya bırakın
+  hu: Ejtse ide a rögzítéshez
+  da: Slip her for at fastgøre
+  el: Αποθέστε εδώ για καρφίτσωμα
+  sv: Släpp här för att fästa
 sidebar.close_all_tabs:
   en: Close all tabs
   zh-TW: 關閉所有分頁
@@ -1723,6 +2359,12 @@ sidebar.close_all_tabs:
   uk: Закрити всі вкладки
   sk: Zavrieť všetky karty
   cs: Zavřít všechny karty
+  pt-PT: Fechar todos os separadores
+  tr: Tüm sekmeleri kapat
+  hu: Összes lap bezárása
+  da: Luk alle faner
+  el: Κλείσιμο όλων των καρτελών
+  sv: Stäng alla flikar
 workspaces.unsaved:
   en: "Unsaved tabs"
   zh-TW: "未儲存的分頁"
@@ -1741,6 +2383,12 @@ workspaces.unsaved:
   uk: "Незбережені вкладки"
   sk: "Neuložené karty"
   cs: "Neuložené karty"
+  pt-PT: Separadores não guardados
+  tr: Kaydedilmemiş sekmeler
+  hu: Nem mentett lapok
+  da: Ikke-gemte faner
+  el: Μη αποθηκευμένες καρτέλες
+  sv: Osparade flikar
 workspaces.delete_unsaved:
   en: "Delete unsaved tabs"
   zh-TW: "刪除未儲存的分頁"
@@ -1759,6 +2407,12 @@ workspaces.delete_unsaved:
   uk: "Видалити незбережені вкладки"
   sk: "Odstrániť neuložené karty"
   cs: "Odstranit neuložené karty"
+  pt-PT: Eliminar separadores não guardados
+  tr: Kaydedilmemiş sekmeleri sil
+  hu: Nem mentett lapok törlése
+  da: Slet ikke-gemte faner
+  el: Διαγραφή μη αποθηκευμένων καρτελών
+  sv: Ta bort osparade flikar
 workspaces.unsaved_deleted:
   en: "Deleted the unsaved tabs"
   zh-TW: "已刪除未儲存的分頁"
@@ -1777,6 +2431,61 @@ workspaces.unsaved_deleted:
   uk: "Незбережені вкладки видалено"
   sk: "Neuložené karty boli odstránené"
   cs: "Neuložené karty byly odstraněny"
+  pt-PT: Os separadores não guardados foram eliminados
+  tr: Kaydedilmemiş sekmeler silindi
+  hu: A nem mentett lapok törölve
+  da: De ikke-gemte faner er slettet
+  el: Οι μη αποθηκευμένες καρτέλες διαγράφηκαν
+  sv: Tog bort de osparade flikarna
+# Going to another workspace: the one left stays as it was saved, and other tabs were open with it.
+workspaces.closed_beside_one:
+  en: "Closed 1 tab that isn't saved in “%{name}”"
+  zh-TW: "已關閉 %{count} 個沒存進「%{name}」的分頁"
+  zh-CN: "已关闭 %{count} 个没存进“%{name}”的标签页"
+  de: "1 Registerkarte geschlossen, die nicht in „%{name}“ gespeichert ist"
+  es: "Se cerró 1 pestaña que no está guardada en «%{name}»"
+  pt-BR: "1 guia que não está salva em “%{name}” foi fechada"
+  ja: "「%{name}」に保存されていない 1 個のタブを閉じました"
+  ru: "Закрыта 1 вкладка, не сохранённая в «%{name}»"
+  fr: "1 onglet non enregistré dans « %{name} » a été fermé"
+  ko: "‘%{name}’에 저장되지 않은 탭 1개를 닫았습니다"
+  th: "ปิด 1 แท็บที่ไม่ได้บันทึกไว้ใน “%{name}” แล้ว"
+  vi: "Đã đóng %{count} thẻ không được lưu trong “%{name}”"
+  it: "Chiusa 1 scheda non salvata in “%{name}”"
+  pl: "Zamknięto 1 kartę niezapisaną w „%{name}”"
+  uk: "Закрито 1 вкладку, не збережену в «%{name}»"
+  sk: "Zatvorená 1 karta, ktorá nie je uložená v „%{name}“"
+  cs: "Zavřena 1 karta, která není uložena v „%{name}“"
+  pt-PT: Foi fechado 1 separador que não está guardado em “%{name}”
+  tr: "“%{name}” alanında kayıtlı olmayan 1 sekme kapatıldı"
+  hu: "1 lap bezárva, amely nincs mentve itt: „%{name}”"
+  da: "Lukkede 1 fane, der ikke er gemt i \"%{name}\""
+  el: Έκλεισε 1 καρτέλα που δεν είναι αποθηκευμένη στον χώρο «%{name}»
+  sv: Stängde 1 flik som inte är sparad i ”%{name}”
+workspaces.closed_beside_other:
+  en: "Closed %{count} tabs that aren't saved in “%{name}”"
+  zh-TW: "已關閉 %{count} 個沒存進「%{name}」的分頁"
+  zh-CN: "已关闭 %{count} 个没存进“%{name}”的标签页"
+  de: "%{count} Registerkarten geschlossen, die nicht in „%{name}“ gespeichert sind"
+  es: "Se cerraron %{count} pestañas que no están guardadas en «%{name}»"
+  pt-BR: "%{count} guias que não estão salvas em “%{name}” foram fechadas"
+  ja: "「%{name}」に保存されていない %{count} 個のタブを閉じました"
+  ru: "Закрыты вкладки, не сохранённые в «%{name}»: %{count}"
+  fr: "%{count} onglets non enregistrés dans « %{name} » ont été fermés"
+  ko: "‘%{name}’에 저장되지 않은 탭 %{count}개를 닫았습니다"
+  th: "ปิด %{count} แท็บที่ไม่ได้บันทึกไว้ใน “%{name}” แล้ว"
+  vi: "Đã đóng %{count} thẻ không được lưu trong “%{name}”"
+  it: "Chiuse %{count} schede non salvate in “%{name}”"
+  pl: "Zamknięto karty niezapisane w „%{name}”: %{count}"
+  uk: "Закрито вкладки, не збережені в «%{name}»: %{count}"
+  sk: "Zatvorené karty, ktoré nie sú uložené v „%{name}“: %{count}"
+  cs: "Zavřené karty, které nejsou uloženy v „%{name}“: %{count}"
+  pt-PT: Foram fechados %{count} separadores que não estão guardados em “%{name}”
+  tr: "“%{name}” alanında kayıtlı olmayan %{count} sekme kapatıldı"
+  hu: "%{count} lap bezárva, amely nincs mentve itt: „%{name}”"
+  da: "Lukkede %{count} faner, der ikke er gemt i \"%{name}\""
+  el: Έκλεισαν %{count} καρτέλες που δεν είναι αποθηκευμένες στον χώρο «%{name}»
+  sv: Stängde %{count} flikar som inte är sparade i ”%{name}”
 workspaces.save_these:
   en: "Save the open tabs as a workspace"
   zh-TW: "把目前的分頁存成工作區"
@@ -1795,6 +2504,12 @@ workspaces.save_these:
   uk: "Зберегти відкриті вкладки як робочу область"
   sk: "Uložiť otvorené karty ako pracovný priestor"
   cs: "Uložit otevřené karty jako pracovní prostor"
+  pt-PT: Guardar os separadores abertos como área de trabalho
+  tr: Açık sekmeleri çalışma alanı olarak kaydet
+  hu: Nyitott lapok mentése munkaterületként
+  da: Gem de åbne faner som arbejdsområde
+  el: Αποθήκευση των ανοιχτών καρτελών ως χώρου εργασίας
+  sv: Spara de öppna flikarna som en arbetsyta
 workspaces.auto:
   en: "Remember tabs automatically"
   zh-TW: "自動記住分頁"
@@ -1813,6 +2528,12 @@ workspaces.auto:
   uk: "Запам’ятовувати вкладки автоматично"
   sk: "Automaticky si pamätať karty"
   cs: "Automaticky si pamatovat karty"
+  pt-PT: Memorizar os separadores automaticamente
+  tr: Sekmeleri otomatik olarak anımsa
+  hu: Lapok automatikus megjegyzése
+  da: Husk faner automatisk
+  el: Αυτόματη απομνημόνευση καρτελών
+  sv: Kom ihåg flikar automatiskt
 workspaces.open_first:
   en: "Open first when Arke starts"
   zh-TW: "開啟 Arke 時先開這個"
@@ -1831,6 +2552,12 @@ workspaces.open_first:
   uk: "Відкривати першою під час запуску Arke"
   sk: "Otvoriť ako prvý pri spustení Arke"
   cs: "Otevřít jako první při spuštění Arke"
+  pt-PT: Abrir primeiro quando o Arke iniciar
+  tr: Arke başlarken önce bunu aç
+  hu: Ez nyíljon meg először az Arke indításakor
+  da: Åbn først, når Arke starter
+  el: Να ανοίγει πρώτος κατά την εκκίνηση του Arke
+  sv: Öppna först när Arke startar
 workspaces.delete_this:
   en: "Delete workspace"
   zh-TW: "刪除工作區"
@@ -1849,6 +2576,12 @@ workspaces.delete_this:
   uk: "Видалити робочу область"
   sk: "Odstrániť pracovný priestor"
   cs: "Odstranit pracovní prostor"
+  pt-PT: Eliminar área de trabalho
+  tr: Çalışma alanını sil
+  hu: Munkaterület törlése
+  da: Slet arbejdsområde
+  el: Διαγραφή χώρου εργασίας
+  sv: Ta bort arbetsytan
 workspaces.icon_letter:
   en: "First letter of the name"
   zh-TW: "名稱的第一個字"
@@ -1867,6 +2600,12 @@ workspaces.icon_letter:
   uk: "Перша літера назви"
   sk: "Prvé písmeno názvu"
   cs: "První písmeno názvu"
+  pt-PT: Primeira letra do nome
+  tr: Adın ilk harfi
+  hu: A név első betűje
+  da: Navnets første bogstav
+  el: Πρώτο γράμμα του ονόματος
+  sv: Namnets första bokstav
 glyph.cloud:
   en: "Cloud"
   zh-TW: "雲"
@@ -1885,6 +2624,12 @@ glyph.cloud:
   uk: "Хмара"
   sk: "Oblak"
   cs: "Mrak"
+  pt-PT: Nuvem
+  tr: Bulut
+  hu: Felhő
+  da: Sky
+  el: Σύννεφο
+  sv: Moln
 glyph.globe:
   en: "Globe"
   zh-TW: "地球"
@@ -1903,6 +2648,12 @@ glyph.globe:
   uk: "Глобус"
   sk: "Glóbus"
   cs: "Glóbus"
+  pt-PT: Globo
+  tr: Küre
+  hu: Földgömb
+  da: Globus
+  el: Υδρόγειος
+  sv: Jordglob
 glyph.terminal:
   en: "Terminal"
   zh-TW: "終端機"
@@ -1921,6 +2672,12 @@ glyph.terminal:
   uk: "Термінал"
   sk: "Terminál"
   cs: "Terminál"
+  pt-PT: Terminal
+  tr: Terminal
+  hu: Terminál
+  da: Terminal
+  el: Τερματικό
+  sv: Terminal
 glyph.phone:
   en: "Phone"
   zh-TW: "手機"
@@ -1939,6 +2696,12 @@ glyph.phone:
   uk: "Телефон"
   sk: "Telefón"
   cs: "Telefon"
+  pt-PT: Telemóvel
+  tr: Telefon
+  hu: Telefon
+  da: Telefon
+  el: Τηλέφωνο
+  sv: Telefon
 glyph.link:
   en: "Link"
   zh-TW: "連結"
@@ -1957,6 +2720,12 @@ glyph.link:
   uk: "Посилання"
   sk: "Odkaz"
   cs: "Odkaz"
+  pt-PT: Ligação
+  tr: Bağlantı
+  hu: Hivatkozás
+  da: Link
+  el: Σύνδεσμος
+  sv: Länk
 glyph.calendar:
   en: "Calendar"
   zh-TW: "行事曆"
@@ -1975,6 +2744,12 @@ glyph.calendar:
   uk: "Календар"
   sk: "Kalendár"
   cs: "Kalendář"
+  pt-PT: Calendário
+  tr: Takvim
+  hu: Naptár
+  da: Kalender
+  el: Ημερολόγιο
+  sv: Kalender
 glyph.clock:
   en: "Clock"
   zh-TW: "時鐘"
@@ -1993,6 +2768,12 @@ glyph.clock:
   uk: "Годинник"
   sk: "Hodiny"
   cs: "Hodiny"
+  pt-PT: Relógio
+  tr: Saat
+  hu: Óra
+  da: Ur
+  el: Ρολόι
+  sv: Klocka
 glyph.tag:
   en: "Tag"
   zh-TW: "標籤"
@@ -2011,6 +2792,12 @@ glyph.tag:
   uk: "Мітка"
   sk: "Štítok"
   cs: "Štítek"
+  pt-PT: Etiqueta
+  tr: Etiket
+  hu: Címke
+  da: Mærke
+  el: Ετικέτα
+  sv: Tagg
 glyph.brush:
   en: "Brush"
   zh-TW: "筆刷"
@@ -2029,6 +2816,12 @@ glyph.brush:
   uk: "Пензель"
   sk: "Štetec"
   cs: "Štětec"
+  pt-PT: Pincel
+  tr: Fırça
+  hu: Ecset
+  da: Pensel
+  el: Πινέλο
+  sv: Pensel
 glyph.bolt:
   en: "Lightning"
   zh-TW: "閃電"
@@ -2047,6 +2840,12 @@ glyph.bolt:
   uk: "Блискавка"
   sk: "Blesk"
   cs: "Blesk"
+  pt-PT: Relâmpago
+  tr: Şimşek
+  hu: Villám
+  da: Lyn
+  el: Κεραυνός
+  sv: Blixt
 glyph.sun:
   en: "Sun"
   zh-TW: "太陽"
@@ -2065,6 +2864,12 @@ glyph.sun:
   uk: "Сонце"
   sk: "Slnko"
   cs: "Slunce"
+  pt-PT: Sol
+  tr: Güneş
+  hu: Nap
+  da: Sol
+  el: Ήλιος
+  sv: Sol
 glyph.lock:
   en: "Lock"
   zh-TW: "鎖頭"
@@ -2083,6 +2888,12 @@ glyph.lock:
   uk: "Замок"
   sk: "Zámok"
   cs: "Zámek"
+  pt-PT: Cadeado
+  tr: Kilit
+  hu: Lakat
+  da: Hængelås
+  el: Κλειδαριά
+  sv: Lås
 workspaces.icon_file:
   en: "Choose a file…"
   zh-TW: "選擇檔案…"
@@ -2101,6 +2912,12 @@ workspaces.icon_file:
   uk: "Вибрати файл…"
   sk: "Vybrať súbor…"
   cs: "Vybrat soubor…"
+  pt-PT: Escolher um ficheiro…
+  tr: Dosya seç…
+  hu: Fájl kiválasztása…
+  da: Vælg en fil…
+  el: Επιλογή αρχείου…
+  sv: Välj en fil…
 workspaces.icon_changed:
   en: "Changed the icon of “%{name}”"
   zh-TW: "已更換「%{name}」的圖示"
@@ -2119,6 +2936,12 @@ workspaces.icon_changed:
   uk: "Піктограму «%{name}» змінено"
   sk: "Ikona „%{name}“ bola zmenená"
   cs: "Ikona „%{name}“ byla změněna"
+  pt-PT: O ícone de “%{name}” foi alterado
+  tr: "“%{name}” simgesi değiştirildi"
+  hu: "Módosult az ikon: „%{name}”"
+  da: "Skiftede ikonet for \"%{name}\""
+  el: Το εικονίδιο του «%{name}» άλλαξε
+  sv: Bytte ikon för ”%{name}”
 workspaces.title:
   en: Workspaces
   zh-TW: 工作區
@@ -2137,6 +2960,36 @@ workspaces.title:
   uk: Робочі області
   sk: Pracovné priestory
   cs: Pracovní prostory
+  pt-PT: Áreas de trabalho
+  tr: Çalışma alanları
+  hu: Munkaterületek
+  da: Arbejdsområder
+  el: Χώροι εργασίας
+  sv: Arbetsytor
+workspaces.find:
+  en: "Find a workspace"
+  zh-TW: "找工作區"
+  zh-CN: "查找工作区"
+  de: "Arbeitsbereich suchen"
+  es: "Buscar espacio de trabajo"
+  pt-BR: "Localizar espaço de trabalho"
+  ja: "ワークスペースを検索"
+  ru: "Найти рабочую область"
+  fr: "Chercher un espace"
+  ko: "작업 영역 찾기"
+  th: "ค้นหาพื้นที่ทำงาน"
+  vi: "Tìm không gian làm việc"
+  it: "Cerca area di lavoro"
+  pl: "Znajdź obszar roboczy"
+  uk: "Знайти робочу область"
+  sk: "Nájsť pracovný priestor"
+  cs: "Najít pracovní prostor"
+  pt-PT: Localizar uma área de trabalho
+  tr: Çalışma alanı bul
+  hu: Munkaterület keresése
+  da: Find et arbejdsområde
+  el: Εύρεση χώρου εργασίας
+  sv: Hitta en arbetsyta
 workspaces.name_hint:
   en: Name
   zh-TW: 名稱
@@ -2155,6 +3008,12 @@ workspaces.name_hint:
   uk: Ім’я
   sk: Názov
   cs: Název
+  pt-PT: Nome
+  tr: Ad
+  hu: Név
+  da: Navn
+  el: Όνομα
+  sv: Namn
 workspaces.default_name:
   en: Workspace
   zh-TW: 工作區
@@ -2173,6 +3032,12 @@ workspaces.default_name:
   uk: Робоча область
   sk: Pracovný priestor
   cs: Pracovní prostor
+  pt-PT: Área de trabalho
+  tr: Çalışma alanı
+  hu: Munkaterület
+  da: Arbejdsområde
+  el: Χώρος εργασίας
+  sv: Arbetsyta
 workspaces.rename:
   en: Rename
   zh-TW: 重新命名
@@ -2191,6 +3056,12 @@ workspaces.rename:
   uk: Перейменувати
   sk: Premenovať
   cs: Přejmenovat
+  pt-PT: Mudar o nome
+  tr: Yeniden adlandır
+  hu: Átnevezés
+  da: Omdøb
+  el: Μετονομασία
+  sv: Byt namn
 workspaces.deleted:
   en: Deleted workspace “%{name}”
   zh-TW: 已刪除工作區「%{name}」
@@ -2209,6 +3080,12 @@ workspaces.deleted:
   uk: Видалено робочу область «%{name}»
   sk: Pracovný priestor „%{name}“ bol odstránený
   cs: Pracovní prostor „%{name}“ byl odstraněn
+  pt-PT: Área de trabalho “%{name}” eliminada
+  tr: "“%{name}” çalışma alanı silindi"
+  hu: "Törölt munkaterület: „%{name}”"
+  da: "Slettede arbejdsområdet \"%{name}\""
+  el: Ο χώρος εργασίας «%{name}» διαγράφηκε
+  sv: Tog bort arbetsytan ”%{name}”
 workspaces.name_empty:
   en: Type a name
   zh-TW: 請輸入名稱
@@ -2227,6 +3104,12 @@ workspaces.name_empty:
   uk: Введіть ім’я
   sk: Zadajte názov
   cs: Zadejte název
+  pt-PT: Escreva um nome
+  tr: Bir ad yazın
+  hu: Írjon be egy nevet
+  da: Skriv et navn
+  el: Πληκτρολογήστε ένα όνομα
+  sv: Skriv ett namn
 workspaces.name_taken:
   en: Another workspace has this name
   zh-TW: 已有同名的工作區
@@ -2245,6 +3128,12 @@ workspaces.name_taken:
   uk: Робоча область з таким іменем уже є
   sk: Iný pracovný priestor má tento názov
   cs: Jiný pracovní prostor má tento název
+  pt-PT: Já existe outra área de trabalho com este nome
+  tr: Başka bir çalışma alanı bu adı kullanıyor
+  hu: Egy másik munkaterületnek már ez a neve
+  da: Et andet arbejdsområde har dette navn
+  el: Άλλος χώρος εργασίας έχει αυτό το όνομα
+  sv: En annan arbetsyta har det här namnet
 workspaces.tabs_one:
   en: 1 tab
   zh-TW: "%{count} 個分頁"
@@ -2263,6 +3152,12 @@ workspaces.tabs_one:
   uk: 1 вкладка
   sk: 1 karta
   cs: 1 karta
+  pt-PT: 1 separador
+  tr: 1 sekme
+  hu: 1 lap
+  da: 1 fane
+  el: 1 καρτέλα
+  sv: 1 flik
 workspaces.tabs_other:
   en: "%{count} tabs"
   zh-TW: "%{count} 個分頁"
@@ -2281,6 +3176,12 @@ workspaces.tabs_other:
   uk: "Вкладки: %{count}"
   sk: "Karty: %{count}"
   cs: "Karty: %{count}"
+  pt-PT: "%{count} separadores"
+  tr: "%{count} sekme"
+  hu: "%{count} lap"
+  da: "%{count} faner"
+  el: "%{count} καρτέλες"
+  sv: "%{count} flikar"
 workspaces.keeps_tabs_one:
   en: Saves the tab open now
   zh-TW: "會存下現在開著的 %{count} 個分頁"
@@ -2299,6 +3200,12 @@ workspaces.keeps_tabs_one:
   uk: Збереже відкриту вкладку
   sk: Uloží otvorenú kartu
   cs: Uloží otevřenou kartu
+  pt-PT: Guarda o separador aberto neste momento
+  tr: Şu anda açık olan sekmeyi kaydeder
+  hu: A most nyitott lapot menti
+  da: Gemmer den fane, der er åben nu
+  el: Αποθηκεύει την καρτέλα που είναι τώρα ανοιχτή
+  sv: Sparar fliken som är öppen nu
 workspaces.keeps_tabs_other:
   en: "Saves the %{count} tabs open now"
   zh-TW: "會存下現在開著的 %{count} 個分頁"
@@ -2317,6 +3224,12 @@ workspaces.keeps_tabs_other:
   uk: "Збереже відкриті вкладки: %{count}"
   sk: "Uloží otvorené karty: %{count}"
   cs: "Uloží otevřené karty: %{count}"
+  pt-PT: Guarda os %{count} separadores abertos neste momento
+  tr: Şu anda açık olan %{count} sekmeyi kaydeder
+  hu: A most nyitott %{count} lapot menti
+  da: Gemmer de %{count} faner, der er åbne nu
+  el: Αποθηκεύει τις %{count} καρτέλες που είναι τώρα ανοιχτές
+  sv: Sparar de %{count} flikar som är öppna nu
 workspaces.create:
   en: Create
   zh-TW: 建立
@@ -2335,6 +3248,12 @@ workspaces.create:
   uk: Створити
   sk: Vytvoriť
   cs: Vytvořit
+  pt-PT: Criar
+  tr: Oluştur
+  hu: Létrehozás
+  da: Opret
+  el: Δημιουργία
+  sv: Skapa
 workspaces.save_tabs:
   en: "Save tabs as workspace…"
   zh-TW: "將分頁儲存為工作區…"
@@ -2353,6 +3272,12 @@ workspaces.save_tabs:
   uk: Зберегти вкладки як робочу область…
   sk: Uložiť karty ako pracovný priestor…
   cs: Uložit karty jako pracovní prostor…
+  pt-PT: Guardar separadores como área de trabalho…
+  tr: Sekmeleri çalışma alanı olarak kaydet…
+  hu: Lapok mentése munkaterületként…
+  da: Gem faner som arbejdsområde…
+  el: Αποθήκευση καρτελών ως χώρου εργασίας…
+  sv: Spara flikar som arbetsyta…
 workspaces.more:
   en: "More workspaces…"
   zh-TW: "更多工作區…"
@@ -2371,6 +3296,12 @@ workspaces.more:
   uk: Інші робочі області…
   sk: Ďalšie pracovné priestory…
   cs: Další pracovní prostory…
+  pt-PT: Mais áreas de trabalho…
+  tr: Diğer çalışma alanları…
+  hu: További munkaterületek…
+  da: Flere arbejdsområder…
+  el: Περισσότεροι χώροι εργασίας…
+  sv: Fler arbetsytor…
 workspaces.update:
   en: "Update with current tabs"
   zh-TW: "用目前的分頁更新"
@@ -2389,6 +3320,12 @@ workspaces.update:
   uk: Оновити за поточними вкладками
   sk: Aktualizovať aktuálnymi kartami
   cs: Aktualizovat aktuálními kartami
+  pt-PT: Atualizar com os separadores atuais
+  tr: Geçerli sekmelerle güncelle
+  hu: Frissítés a jelenlegi lapokkal
+  da: Opdater med de aktuelle faner
+  el: Ενημέρωση με τις τρέχουσες καρτέλες
+  sv: Uppdatera med aktuella flikar
 workspaces.updated:
   en: "Updated workspace “%{name}” with the current tabs"
   zh-TW: "已用目前的分頁更新工作區「%{name}」"
@@ -2407,6 +3344,12 @@ workspaces.updated:
   uk: Робочу область «%{name}» оновлено за поточними вкладками
   sk: Pracovný priestor „%{name}“ bol aktualizovaný aktuálnymi kartami
   cs: Pracovní prostor „%{name}“ byl aktualizován aktuálními kartami
+  pt-PT: Área de trabalho “%{name}” atualizada com os separadores atuais
+  tr: "“%{name}” çalışma alanı geçerli sekmelerle güncellendi"
+  hu: "Munkaterület frissítve a jelenlegi lapokkal: „%{name}”"
+  da: "Arbejdsområdet \"%{name}\" er opdateret med de aktuelle faner"
+  el: Ο χώρος εργασίας «%{name}» ενημερώθηκε με τις τρέχουσες καρτέλες
+  sv: Uppdaterade arbetsytan ”%{name}” med de aktuella flikarna
 # The name offered for the open tabs: the first tab's folder and how many tabs come with it
 # ("Downloads + 2").
 workspaces.name_more:
@@ -2427,6 +3370,12 @@ workspaces.name_more:
   uk: "%{name} + %{count}"
   sk: "%{name} + %{count}"
   cs: "%{name} + %{count}"
+  pt-PT: "%{name} + %{count}"
+  tr: "%{name} + %{count}"
+  hu: "%{name} + %{count}"
+  da: "%{name} + %{count}"
+  el: "%{name} + %{count}"
+  sv: "%{name} + %{count}"
 # ─── Screen reader names (read out, never shown)
 a11y.sidebar:
   en: Navigation pane
@@ -2446,6 +3395,12 @@ a11y.sidebar:
   uk: Область переходів
   sk: Navigačný panel
   cs: Navigační panel
+  pt-PT: Painel de navegação
+  tr: Gezinti bölmesi
+  hu: Navigációs panel
+  da: Navigationsrude
+  el: Τμήμα περιήγησης
+  sv: Navigeringsfönster
 a11y.address:
   en: Address
   zh-TW: 網址列
@@ -2464,6 +3419,12 @@ a11y.address:
   uk: Адреса
   sk: Adresa
   cs: Adresa
+  pt-PT: Endereço
+  tr: Adres
+  hu: Cím
+  da: Adresse
+  el: Διεύθυνση
+  sv: Adress
 a11y.toolbar:
   en: Command bar
   zh-TW: 命令列
@@ -2482,6 +3443,12 @@ a11y.toolbar:
   uk: Панель команд
   sk: Panel príkazov
   cs: Panel příkazů
+  pt-PT: Barra de comandos
+  tr: Komut çubuğu
+  hu: Parancssáv
+  da: Kommandobjælke
+  el: Γραμμή εντολών
+  sv: Kommandofält
 a11y.context_menu:
   en: Context menu
   zh-TW: 右鍵選單
@@ -2500,6 +3467,12 @@ a11y.context_menu:
   uk: Контекстне меню
   sk: Kontextová ponuka
   cs: Místní nabídka
+  pt-PT: Menu de contexto
+  tr: Bağlam menüsü
+  hu: Helyi menü
+  da: Genvejsmenu
+  el: Μενού περιβάλλοντος
+  sv: Snabbmeny
 a11y.results:
   en: Results
   zh-TW: 結果
@@ -2518,6 +3491,12 @@ a11y.results:
   uk: Результати
   sk: Výsledky
   cs: Výsledky
+  pt-PT: Resultados
+  tr: Sonuçlar
+  hu: Találatok
+  da: Resultater
+  el: Αποτελέσματα
+  sv: Resultat
 a11y.subfolders_of:
   en: "Subfolders of %{name}"
   zh-TW: "%{name} 的子資料夾"
@@ -2536,6 +3515,12 @@ a11y.subfolders_of:
   uk: Вкладені папки «%{name}»
   sk: "Podpriečinky: %{name}"
   cs: "Podsložky: %{name}"
+  pt-PT: Subpastas de %{name}
+  tr: "Alt klasörler: %{name}"
+  hu: "Almappák itt: %{name}"
+  da: Undermapper til %{name}
+  el: Υποφάκελοι του %{name}
+  sv: Undermappar till %{name}
 a11y.subfolders:
   en: Subfolders
   zh-TW: 子資料夾
@@ -2554,6 +3539,12 @@ a11y.subfolders:
   uk: Вкладені папки
   sk: Podpriečinky
   cs: Podsložky
+  pt-PT: Subpastas
+  tr: Alt klasörler
+  hu: Almappák
+  da: Undermapper
+  el: Υποφάκελοι
+  sv: Undermappar
 a11y.roots:
   en: Drives and places
   zh-TW: 磁碟機與位置
@@ -2572,6 +3563,12 @@ a11y.roots:
   uk: Диски та розташування
   sk: Jednotky a umiestnenia
   cs: Disky a umístění
+  pt-PT: Unidades e locais
+  tr: Sürücüler ve konumlar
+  hu: Meghajtók és helyek
+  da: Drev og steder
+  el: Μονάδες και θέσεις
+  sv: Enheter och platser
 a11y.more_folders:
   en: Hidden levels
   zh-TW: 隱藏的層級
@@ -2590,6 +3587,12 @@ a11y.more_folders:
   uk: Приховані рівні
   sk: Skryté úrovne
   cs: Skryté úrovně
+  pt-PT: Níveis ocultos
+  tr: Gizli düzeyler
+  hu: Rejtett szintek
+  da: Skjulte niveauer
+  el: Κρυφά επίπεδα
+  sv: Dolda nivåer
 a11y.position:
   en: "%{position} of %{count}"
   zh-TW: "第 %{position} 個，共 %{count} 個"
@@ -2608,6 +3611,12 @@ a11y.position:
   uk: "%{position} із %{count}"
   sk: "%{position} z %{count}"
   cs: "%{position} z %{count}"
+  pt-PT: "%{position} de %{count}"
+  tr: "%{position} / %{count}"
+  hu: "%{position}/%{count}"
+  da: "%{position} af %{count}"
+  el: "%{position} από %{count}"
+  sv: "%{position} av %{count}"
 a11y.clear_filter:
   en: Clear
   zh-TW: 清除
@@ -2626,6 +3635,12 @@ a11y.clear_filter:
   uk: Очистити
   sk: Vymazať
   cs: Vymazat
+  pt-PT: Limpar
+  tr: Temizle
+  hu: Törlés
+  da: Ryd
+  el: Απαλοιφή
+  sv: Rensa
 a11y.select_item:
   en: Select
   zh-TW: 選取
@@ -2644,6 +3659,12 @@ a11y.select_item:
   uk: Виділити
   sk: Vybrať
   cs: Vybrat
+  pt-PT: Selecionar
+  tr: Seç
+  hu: Kijelölés
+  da: Markér
+  el: Επιλογή
+  sv: Markera
 # ─── Command palette (Ctrl+Shift+P) and Settings > Keyboard shortcuts
 palette.hint_run:
   en: Run
@@ -2663,6 +3684,12 @@ palette.hint_run:
   uk: Запустити
   sk: Spustiť
   cs: Spustit
+  pt-PT: Executar
+  tr: Çalıştır
+  hu: Futtatás
+  da: Kør
+  el: Εκτέλεση
+  sv: Kör
 cmd.command_palette:
   en: Show all commands
   zh-TW: 顯示所有命令
@@ -2681,6 +3708,12 @@ cmd.command_palette:
   uk: Показати всі команди
   sk: Zobraziť všetky príkazy
   cs: Zobrazit všechny příkazy
+  pt-PT: Mostrar todos os comandos
+  tr: Tüm komutları göster
+  hu: Összes parancs megjelenítése
+  da: Vis alle kommandoer
+  el: Εμφάνιση όλων των εντολών
+  sv: Visa alla kommandon
 cmd.go_to_folder:
   en: "New tab: go to folder"
   zh-TW: 新分頁：前往資料夾
@@ -2699,6 +3732,12 @@ cmd.go_to_folder:
   uk: "Нова вкладка: перейти до папки"
   sk: "Nová karta: prejsť do priečinka"
   cs: "Nová karta: přejít do složky"
+  pt-PT: "Novo separador: ir para a pasta"
+  tr: "Yeni sekme: klasöre git"
+  hu: "Új lap: ugrás mappára"
+  da: "Ny fane: gå til mappe"
+  el: "Νέα καρτέλα: μετάβαση σε φάκελο"
+  sv: "Ny flik: gå till mapp"
 cmd.new_tab:
   en: New tab here
   zh-TW: 在目前的資料夾開新分頁
@@ -2717,6 +3756,12 @@ cmd.new_tab:
   uk: Нова вкладка тут
   sk: Nová karta tu
   cs: Nová karta zde
+  pt-PT: Novo separador aqui
+  tr: Burada yeni sekme
+  hu: Új lap itt
+  da: Ny fane her
+  el: Νέα καρτέλα εδώ
+  sv: Ny flik här
 cmd.duplicate_tab:
   en: Duplicate tab
   zh-TW: 複製分頁
@@ -2735,6 +3780,12 @@ cmd.duplicate_tab:
   uk: Дублювати вкладку
   sk: Duplikovať kartu
   cs: Duplikovat kartu
+  pt-PT: Duplicar separador
+  tr: Sekmeyi çoğalt
+  hu: Lap duplikálása
+  da: Dupliker fane
+  el: Δημιουργία διπλότυπης καρτέλας
+  sv: Duplicera flik
 cmd.open_terminal:
   en: Open in Terminal
   zh-TW: 在終端機開啟
@@ -2753,6 +3804,12 @@ cmd.open_terminal:
   uk: Відкрити в терміналі
   sk: Otvoriť v termináli
   cs: Otevřít v terminálu
+  pt-PT: Abrir no Terminal
+  tr: Terminalde aç
+  hu: Megnyitás a Terminálban
+  da: Åbn i Terminal
+  el: Άνοιγμα στο Τερματικό
+  sv: Öppna i Terminal
 cmd.new_window:
   en: New window
   zh-TW: 新增視窗
@@ -2771,6 +3828,12 @@ cmd.new_window:
   uk: Створити вікно
   sk: Nové okno
   cs: Nové okno
+  pt-PT: Nova janela
+  tr: Yeni pencere
+  hu: Új ablak
+  da: Nyt vindue
+  el: Νέο παράθυρο
+  sv: Nytt fönster
 cmd.close_tab:
   en: Close tab
   zh-TW: 關閉分頁
@@ -2789,6 +3852,12 @@ cmd.close_tab:
   uk: Закрити вкладку
   sk: Zavrieť kartu
   cs: Zavřít kartu
+  pt-PT: Fechar separador
+  tr: Sekmeyi kapat
+  hu: Lap bezárása
+  da: Luk fane
+  el: Κλείσιμο καρτέλας
+  sv: Stäng flik
 cmd.reopen_closed_tab:
   en: Reopen closed tab
   zh-TW: 重新開啟已關閉的分頁
@@ -2807,6 +3876,12 @@ cmd.reopen_closed_tab:
   uk: Повторно відкрити закриту вкладку
   sk: Znova otvoriť zavretú kartu
   cs: Znovu otevřít zavřenou kartu
+  pt-PT: Reabrir separador fechado
+  tr: Kapatılan sekmeyi yeniden aç
+  hu: Bezárt lap újbóli megnyitása
+  da: Genåbn lukket fane
+  el: Άνοιγμα ξανά κλειστής καρτέλας
+  sv: Öppna stängd flik igen
 cmd.next_tab:
   en: Next tab
   zh-TW: 下一個分頁
@@ -2825,6 +3900,12 @@ cmd.next_tab:
   uk: Наступна вкладка
   sk: Nasledujúca karta
   cs: Další karta
+  pt-PT: Separador seguinte
+  tr: Sonraki sekme
+  hu: Következő lap
+  da: Næste fane
+  el: Επόμενη καρτέλα
+  sv: Nästa flik
 cmd.prev_tab:
   en: Previous tab
   zh-TW: 上一個分頁
@@ -2843,6 +3924,12 @@ cmd.prev_tab:
   uk: Попередня вкладка
   sk: Predchádzajúca karta
   cs: Předchozí karta
+  pt-PT: Separador anterior
+  tr: Önceki sekme
+  hu: Előző lap
+  da: Forrige fane
+  el: Προηγούμενη καρτέλα
+  sv: Föregående flik
 cmd.toggle_split:
   en: Split into two panes, or back to one
   zh-TW: 分割成兩個窗格／取消分割
@@ -2861,6 +3948,12 @@ cmd.toggle_split:
   uk: Розділити на дві панелі або повернутися до однієї
   sk: Rozdeliť na dva panely alebo späť na jeden
   cs: Rozdělit na dva panely nebo zpět na jeden
+  pt-PT: Dividir em dois painéis ou voltar a um
+  tr: İki bölmeye ayır veya teke dön
+  hu: Felosztás két panelre, vagy vissza egyre
+  da: Opdel i to ruder, eller tilbage til én
+  el: Διαίρεση σε δύο τμήματα ή επιστροφή σε ένα
+  sv: Dela i två rutor eller gå tillbaka till en
 cmd.swap_panes:
   en: Swap the two panes
   zh-TW: 交換兩側窗格
@@ -2879,6 +3972,12 @@ cmd.swap_panes:
   uk: Поміняти панелі місцями
   sk: Vymeniť oba panely
   cs: Prohodit oba panely
+  pt-PT: Trocar os dois painéis
+  tr: İki bölmenin yerini değiştir
+  hu: A két panel felcserélése
+  da: Byt om på de to ruder
+  el: Εναλλαγή των δύο τμημάτων
+  sv: Byt plats på rutorna
 cmd.same_folder_in_other_pane:
   en: Open this folder in the other pane
   zh-TW: 在另一側窗格開啟目前的資料夾
@@ -2897,6 +3996,12 @@ cmd.same_folder_in_other_pane:
   uk: Відкрити цю папку в іншій панелі
   sk: Otvoriť tento priečinok v druhom paneli
   cs: Otevřít tuto složku ve druhém panelu
+  pt-PT: Abrir esta pasta no outro painel
+  tr: Bu klasörü diğer bölmede aç
+  hu: Mappa megnyitása a másik panelen
+  da: Åbn denne mappe i den anden rude
+  el: Άνοιγμα του φακέλου στο άλλο τμήμα
+  sv: Öppna mappen i andra rutan
 cmd.toggle_sync_browsing:
   en: Synchronized browsing
   zh-TW: 同步瀏覽
@@ -2915,6 +4020,12 @@ cmd.toggle_sync_browsing:
   uk: Синхронний перегляд
   sk: Synchronizované prehliadanie
   cs: Synchronizované procházení
+  pt-PT: Navegação sincronizada
+  tr: Eşzamanlı gezinme
+  hu: Szinkronizált tallózás
+  da: Synkroniseret navigation
+  el: Συγχρονισμένη περιήγηση
+  sv: Synkroniserad bläddring
 cmd.compare_folders:
   en: Compare folders
   zh-TW: 比較資料夾
@@ -2933,6 +4044,12 @@ cmd.compare_folders:
   uk: Порівняти папки
   sk: Porovnať priečinky
   cs: Porovnat složky
+  pt-PT: Comparar pastas
+  tr: Klasörleri karşılaştır
+  hu: Mappák összehasonlítása
+  da: Sammenlign mapper
+  el: Σύγκριση φακέλων
+  sv: Jämför mappar
 cmd.toggle_sidebar:
   en: Collapse or expand the sidebar
   zh-TW: 收合或展開側邊欄
@@ -2951,6 +4068,12 @@ cmd.toggle_sidebar:
   uk: Згорнути або розгорнути бічну панель
   sk: Zbaliť alebo rozbaliť bočný panel
   cs: Sbalit nebo rozbalit boční panel
+  pt-PT: Recolher ou expandir a barra lateral
+  tr: Kenar çubuğunu daralt veya genişlet
+  hu: Oldalsáv összecsukása vagy kibontása
+  da: Skjul eller udvid sidepanelet
+  el: Σύμπτυξη ή ανάπτυξη της πλαϊνής γραμμής
+  sv: Fäll ihop eller ut sidofältet
 cmd.focus_next_region:
   en: Move to the next part of the window
   zh-TW: 移到視窗的下一個區域
@@ -2969,6 +4092,12 @@ cmd.focus_next_region:
   uk: Перейти до наступної частини вікна
   sk: Prejsť na ďalšiu časť okna
   cs: Přejít na další část okna
+  pt-PT: Ir para a parte seguinte da janela
+  tr: Pencerenin sonraki bölümüne geç
+  hu: Ugrás az ablak következő részére
+  da: Gå til næste del af vinduet
+  el: Μετάβαση στην επόμενη περιοχή του παραθύρου
+  sv: Gå till nästa del av fönstret
 cmd.focus_prev_region:
   en: Move to the previous part of the window
   zh-TW: 移到視窗的上一個區域
@@ -2987,6 +4116,12 @@ cmd.focus_prev_region:
   uk: Перейти до попередньої частини вікна
   sk: Prejsť na predchádzajúcu časť okna
   cs: Přejít na předchozí část okna
+  pt-PT: Ir para a parte anterior da janela
+  tr: Pencerenin önceki bölümüne geç
+  hu: Ugrás az ablak előző részére
+  da: Gå til forrige del af vinduet
+  el: Μετάβαση στην προηγούμενη περιοχή του παραθύρου
+  sv: Gå till föregående del av fönstret
 cmd.open_workspaces:
   en: Workspaces
   zh-TW: 工作區
@@ -3005,6 +4140,12 @@ cmd.open_workspaces:
   uk: Робочі області
   sk: Pracovné priestory
   cs: Pracovní prostory
+  pt-PT: Áreas de trabalho
+  tr: Çalışma alanları
+  hu: Munkaterületek
+  da: Arbejdsområder
+  el: Χώροι εργασίας
+  sv: Arbetsytor
 cmd.open_settings:
   en: Settings
   zh-TW: 設定
@@ -3023,6 +4164,12 @@ cmd.open_settings:
   uk: Налаштування
   sk: Nastavenia
   cs: Nastavení
+  pt-PT: Definições
+  tr: Ayarlar
+  hu: Beállítások
+  da: Indstillinger
+  el: Ρυθμίσεις
+  sv: Inställningar
 cmd.open_setup_guide:
   en: Welcome page
   zh-TW: 歡迎頁
@@ -3041,6 +4188,12 @@ cmd.open_setup_guide:
   uk: Вітальна сторінка
   sk: Uvítacia stránka
   cs: Uvítací stránka
+  pt-PT: Página de boas-vindas
+  tr: Karşılama sayfası
+  hu: Üdvözlőlap
+  da: Velkomstside
+  el: Σελίδα υποδοχής
+  sv: Välkomstsidan
 cmd.toggle_takeover:
   en: Turn “Open folders in Arke” on or off
   zh-TW: 開啟或關閉「用 Arke 開啟資料夾」
@@ -3059,6 +4212,12 @@ cmd.toggle_takeover:
   uk: Увімкнути або вимкнути «Відкривати папки в Arke»
   sk: Zapnúť alebo vypnúť „Otvárať priečinky v Arke“
   cs: Zapnout nebo vypnout „Otevírat složky v Arke“
+  pt-PT: Ativar ou desativar “Abrir pastas no Arke”
+  tr: "“Klasörleri Arke'de aç” ayarını aç veya kapat"
+  hu: "„Mappák megnyitása az Arke programban” be- vagy kikapcsolása"
+  da: "Slå \"Åbn mapper i Arke\" til eller fra"
+  el: Ενεργοποίηση ή απενεργοποίηση του «Άνοιγμα φακέλων στο Arke»
+  sv: Slå på eller av ”Öppna mappar i Arke”
 takeover.now:
   en: "Open folders in Arke: %{state}"
   zh-TW: "用 Arke 開啟資料夾：%{state}"
@@ -3077,6 +4236,12 @@ takeover.now:
   uk: "Відкривати папки в Arke: %{state}"
   sk: "Otvárať priečinky v Arke: %{state}"
   cs: "Otevírat složky v Arke: %{state}"
+  pt-PT: "Abrir pastas no Arke: %{state}"
+  tr: "Klasörleri Arke'de aç: %{state}"
+  hu: "Mappák megnyitása az Arke programban: %{state}"
+  da: "Åbn mapper i Arke: %{state}"
+  el: "Άνοιγμα φακέλων στο Arke: %{state}"
+  sv: "Öppna mappar i Arke: %{state}"
 cmd.quit:
   en: Quit Arke
   zh-TW: 結束 Arke
@@ -3095,6 +4260,12 @@ cmd.quit:
   uk: Вийти з Arke
   sk: Ukončiť Arke
   cs: Ukončit Arke
+  pt-PT: Sair do Arke
+  tr: "Arke'den çık"
+  hu: Kilépés az Arke programból
+  da: Afslut Arke
+  el: Έξοδος από το Arke
+  sv: Avsluta Arke
 cmd.edit_layout:
   en: Edit layout
   zh-TW: 編輯版面
@@ -3113,6 +4284,12 @@ cmd.edit_layout:
   uk: Редагувати макет
   sk: Upraviť rozloženie
   cs: Upravit rozložení
+  pt-PT: Editar esquema
+  tr: Düzeni düzenle
+  hu: Elrendezés szerkesztése
+  da: Rediger layout
+  el: Επεξεργασία διάταξης
+  sv: Redigera layouten
 cmd.show_shelf:
   en: Show shelf
   zh-TW: 顯示暫存架
@@ -3131,6 +4308,12 @@ cmd.show_shelf:
   uk: Показати полицю
   sk: Zobraziť odkladaciu policu
   cs: Zobrazit odkládací polici
+  pt-PT: Mostrar prateleira
+  tr: Rafı göster
+  hu: Polc megjelenítése
+  da: Vis hylden
+  el: Εμφάνιση ραφιού
+  sv: Visa hyllan
 cmd.shelf_copy_here:
   en: "Shelf: copy items here"
   zh-TW: "暫存架：複製項目到這裡"
@@ -3149,6 +4332,12 @@ cmd.shelf_copy_here:
   uk: "Полиця: копіювати елементи сюди"
   sk: "Odkladacia polica: kopírovať položky sem"
   cs: "Odkládací police: kopírovat položky sem"
+  pt-PT: "Prateleira: copiar itens para aqui"
+  tr: "Raf: öğeleri buraya kopyala"
+  hu: "Polc: elemek másolása ide"
+  da: "Hylde: kopiér elementerne hertil"
+  el: "Ράφι: αντιγραφή στοιχείων εδώ"
+  sv: "Hyllan: kopiera objekten hit"
 cmd.shelf_move_here:
   en: "Shelf: move items here"
   zh-TW: "暫存架：移動項目到這裡"
@@ -3167,6 +4356,12 @@ cmd.shelf_move_here:
   uk: "Полиця: перемістити елементи сюди"
   sk: "Odkladacia polica: presunúť položky sem"
   cs: "Odkládací police: přesunout položky sem"
+  pt-PT: "Prateleira: mover itens para aqui"
+  tr: "Raf: öğeleri buraya taşı"
+  hu: "Polc: elemek áthelyezése ide"
+  da: "Hylde: flyt elementerne hertil"
+  el: "Ράφι: μετακίνηση στοιχείων εδώ"
+  sv: "Hyllan: flytta objekten hit"
 cmd.clear_shelf:
   en: Clear shelf
   zh-TW: 清空暫存架
@@ -3185,6 +4380,12 @@ cmd.clear_shelf:
   uk: Очистити полицю
   sk: Vyprázdniť odkladaciu policu
   cs: Vyprázdnit odkládací polici
+  pt-PT: Limpar prateleira
+  tr: Rafı boşalt
+  hu: Polc kiürítése
+  da: Ryd hylden
+  el: Άδειασμα ραφιού
+  sv: Rensa hyllan
 cmd.read_status_line:
   en: Read status line
   zh-TW: 朗讀狀態列
@@ -3203,6 +4404,12 @@ cmd.read_status_line:
   uk: Прочитати рядок стану
   sk: Prečítať stavový riadok
   cs: Přečíst stavový řádek
+  pt-PT: Ler a barra de estado
+  tr: Durum satırını oku
+  hu: Állapotsor felolvasása
+  da: Læs statuslinjen op
+  el: Ανάγνωση γραμμής κατάστασης
+  sv: Läs upp statusraden
 status.nothing_to_read:
   en: Nothing to read here
   zh-TW: 這裡沒有可朗讀的狀態
@@ -3221,6 +4428,12 @@ status.nothing_to_read:
   uk: Тут нічого читати
   sk: Tu nie je čo čítať
   cs: Není zde co číst
+  pt-PT: Não há nada para ler aqui
+  tr: Burada okunacak bir şey yok
+  hu: Itt nincs mit felolvasni
+  da: Der er intet at læse op her
+  el: Δεν υπάρχει κάτι για ανάγνωση εδώ
+  sv: Inget att läsa upp här
 cmd.go_up:
   en: Up one level
   zh-TW: 上一層
@@ -3239,6 +4452,12 @@ cmd.go_up:
   uk: На рівень вище
   sk: O úroveň vyššie
   cs: O úroveň výš
+  pt-PT: Subir um nível
+  tr: Bir düzey yukarı
+  hu: Egy szinttel feljebb
+  da: Et niveau op
+  el: Ένα επίπεδο επάνω
+  sv: Upp en nivå
 cmd.go_home:
   en: Go to Home
   zh-TW: 前往首頁
@@ -3257,6 +4476,12 @@ cmd.go_home:
   uk: Перейти на Головну
   sk: Prejsť na domovskú stránku
   cs: Přejít na úvodní stránku
+  pt-PT: Ir para a Página inicial
+  tr: "Giriş'e git"
+  hu: Ugrás a Kezdőlapra
+  da: Gå til Startsiden
+  el: Μετάβαση στην Αρχική
+  sv: Gå till Start
 cmd.go_back:
   en: Back
   zh-TW: 上一頁
@@ -3275,6 +4500,12 @@ cmd.go_back:
   uk: Назад
   sk: Späť
   cs: Zpět
+  pt-PT: Retroceder
+  tr: Geri
+  hu: Vissza
+  da: Tilbage
+  el: Πίσω
+  sv: Bakåt
 cmd.go_forward:
   en: Forward
   zh-TW: 下一頁
@@ -3293,6 +4524,12 @@ cmd.go_forward:
   uk: Вперед
   sk: Dopredu
   cs: Vpřed
+  pt-PT: Avançar
+  tr: İleri
+  hu: Előre
+  da: Frem
+  el: Εμπρός
+  sv: Framåt
 cmd.focus_path_bar:
   en: Edit the path
   zh-TW: 編輯路徑
@@ -3311,6 +4548,12 @@ cmd.focus_path_bar:
   uk: Редагувати шлях
   sk: Upraviť cestu
   cs: Upravit cestu
+  pt-PT: Editar o caminho
+  tr: Yolu düzenle
+  hu: Elérési út szerkesztése
+  da: Rediger stien
+  el: Επεξεργασία διαδρομής
+  sv: Redigera sökvägen
 cmd.focus_filter:
   en: Filter this folder
   zh-TW: 篩選此資料夾
@@ -3329,6 +4572,12 @@ cmd.focus_filter:
   uk: Фільтрувати цю папку
   sk: Filtrovať tento priečinok
   cs: Filtrovat tuto složku
+  pt-PT: Filtrar esta pasta
+  tr: Bu klasörü filtrele
+  hu: A mappa szűrése
+  da: Filtrer denne mappe
+  el: Φιλτράρισμα φακέλου
+  sv: Filtrera den här mappen
 cmd.focus_search:
   en: Search subfolders
   zh-TW: 搜尋子資料夾
@@ -3347,6 +4596,12 @@ cmd.focus_search:
   uk: Пошук у вкладених папках
   sk: Hľadať v podpriečinkoch
   cs: Hledat v podsložkách
+  pt-PT: Pesquisar nas subpastas
+  tr: Alt klasörlerde ara
+  hu: Keresés az almappákban
+  da: Søg i undermapper
+  el: Αναζήτηση σε υποφακέλους
+  sv: Sök i undermappar
 cmd.focus_computer_search:
   en: Search this PC
   zh-TW: 搜尋這台電腦
@@ -3365,6 +4620,12 @@ cmd.focus_computer_search:
   uk: Пошук на цьому ПК
   sk: Hľadať v tomto počítači
   cs: Hledat v tomto počítači
+  pt-PT: Pesquisar neste PC
+  tr: Bu bilgisayarda ara
+  hu: Keresés ezen a gépen
+  da: Søg på denne pc
+  el: Αναζήτηση στον υπολογιστή
+  sv: Sök på den här datorn
 cmd.global_search:
   en: Bring Arke forward and search this PC
   zh-TW: 叫出 Arke 並搜尋這台電腦
@@ -3383,6 +4644,36 @@ cmd.global_search:
   uk: Показати Arke й шукати на цьому ПК
   sk: Preniesť Arke do popredia a hľadať v tomto počítači
   cs: Přenést Arke do popředí a hledat v tomto počítači
+  pt-PT: Trazer o Arke para a frente e pesquisar neste PC
+  tr: "Arke'yi öne getir ve bu bilgisayarda ara"
+  hu: Az Arke előtérbe hozása és keresés ezen a gépen
+  da: Hent Arke frem, og søg på denne pc
+  el: Εμφάνιση του Arke και αναζήτηση στον υπολογιστή
+  sv: Ta fram Arke och sök på den här datorn
+cmd.file_dialog_folder:
+  en: Show Arke's folder in the Open or Save window
+  zh-TW: 讓開啟或儲存視窗跳到 Arke 的資料夾
+  zh-CN: 让打开或保存窗口跳到 Arke 的文件夹
+  de: Den Ordner aus Arke im Öffnen- oder Speichern-Fenster zeigen
+  es: Mostrar la carpeta de Arke en la ventana Abrir o Guardar
+  pt-BR: Mostrar a pasta do Arke na janela Abrir ou Salvar
+  ja: 開く/保存の画面を Arke のフォルダーに切り替え
+  ru: "Показать папку Arke в окне открытия или сохранения"
+  fr: "Afficher le dossier d'Arke dans la fenêtre Ouvrir ou Enregistrer"
+  ko: "열기 또는 저장 창에 Arke의 폴더 표시"
+  th: "แสดงโฟลเดอร์ของ Arke ในหน้าต่างเปิดหรือบันทึก"
+  vi: Hiện thư mục của Arke trong cửa sổ Mở hoặc Lưu
+  it: Mostra la cartella di Arke nella finestra Apri o Salva
+  pl: Pokaż folder z Arke w oknie otwierania lub zapisywania
+  uk: Показати папку Arke у вікні відкриття чи збереження
+  sk: Zobraziť priečinok z Arke v okne otvárania alebo ukladania
+  cs: Zobrazit složku z Arke v okně otevření nebo uložení
+  pt-PT: Mostrar a pasta do Arke na janela Abrir ou Guardar
+  tr: "Arke'deki klasörü Aç veya Kaydet penceresinde göster"
+  hu: Az Arke mappájának megjelenítése a Megnyitás vagy Mentés ablakban
+  da: Vis mappen fra Arke i vinduet Åbn eller Gem
+  el: Ο φάκελος του Arke στο παράθυρο «Άνοιγμα» ή «Αποθήκευση»
+  sv: Visa Arkes mapp i fönstret Öppna eller Spara
 cmd.refresh:
   en: Refresh
   zh-TW: 重新整理
@@ -3401,6 +4692,12 @@ cmd.refresh:
   uk: Оновити
   sk: Obnoviť
   cs: Aktualizovat
+  pt-PT: Atualizar
+  tr: Yenile
+  hu: Frissítés
+  da: Opdater
+  el: Ανανέωση
+  sv: Uppdatera
 cmd.toggle_search_mode:
   en: Switch search mode
   zh-TW: 切換搜尋模式
@@ -3419,6 +4716,12 @@ cmd.toggle_search_mode:
   uk: Перемкнути режим пошуку
   sk: Prepnúť režim vyhľadávania
   cs: Přepnout režim hledání
+  pt-PT: Mudar o modo de pesquisa
+  tr: Arama modunu değiştir
+  hu: Keresési mód váltása
+  da: Skift søgetilstand
+  el: Αλλαγή λειτουργίας αναζήτησης
+  sv: Byt sökläge
 cmd.toggle_hidden:
   en: Show or hide hidden files
   zh-TW: 顯示或隱藏隱藏檔案
@@ -3437,6 +4740,12 @@ cmd.toggle_hidden:
   uk: Показати або сховати приховані файли
   sk: Zobraziť alebo skryť skryté súbory
   cs: Zobrazit nebo skrýt skryté soubory
+  pt-PT: Mostrar ou ocultar ficheiros ocultos
+  tr: Gizli dosyaları göster veya gizle
+  hu: Rejtett fájlok megjelenítése vagy elrejtése
+  da: Vis eller skjul skjulte filer
+  el: Εμφάνιση ή απόκρυψη κρυφών αρχείων
+  sv: Visa eller dölj dolda filer
 cmd.toggle_extensions:
   en: Show or hide file name extensions
   zh-TW: 顯示或隱藏副檔名
@@ -3455,6 +4764,12 @@ cmd.toggle_extensions:
   uk: Показати або сховати розширення імен файлів
   sk: Zobraziť alebo skryť prípony názvov súborov
   cs: Zobrazit nebo skrýt přípony názvů souborů
+  pt-PT: Mostrar ou ocultar extensões de nomes de ficheiros
+  tr: Dosya adı uzantılarını göster veya gizle
+  hu: Fájlnévkiterjesztések megjelenítése vagy elrejtése
+  da: Vis eller skjul filtypenavne
+  el: Εμφάνιση ή απόκρυψη επεκτάσεων αρχείων
+  sv: Visa eller dölj filnamnstillägg
 cmd.collapse_all_groups:
   en: Collapse all groups
   zh-TW: 摺疊所有分組
@@ -3473,6 +4788,12 @@ cmd.collapse_all_groups:
   uk: Згорнути всі групи
   sk: Zbaliť všetky skupiny
   cs: Sbalit všechny skupiny
+  pt-PT: Recolher todos os grupos
+  tr: Tüm grupları daralt
+  hu: Minden csoport összecsukása
+  da: Skjul alle grupper
+  el: Σύμπτυξη όλων των ομάδων
+  sv: Fäll ihop alla grupper
 cmd.expand_all_groups:
   en: Expand all groups
   zh-TW: 展開所有分組
@@ -3491,6 +4812,12 @@ cmd.expand_all_groups:
   uk: Розгорнути всі групи
   sk: Rozbaliť všetky skupiny
   cs: Rozbalit všechny skupiny
+  pt-PT: Expandir todos os grupos
+  tr: Tüm grupları genişlet
+  hu: Minden csoport kibontása
+  da: Udvid alle grupper
+  el: Ανάπτυξη όλων των ομάδων
+  sv: Fäll ut alla grupper
 cmd.toggle_preview_details:
   en: Show or hide the preview's details
   zh-TW: 顯示或隱藏預覽的詳細資料
@@ -3509,6 +4836,12 @@ cmd.toggle_preview_details:
   uk: Показати або сховати подробиці попереднього перегляду
   sk: Zobraziť alebo skryť podrobnosti ukážky
   cs: Zobrazit nebo skrýt podrobnosti náhledu
+  pt-PT: Mostrar ou ocultar os detalhes da pré-visualização
+  tr: Önizleme ayrıntılarını göster veya gizle
+  hu: Az előnézet részleteinek megjelenítése vagy elrejtése
+  da: Vis eller skjul detaljer i forhåndsvisningen
+  el: Εμφάνιση ή απόκρυψη λεπτομερειών προεπισκόπησης
+  sv: Visa eller dölj förhandsgranskningens information
 cmd.copy_as_path:
   en: Copy as path
   zh-TW: 複製為路徑
@@ -3527,6 +4860,12 @@ cmd.copy_as_path:
   uk: Копіювати як шлях
   sk: Kopírovať ako cestu
   cs: Kopírovat jako cestu
+  pt-PT: Copiar como caminho
+  tr: Yol olarak kopyala
+  hu: Másolás elérési útként
+  da: Kopiér som sti
+  el: Αντιγραφή ως διαδρομή
+  sv: Kopiera som sökväg
 cmd.add_to_shelf:
   en: Add to shelf
   zh-TW: 加到暫存架
@@ -3545,6 +4884,12 @@ cmd.add_to_shelf:
   uk: Додати на полицю
   sk: Pridať na odkladaciu policu
   cs: Přidat do odkládací police
+  pt-PT: Adicionar à prateleira
+  tr: Rafa ekle
+  hu: Hozzáadás a polchoz
+  da: Læg på hylden
+  el: Προσθήκη στο ράφι
+  sv: Lägg på hyllan
 cmd.copy:
   en: Copy
   zh-TW: 複製
@@ -3563,6 +4908,12 @@ cmd.copy:
   uk: Копіювати
   sk: Kopírovať
   cs: Kopírovat
+  pt-PT: Copiar
+  tr: Kopyala
+  hu: Másolás
+  da: Kopiér
+  el: Αντιγραφή
+  sv: Kopiera
 cmd.cut:
   en: Cut
   zh-TW: 剪下
@@ -3581,6 +4932,12 @@ cmd.cut:
   uk: Вирізати
   sk: Vystrihnúť
   cs: Vyjmout
+  pt-PT: Cortar
+  tr: Kes
+  hu: Kivágás
+  da: Klip
+  el: Αποκοπή
+  sv: Klipp ut
 cmd.paste_shortcut:
   en: Paste shortcut
   zh-TW: 貼上捷徑
@@ -3599,6 +4956,12 @@ cmd.paste_shortcut:
   uk: Вставити ярлик
   sk: Prilepiť odkaz
   cs: Vložit zástupce
+  pt-PT: Colar atalho
+  tr: Kısayol yapıştır
+  hu: Parancsikon beillesztése
+  da: Sæt genvej ind
+  el: Επικόλληση συντόμευσης
+  sv: Klistra in genväg
 cmd.paste:
   en: Paste
   zh-TW: 貼上
@@ -3617,6 +4980,36 @@ cmd.paste:
   uk: Вставити
   sk: Prilepiť
   cs: Vložit
+  pt-PT: Colar
+  tr: Yapıştır
+  hu: Beillesztés
+  da: Sæt ind
+  el: Επικόλληση
+  sv: Klistra in
+cmd.paste_into:
+  en: Paste into folder
+  zh-TW: 貼到資料夾
+  zh-CN: 粘贴到文件夹
+  de: In Ordner einfügen
+  es: Pegar en la carpeta
+  pt-BR: Colar na pasta
+  ja: フォルダーに貼り付け
+  ru: "Вставить в папку"
+  fr: "Coller dans le dossier"
+  ko: "폴더에 붙여넣기"
+  th: "วางลงในโฟลเดอร์"
+  vi: Dán vào thư mục
+  it: Incolla nella cartella
+  pl: Wklej do folderu
+  uk: Вставити в папку
+  sk: Prilepiť do priečinka
+  cs: Vložit do složky
+  pt-PT: Colar na pasta
+  tr: Klasöre yapıştır
+  hu: Beillesztés a mappába
+  da: Sæt ind i mappen
+  el: Επικόλληση στον φάκελο
+  sv: Klistra in i mappen
 cmd.delete:
   en: Delete
   zh-TW: 刪除
@@ -3635,6 +5028,12 @@ cmd.delete:
   uk: Видалити
   sk: Odstrániť
   cs: Odstranit
+  pt-PT: Eliminar
+  tr: Sil
+  hu: Törlés
+  da: Slet
+  el: Διαγραφή
+  sv: Ta bort
 cmd.delete_permanently:
   en: Delete permanently
   zh-TW: 永久刪除
@@ -3653,6 +5052,12 @@ cmd.delete_permanently:
   uk: Видалити безповоротно
   sk: Odstrániť natrvalo
   cs: Odstranit trvale
+  pt-PT: Eliminar permanentemente
+  tr: Kalıcı olarak sil
+  hu: Végleges törlés
+  da: Slet permanent
+  el: Οριστική διαγραφή
+  sv: Ta bort permanent
 cmd.rename:
   en: Rename
   zh-TW: 重新命名
@@ -3671,6 +5076,36 @@ cmd.rename:
   uk: Перейменувати
   sk: Premenovať
   cs: Přejmenovat
+  pt-PT: Mudar o nome
+  tr: Yeniden adlandır
+  hu: Átnevezés
+  da: Omdøb
+  el: Μετονομασία
+  sv: Byt namn
+cmd.batch_rename:
+  en: Batch rename
+  zh-TW: 批次改名
+  zh-CN: 批量改名
+  de: Mehrere umbenennen
+  es: Cambiar varios nombres
+  pt-BR: Renomear vários
+  ja: 名前の一括変更
+  ru: "Групповое переименование"
+  fr: "Renommer par lots"
+  ko: "일괄 이름 바꾸기"
+  th: "เปลี่ยนชื่อหลายรายการ"
+  vi: Đổi tên hàng loạt
+  it: Rinomina in blocco
+  pl: Zmień nazwy zbiorczo
+  uk: Перейменувати групою
+  sk: Hromadné premenovanie
+  cs: Hromadné přejmenování
+  pt-PT: Mudar o nome em lote
+  tr: Toplu yeniden adlandır
+  hu: Tömeges átnevezés
+  da: Omdøb flere
+  el: Μαζική μετονομασία
+  sv: Byt namn på flera
 cmd.properties:
   en: Properties
   zh-TW: 內容
@@ -3689,6 +5124,12 @@ cmd.properties:
   uk: Властивості
   sk: Vlastnosti
   cs: Vlastnosti
+  pt-PT: Propriedades
+  tr: Özellikler
+  hu: Tulajdonságok
+  da: Egenskaber
+  el: Ιδιότητες
+  sv: Egenskaper
 cmd.new_folder:
   en: New folder
   zh-TW: 新增資料夾
@@ -3707,6 +5148,12 @@ cmd.new_folder:
   uk: Нова папка
   sk: Nový priečinok
   cs: Nová složka
+  pt-PT: Nova pasta
+  tr: Yeni klasör
+  hu: Új mappa
+  da: Ny mappe
+  el: Νέος φάκελος
+  sv: Ny mapp
 cmd.undo:
   en: Undo
   zh-TW: 復原
@@ -3725,6 +5172,12 @@ cmd.undo:
   uk: Скасувати
   sk: Vrátiť späť
   cs: Zpět
+  pt-PT: Anular
+  tr: Geri al
+  hu: Visszavonás
+  da: Fortryd
+  el: Αναίρεση
+  sv: Ångra
 cmd.redo:
   en: Redo
   zh-TW: 重做
@@ -3743,6 +5196,12 @@ cmd.redo:
   uk: Повторити
   sk: Opakovať
   cs: Znovu
+  pt-PT: Refazer
+  tr: Yinele
+  hu: Ismét
+  da: Gentag
+  el: Επανάληψη
+  sv: Gör om
 cmd.view_details:
   en: Details view
   zh-TW: 詳細資料檢視
@@ -3761,6 +5220,12 @@ cmd.view_details:
   uk: Докладне подання
   sk: Zobrazenie podrobností
   cs: Zobrazení Podrobnosti
+  pt-PT: Vista de detalhes
+  tr: Ayrıntılar görünümü
+  hu: Részletek nézet
+  da: Detaljevisning
+  el: Προβολή «Λεπτομέρειες»
+  sv: Vyn Detaljerad lista
 cmd.view_icons_extra_large:
   en: Extra large icons view
   zh-TW: 超大圖示檢視
@@ -3779,6 +5244,12 @@ cmd.view_icons_extra_large:
   uk: Подання «Дуже великі значки»
   sk: Zobrazenie extra veľkých ikon
   cs: Zobrazení Extra velké ikony
+  pt-PT: Vista de ícones muito grandes
+  tr: Çok büyük simgeler görünümü
+  hu: Extra nagy ikonok nézet
+  da: Visningen Ekstra store ikoner
+  el: Προβολή «Πολύ μεγάλα εικονίδια»
+  sv: Vy med extra stora ikoner
 cmd.view_icons:
   en: Large icons view
   zh-TW: 大圖示檢視
@@ -3797,6 +5268,12 @@ cmd.view_icons:
   uk: Подання «Великі значки»
   sk: Zobrazenie veľkých ikon
   cs: Zobrazení Velké ikony
+  pt-PT: Vista de ícones grandes
+  tr: Büyük simgeler görünümü
+  hu: Nagy ikonok nézet
+  da: Visningen Store ikoner
+  el: Προβολή «Μεγάλα εικονίδια»
+  sv: Vy med stora ikoner
 cmd.view_icons_medium:
   en: Medium icons view
   zh-TW: 中圖示檢視
@@ -3815,6 +5292,12 @@ cmd.view_icons_medium:
   uk: Подання «Середні значки»
   sk: Zobrazenie stredných ikon
   cs: Zobrazení Střední ikony
+  pt-PT: Vista de ícones médios
+  tr: Orta boy simgeler görünümü
+  hu: Közepes ikonok nézet
+  da: Visningen Mellemstore ikoner
+  el: Προβολή «Μεσαία εικονίδια»
+  sv: Vy med medelstora ikoner
 cmd.view_icons_small:
   en: Small icons view
   zh-TW: 小圖示檢視
@@ -3833,6 +5316,12 @@ cmd.view_icons_small:
   uk: Подання «Дрібні значки»
   sk: Zobrazenie malých ikon
   cs: Zobrazení Malé ikony
+  pt-PT: Vista de ícones pequenos
+  tr: Küçük simgeler görünümü
+  hu: Kis ikonok nézet
+  da: Visningen Små ikoner
+  el: Προβολή «Μικρά εικονίδια»
+  sv: Vy med små ikoner
 cmd.view_list:
   en: "List view"
   zh-TW: "清單檢視"
@@ -3851,6 +5340,12 @@ cmd.view_list:
   uk: Подання «Список»
   sk: Zobrazenie zoznamu
   cs: Zobrazení Seznam
+  pt-PT: Vista de lista
+  tr: Liste görünümü
+  hu: Lista nézet
+  da: Listevisning
+  el: Προβολή «Λίστα»
+  sv: Listvy
 cmd.view_columns:
   en: Columns view
   zh-TW: 欄位檢視
@@ -3869,6 +5364,12 @@ cmd.view_columns:
   uk: Подання «Стовпці»
   sk: Zobrazenie stĺpcov
   cs: Zobrazení Sloupce
+  pt-PT: Vista de colunas
+  tr: Sütunlar görünümü
+  hu: Oszlopok nézet
+  da: Kolonnevisning
+  el: Προβολή «Στήλες»
+  sv: Kolumnvy
 cmd.view_photos:
   en: "Photos view"
   zh-TW: "相片檢視"
@@ -3887,6 +5388,12 @@ cmd.view_photos:
   uk: Подання «Фотографії»
   sk: Zobrazenie fotografií
   cs: Zobrazení Fotografie
+  pt-PT: Vista de fotografias
+  tr: Fotoğraflar görünümü
+  hu: Fényképek nézet
+  da: Visningen Fotos
+  el: Προβολή «Φωτογραφίες»
+  sv: Fotovy
 cmd.toggle_tree:
   en: Expand folders in the list
   zh-TW: 在清單中展開資料夾
@@ -3905,6 +5412,12 @@ cmd.toggle_tree:
   uk: Розгортати папки в списку
   sk: Rozbaľovať priečinky v zozname
   cs: Rozbalovat složky v seznamu
+  pt-PT: Expandir pastas na lista
+  tr: Klasörleri listede genişlet
+  hu: Mappák kibontása a listában
+  da: Udvid mapper i listen
+  el: Ανάπτυξη φακέλων στη λίστα
+  sv: Fäll ut mappar i listan
 cmd.quick_look:
   en: Quick Look
   zh-TW: 快速預覽
@@ -3923,6 +5436,12 @@ cmd.quick_look:
   uk: Швидкий перегляд
   sk: Rýchla ukážka
   cs: Rychlý náhled
+  pt-PT: Vista Rápida
+  tr: Hızlı Bakış
+  hu: Gyorsnézet
+  da: Hurtig visning
+  el: Γρήγορη προβολή
+  sv: Snabbtitt
 cmd.select_all:
   en: Select all
   zh-TW: 全選
@@ -3941,6 +5460,12 @@ cmd.select_all:
   uk: Вибрати все
   sk: Vybrať všetko
   cs: Vybrat vše
+  pt-PT: Selecionar tudo
+  tr: Tümünü seç
+  hu: Összes kijelölése
+  da: Markér alt
+  el: Επιλογή όλων
+  sv: Markera alla
 cmd.fit_columns:
   en: Size all columns to fit
   zh-TW: 調整所有欄位寬度以符合內容
@@ -3959,6 +5484,12 @@ cmd.fit_columns:
   uk: Стовпці по розміру вмісту
   sk: Prispôsobiť šírku všetkých stĺpcov
   cs: Přizpůsobit šířku všech sloupců
+  pt-PT: Ajustar todas as colunas ao conteúdo
+  tr: Tüm sütunları sığacak şekilde boyutlandır
+  hu: Minden oszlop méretezése a tartalomhoz
+  da: Tilpas alle kolonners bredde
+  el: Προσαρμογή όλων των στηλών
+  sv: Anpassa alla kolumner
 cmd.invert_selection:
   en: Invert selection
   zh-TW: 反向選取
@@ -3977,6 +5508,12 @@ cmd.invert_selection:
   uk: Інвертувати виділення
   sk: Invertovať výber
   cs: Invertovat výběr
+  pt-PT: Inverter seleção
+  tr: Seçimi tersine çevir
+  hu: Kijelölés megfordítása
+  da: Inverter markeringen
+  el: Αντιστροφή επιλογής
+  sv: Invertera markeringen
 cmd.open_in_split:
   en: Open folder in split pane
   zh-TW: 在分割窗格開啟資料夾
@@ -3995,6 +5532,12 @@ cmd.open_in_split:
   uk: Відкрити папку в розділеній панелі
   sk: Otvoriť priečinok v rozdelenom paneli
   cs: Otevřít složku v rozděleném panelu
+  pt-PT: Abrir pasta em painel dividido
+  tr: Klasörü bölünmüş bölmede aç
+  hu: Mappa megnyitása osztott panelen
+  da: Åbn mappen i delt rude
+  el: Άνοιγμα φακέλου σε διπλανό τμήμα
+  sv: Öppna mappen i delad ruta
 cmd.open_in_new_tab:
   en: Open in new tab
   zh-TW: 在新分頁開啟
@@ -4013,6 +5556,12 @@ cmd.open_in_new_tab:
   uk: Відкрити в новій вкладці
   sk: Otvoriť na novej karte
   cs: Otevřít na nové kartě
+  pt-PT: Abrir em novo separador
+  tr: Yeni sekmede aç
+  hu: Megnyitás új lapon
+  da: Åbn i ny fane
+  el: Άνοιγμα σε νέα καρτέλα
+  sv: Öppna på ny flik
 cmd.open_location:
   en: Open file location
   zh-TW: 開啟檔案位置
@@ -4031,6 +5580,12 @@ cmd.open_location:
   uk: Відкрити розташування файлу
   sk: Otvoriť umiestnenie súboru
   cs: Otevřít umístění souboru
+  pt-PT: Abrir localização do ficheiro
+  tr: Dosya konumunu aç
+  hu: Fájl helyének megnyitása
+  da: Åbn filplacering
+  el: Άνοιγμα θέσης αρχείου
+  sv: Öppna filsökväg
 cmd.focus_next_stop:
   en: Move to the next control
   zh-TW: 移到下一個控制項
@@ -4049,6 +5604,12 @@ cmd.focus_next_stop:
   uk: Перейти до наступного елемента керування
   sk: Prejsť na ďalší ovládací prvok
   cs: Přejít na další ovládací prvek
+  pt-PT: Ir para o controlo seguinte
+  tr: Sonraki denetime geç
+  hu: Ugrás a következő vezérlőre
+  da: Gå til næste kontrolelement
+  el: Μετάβαση στο επόμενο στοιχείο ελέγχου
+  sv: Gå till nästa kontroll
 cmd.focus_prev_stop:
   en: Move to the previous control
   zh-TW: 移到上一個控制項
@@ -4067,6 +5628,12 @@ cmd.focus_prev_stop:
   uk: Перейти до попереднього елемента керування
   sk: Prejsť na predchádzajúci ovládací prvok
   cs: Přejít na předchozí ovládací prvek
+  pt-PT: Ir para o controlo anterior
+  tr: Önceki denetime geç
+  hu: Ugrás az előző vezérlőre
+  da: Gå til forrige kontrolelement
+  el: Μετάβαση στο προηγούμενο στοιχείο ελέγχου
+  sv: Gå till föregående kontroll
 cmd.focus_other_pane:
   en: Switch to the other pane
   zh-TW: 切換到另一側窗格
@@ -4085,6 +5652,12 @@ cmd.focus_other_pane:
   uk: Перемкнутися на іншу панель
   sk: Prepnúť na druhý panel
   cs: Přepnout na druhý panel
+  pt-PT: Mudar para o outro painel
+  tr: Diğer bölmeye geç
+  hu: Váltás a másik panelre
+  da: Skift til den anden rude
+  el: Μετάβαση στο άλλο τμήμα
+  sv: Byt till den andra rutan
 cmd.copy_to_peer:
   en: Copy to the other pane
   zh-TW: 複製到另一側窗格
@@ -4103,6 +5676,12 @@ cmd.copy_to_peer:
   uk: Копіювати до іншої панелі
   sk: Kopírovať do druhého panela
   cs: Kopírovat do druhého panelu
+  pt-PT: Copiar para o outro painel
+  tr: Diğer bölmeye kopyala
+  hu: Másolás a másik panelre
+  da: Kopiér til den anden rude
+  el: Αντιγραφή στο άλλο τμήμα
+  sv: Kopiera till andra rutan
 cmd.move_to_peer:
   en: Move to the other pane
   zh-TW: 移動到另一側窗格
@@ -4121,6 +5700,12 @@ cmd.move_to_peer:
   uk: Перемістити до іншої панелі
   sk: Presunúť do druhého panela
   cs: Přesunout do druhého panelu
+  pt-PT: Mover para o outro painel
+  tr: Diğer bölmeye taşı
+  hu: Áthelyezés a másik panelre
+  da: Flyt til den anden rude
+  el: Μετακίνηση στο άλλο τμήμα
+  sv: Flytta till andra rutan
 # ─── Arranging the window's regions (layout.rs): the navigation group, the pane bar, the sidebar
 layout.back:
   en: "Back"
@@ -4140,6 +5725,12 @@ layout.back:
   uk: Назад
   sk: Späť
   cs: Zpět
+  pt-PT: Retroceder
+  tr: Geri
+  hu: Vissza
+  da: Tilbage
+  el: Πίσω
+  sv: Bakåt
 layout.forward:
   en: "Forward"
   zh-TW: "前進"
@@ -4158,6 +5749,12 @@ layout.forward:
   uk: Вперед
   sk: Dopredu
   cs: Vpřed
+  pt-PT: Avançar
+  tr: İleri
+  hu: Előre
+  da: Frem
+  el: Εμπρός
+  sv: Framåt
 layout.refresh:
   en: "Refresh"
   zh-TW: "重新整理"
@@ -4176,6 +5773,12 @@ layout.refresh:
   uk: Оновити
   sk: Obnoviť
   cs: Aktualizovat
+  pt-PT: Atualizar
+  tr: Yenile
+  hu: Frissítés
+  da: Opdater
+  el: Ανανέωση
+  sv: Uppdatera
 layout.edit:
   en: "Edit layout"
   zh-TW: "編輯版面"
@@ -4194,6 +5797,12 @@ layout.edit:
   uk: Редагувати макет
   sk: Upraviť rozloženie
   cs: Upravit rozložení
+  pt-PT: Editar esquema
+  tr: Düzeni düzenle
+  hu: Elrendezés szerkesztése
+  da: Rediger layout
+  el: Επεξεργασία διάταξης
+  sv: Redigera layouten
 # The button that collapses and expands the sidebar, as the layout's menus name it (#948).
 layout.sidebar_toggle:
   en: "Sidebar button"
@@ -4213,6 +5822,12 @@ layout.sidebar_toggle:
   uk: Кнопка бічної панелі
   sk: Tlačidlo bočného panela
   cs: Tlačítko bočního panelu
+  pt-PT: Botão da barra lateral
+  tr: Kenar çubuğu düğmesi
+  hu: Oldalsáv gombja
+  da: Knappen til sidepanelet
+  el: Κουμπί πλαϊνής γραμμής
+  sv: Sidofältsknappen
 layout.edit_menu:
   en: "Edit layout…"
   zh-TW: "編輯版面…"
@@ -4231,6 +5846,12 @@ layout.edit_menu:
   uk: Редагувати макет…
   sk: Upraviť rozloženie…
   cs: Upravit rozložení…
+  pt-PT: Editar esquema…
+  tr: Düzeni düzenle…
+  hu: Elrendezés szerkesztése…
+  da: Rediger layout…
+  el: Επεξεργασία διάταξης…
+  sv: Redigera layouten…
 layout.done:
   en: "Done"
   zh-TW: "完成"
@@ -4249,6 +5870,12 @@ layout.done:
   uk: Готово
   sk: Hotovo
   cs: Hotovo
+  pt-PT: Concluído
+  tr: Bitti
+  hu: Kész
+  da: Færdig
+  el: Τέλος
+  sv: Klar
 layout.tip:
   en: "Drag the buttons to move them; Esc cancels."
   zh-TW: "拖曳按鈕就能移動它們；按 Esc 取消。"
@@ -4267,6 +5894,12 @@ layout.tip:
   uk: Перетягніть кнопки, щоб перемістити їх; Esc — скасувати.
   sk: Presúvaním tlačidiel ich premiestnite; Esc zruší.
   cs: Tlačítka přesunete přetažením; Esc zruší.
+  pt-PT: Arraste os botões para os mover; Esc cancela.
+  tr: Düğmeleri taşımak için sürükleyin; Esc iptal eder.
+  hu: "Húzással mozgathatja a gombokat; Esc: mégse."
+  da: Træk knapperne for at flytte dem. Esc annullerer.
+  el: Σύρετε τα κουμπιά για να τα μετακινήσετε. Esc για ακύρωση.
+  sv: Dra knapparna för att flytta dem; Esc avbryter.
 layout.keys:
   en: "Shift+Alt with an arrow key moves the item, Delete hides it, Enter shows it again; Esc cancels."
   zh-TW: "Shift+Alt 加方向鍵移動項目，Delete 隱藏，Enter 重新顯示；按 Esc 取消。"
@@ -4285,6 +5918,12 @@ layout.keys:
   uk: Shift+Alt зі стрілкою переміщує елемент, Delete ховає його, Enter показує знову; Esc — скасувати.
   sk: Shift+Alt so šípkou presunie položku, Delete ju skryje, Enter ju znova zobrazí; Esc zruší.
   cs: Shift+Alt se šipkou přesune položku, Delete ji skryje, Enter ji znovu zobrazí; Esc zruší.
+  pt-PT: Shift+Alt com uma tecla de seta move o item, Delete oculta-o, Enter volta a mostrá-lo; Esc cancela.
+  tr: Shift+Alt ve bir ok tuşu öğeyi taşır, Delete gizler, Enter yeniden gösterir; Esc iptal eder.
+  hu: "Shift+Alt és egy nyílbillentyű mozgatja az elemet, a Delete elrejti, az Enter újra megjeleníti; Esc: mégse."
+  da: Skift+Alt med en piletast flytter elementet, Delete skjuler det, Enter viser det igen. Esc annullerer.
+  el: Shift+Alt με πλήκτρο βέλους μετακινεί το στοιχείο, Delete το κρύβει, Enter το εμφανίζει ξανά. Esc για ακύρωση.
+  sv: Skift+Alt med en piltangent flyttar objektet, Delete döljer det, Enter visar det igen; Esc avbryter.
 layout.tag_selection:
   en: "With a selection"
   zh-TW: "選取時"
@@ -4303,6 +5942,12 @@ layout.tag_selection:
   uk: З виділенням
   sk: S výberom
   cs: S výběrem
+  pt-PT: Com uma seleção
+  tr: Seçim varken
+  hu: Kijelöléskor
+  da: Når noget er markeret
+  el: Με επιλογή
+  sv: Med en markering
 layout.tag_split:
   en: "In split view"
   zh-TW: "分割時"
@@ -4321,6 +5966,12 @@ layout.tag_split:
   uk: У розділеному поданні
   sk: V rozdelenom zobrazení
   cs: V rozděleném zobrazení
+  pt-PT: Na vista dividida
+  tr: Bölünmüş görünümde
+  hu: Osztott nézetben
+  da: I delt visning
+  el: Σε διαιρεμένη προβολή
+  sv: I delad vy
 layout.tag_paste:
   en: "With something to paste"
   zh-TW: "剪貼簿有東西時"
@@ -4339,6 +5990,12 @@ layout.tag_paste:
   uk: Коли є що вставити
   sk: S niečím na prilepenie
   cs: Když je co vložit
+  pt-PT: Com algo para colar
+  tr: Yapıştırılacak bir şey varken
+  hu: Ha van mit beilleszteni
+  da: Når der er noget at sætte ind
+  el: Όταν υπάρχει κάτι για επικόλληση
+  sv: Med något att klistra in
 layout.tray:
   en: "Hidden items"
   zh-TW: "隱藏的項目"
@@ -4357,6 +6014,12 @@ layout.tray:
   uk: Приховані елементи
   sk: Skryté položky
   cs: Skryté položky
+  pt-PT: Itens ocultos
+  tr: Gizli öğeler
+  hu: Rejtett elemek
+  da: Skjulte elementer
+  el: Κρυφά στοιχεία
+  sv: Dolda objekt
 layout.tray_empty:
   en: "Drag an item here to hide it"
   zh-TW: "把項目拖到這裡就會隱藏"
@@ -4375,6 +6038,12 @@ layout.tray_empty:
   uk: Перетягніть елемент сюди, щоб сховати
   sk: Presuňte sem položku, aby sa skryla
   cs: Přetažením sem položku skryjete
+  pt-PT: Arraste um item para aqui para o ocultar
+  tr: Gizlemek için buraya bir öğe sürükleyin
+  hu: Az elrejtéshez húzzon ide egy elemet
+  da: Træk et element hertil for at skjule det
+  el: Σύρετε ένα στοιχείο εδώ για απόκρυψη
+  sv: Dra ett objekt hit för att dölja det
 layout.scene:
   en: "Preview the pane bar"
   zh-TW: "預覽窗格列"
@@ -4393,6 +6062,12 @@ layout.scene:
   uk: Попередній перегляд панелі
   sk: Ukážka lišty panela
   cs: Náhled lišty panelu
+  pt-PT: Pré-visualizar a barra do painel
+  tr: Bölme çubuğunu önizle
+  hu: A panelsáv előnézete
+  da: Eksempel på rudelinjen
+  el: Προεπισκόπηση της γραμμής τμήματος
+  sv: Förhandsgranska rutans verktygsfält
 layout.scene_all:
   en: "All buttons"
   zh-TW: "全部按鈕"
@@ -4411,6 +6086,12 @@ layout.scene_all:
   uk: Усі кнопки
   sk: Všetky tlačidlá
   cs: Všechna tlačítka
+  pt-PT: Todos os botões
+  tr: Tüm düğmeler
+  hu: Minden gomb
+  da: Alle knapper
+  el: Όλα τα κουμπιά
+  sv: Alla knappar
 layout.scene_plain:
   en: "Nothing selected"
   zh-TW: "沒有選取"
@@ -4429,6 +6110,12 @@ layout.scene_plain:
   uk: Нічого не вибрано
   sk: Nič nie je vybraté
   cs: Nic nevybráno
+  pt-PT: Nada selecionado
+  tr: Seçim yok
+  hu: Nincs kijelölés
+  da: Intet markeret
+  el: Χωρίς επιλογή
+  sv: Inget markerat
 layout.scene_selected:
   en: "Files selected"
   zh-TW: "選取檔案時"
@@ -4447,6 +6134,12 @@ layout.scene_selected:
   uk: Вибрано файли
   sk: Vybraté súbory
   cs: Vybrané soubory
+  pt-PT: Ficheiros selecionados
+  tr: Dosyalar seçili
+  hu: Fájlok kijelölve
+  da: Filer markeret
+  el: Με επιλεγμένα αρχεία
+  sv: Filer markerade
 layout.scene_split:
   en: "Selected in split view"
   zh-TW: "雙窗格選取時"
@@ -4465,6 +6158,12 @@ layout.scene_split:
   uk: Вибрано в розділеному поданні
   sk: Výber v rozdelenom zobrazení
   cs: Výběr v rozděleném zobrazení
+  pt-PT: Selecionados na vista dividida
+  tr: Bölünmüş görünümde seçim
+  hu: Kijelölés osztott nézetben
+  da: Markeret i delt visning
+  el: Επιλογή σε διαιρεμένη προβολή
+  sv: Markerat i delad vy
 layout.hidden_tag:
   en: "Hidden, click to show"
   zh-TW: "已隱藏，點一下顯示"
@@ -4483,6 +6182,12 @@ layout.hidden_tag:
   uk: Приховано, клацніть, щоб показати
   sk: Skryté, kliknutím zobrazíte
   cs: Skryto, kliknutím zobrazíte
+  pt-PT: Oculto, clique para mostrar
+  tr: Gizli, göstermek için tıklayın
+  hu: Rejtett, kattintson a megjelenítéshez
+  da: Skjult, klik for at vise
+  el: Κρυφό, κλικ για εμφάνιση
+  sv: Dold, klicka för att visa
 layout.path_box:
   en: "Path"
   zh-TW: "地址欄"
@@ -4501,6 +6206,12 @@ layout.path_box:
   uk: Шлях
   sk: Cesta
   cs: Cesta
+  pt-PT: Caminho
+  tr: Yol
+  hu: Elérési út
+  da: Sti
+  el: Διαδρομή
+  sv: Sökväg
 layout.drop_here:
   en: "Drop here"
   zh-TW: "放到這裡"
@@ -4519,6 +6230,12 @@ layout.drop_here:
   uk: Перетягніть сюди
   sk: Pustite sem
   cs: Uvolněte sem
+  pt-PT: Largue aqui
+  tr: Buraya bırakın
+  hu: Ejtse ide
+  da: Slip her
+  el: Αποθέστε εδώ
+  sv: Släpp här
 layout.cant_hide:
   en: "%{name} can't be hidden"
   zh-TW: "%{name}不能隱藏"
@@ -4537,6 +6254,12 @@ layout.cant_hide:
   uk: "Не можна сховати: %{name}"
   sk: "%{name} sa nedá skryť"
   cs: "%{name} nelze skrýt"
+  pt-PT: Não é possível ocultar %{name}
+  tr: "%{name} gizlenemez"
+  hu: "Ez nem rejthető el: %{name}"
+  da: "%{name} kan ikke skjules"
+  el: "Δεν είναι δυνατή η απόκρυψη: %{name}"
+  sv: "%{name} kan inte döljas"
 layout.reset_all:
   en: "Reset all"
   zh-TW: "全部重設"
@@ -4555,6 +6278,12 @@ layout.reset_all:
   uk: Скинути все
   sk: Obnoviť všetko
   cs: Obnovit vše
+  pt-PT: Repor tudo
+  tr: Tümünü sıfırla
+  hu: Összes alaphelyzetbe
+  da: Nulstil alt
+  el: Επαναφορά όλων
+  sv: Återställ alla
 layout.reset_all_done:
   en: "Layout reset"
   zh-TW: "版面已重設"
@@ -4573,6 +6302,12 @@ layout.reset_all_done:
   uk: Макет скинуто
   sk: Rozloženie obnovené
   cs: Rozložení obnoveno
+  pt-PT: Esquema reposto
+  tr: Düzen sıfırlandı
+  hu: Az elrendezés alaphelyzetbe állítva
+  da: Layoutet er nulstillet
+  el: Η διάταξη επαναφέρθηκε
+  sv: Layouten har återställts
 layout.strip_place:
   en: "Tabs"
   zh-TW: "分頁位置"
@@ -4591,6 +6326,12 @@ layout.strip_place:
   uk: Вкладки
   sk: Karty
   cs: Karty
+  pt-PT: Separadores
+  tr: Sekmeler
+  hu: Lapok
+  da: Faner
+  el: Καρτέλες
+  sv: Flikar
 layout.bin:
   en: "Drop here to hide"
   zh-TW: "拖到這裡隱藏"
@@ -4609,6 +6350,12 @@ layout.bin:
   uk: Перетягніть сюди, щоб сховати
   sk: Pustením sem skryjete
   cs: Uvolněním sem skryjete
+  pt-PT: Largue aqui para ocultar
+  tr: Gizlemek için buraya bırakın
+  hu: Ejtse ide az elrejtéshez
+  da: Slip her for at skjule
+  el: Αποθέστε εδώ για απόκρυψη
+  sv: Släpp här för att dölja
 layout.nav_group:
   en: "Navigation buttons"
   zh-TW: "導覽按鈕"
@@ -4627,6 +6374,12 @@ layout.nav_group:
   uk: Кнопки навігації
   sk: Navigačné tlačidlá
   cs: Navigační tlačítka
+  pt-PT: Botões de navegação
+  tr: Gezinti düğmeleri
+  hu: Navigációs gombok
+  da: Navigationsknapper
+  el: Κουμπιά περιήγησης
+  sv: Navigeringsknappar
 layout.region_sidebar:
   en: "Sidebar sections"
   zh-TW: "側邊欄區塊"
@@ -4645,6 +6398,12 @@ layout.region_sidebar:
   uk: Розділи бічної панелі
   sk: Sekcie bočného panela
   cs: Oddíly bočního panelu
+  pt-PT: Secções da barra lateral
+  tr: Kenar çubuğu bölümleri
+  hu: Oldalsáv szakaszai
+  da: Sidepanelets sektioner
+  el: Ενότητες πλαϊνής γραμμής
+  sv: Sidofältets avsnitt
 layout.region_actions:
   en: "Pane bar buttons"
   zh-TW: "窗格列的按鈕"
@@ -4663,6 +6422,12 @@ layout.region_actions:
   uk: Кнопки панелі
   sk: Tlačidlá lišty panela
   cs: Tlačítka lišty panelu
+  pt-PT: Botões da barra do painel
+  tr: Bölme çubuğu düğmeleri
+  hu: Panelsáv gombjai
+  da: Rudelinjens knapper
+  el: Κουμπιά γραμμής τμήματος
+  sv: Knapparna i rutans verktygsfält
 layout.region_tools:
   en: "View tools"
   zh-TW: "檢視工具"
@@ -4681,6 +6446,12 @@ layout.region_tools:
   uk: Інструменти подання
   sk: Nástroje zobrazenia
   cs: Nástroje zobrazení
+  pt-PT: Ferramentas de vista
+  tr: Görünüm araçları
+  hu: Nézeteszközök
+  da: Visningsværktøjer
+  el: Εργαλεία προβολής
+  sv: Vyverktyg
 layout.place_sidebar_top:
   en: "Sidebar's top row"
   zh-TW: "側邊欄頂端"
@@ -4699,6 +6470,12 @@ layout.place_sidebar_top:
   uk: Верхній рядок бічної панелі
   sk: Horný riadok bočného panela
   cs: Horní řádek bočního panelu
+  pt-PT: Linha superior da barra lateral
+  tr: Kenar çubuğunun üst satırı
+  hu: Az oldalsáv felső sora
+  da: Sidepanelets øverste række
+  el: Επάνω σειρά της πλαϊνής γραμμής
+  sv: Sidofältets översta rad
 layout.place_pane_bar:
   en: "Pane bar"
   zh-TW: "窗格列"
@@ -4717,6 +6494,12 @@ layout.place_pane_bar:
   uk: Панель
   sk: Lišta panela
   cs: Lišta panelu
+  pt-PT: Barra do painel
+  tr: Bölme çubuğu
+  hu: Panelsáv
+  da: Rudelinjen
+  el: Γραμμή τμήματος
+  sv: Rutans verktygsfält
 layout.place_title_bar:
   en: "Title bar"
   zh-TW: "標題列"
@@ -4735,6 +6518,12 @@ layout.place_title_bar:
   uk: Рядок заголовка
   sk: Záhlavie
   cs: Záhlaví okna
+  pt-PT: Barra de título
+  tr: Başlık çubuğu
+  hu: Címsor
+  da: Titellinjen
+  el: Γραμμή τίτλου
+  sv: Namnlisten
 layout.place_own_row:
   en: "Row of their own"
   zh-TW: "獨立一列"
@@ -4753,6 +6542,12 @@ layout.place_own_row:
   uk: Окремий рядок
   sk: Vlastný riadok
   cs: Samostatný řádek
+  pt-PT: Linha própria
+  tr: Ayrı bir satır
+  hu: Saját sorban
+  da: Egen række
+  el: Δική τους γραμμή
+  sv: En egen rad
 layout.peer:
   en: "Copy to and Move to the other side"
   zh-TW: "複製到、移動到另一側"
@@ -4771,6 +6566,12 @@ layout.peer:
   uk: Копіювати до та Перемістити до іншої сторони
   sk: Kopírovať do a Presunúť do druhej strany
   cs: Kopírovat do a Přesunout do na druhé straně
+  pt-PT: Copiar para e Mover para o outro lado
+  tr: Diğer tarafa kopyala ve taşı
+  hu: Másolás és áthelyezés a másik oldalra
+  da: Kopiér til og Flyt til den anden side
+  el: Αντιγραφή και Μετακίνηση στην άλλη πλευρά
+  sv: Kopiera till och Flytta till andra sidan
 layout.view:
   en: "View switcher"
   zh-TW: "檢視切換"
@@ -4789,6 +6590,12 @@ layout.view:
   uk: Перемикач подання
   sk: Prepínač zobrazenia
   cs: Přepínač zobrazení
+  pt-PT: Seletor de vista
+  tr: Görünüm değiştirici
+  hu: Nézetváltó
+  da: Visningsskifter
+  el: Εναλλαγή προβολής
+  sv: Vyväxlare
 layout.preview:
   en: "Preview pane"
   zh-TW: "預覽窗格"
@@ -4807,6 +6614,12 @@ layout.preview:
   uk: Область перегляду
   sk: Panel ukážky
   cs: Panel náhledu
+  pt-PT: Painel de pré-visualização
+  tr: Önizleme bölmesi
+  hu: Előnézeti panel
+  da: Forhåndsvisningsrude
+  el: Τμήμα προεπισκόπησης
+  sv: Förhandsgranskningsfönster
 layout.split:
   en: "Split view"
   zh-TW: "分割"
@@ -4825,6 +6638,12 @@ layout.split:
   uk: Розділене подання
   sk: Rozdelené zobrazenie
   cs: Rozdělené zobrazení
+  pt-PT: Vista dividida
+  tr: Bölünmüş görünüm
+  hu: Osztott nézet
+  da: Delt visning
+  el: Διαιρεμένη προβολή
+  sv: Delad vy
 layout.move_up:
   en: "Move up"
   zh-TW: "上移"
@@ -4843,6 +6662,12 @@ layout.move_up:
   uk: Перемістити вгору
   sk: Presunúť nahor
   cs: Přesunout nahoru
+  pt-PT: Mover para cima
+  tr: Yukarı taşı
+  hu: Mozgatás fel
+  da: Flyt op
+  el: Μετακίνηση επάνω
+  sv: Flytta upp
 layout.move_down:
   en: "Move down"
   zh-TW: "下移"
@@ -4861,6 +6686,12 @@ layout.move_down:
   uk: Перемістити вниз
   sk: Presunúť nadol
   cs: Přesunout dolů
+  pt-PT: Mover para baixo
+  tr: Aşağı taşı
+  hu: Mozgatás le
+  da: Flyt ned
+  el: Μετακίνηση κάτω
+  sv: Flytta ned
 layout.move_left:
   en: "Move left"
   zh-TW: "往左移"
@@ -4879,6 +6710,12 @@ layout.move_left:
   uk: Перемістити ліворуч
   sk: Presunúť doľava
   cs: Přesunout doleva
+  pt-PT: Mover para a esquerda
+  tr: Sola taşı
+  hu: Mozgatás balra
+  da: Flyt til venstre
+  el: Μετακίνηση αριστερά
+  sv: Flytta åt vänster
 layout.move_right:
   en: "Move right"
   zh-TW: "往右移"
@@ -4897,6 +6734,12 @@ layout.move_right:
   uk: Перемістити праворуч
   sk: Presunúť doprava
   cs: Přesunout doprava
+  pt-PT: Mover para a direita
+  tr: Sağa taşı
+  hu: Mozgatás jobbra
+  da: Flyt til højre
+  el: Μετακίνηση δεξιά
+  sv: Flytta åt höger
 layout.hide_item:
   en: "Hide “%{name}”"
   zh-TW: "隱藏「%{name}」"
@@ -4915,6 +6758,12 @@ layout.hide_item:
   uk: Сховати «%{name}»
   sk: Skryť „%{name}“
   cs: Skrýt „%{name}“
+  pt-PT: Ocultar “%{name}”
+  tr: "“%{name}” öğesini gizle"
+  hu: "Elrejtés: „%{name}”"
+  da: "Skjul \"%{name}\""
+  el: Απόκρυψη «%{name}»
+  sv: Dölj ”%{name}”
 layout.show_hidden:
   en: "Show hidden items"
   zh-TW: "顯示隱藏的項目"
@@ -4933,6 +6782,12 @@ layout.show_hidden:
   uk: Показати приховані елементи
   sk: Zobraziť skryté položky
   cs: Zobrazit skryté položky
+  pt-PT: Mostrar itens ocultos
+  tr: Gizli öğeleri göster
+  hu: Rejtett elemek megjelenítése
+  da: Vis skjulte elementer
+  el: Εμφάνιση κρυφών στοιχείων
+  sv: Visa dolda objekt
 layout.reset_nav:
   en: "Reset navigation buttons"
   zh-TW: "重設導覽按鈕"
@@ -4951,6 +6806,12 @@ layout.reset_nav:
   uk: Скинути кнопки навігації
   sk: Obnoviť navigačné tlačidlá
   cs: Obnovit navigační tlačítka
+  pt-PT: Repor botões de navegação
+  tr: Gezinti düğmelerini sıfırla
+  hu: Navigációs gombok alaphelyzetbe
+  da: Nulstil navigationsknapperne
+  el: Επαναφορά κουμπιών περιήγησης
+  sv: Återställ navigeringsknapparna
 layout.reset_pane_bar:
   en: "Reset pane bar"
   zh-TW: "重設窗格列"
@@ -4969,6 +6830,12 @@ layout.reset_pane_bar:
   uk: Скинути панель
   sk: Obnoviť lištu panela
   cs: Obnovit lištu panelu
+  pt-PT: Repor barra do painel
+  tr: Bölme çubuğunu sıfırla
+  hu: Panelsáv alaphelyzetbe
+  da: Nulstil rudelinjen
+  el: Επαναφορά γραμμής τμήματος
+  sv: Återställ rutans verktygsfält
 layout.reset_sidebar:
   en: "Reset sidebar sections"
   zh-TW: "重設側邊欄區塊"
@@ -4987,6 +6854,12 @@ layout.reset_sidebar:
   uk: Скинути розділи бічної панелі
   sk: Obnoviť sekcie bočného panela
   cs: Obnovit oddíly bočního panelu
+  pt-PT: Repor secções da barra lateral
+  tr: Kenar çubuğu bölümlerini sıfırla
+  hu: Oldalsáv szakaszai alaphelyzetbe
+  da: Nulstil sidepanelets sektioner
+  el: Επαναφορά ενοτήτων πλαϊνής γραμμής
+  sv: Återställ sidofältets avsnitt
 layout.nav_reset:
   en: "Navigation buttons reset"
   zh-TW: "已重設導覽按鈕"
@@ -5005,6 +6878,12 @@ layout.nav_reset:
   uk: Кнопки навігації скинуто
   sk: Navigačné tlačidlá obnovené
   cs: Navigační tlačítka obnovena
+  pt-PT: Botões de navegação repostos
+  tr: Gezinti düğmeleri sıfırlandı
+  hu: A navigációs gombok alaphelyzetbe álltak
+  da: Navigationsknapperne er nulstillet
+  el: Τα κουμπιά περιήγησης επαναφέρθηκαν
+  sv: Navigeringsknapparna har återställts
 layout.pane_bar_reset:
   en: "Pane bar reset"
   zh-TW: "已重設窗格列"
@@ -5023,6 +6902,12 @@ layout.pane_bar_reset:
   uk: Панель скинуто
   sk: Lišta panela obnovená
   cs: Lišta panelu obnovena
+  pt-PT: Barra do painel reposta
+  tr: Bölme çubuğu sıfırlandı
+  hu: A panelsáv alaphelyzetbe állt
+  da: Rudelinjen er nulstillet
+  el: Η γραμμή τμήματος επαναφέρθηκε
+  sv: Rutans verktygsfält har återställts
 layout.sidebar_reset:
   en: "Sidebar sections reset"
   zh-TW: "已重設側邊欄區塊"
@@ -5041,6 +6926,12 @@ layout.sidebar_reset:
   uk: Розділи бічної панелі скинуто
   sk: Sekcie bočného panela obnovené
   cs: Oddíly bočního panelu obnoveny
+  pt-PT: Secções da barra lateral repostas
+  tr: Kenar çubuğu bölümleri sıfırlandı
+  hu: Az oldalsáv szakaszai alaphelyzetbe álltak
+  da: Sidepanelets sektioner er nulstillet
+  el: Οι ενότητες της πλαϊνής γραμμής επαναφέρθηκαν
+  sv: Sidofältets avsnitt har återställts
 layout.to_pane_bar:
   en: "Move to pane bar"
   zh-TW: "移到窗格列"
@@ -5059,6 +6950,12 @@ layout.to_pane_bar:
   uk: Перемістити на панель
   sk: Presunúť na lištu panela
   cs: Přesunout do lišty panelu
+  pt-PT: Mover para a barra do painel
+  tr: Bölme çubuğuna taşı
+  hu: Áthelyezés a panelsávra
+  da: Flyt til rudelinjen
+  el: Μετακίνηση στη γραμμή τμήματος
+  sv: Flytta till rutans verktygsfält
 layout.region_foot:
   en: "Sidebar bottom row"
   zh-TW: "側邊欄底部"
@@ -5077,6 +6974,12 @@ layout.region_foot:
   uk: "Нижній рядок бічної панелі"
   sk: "Spodný riadok bočného panela"
   cs: "Spodní řádek bočního panelu"
+  pt-PT: Linha inferior da barra lateral
+  tr: Kenar çubuğunun alt satırı
+  hu: Az oldalsáv alsó sora
+  da: Sidepanelets nederste række
+  el: Κάτω σειρά της πλαϊνής γραμμής
+  sv: Sidofältets nedersta rad
 layout.to_foot:
   en: "Move to the bottom row"
   zh-TW: "移到底部"
@@ -5095,6 +6998,12 @@ layout.to_foot:
   uk: "Перемістити в нижній рядок"
   sk: "Presunúť do spodného riadka"
   cs: "Přesunout do spodního řádku"
+  pt-PT: Mover para a linha inferior
+  tr: Alt satıra taşı
+  hu: Áthelyezés az alsó sorba
+  da: Flyt til nederste række
+  el: Μετακίνηση στην κάτω σειρά
+  sv: Flytta till den nedersta raden
 layout.to_list:
   en: "Move to the list above"
   zh-TW: "移到上面的清單"
@@ -5113,6 +7022,36 @@ layout.to_list:
   uk: "Перемістити до списку вище"
   sk: "Presunúť do zoznamu vyššie"
   cs: "Přesunout do seznamu výše"
+  pt-PT: Mover para a lista acima
+  tr: Üstteki listeye taşı
+  hu: Áthelyezés a felső listába
+  da: Flyt til listen ovenfor
+  el: Μετακίνηση στην παραπάνω λίστα
+  sv: Flytta till listan ovanför
+layout.to_title_bar:
+  en: "Move to the title bar"
+  zh-TW: "移回標題列"
+  zh-CN: "移回标题栏"
+  de: "In die Titelleiste verschieben"
+  es: "Mover a la barra de título"
+  pt-BR: "Mover para a barra de título"
+  ja: "タイトル バーへ移動"
+  ru: "Переместить в строку заголовка"
+  fr: "Déplacer vers la barre de titre"
+  ko: "제목 표시줄로 이동"
+  th: "ย้ายไปที่แถบชื่อเรื่อง"
+  vi: "Chuyển lên thanh tiêu đề"
+  it: "Sposta nella barra del titolo"
+  pl: "Przenieś na pasek tytułu"
+  uk: "Перемістити в рядок заголовка"
+  sk: "Presunúť do záhlavia"
+  cs: "Přesunout do záhlaví okna"
+  pt-PT: Mover para a barra de título
+  tr: Başlık çubuğuna taşı
+  hu: Áthelyezés a címsorba
+  da: Flyt til titellinjen
+  el: Μετακίνηση στη γραμμή τίτλου
+  sv: Flytta till namnlisten
 layout.to_sidebar:
   en: "Move to sidebar"
   zh-TW: "移回側邊欄頂端"
@@ -5131,6 +7070,12 @@ layout.to_sidebar:
   uk: Перемістити до бічної панелі
   sk: Presunúť na bočný panel
   cs: Přesunout do bočního panelu
+  pt-PT: Mover para a barra lateral
+  tr: Kenar çubuğuna taşı
+  hu: Áthelyezés az oldalsávba
+  da: Flyt til sidepanelet
+  el: Μετακίνηση στην πλαϊνή γραμμή
+  sv: Flytta till sidofältet
 layout.moved:
   en: "%{name}, %{position}"
   zh-TW: "%{name}，%{position}"
@@ -5149,6 +7094,12 @@ layout.moved:
   uk: "%{name}, %{position}"
   sk: "%{name}, %{position}"
   cs: "%{name}, %{position}"
+  pt-PT: "%{name}, %{position}"
+  tr: "%{name}, %{position}"
+  hu: "%{name}, %{position}"
+  da: "%{name}, %{position}"
+  el: "%{name}, %{position}"
+  sv: "%{name}, %{position}"
 layout.hidden_done:
   en: "%{name} hidden"
   zh-TW: "已隱藏%{name}"
@@ -5167,6 +7118,12 @@ layout.hidden_done:
   uk: "Сховано: %{name}"
   sk: "Skryté: %{name}"
   cs: "Skryto: %{name}"
+  pt-PT: "Ocultado: %{name}"
+  tr: "%{name} gizlendi"
+  hu: "Elrejtve: %{name}"
+  da: "%{name} er skjult"
+  el: "Απόκρυψη: %{name}"
+  sv: "%{name} har dolts"
 layout.shown_done:
   en: "%{name} shown"
   zh-TW: "已顯示%{name}"
@@ -5185,3 +7142,33 @@ layout.shown_done:
   uk: "Показано: %{name}"
   sk: "Zobrazené: %{name}"
   cs: "Zobrazeno: %{name}"
+  pt-PT: "Mostrado: %{name}"
+  tr: "%{name} gösteriliyor"
+  hu: "Megjelenítve: %{name}"
+  da: "%{name} vises"
+  el: "Εμφάνιση: %{name}"
+  sv: "%{name} visas"
+layout.search_box:
+  en: Search box
+  zh-TW: 搜尋框
+  zh-CN: 搜索框
+  de: Suchfeld
+  es: Cuadro de búsqueda
+  pt-BR: Caixa de pesquisa
+  ja: 検索ボックス
+  ru: Поле поиска
+  fr: Zone de recherche
+  ko: 검색 상자
+  th: กล่องค้นหา
+  vi: Hộp tìm kiếm
+  it: Casella di ricerca
+  pl: Pole wyszukiwania
+  uk: Поле пошуку
+  sk: Vyhľadávacie pole
+  cs: Vyhledávací pole
+  pt-PT: Caixa de pesquisa
+  tr: Arama kutusu
+  hu: Keresőmező
+  da: Søgefelt
+  el: Πλαίσιο αναζήτησης
+  sv: Sökruta

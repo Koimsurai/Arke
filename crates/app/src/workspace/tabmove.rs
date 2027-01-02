@@ -3,7 +3,8 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! Moving a tab to another window. A tab dragged out of the tab list (or strip) and dropped
-//! outside the window opens in a new window there; dropped on another Arke window, it moves into
+//! outside the window, or on the part of the panes that says so (`tab_zones.rs`), opens in a new
+//! window there; dropped on another Arke window, it moves into
 //! that one: between the tabs under the cursor over its tabs, at the end anywhere else. Single
 //! window mode doesn't apply: dragging a tab out is asking for a window.
 //!
@@ -242,11 +243,33 @@ impl Workspace {
         let Some(from) = self.tab_drag.tab.take() else {
             return;
         };
+        let target = self.arke_window_at(screen, window, cx);
+        self.tear_off(from, target, screen, window, cx);
+    }
+
+    /// Whether tab `ix` shows a folder, which a window can open on: its panes move with it.
+    pub(super) fn moves_out(&self, ix: usize, cx: &App) -> bool {
+        self.tabs.get(ix).is_some_and(|tab| {
+            tab.panes
+                .iter()
+                .any(|p| p.view.read(cx).kept_path().is_some())
+        })
+    }
+
+    /// Tab `from`, let go at `screen` (screen coordinates), moves to `target`, another Arke window
+    /// and the point in it, or into a new window of its own there.
+    pub(super) fn tear_off(
+        &mut self,
+        from: usize,
+        target: Option<(WindowHandle<Self>, Point<Pixels>)>,
+        screen: Point<Pixels>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         cx.notify();
         let Some(id) = self.tabs.get(from).map(|t| t.id) else {
             return;
         };
-        let target = self.arke_window_at(screen, window, cx);
         if target.is_none() && self.tabs.len() == 1 {
             return;
         }

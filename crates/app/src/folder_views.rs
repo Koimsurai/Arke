@@ -19,6 +19,10 @@
 //! from then on the folder is on its own. Folders remembered before the box existed have it
 //! unchecked. A folder checked later reaches the folders inside it the next time they open.
 //!
+//! Search results are no folder: a search opens in the view the last one was left in, wherever it
+//! is made, as in File Explorer, and so does the shelf's tab ([`Looks`]). It doesn't depend on
+//! "Remember view for each folder", and what a folder shows is never changed by it.
+//!
 //! Stored in its own file, `%APPDATA%\Arke\folder_views.json`, next to `settings.json` rather than
 //! inside it:
 //! - every folder with a view of its own is in it, however many (#2879); inside `settings.json` they
@@ -291,10 +295,57 @@ fn then_keys(primary: SortColumn, stored: &[StoredKey]) -> [Option<SortKey>; MAX
     out
 }
 
+/// How results are shown, which have no folder to remember it for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct ListLook {
+    pub(crate) view: ViewMode,
+    #[serde(default, deserialize_with = "lenient")]
+    pub(crate) icons: IconSize,
+}
+
+/// A list of results with a view of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LookOf {
+    Search,
+    Shelf,
+}
+
+/// The views the lists of results were left in; `None`: never picked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+struct Looks {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    search: Option<ListLook>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shelf: Option<ListLook>,
+}
+
+impl Looks {
+    const fn slot(&mut self, of: LookOf) -> &mut Option<ListLook> {
+        match of {
+            LookOf::Search => &mut self.search,
+            LookOf::Shelf => &mut self.shelf,
+        }
+    }
+
+    /// Those in the file. One that can't be read (a newer Arke's view) counts as never picked.
+    fn take(file: &mut serde_json::Map<String, serde_json::Value>) -> Self {
+        let mut look = |key: &str| {
+            file.remove(key)
+                .and_then(|value| serde_json::from_value(value).ok())
+        };
+        Self {
+            search: look("search"),
+            shelf: look("shelf"),
+        }
+    }
+}
+
 /// The file: most recently used folder first.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 struct StoredFile {
     version: u32,
+    #[serde(flatten)]
+    looks: Looks,
     folders: Vec<StoredFolder>,
 }
 
@@ -312,14 +363,18 @@ struct Slot {
 /// The remembered folders as they were, to be written: cheap to take on the UI thread, and made
 /// into the file's contents on the thread that writes it. The one used last comes first, as an
 /// Arke before 0.15.1 reads only the first 1000.
-pub(crate) struct Snapshot(Vec<Slot>);
+pub(crate) struct Snapshot {
+    slots: Vec<Slot>,
+    looks: Looks,
+}
 
 impl Snapshot {
     fn to_file(&self) -> StoredFile {
-        let mut slots: Vec<&Slot> = self.0.iter().collect();
+        let mut slots: Vec<&Slot> = self.slots.iter().collect();
         slots.sort_by_key(|s| std::cmp::Reverse(s.used));
         StoredFile {
             version: FILE_VERSION,
+            looks: self.looks,
             folders: slots.into_iter().map(StoredFolder::of).collect(),
         }
     }
@@ -335,15 +390,16 @@ impl Serialize for Snapshot {
 #[derive(Default)]
 pub(crate) struct FolderViews {
     slots: HashMap<String, Slot>,
+    looks: Looks,
     clock: u64,
 }
 
 impl FolderViews {
+    #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.slots.len()
     }
 
-    #[cfg(test)]
     pub(crate) fn is_empty(&self) -> bool {
         self.slots.is_empty()
     }
@@ -426,10 +482,14 @@ impl FolderViews {
 
     pub(crate) fn clear(&mut self) {
         self.slots.clear();
+        self.looks = Looks::default();
     }
 
     fn snapshot(&self) -> Snapshot {
-        Snapshot(self.slots.values().cloned().collect())
+        Snapshot {
+            slots: self.slots.values().cloned().collect(),
+            looks: self.looks,
+        }
     }
 
     #[cfg(test)]
@@ -471,6 +531,10 @@ impl FolderViews {
             let checked = slot.subfolders.then_some(true);
             self.put(Arc::clone(&slot.path), slot.view, checked);
         }
+        self.looks = Looks {
+            search: newer.looks.search.or(self.looks.search),
+            shelf: newer.looks.shelf.or(self.looks.shelf),
+        };
     }
 }
 
@@ -511,8 +575,10 @@ impl JsonStore for FolderViewStore {
 
     fn parse(mut file: serde_json::Map<String, serde_json::Value>) -> Parsed<FolderViews> {
         let folders = json_store::entries(&mut file, "folders");
+        let mut value = FolderViews::from_folders(folders.value);
+        value.looks = Looks::take(&mut file);
         Parsed {
-            value: FolderViews::from_folders(folders.value),
+            value,
             whole: folders.whole,
         }
     }
@@ -571,8 +637,28 @@ impl FolderViewStore {
         self.resets
     }
 
+    #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.views.len()
+    }
+
+    /// Whether there is anything to forget: a folder's view, or that of a list of results.
+    pub(crate) fn remembers(&self) -> bool {
+        !self.views.is_empty() || self.views.looks != Looks::default()
+    }
+
+    /// The view the last search, or the shelf's tab, was left in.
+    pub(crate) const fn look(&self, of: LookOf) -> Option<ListLook> {
+        match of {
+            LookOf::Search => self.views.looks.search,
+            LookOf::Shelf => self.views.looks.shelf,
+        }
+    }
+
+    /// Remember it, and save soon. Doesn't notify, as [`Self::record`].
+    pub(crate) fn record_look(&mut self, of: LookOf, look: ListLook, cx: &mut Context<Self>) {
+        *self.views.looks.slot(of) = Some(look);
+        json_store::changed(self, cx);
     }
 
     /// How `path` is to be shown, its own view or that of a folder above it that applies to it
@@ -640,6 +726,41 @@ mod tests {
 
     fn icons() -> FolderView {
         fv(ViewMode::Icons, SortColumn::Name, true)
+    }
+
+    #[test]
+    fn the_views_of_results_are_kept_beside_the_folders() {
+        let photos = ListLook {
+            view: ViewMode::Photos,
+            icons: IconSize::default(),
+        };
+        let mut views = FolderViews::default();
+        views.insert(Path::new("/a"), icons());
+        views.looks.search = Some(photos);
+        let written = serde_json::to_value(views.snapshot()).unwrap();
+        assert!(written.get("shelf").is_none());
+
+        let mut file = written.as_object().unwrap().clone();
+        let mut read = FolderViewStore::parse(file.clone()).value;
+        assert_eq!(read.len(), 1);
+        assert_eq!(read.looks.search, Some(photos));
+        assert_eq!(read.looks.shelf, None);
+
+        // One this Arke doesn't know counts as never picked, and costs no folder.
+        file.insert("search".into(), serde_json::json!({"view": "globe"}));
+        let odd = FolderViewStore::parse(file);
+        assert!(odd.whole);
+        assert_eq!(odd.value.len(), 1);
+        assert_eq!(odd.value.looks.search, None);
+
+        // What was picked while the file was read wins; what wasn't stays.
+        let mut newer = FolderViews::default();
+        newer.looks.shelf = Some(photos);
+        read.merge_newer(&newer);
+        assert_eq!(read.looks.search, Some(photos));
+        assert_eq!(read.looks.shelf, Some(photos));
+        read.clear();
+        assert_eq!(read.looks, Looks::default());
     }
 
     /// Case, trailing separators, forward slashes, `.`/`..` and `\\?\` all reach the same folder.

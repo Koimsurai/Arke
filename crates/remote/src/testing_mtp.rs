@@ -20,6 +20,7 @@ use crate::error::{RemoteError, RemoteResult};
 use crate::hub::TransferSink;
 use crate::mtp::{
     Access, Device, NewFile, Object, Portable, WriteFailure, parent_and_name, segments, storage_of,
+    together,
 };
 
 /// A file or folder on a fake device.
@@ -138,6 +139,8 @@ struct Fake {
     locked: bool,
     /// What it allows; its free space is counted down as it is written to.
     access: Access,
+    /// How much it holds, when it says.
+    capacity: Option<u64>,
     /// After how many more bytes written what happens.
     trip: Option<(u64, Trip)>,
     /// What it won't delete.
@@ -215,6 +218,7 @@ impl FakeDevices {
             root,
             locked: false,
             access: Access::ALL,
+            capacity: None,
             trip: None,
             kept: Vec::new(),
             undated: false,
@@ -244,6 +248,14 @@ impl FakeDevices {
     /// What the device allows from now on; its `free` is the space it has.
     pub fn set_access(&self, key: &str, access: Access) {
         self.change(key, |fake| fake.access = access);
+    }
+
+    /// The device holds `total` bytes, `free` of them free now.
+    pub fn set_space(&self, key: &str, free: u64, total: u64) {
+        self.change(key, |fake| {
+            fake.access.free = Some(free);
+            fake.capacity = Some(total);
+        });
     }
 
     /// Has `trip` happen after `bytes` more bytes are written to the device.
@@ -381,6 +393,12 @@ impl Portable for FakeDevices {
             } else {
                 Access::default()
             })
+        })
+    }
+
+    fn space(&self, device: &str) -> RemoteResult<Option<(u64, u64)>> {
+        self.with(device, |fake| {
+            Ok(together([(fake.access.free, fake.capacity)]))
         })
     }
 

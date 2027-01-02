@@ -33,6 +33,7 @@ use arke_core::Entry;
 use gpui::{Bounds, Context, Pixels, ScrollStrategy, SharedString, Size, Window, px};
 
 use super::groups::ListOf;
+use super::place::Reach;
 use super::{Explorer, Step, ViewList, ViewMode};
 
 /// The narrowest cell an item takes (icon, a short name and the row's padding).
@@ -324,7 +325,7 @@ impl Flow {
 
     /// The column `x` (list coordinates, unscrolled) is in, the gap after its cell included; the
     /// first before it.
-    fn column_at(&self, x: Pixels) -> usize {
+    pub(super) fn column_at(&self, x: Pixels) -> usize {
         self.widths.column_at(x - self.left)
     }
 
@@ -373,6 +374,18 @@ impl Flow {
             whole += 1;
         }
         whole.max(1)
+    }
+
+    /// Where the list scrolls to (from `scroll`) to have item `ix` of `len` where `reach` says.
+    pub(super) fn reach(&self, ix: usize, reach: Reach, scroll: Pixels, len: usize) -> Pixels {
+        match reach {
+            Reach::By(strategy) => self.scroll_to(ix, strategy, scroll, len),
+            Reach::Past(past) => {
+                let col = self.column_of(ix);
+                (self.column_left(col) + self.pitch(col) * past)
+                    .clamp(Pixels::ZERO, self.max_scroll(len))
+            }
+        }
     }
 
     /// Where the list scrolls to (from `scroll`) to show item `ix` of `len` as `strategy` says.
@@ -505,13 +518,25 @@ impl Flow {
     }
 }
 
-/// The indices of up to `n` of the longest names in `entries` (by their length in bytes, which
-/// counts the wide letters of Chinese, Japanese and Korean more than Latin ones, as they are
-/// drawn). One pass, nothing allocated but the `n` kept.
+/// About how long `name` is drawn, in Latin letters: the letters of Chinese, Japanese and Korean,
+/// three bytes each, are twice as wide as those.
+fn drawn_len(name: &str) -> usize {
+    name.bytes()
+        .map(|b| match b {
+            // The bytes a letter goes on with.
+            0x80..=0xbf => 0,
+            0xe0.. => 2,
+            _ => 1,
+        })
+        .sum()
+}
+
+/// The indices of up to `n` of the longest names in `entries` (by [`drawn_len`]). One pass,
+/// nothing allocated but the `n` kept.
 pub(crate) fn longest(entries: &[Entry], n: usize) -> Vec<usize> {
     let mut kept: Vec<(usize, usize)> = Vec::with_capacity(n + 1);
     for (ix, entry) in entries.iter().enumerate() {
-        let len = entry.name.len();
+        let len = drawn_len(&entry.name);
         if kept.len() == n && kept.last().is_some_and(|&(shortest, _)| len <= shortest) {
             continue;
         }
@@ -644,7 +669,7 @@ pub(crate) struct FlowState {
     laid: RefCell<Option<Flow>>,
     /// An item to scroll to on the next layout, and how (the scroll needs the geometry, which a
     /// view just switched to has yet to work out).
-    pub(super) reveal: Rc<Cell<Option<(usize, ScrollStrategy)>>>,
+    pub(super) reveal: Rc<Cell<Option<(usize, Reach)>>>,
     /// The size the area that scrolls had when last drawn; `None` before it was.
     pub(super) seen: Rc<Cell<Option<Size<Pixels>>>>,
     /// The columns' widths of the list shown.
@@ -683,7 +708,7 @@ impl FlowState {
         list: &Arc<Vec<Entry>>,
         key: WidthKey,
         frame: Frame,
-        (scroll, reveal): (Pixels, Option<(usize, ScrollStrategy)>),
+        (scroll, reveal): (Pixels, Option<(usize, Reach)>),
         names: Names<M, K, E>,
     ) -> (Flow, Pixels)
     where
@@ -730,7 +755,7 @@ impl FlowState {
             let (shown, first) = loop {
                 let flow = flow_of(&kept.widths);
                 if let Some((ix, how)) = reveal {
-                    scroll = flow.scroll_to(ix, how, scroll, len);
+                    scroll = flow.reach(ix, how, scroll, len);
                 }
                 scroll = scroll.clamp(Pixels::ZERO, flow.max_scroll(len));
                 let shown = flow.shown(scroll, len);
@@ -799,9 +824,9 @@ impl FlowState {
 }
 
 impl Explorer {
-    /// The List view is showing the folder (not search results).
+    /// The List view is showing the list.
     pub(crate) fn flow_active(&self) -> bool {
-        self.view_mode == ViewMode::List && !self.search.mode
+        self.shown_view() == ViewMode::List
     }
 
     pub(super) fn view_list(&mut self, _: &ViewList, _: &mut Window, cx: &mut Context<Self>) {
@@ -810,7 +835,7 @@ impl Explorer {
 
     /// Scrolls to item `ix` once the List view is laid out (on the next frame).
     pub(super) fn flow_reveal(&self, ix: usize, strategy: ScrollStrategy) {
-        self.list_flow.reveal.set(Some((ix, strategy)));
+        self.list_flow.reveal.set(Some((ix, Reach::By(strategy))));
     }
 
     /// Where Left, Right, Page Up and Page Down go in the List view; `None` for the other keys,
@@ -1086,6 +1111,9 @@ mod tests {
         assert_eq!(longest(&entries, 10).len(), 6);
         assert!(longest(&[], 3).is_empty());
         assert!(longest(&entries, 0).is_empty());
+        // Seven Latin letters are wider than three Chinese ones, though those take more bytes.
+        let entries = named(&["\u{6587}\u{4ef6}\u{593e}", "letters", "\u{e9}\u{e9}\u{e9}"]);
+        assert_eq!(longest(&entries, 3), [1, 0, 2]);
     }
 
     /// A column takes what its widest name needs, no less than the least and no more than the
@@ -1265,7 +1293,7 @@ mod tests {
             px((e.name.len() as f32).powf(1.5) * 2.)
         };
         let unknown = |_: &Entry| None;
-        let end = Some((len - 1, ScrollStrategy::Bottom));
+        let end = Some((len - 1, Reach::By(ScrollStrategy::Bottom)));
         let (mut flow, mut scroll) = state.lay_out(
             &list,
             key(),

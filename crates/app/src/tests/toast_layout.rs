@@ -62,6 +62,67 @@ fn a_long_error_gets_the_whole_width_and_a_short_notice_stays_on_one_line(cx: &m
     );
 }
 
+/// A message of several lines has its icon on the first one, and the names of files it ends with
+/// stand apart below it.
+#[gpui::test]
+fn the_icon_is_on_the_first_line_and_names_stand_apart(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\tl", vec![file("a.txt", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\tl");
+    wait_until(cx, &view, "load", loaded(r"C:\tl"));
+    let say = |cx: &mut VisualTestContext, text: &str| {
+        view.update(cx, |v, cx| {
+            v.error = Some(text.to_owned());
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let (icon, text) = (bounds(cx, "toast-error-icon"), "toast-error-text");
+        (icon, bounds(cx, text))
+    };
+    let (icon, text) = say(cx, "Short");
+    assert!((icon.center().y - text.center().y).abs() <= px(1.));
+    let line = text.size.height;
+
+    let long = "You and the server changed the same places in these files. ".repeat(2);
+    let (icon, text) = say(cx, &format!("{long}\na.txt\nb.txt"));
+    let names = bounds(cx, "toast-error-names");
+    assert!(
+        text.size.height > line * 3.,
+        "several lines: {text:?} / {line:?}"
+    );
+    assert!(
+        (icon.center().y - (text.top() + line / 2.)).abs() <= px(1.),
+        "on the first line: {icon:?} / {text:?}"
+    );
+    assert!((names.size.height - line * 2.).abs() <= px(1.), "{names:?}");
+    assert!(
+        (names.bottom() - text.bottom()).abs() <= px(1.),
+        "the last of it: {names:?} / {text:?}"
+    );
+}
+
+/// The toasts stay clear of the row at the bottom, where the tags are also with the row off.
+#[gpui::test]
+fn toasts_leave_the_tags_in_reach(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\tl", vec![file("a.txt", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\tl");
+    wait_until(cx, &view, "load", loaded(r"C:\tl"));
+    for row in [true, false] {
+        super::kit::change(cx, |s| s.status_chip = row);
+        view.update(cx, |v, cx| {
+            v.notice.text = Some("Copied".to_owned());
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let (toasts, tags) = (bounds(cx, "toasts"), bounds(cx, "tag-pile"));
+        assert!(
+            toasts.bottom() < tags.top(),
+            "row {row}: {toasts:?} / {tags:?}"
+        );
+    }
+}
+
 /// A progress toast keeps its text on one line, ending in "…" when it is too long for the toast,
 /// with the icon on its middle (#403); the time left and speed have the line below to themselves,
 /// and Cancel sits on the bar's line, at its end. It used to wrap to two lines with the icon and

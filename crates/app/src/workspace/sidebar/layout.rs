@@ -20,13 +20,14 @@ use super::sections::{section_id, section_label, section_rule};
 use super::tabs::tab_layout_button;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::explorer::TypedList as _;
 use crate::explorer::drop_policy::Target as DropTarget;
 use crate::layout::Item;
 use crate::settings::{SettingsStore, SidebarSection};
 use crate::splitter::{DragEnd, Splitter};
 use crate::theme;
 use crate::workspace::Workspace;
-use crate::workspace::sidebar_keys::{NavRow, Part};
+use crate::workspace::sidebar_keys::{NavRow, Open, Part};
 use crate::workspace::tabdrag::PlaceRow;
 
 /// How much more readily the tab list shrinks than the places above it when the sidebar runs out
@@ -47,7 +48,7 @@ pub(in crate::workspace) fn scrolling(
 
 /// [`scrolling`], with `under` drawn before the list, under its rows (the highlight travelling
 /// to the current row, [`crate::motion::Glide::layer`]).
-fn scrolling_over(
+pub(super) fn scrolling_over(
     under: Option<AnyElement>,
     list: Stateful<Div>,
     items: Vec<AnyElement>,
@@ -287,7 +288,7 @@ impl Sidebar {
         clippy::too_many_lines,
         reason = "each section in turn, with its rules, its rows and its faded place when hidden"
     )]
-    fn place_rows(
+    pub(super) fn place_rows(
         &self,
         sections: &[Item],
         below_tabs: bool,
@@ -296,20 +297,22 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let settings = &SettingsStore::global(cx).read(cx).settings;
-        let this_pc_collapsed = settings.is_collapsed(SidebarSection::ThisPc);
+        let this_pc_collapsed = self.is_collapsed(SidebarSection::ThisPc, settings);
         let this_pc_hidden = settings.is_hidden(SidebarSection::ThisPc);
-        let network_collapsed = settings.is_collapsed(SidebarSection::Network);
+        let network_collapsed = self.is_collapsed(SidebarSection::Network, settings);
         let network_hidden = settings.is_hidden(SidebarSection::Network);
+        let recent_hidden = settings.is_hidden(SidebarSection::RecentFolders);
         let shelf_hidden = settings.is_hidden(SidebarSection::Shelf);
         let recycle_hidden = settings.is_hidden(SidebarSection::RecycleBin);
         let favorites_hidden = settings.is_hidden(SidebarSection::Favorites);
         // Whether the favorites draw a list of folder rows (not just tiles, or a heading folded).
         let favorites_listed = !favorites_hidden
-            && !settings.is_collapsed(SidebarSection::Favorites)
+            && !self.is_collapsed(SidebarSection::Favorites, settings)
             && !settings.pinned.is_empty();
         // While the layout editor is open, a hidden section keeps its place, faded, and a folded
-        // one is open: its drives are arranged there too (#1262).
-        let editing = crate::layout::marks::on();
+        // one is open: its drives are arranged there too (#1262). Not a picker's: it is no part of
+        // the window that is arranged.
+        let editing = crate::layout::marks::on() && self.pick.is_none();
         let this_pc_collapsed = this_pc_collapsed && !editing;
         let network_collapsed = network_collapsed && !editing;
         self.place_starts.borrow_mut().clear();
@@ -380,6 +383,13 @@ impl Sidebar {
                             items.push(section_rule("shelf-row"));
                         }
                         items.extend(self.render_shelf(indented, cx));
+                    }
+                }
+                Item::RecentFolders => {
+                    if !recent_hidden {
+                        self.render_recent(places, current, rule, &mut items, cx);
+                    } else if editing {
+                        items.push(hidden_section_row(Item::RecentFolders));
                     }
                 }
                 Item::ThisPc => {
@@ -497,8 +507,8 @@ impl Sidebar {
                 d.cursor_pointer()
                     .hover(|s| s.bg(theme::wash()))
                     .child(self.heading_at.noted())
-                    .on_click(self.on_window(|this, _: &ClickEvent, _, cx| {
-                        this.open_workspace_list(super::foot::ListAt::Heading, cx);
+                    .on_click(self.on_window(|this, _: &ClickEvent, window, cx| {
+                        this.open_workspace_list(super::foot::ListAt::Heading, window, cx);
                     }))
             })
             // Where the layout editor finds the tabs' section (`layout/marks.rs`).
@@ -553,21 +563,25 @@ impl Sidebar {
                                     .child(n.to_string())
                             })),
                     )
-                    .child(self.new_tab_button(cx))
-                    .child(tab_layout_button(false)),
+                    .child(super::sections::heading_end([
+                        self.new_tab_button(cx).into_any_element(),
+                        tab_layout_button(false).into_any_element(),
+                    ])),
             });
         self.nav_row(
             header,
             SharedString::from("section-tabs-header"),
             false,
             || NavRow {
+                // It says the tabs' name or a workspace's, and neither is a place to go to.
+                name: None,
                 depth: 0,
                 expanded: None,
                 // The saved workspaces; without any, nothing: the tabs are the rows under it,
                 // reached with the mouse or Ctrl+Tab.
-                open: Rc::new(move |this, _, cx| {
+                open: Open::window(move |this, window, cx| {
                     if lists {
-                        this.open_workspace_list(super::foot::ListAt::Heading, cx);
+                        this.open_workspace_list(super::foot::ListAt::Heading, window, cx);
                     }
                 }),
                 expand: None,
@@ -575,9 +589,18 @@ impl Sidebar {
                 pin: None,
                 section: Some(Item::Tabs),
             },
-            self.workspace.clone(),
         )
         .into_any_element()
+    }
+
+    /// The places and the tabs, and over them what an input method composes while the keyboard is
+    /// here.
+    pub(in crate::workspace) fn render_places_and_tabs(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let typing = self.render_typing(self.keys.focused.get(), cx);
+        self.places_and_tabs(cx).children(typing)
     }
 
     /// The places, then the tabs with their heading (with tabs in the sidebar), in the order the
@@ -586,10 +609,7 @@ impl Sidebar {
         clippy::too_many_lines,
         reason = "the places, then the tabs with their heading, read top to bottom"
     )]
-    pub(in crate::workspace) fn render_places_and_tabs(
-        &self,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    fn places_and_tabs(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let Some(view) = self.props.view.clone() else {
             return div().id("sidebar");
         };
@@ -631,7 +651,7 @@ impl Sidebar {
         // After the favorites are drawn: whether the current folder is one of them is known.
         let this_pc_open = {
             let settings = &SettingsStore::global(cx).read(cx).settings;
-            !settings.is_collapsed(SidebarSection::ThisPc)
+            !self.is_collapsed(SidebarSection::ThisPc, settings)
                 && !settings.is_hidden(SidebarSection::ThisPc)
         };
         if this_pc_open {
@@ -691,10 +711,10 @@ impl Sidebar {
             .when(keys_here, |d| d.track_focus(&self.focus))
             .on_action(self.on_window(Workspace::sidebar_up))
             .on_action(self.on_window(Workspace::sidebar_down))
-            .on_action(self.on_window(Workspace::sidebar_first))
-            .on_action(self.on_window(Workspace::sidebar_last))
-            .on_action(self.on_window(Workspace::sidebar_in))
-            .on_action(self.on_window(Workspace::sidebar_out))
+            .on_action(cx.listener(Self::cursor_first))
+            .on_action(cx.listener(Self::cursor_last))
+            .on_action(cx.listener(Self::cursor_in))
+            .on_action(cx.listener(Self::cursor_out))
             .on_action(crate::press_guard::once(
                 self.on_window(Workspace::sidebar_open),
             ))
@@ -707,6 +727,8 @@ impl Sidebar {
             .on_action(self.on_window(Workspace::sidebar_move_later))
             .on_action(self.on_window(Workspace::sidebar_move_first))
             .on_action(self.on_window(Workspace::sidebar_move_last))
+            // Typing goes to a place by its name (#1061), with an input method too.
+            .on_key_down(cx.listener(Self::on_key_down))
             .a11y_announce(|| self.keys.said())
             .relative()
             .children(self.pin_out_watch(cx))

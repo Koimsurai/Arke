@@ -19,9 +19,28 @@ permissions:
   contents: read
 
 jobs:
+  # Whether the release is out, not whether the run succeeded: with a Linux job failed the run is a
+  # failure and the Windows files are published all the same. The run's head branch is the tag it
+  # ran for. Only a run a push started: a pull request can change release.yml to run on itself.
+  published:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.look.outputs.release }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+        run: |
+          out=$(gh release view "$TAG" --json isDraft --jq '.isDraft | not' || echo false)
+          echo "$TAG published: $out"
+          echo "release=$out" >> "$GITHUB_OUTPUT"
+
   scan:
-    # After a release run only if it published; its head branch is the tag it ran for.
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    needs: published
+    if: needs.published.outputs.release == 'true'
     runs-on: ubuntu-latest
     environment: VirusTotal
     permissions:

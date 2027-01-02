@@ -28,7 +28,9 @@ If you find a site like this, please report it on the
   [What Arke changes on your system](docs/system-changes.md) lists all of it: the folder handler
   for your account ("Open folders in Arke", backed up first and put back when you turn it off or
   run `arke --restore-explorer`), and with administrator approval its COM class for all users, the
-  search service, and what an all-users install writes.
+  search service, and what an all-users install writes. On Linux, "Choose files in Arke" writes the
+  desktop portal's settings in your home folder, and on older systems, with the administrator's
+  password, one file in `/usr/share/xdg-desktop-portal/portals`.
 - It contacts GitHub about once an hour to check for updates. With "Update automatically" on (the
   default) a new version downloads in the background and goes in when Arke isn't in use; turned
   off, only when you say so. Arke installs only downloads signed with its own key.
@@ -37,7 +39,9 @@ If you find a site like this, please report it on the
   load other programs' extensions there.
 - The optional search service runs as a Windows service with administrator rights. It reads the
   file system's master file table and change journal, never file contents, and answers only the
-  user who is signed in, over a local named pipe.
+  user it was installed for, over a local named pipe. It gives them the names, sizes and dates of
+  files in folders they could list themselves; what is in other folders, and in other users'
+  profile folders, is left out.
 - Passwords for SFTP and WebDAV locations are stored in Windows Credential Manager, and only
   when you tick "Remember". SFTP host keys are checked against `%APPDATA%\Arke\known_hosts`.
 - Releases come with a SHA-256 checksum. The builds aren't code-signed yet.

@@ -91,14 +91,15 @@ impl LayoutAction {
             return None;
         };
         let across = item.region().across();
-        Some(SharedString::from(match (to, across) {
+        let keys = match (to, across) {
             (KeyMove::Earlier | KeyMove::Above, true) => "Shift+Alt+←",
             (KeyMove::Later | KeyMove::Below, true) => "Shift+Alt+→",
             (KeyMove::Earlier | KeyMove::Above, false) => "Shift+Alt+↑",
             (KeyMove::Later | KeyMove::Below, false) => "Shift+Alt+↓",
             (KeyMove::First, _) => "Shift+Alt+Home",
             (KeyMove::Last, _) => "Shift+Alt+End",
-        }))
+        };
+        Some(crate::commands::localized(keys).into())
     }
 
     /// Its row opens a submenu (`sidebar/submenu.rs`).
@@ -165,7 +166,7 @@ pub(super) fn area_rows(area: Area, cx: &App) -> Vec<SidebarRow> {
     let mut rows = Vec::new();
     // The sidebar's list has the places taken off one by one too (#670).
     let places = area == Area::Sidebar && !s.hidden_places.is_empty();
-    if places || !layout::hidden_items(area, s).is_empty() {
+    if places || layout::took_some_off(area, s) {
         rows.push(row(t!("layout.show_hidden"), LayoutAction::Hidden(area)));
     }
     if !layout::is_builtin(area, s) {
@@ -247,17 +248,19 @@ pub(super) fn sidebar_shown(cx: &App) -> Vec<Item> {
         .collect()
 }
 
-/// The row that takes `item` to the sidebar's bottom row, or from there back into the list; `None`
-/// for one the bottom row has no room for.
+/// The row that takes `item` to the sidebar's bottom row, or from there back to where it was built
+/// in; `None` for one the bottom row has no room for.
 pub(super) fn foot_row(item: Item, cx: &App) -> Option<SidebarRow> {
     if !layout::fits_foot(item) {
         return None;
     }
     let in_foot = layout::foot(&SettingsStore::try_global(cx)?.read(cx).settings).contains(&item);
-    let label = if in_foot {
-        t!("layout.to_list")
-    } else {
+    let label = if !in_foot {
         t!("layout.to_foot")
+    } else if item == Item::Operations {
+        t!("layout.to_title_bar")
+    } else {
+        t!("layout.to_list")
     };
     Some(row(label, LayoutAction::ToFoot(item, !in_foot)))
 }
@@ -301,7 +304,7 @@ impl Workspace {
                 // drives (#31).
                 if hide && item == Item::RecycleBin {
                     self.active_view().update(cx, |e, cx| {
-                        e.notice.text = Some(t!("sidebar.recycle_on_home").into_owned());
+                        e.notice.explain(t!("sidebar.recycle_on_home").into_owned());
                         cx.notify();
                     });
                 }

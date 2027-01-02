@@ -33,7 +33,7 @@ use gpui::{
 };
 
 use super::groups::Groups;
-use super::{Explorer, Landing, Lines, Step};
+use super::{Explorer, Landing, Lines, Step, Stripe, ViewMode, row_wash};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::theme;
@@ -160,10 +160,10 @@ impl Explorer {
 
     /// The subfolder search's query.
     pub(super) fn search_query(&self) -> iq::Query {
-        iq::Query {
+        self.pickable(iq::Query {
             names: self.search_names(),
             ..iq::Query::parse(&self.query, crate::platform::sys::clock())
-        }
+        })
     }
 
     /// The finished exact search found nothing in the subfolders: look for similar names instead.
@@ -188,6 +188,10 @@ impl Explorer {
             return self.filter_similar_row();
         }
         let results = self.search.results.as_ref()?;
+        // After the last of the exact ones, which are not all listed yet (`search_more.rs`).
+        if results.more && results.similar == 0 {
+            return None;
+        }
         let opened = self.similar_opened();
         SimilarRow::of(results.hits.len(), results.similar, opened, || {
             self.query_has_similar()
@@ -210,10 +214,6 @@ impl Explorer {
         self.similar.focus = true;
         if self.search.mode {
             self.search.cursor = None;
-            let at = self.similar_row().map_or(0, |(at, _)| at);
-            self.search
-                .scroll
-                .scroll_to_item(at, ScrollStrategy::Nearest);
         } else {
             self.cursor = None;
             match landing {
@@ -224,21 +224,22 @@ impl Explorer {
                 // The anchor stays, so Shift goes on past the row.
                 Landing::Extend | Landing::Cursor => self.selection.leave_cursor(),
             }
-            if let Some(row) = self.similar_list_row() {
-                self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
-            }
+        }
+        if let Some(row) = self.similar_list_row() {
+            self.list_scroll()
+                .scroll_to_item(row, ScrollStrategy::Nearest);
         }
         cx.notify();
     }
 
-    /// The row stays under the folder's list, whose items run on past where it would be: in the
-    /// List view's columns and on the photo wall.
+    /// The row stays under the list, whose items run on past where it would be: in the List view's
+    /// columns and on the photo wall.
     fn similar_is_apart(&self) -> bool {
         self.flow_active() || self.photos_active()
     }
 
-    /// Where the row is in the folder's list, in the rows (or the icons' slots) it scrolls by;
-    /// `None` where it isn't in it.
+    /// Where the row is in the list, in the rows (or the icons' slots) it scrolls by; `None` where
+    /// it isn't in it.
     fn similar_list_row(&self) -> Option<usize> {
         let (at, _) = self.similar_row()?;
         if self.similar_is_apart() {
@@ -250,8 +251,9 @@ impl Explorer {
         }
     }
 
-    /// A cursor key in the folder's filtered list (see [`Self::search_move_by`]): the keys go
-    /// where the view takes them, and stop on the row on the way past it.
+    /// A cursor key in the folder's filtered list, or in results in a view other than Details (see
+    /// [`Self::search_move_by`]): the keys go where the view takes them, and stop on the row on
+    /// the way past it.
     fn filter_move_by(
         &mut self,
         step: Step,
@@ -283,7 +285,7 @@ impl Explorer {
             self.land_on(ix, landing, cx);
             return true;
         }
-        let Some(cursor) = self.cursor else {
+        let Some(cursor) = self.current_cursor() else {
             return false;
         };
         let to = self.target(step, window);
@@ -339,7 +341,7 @@ impl Explorer {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if !self.search.mode {
+        if !self.search.mode || self.shown_view() != ViewMode::Details {
             return self.filter_move_by(step, landing, window, cx);
         }
         if matches!(step, Step::Left | Step::Right) {
@@ -374,15 +376,20 @@ impl Explorer {
         }
     }
 
+    /// End: to the last stop of the list, "Similar results" when it is closed there.
+    pub(super) fn go_last(&mut self, landing: Landing, cx: &mut Context<Self>) {
+        let closed = matches!(self.similar_row(), Some((_, SimilarRow::Closed)));
+        if closed && !self.quick_look.open && landing != Landing::Extend {
+            self.focus_similar_row(landing, cx);
+        } else if let Some(last) = self.list_len().checked_sub(1) {
+            self.land_on(last, landing, cx);
+        }
+    }
+
     /// Rows in the results list: the hits and the extra row.
     pub(crate) fn search_row_count(&self) -> usize {
         let hits = self.search.results.as_ref().map_or(0, |r| r.hits.len());
         hits + usize::from(self.similar_row().is_some())
-    }
-
-    /// List row of hit `ix` (for scrolling to it).
-    pub(crate) fn search_row_of(&self, ix: usize) -> usize {
-        row_of_hit(ix, self.similar_row().map(|(at, _)| at))
     }
 
     /// Opens or closes "Similar results" (a click on the row, or a screen reader's expand and
@@ -443,6 +450,8 @@ impl Explorer {
         results.hits = Arc::new(results.hits[..exact].to_vec());
         results.matched = u32::try_from(exact).unwrap_or(u32::MAX);
         results.similar = 0;
+        // Similar ones are listed once all the exact ones are.
+        results.more = false;
         // The relevance order has the exact ones first too.
         if let Some(relevance) = self.search.relevance.take() {
             let kept = relevance[..exact.min(relevance.len())].to_vec();
@@ -577,7 +586,7 @@ impl Explorer {
         // cursor as the selection), with the same inset highlight.
         let on = self.similar_focused();
         let group = SharedString::from(format!("similar-row-{row}"));
-        let wash = super::view::cells::row_wash(row, &group, on, false, focused, None);
+        let wash = row_wash(row, &group, on, false, focused, Stripe::Off, None);
         shell
             .a11y_item(row, on, on, || t!("list.similar").into_owned())
             .a11y_open_close(open, cx.entity().downgrade(), |this, _, cx| {

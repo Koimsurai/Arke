@@ -81,6 +81,7 @@ impl Watching {
                     &AtomicBool::new(false),
                 )
                 .unwrap()
+                .hits
         };
         let mut found = look(NameMatch::Exact);
         let full = found.len() >= self.limit;
@@ -227,6 +228,13 @@ fn sizes_and_dates_count_where_the_query_goes_by_them() {
     assert!(!w.due_after(&["a.log"]), "too small still");
     fs.add_file(me, "a.log", 50);
     assert!(w.due_after(&["a.log"]), "large enough now");
+
+    // The same where the size leaves files out, in a list that is full.
+    w.query = "log !size:>10".to_owned();
+    w.limit = 1;
+    w.ask();
+    fs.add_file(me, "a.log", 5);
+    assert!(w.due_after(&["a.log"]), "small enough again");
 
     // Three match and one is listed: the others growing changes nothing, a new one may.
     w.query = "log".to_owned();

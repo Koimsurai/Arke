@@ -199,8 +199,6 @@ fn the_background_menu_sorts_the_list(cx: &mut TestAppContext) {
                 t!("settings.folders_first").into_owned(),
                 t!("settings.folders_always_first").into_owned(),
                 t!("settings.folders_mixed").into_owned(),
-                "—".to_owned(),
-                format!("{} ›", t!("menu.group_by")),
             ]
         ))
     );
@@ -236,6 +234,31 @@ fn the_background_menu_sorts_the_list(cx: &mut TestAppContext) {
             t!("settings.folders_first").into_owned()
         ]
     );
+}
+
+/// #2651: "Group by" is a row of its own under "Sort by", as in File Explorer's menu, and groups
+/// the list.
+#[gpui::test]
+fn the_background_menu_groups_the_list(cx: &mut TestAppContext) {
+    let (view, cx) = folder_with_dirs(cx);
+    right_click(&view, cx, None);
+    let labels = menu_labels(&view, cx).expect("background menu");
+    let row = |key: String| format!("{key} ›");
+    let sort = row(t!("settings.sort_by").into_owned());
+    let group = row(t!("menu.group_by").into_owned());
+    let at = labels.iter().position(|l| *l == sort).expect("Sort by");
+    assert_eq!(labels[at + 1], group, "{labels:?}");
+
+    super::popup_menus::highlight_row(cx, &t!("menu.group_by"));
+    cx.simulate_keystrokes("right");
+    assert_eq!(
+        submenu_checks(&view, cx),
+        [t!("menu.group_none").into_owned()]
+    );
+    // Not grouped, as the list is sorted, Name, Date modified, Type.
+    cx.simulate_keystrokes("down down down down enter");
+    let grouping = view.update(cx, |v, _| v.group_choice());
+    assert_eq!((grouping.on, grouping.by), (true, Some(SortColumn::Type)));
 }
 
 fn folder_with_dirs(cx: &mut TestAppContext) -> (Entity<Explorer>, &mut VisualTestContext) {

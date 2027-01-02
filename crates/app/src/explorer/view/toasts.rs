@@ -330,7 +330,7 @@ impl Explorer {
             }))
             .child(toast(
                 "toast-notice",
-                Icon::ArrowRight,
+                self.notice.icon(notice),
                 notice.to_owned(),
                 Tone::Normal,
                 Progress::None,
@@ -339,11 +339,21 @@ impl Explorer {
             .into_any_element()
     }
 
+    /// How far above the pane's lower edge the toasts end: in a folder (`over_row`) over its bottom
+    /// row, whose branch and tags stay in reach.
+    fn toast_bottom(&self, over_row: bool, cx: &App) -> gpui::Pixels {
+        if over_row && self.bottom_row_shown(cx) {
+            theme::s_24() + theme::s_8()
+        } else {
+            theme::s_16()
+        }
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "each toast and its actions, in order"
     )]
-    fn render_toasts(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_toasts(&self, over_row: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
         let mut toasts: Vec<AnyElement> = Vec::new();
         let view = cx.entity_id();
         // Operations of this pane whose card asks to run items as administrator (#586), or waits
@@ -430,12 +440,14 @@ impl Explorer {
                     ErrorAction::Retry(_)
                     | ErrorAction::RetryOp(_)
                     | ErrorAction::BrokenDrive(_)
-                    | ErrorAction::UnlistedDisc(_) => t!("toast.retry"),
+                    | ErrorAction::UnlistedDisc(_)
+                    | ErrorAction::SaveBack => t!("toast.retry"),
                     ErrorAction::Login(_) => t!("toast.login"),
                     ErrorAction::Unlock(_) => t!("toast.unlock"),
                     ErrorAction::OpenDefault(_) => t!("toast.open_default"),
                     ErrorAction::GetAccess { .. } => t!("list.get_access"),
                     ErrorAction::ArchivePassword(_) => t!("archive_password.title"),
+                    ErrorAction::GitTerminal(_) => t!("menu.open_terminal"),
                 };
                 let listener: Listener =
                     Box::new(cx.listener(|this, _: &ClickEvent, window, cx| {
@@ -511,9 +523,10 @@ impl Explorer {
         }
         Some(
             div()
+                .debug_selector(|| "toasts".to_owned())
                 .absolute()
                 .right(theme::s_16())
-                .bottom(theme::s_16())
+                .bottom(self.toast_bottom(over_row, cx))
                 .w(toast_width())
                 .flex()
                 .flex_col()
@@ -656,16 +669,21 @@ impl Explorer {
         }
     }
 
-    /// The toasts up now, or else a notice that is fading out.
-    pub(crate) fn render_toast_stack(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        self.render_toasts(cx)
-            .or_else(|| self.render_leaving_notice())
+    /// The toasts up now, or else a notice that is fading out. `over_row`: drawn in the pane, which
+    /// has a row at the bottom, not on a page that covers it.
+    pub(crate) fn render_toast_stack(
+        &self,
+        over_row: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        self.render_toasts(over_row, cx)
+            .or_else(|| self.render_leaving_notice(over_row, cx))
     }
 
     /// The faded-out notice, where it was. Drawn only when no other toast is up, so it never
     /// overlaps one. Its buttons are drawn (inert) so the text wraps, and the buttons sit beside
     /// or below it, as they did.
-    fn render_leaving_notice(&self) -> Option<AnyElement> {
+    fn render_leaving_notice(&self, over_row: bool, cx: &App) -> Option<AnyElement> {
         let ghost = self.notice.toast.closing.as_ref()?;
         let (text, undo) = &ghost.value;
         let noop = || -> Listener { Box::new(|_, _, _| {}) };
@@ -676,7 +694,7 @@ impl Explorer {
         actions.push((t!("toast.close"), noop()));
         let toast = toast_body(
             "toast-notice",
-            Icon::ArrowRight,
+            self.notice.icon(text),
             text.clone(),
             None,
             Tone::Normal,
@@ -689,7 +707,7 @@ impl Explorer {
             div()
                 .absolute()
                 .right(theme::s_16())
-                .bottom(theme::s_16())
+                .bottom(self.toast_bottom(over_row, cx))
                 .w(toast_width())
                 .flex()
                 .flex_col()
@@ -1194,22 +1212,46 @@ fn toast_row(
     let buttons = toast_buttons(id, lead, actions, keys);
     // Grows from the message's own width (not `flex_1`'s zero basis), so a message too wide to
     // sit beside the buttons pushes them to the next line.
-    let lead = div()
-        .flex_auto()
-        .min_w_0()
-        .flex()
-        .items_center()
-        .gap(theme::s_8())
-        .child(glyph)
-        .child({
-            let message = div().debug_selector(move || format!("{id}-text")).min_w_0();
-            let message = if wrap {
-                message.line_clamp(TOAST_LINES).text_ellipsis()
-            } else {
-                message.truncate()
-            };
-            message.child(text)
-        });
+    let lead = div().flex_auto().min_w_0().flex().gap(theme::s_8());
+    let lead = if wrap {
+        // The icon is on the first line, however many there are: its box is a line tall.
+        let first_line = div()
+            .debug_selector(move || format!("{id}-icon"))
+            .flex_none()
+            .flex()
+            .items_center()
+            .child(glyph)
+            .child(div().w_0().overflow_hidden().child("\u{a0}"));
+        // Names of files below the sentence stand apart from it.
+        let (said, names) = match text.split_once('\n') {
+            Some((said, names)) => (said.to_owned(), Some(names.to_owned())),
+            None => (text, None),
+        };
+        let part = || div().min_w_0().line_clamp(TOAST_LINES).text_ellipsis();
+        lead.items_start().child(first_line).child(
+            div()
+                .debug_selector(move || format!("{id}-text"))
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(theme::s_4())
+                .child(part().child(said))
+                .children(names.map(|names| {
+                    part()
+                        .debug_selector(move || format!("{id}-names"))
+                        .text_color(theme::text_muted())
+                        .child(names)
+                })),
+        )
+    } else {
+        lead.items_center().child(glyph).child(
+            div()
+                .debug_selector(move || format!("{id}-text"))
+                .min_w_0()
+                .truncate()
+                .child(text),
+        )
+    };
     if let Some(under) = under {
         // The message across the whole toast; below it the fainter line and the buttons.
         return div()
@@ -1283,6 +1325,8 @@ pub(crate) struct Notice {
     /// Retry and "Eject with Windows" for a drive in use): ignored once the notice shows
     /// something else.
     pub(crate) actions: Vec<super::super::NoticeAction>,
+    /// The notice text that says why nothing (or not everything) was done ([`Self::explain`]).
+    explains: Option<String>,
     /// The toast's timer and fade.
     pub(crate) toast: NoticeToast,
 }
@@ -1293,7 +1337,24 @@ impl Notice {
             text: None,
             undo: None,
             actions: Vec::new(),
+            explains: None,
             toast: NoticeToast::new(),
+        }
+    }
+
+    /// Says `text`, which explains something (why nothing was done, what to know) rather than
+    /// telling what was done: its toast has an "i", not a check mark.
+    pub(crate) fn explain(&mut self, text: String) {
+        self.explains = Some(text.clone());
+        self.text = Some(text);
+    }
+
+    /// The icon of the toast saying `text`, also while it fades out.
+    fn icon(&self, text: &str) -> Icon {
+        if self.explains.as_deref() == Some(text) {
+            Icon::Info
+        } else {
+            Icon::Check
         }
     }
 }
@@ -1319,5 +1380,23 @@ impl NoticeToast {
             shown: None,
             closing: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Icon, Notice};
+
+    /// What was done has a check mark, what explains something an "i", also once another follows.
+    #[test]
+    fn a_notice_shows_whether_something_was_done() {
+        let mut notice = Notice::new();
+        notice.text = Some("Copied".to_owned());
+        assert_eq!(notice.icon("Copied"), Icon::Check);
+        notice.explain("Nothing to undo".to_owned());
+        assert_eq!(notice.text.as_deref(), Some("Nothing to undo"));
+        assert_eq!(notice.icon("Nothing to undo"), Icon::Info);
+        notice.text = Some("Copied".to_owned());
+        assert_eq!(notice.icon("Copied"), Icon::Check);
     }
 }

@@ -47,10 +47,11 @@ use arke_core::filetype::{FileKind, MAX_THUMBNAIL_SOURCE, can_thumbnail, wants_s
 use arke_core::site::{Site, off_disk, site_of};
 use arke_core::thumbs::{THUMBNAIL_SIZE, Thumbnail, decode_thumbnail};
 use gpui::{
-    AnyElement, App, Bounds, Context, DispatchPhase, DragMoveEvent, Entity, ExternalPaths,
-    InteractiveElement, IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, PlatformInput, Point, Render, RenderImage, SharedString,
-    StyleRefinement, Styled, WeakEntity, Window, canvas, div,
+    AnyElement, App, AppContext as _, Bounds, Context, DispatchPhase, DragMoveEvent, Entity,
+    ExternalPaths, InteractiveElement, IntoElement, Modifiers, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, PlatformInput, Point, Render, RenderImage,
+    SharedString, StatefulInteractiveElement, StyleRefinement, Styled, WeakEntity, Window, canvas,
+    div,
 };
 
 use super::drop_policy::{
@@ -846,6 +847,7 @@ const fn op_icon(op: Op) -> Icon {
         Op::AddTag => Icon::Tag,
         Op::SetIcon => Icon::Image,
         Op::OpenBeside => Icon::Split,
+        Op::Pick => Icon::Check,
         Op::OpenWith => Icon::OpenWith,
         Op::AddFavorite | Op::MoveFavorite => Icon::Pin,
         Op::Nothing
@@ -869,6 +871,8 @@ pub(crate) struct DropHover {
 #[derive(Clone)]
 pub(crate) struct HoveredPlace {
     area: f32,
+    /// The place's [`DropPlace::above`].
+    above: bool,
     /// The place's [`DropPlace::key`].
     pub(crate) key: SharedString,
     /// The place's [`DropPlace::item`].
@@ -997,8 +1001,8 @@ pub(crate) fn drop_hover_for_test(cx: &App) -> bool {
 type Answer<'a> = (Zone, DropDecision, Option<&'a Path>);
 
 /// Records `place`'s answer for the move of `e`, if the pointer is in it and it is the smallest
-/// place so far. For a drag from another program, the cursor shows what the smallest place under
-/// the pointer answered (none: nothing takes the drop there).
+/// place so far, or lies over the ones so far. For a drag from another program, the cursor shows
+/// what the place recorded answered (none: nothing takes the drop there).
 fn report<T: 'static>(
     place: &DropPlace,
     answer: Option<Answer<'_>>,
@@ -1027,10 +1031,11 @@ fn report<T: 'static>(
         if hover
             .place
             .as_ref()
-            .is_none_or(|p| area < p.area || p.key == place.key)
+            .is_none_or(|p| p.key == place.key || (place.above, -area) > (p.above, -p.area))
         {
             hover.place = Some(HoveredPlace {
                 area,
+                above: place.above,
                 key: place.key.clone(),
                 item: place.item,
                 zone,
@@ -1158,23 +1163,27 @@ fn kind_of(path: &Path, allows: impl Fn(&Path) -> Option<arke_remote::mtp::Acces
 
 /// Whether dropping `sources` into `dest` would do anything: not into the folder they are all in
 /// already, nor into one of them or a folder inside one.
-pub(crate) fn useful_drop(sources: &[PathBuf], dest: &Path) -> bool {
+pub(crate) fn useful_drop(sources: &[impl AsRef<Path>], dest: &Path) -> bool {
     !sources.is_empty() && !already_in(sources, dest) && !into_itself(sources, dest)
 }
 
 /// Whether `sources` are all in `dest` already: a move there does nothing, but a copy or
 /// shortcuts there do, as the drop menu offers them (#667).
-pub(crate) fn already_in(sources: &[PathBuf], dest: &Path) -> bool {
-    !sources.is_empty() && sources.iter().all(|p| p.parent() == Some(dest))
+pub(crate) fn already_in(sources: &[impl AsRef<Path>], dest: &Path) -> bool {
+    !sources.is_empty() && (sources.iter()).all(|p| p.as_ref().parent() == Some(dest))
 }
 
 /// Whether `dest` is one of `sources` or inside one (a folder in an archive is in the archive
 /// file, too): nothing can go there.
-fn into_itself(sources: &[PathBuf], dest: &Path) -> bool {
+fn into_itself(sources: &[impl AsRef<Path>], dest: &Path) -> bool {
     let inside = in_archive(dest);
-    sources
-        .iter()
-        .any(|p| dest.starts_with(p) || (inside && arke_core::path::is_within(dest, p)))
+    // By length first (one can end with a separator): "Copy to" asks this of each place it lists,
+    // however much is selected.
+    let len = dest.as_os_str().len() + 1;
+    sources.iter().map(AsRef::as_ref).any(|p: &Path| {
+        (p.as_os_str().len() <= len && dest.starts_with(p))
+            || (inside && arke_core::path::is_within(dest, p))
+    })
 }
 
 /// Whether an item named `name` (not a folder) opens files dropped on it, as File Explorer has
@@ -1539,6 +1548,8 @@ pub(crate) enum Added {
     Icon(PathBuf),
     /// The folders, in the order of the list they came from.
     Beside(Vec<PathBuf>),
+    /// What a picker goes to.
+    Picked(Vec<PathBuf>),
     /// The paths, each with whether it is a folder (when known).
     Shelf(Vec<(PathBuf, bool)>),
     /// The paths, each with whether it is a folder, and where the insertion mark shows.
@@ -1578,6 +1589,8 @@ pub(crate) struct DropPlace {
     /// It is this shortcut: the folder it leads to, if it does, and `target` and `dest` only if
     /// not ([`Self::seen`]).
     shortcut: Option<Rc<Path>>,
+    /// It lies over other places: see [`Self::above`].
+    above: bool,
 }
 
 impl DropPlace {
@@ -1651,6 +1664,7 @@ impl DropPlace {
             for_favorites: true,
             on_add: None,
             shortcut: None,
+            above: false,
         }
     }
 
@@ -1670,7 +1684,15 @@ impl DropPlace {
             for_favorites: false,
             on_add: None,
             shortcut: None,
+            above: false,
         }
+    }
+
+    /// It is drawn over the list or the sidebar (the path bar's list of levels, the shelf's card):
+    /// it answers for the places it covers, also for smaller ones, and none of them opens.
+    pub(crate) const fn above(mut self) -> Self {
+        self.above = true;
+        self
     }
 
     pub(crate) fn look(mut self, look: Look) -> Self {
@@ -1800,6 +1822,13 @@ impl DropPlace {
 
     /// The policy's answer for `drag` over this place, now.
     fn decide(&self, drag: &FileDrag, window: &Window, cx: &App) -> DropDecision {
+        // In a picker nothing is copied or moved: what is dropped is gone to (`picking.rs`).
+        let view = self.tab.as_ref().and_then(|tab| tab.view(cx));
+        if self.target != Target::Picker
+            && view.is_some_and(|view| view.read(cx).picking().is_some())
+        {
+            return policy::refused(None, None);
+        }
         let (target, dest) = self.seen(drag, cx);
         drag.decide(target, self.zone(window, cx), dest.as_deref(), window, cx)
     }
@@ -1979,6 +2008,19 @@ pub(crate) trait TakesDrops: InteractiveElement + Sized {
 
 impl<E: InteractiveElement> TakesDrops for E {}
 
+/// Everything files are dragged from has them dragged by this: the card at the pointer and what
+/// starts with the drag ([`DragPreview::start`]) are the same from every list.
+pub(crate) trait DragsFiles: StatefulInteractiveElement + Sized {
+    fn drags_files(self, dragged: DraggedFiles) -> Self {
+        self.on_drag(dragged, |dragged, grab, _, cx| {
+            let preview = DragPreview::start(dragged, grab, cx);
+            cx.new(|_| preview)
+        })
+    }
+}
+
+impl<E: StatefulInteractiveElement> DragsFiles for E {}
+
 /// An area where nothing under the pointer takes a drop (the window, the sidebar's empty space):
 /// says so to the drag card and to the cursor of a drag from another program, unless a place
 /// inside it answers on the same move.
@@ -2033,6 +2075,10 @@ fn moved<T: 'static>(
     let (target, dest) = place.seen(&drag, cx);
     let decision = drag.decide(target, zone, dest.as_deref(), window, cx);
     report(place, Some((zone, decision, dest.as_deref())), e, cx);
+    if place.above {
+        // What it covers heard the move first, and may have started to open.
+        crate::spring::leave_others(&place.key, window, cx);
+    }
     if drag.source == Source::External
         && hovered_at(pos, cx).is_some_and(|answers| answers.key == place.key)
     {
@@ -2308,18 +2354,16 @@ fn carry_out(
         }
         (Op::SetIcon, Some(add)) => {
             finish_drop(cx);
-            let items = Arc::unwrap_or_clone(drag.paths);
-            // Files a program extracted to the temp folder for this drop are gone once it returns:
-            // Arke holds them.
-            let items = if drag.source == Source::External {
-                hold_temp_drop(items).0
-            } else {
-                items
-            };
+            let items = held_for_use(drag.source, Arc::unwrap_or_clone(drag.paths));
             if let Some(item) = items.into_iter().next() {
                 add.as_ref()(Added::Icon(item), window, cx);
                 went_in = true;
             }
+        }
+        (Op::Pick, Some(add)) => {
+            finish_drop(cx);
+            let items = held_for_use(drag.source, Arc::unwrap_or_clone(drag.paths));
+            add.as_ref()(Added::Picked(items), window, cx);
         }
         (Op::OpenBeside, Some(add)) => {
             finish_drop(cx);
@@ -2342,7 +2386,10 @@ fn carry_out(
                 .collect();
             add.as_ref()(Added::Favorites { items, at }, window, cx);
         }
-        (Op::AddToShelf | Op::AddTag | Op::SetIcon | Op::AddFavorite | Op::OpenBeside, None) => {}
+        (
+            Op::AddToShelf | Op::AddTag | Op::SetIcon | Op::AddFavorite | Op::OpenBeside | Op::Pick,
+            None,
+        ) => {}
         _ => {
             if let Some(runner) = runner {
                 let dest = dest.as_deref().map(Path::to_path_buf);
@@ -2570,7 +2617,8 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(press) = self.right_press else {
+        // From a picker nothing is dragged.
+        let Some(press) = self.right_press.filter(|_| self.picking().is_none()) else {
             return;
         };
         if event.pressed_button != Some(MouseButton::Right) {
@@ -2714,6 +2762,16 @@ impl PendingDrop {
     }
 }
 
+/// The files of a drop from `source` for something other than a copy or a move. Those a program
+/// extracted to the temp folder for this drop are gone once it returns: Arke holds them.
+fn held_for_use(source: Source, paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    if source == Source::External {
+        hold_temp_drop(paths).0
+    } else {
+        paths
+    }
+}
+
 /// Does what `decision` says with the files of `drag`, let go on `dest` (`None`: the Recycle Bin),
 /// with `runner` the tab whose list carries it out. A menu that asks first opens in `shown`, the
 /// tab showing the place it was let go on, when known: the drag may have come from a tab hidden
@@ -2734,8 +2792,10 @@ pub(crate) fn apply(
         "drop {} items ({:?}) on {} (right {}, Alt {}, Ctrl {}, Shift {}; {:?}): {:?}",
         drag.paths.len(),
         drag.source,
-        dest.as_deref()
-            .map_or_else(|| "the Recycle Bin".to_owned(), |d| d.display().to_string()),
+        dest.as_deref().map_or_else(
+            || "the Recycle Bin".to_owned(),
+            |d| format!("\"{}\"", d.display())
+        ),
         drag.button(cx) == Button::Right,
         modifiers.alt,
         modifiers.control,
@@ -2809,13 +2869,7 @@ pub(crate) fn apply(
         }
         Op::OpenWith => {
             if let Some(program) = dest {
-                // Files a program extracted to the temp folder for this drop are gone once it
-                // returns: Arke holds them for the program it starts.
-                let paths = if source == Source::External {
-                    hold_temp_drop(paths).0
-                } else {
-                    paths
-                };
+                let paths = held_for_use(source, paths);
                 runner.update(cx, |e, cx| e.run_with_dropped(program, paths, cx));
                 return true;
             }
@@ -2826,6 +2880,7 @@ pub(crate) fn apply(
         | Op::AddTag
         | Op::SetIcon
         | Op::OpenBeside
+        | Op::Pick
         | Op::AddFavorite
         | Op::MoveFavorite
         | Op::KeepFavorite
@@ -3023,34 +3078,29 @@ impl Explorer {
                 items: vec![(path, is_dir)],
             };
         }
+        let items = self.drag_items(ix);
         Dragged {
-            paths: self.drag_paths(ix),
-            items: self.drag_items(ix),
+            paths: items.iter().map(|(path, _)| path.clone()).collect(),
+            items,
         }
     }
 
-    /// Paths dragged when starting from item `ix`: the whole selection if it's selected, else just
-    /// that item.
-    pub(crate) fn drag_paths(&self, ix: usize) -> Vec<PathBuf> {
-        if self.search.mode {
-            return self
-                .search_drag_items(ix)
-                .into_iter()
-                .map(|(p, _)| p)
-                .collect();
-        }
-        let selected = self
-            .view()
-            .and_then(|v| v.get(ix).map(|e| self.selection.contains(&e.name)))
-            .unwrap_or(false);
-        if selected {
-            self.selected_targets()
-                .into_iter()
-                .map(|(p, _)| p)
-                .collect()
+    /// What is dragged when starting from item `ix`, and whether each is a folder: the whole
+    /// selection if it's selected, else just that item.
+    pub(crate) fn drag_items(&self, ix: usize) -> Vec<(PathBuf, bool)> {
+        if self.item_selected(ix) {
+            self.menu_targets()
         } else {
-            self.path_at(ix).map(|(p, _)| p).into_iter().collect()
+            self.path_at(ix).into_iter().collect()
         }
+    }
+
+    /// [`Self::drag_items`]' paths.
+    pub(crate) fn drag_paths(&self, ix: usize) -> Vec<PathBuf> {
+        self.drag_items(ix)
+            .into_iter()
+            .map(|(path, _)| path)
+            .collect()
     }
 
     /// What to build the drag image from for item `ix`, the one under the cursor.
@@ -3076,20 +3126,21 @@ impl Explorer {
         };
         // Thumbnails and per-file icons only on local disks, like the list. Elsewhere use type
         // icons without reading the file.
-        let entry = (!self.search.mode)
-            .then(|| self.view().and_then(|v| v.get(ix).cloned()))
-            .flatten();
-        let dir = job.request.path.parent().map(Path::to_path_buf);
-        if let (Some(entry), Some(dir)) = (entry, dir)
-            && self.media_ok(&dir, cx)
-        {
+        let entry = self.list_rows().and_then(|rows| rows.get(ix).cloned());
+        let root = self.list_root().map(Path::to_path_buf);
+        if let (Some(entry), Some(root)) = (entry, root) {
+            let below = self.reads_below(&root, cx);
+            if !self.reads_of(&root, &entry, below, cx).pictures {
+                return Some(job);
+            }
             job.request.own_icon = wants_system_icon(&entry);
             // The row's name may be a nested tree path: key on the dragged file itself.
             let path = job.request.path.clone();
             job.ready = self
                 .media
                 .update(cx, |media, cx| {
-                    media.shown_key(path, &entry, Some(THUMBNAIL_SIZE), cx)
+                    let thumbs = crate::media::Thumbs::tiles(THUMBNAIL_SIZE);
+                    media.shown_key(path, &entry, Some(thumbs), cx)
                 })
                 .and_then(|key| self.media.read(cx).get_or_nearby(&key))
                 .and_then(|image| thumbnail_of(&image));
@@ -3120,8 +3171,9 @@ impl Explorer {
         log::info!("{} files dropped on {}", files.len(), program.display());
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
+        let owner = self.owner;
         spawn_thread("drop-on-program", move || {
-            if let Err(error) = shell.run_with_files(&program, &files) {
+            if let Err(error) = shell.run_with_files(&program, &files, owner) {
                 if error.is_cancelled() {
                     return;
                 }
@@ -3364,12 +3416,13 @@ mod tests {
         assert!(useful_drop(&src, &target));
         let folder = [target.clone()];
         assert!(!useful_drop(&folder, &target.join("sub")));
-        assert!(!useful_drop(&[], Path::new("e")));
+        let none: [PathBuf; 0] = [];
+        assert!(!useful_drop(&none, Path::new("e")));
         // Where they are already, a copy or shortcuts still do something (#667).
         assert!(already_in(&src, d));
         assert!(!already_in(&src, &target));
         assert!(!already_in(&folder, &target.join("sub")));
-        assert!(!already_in(&[], Path::new("e")));
+        assert!(!already_in(&none, Path::new("e")));
     }
 
     #[test]

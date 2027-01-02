@@ -71,11 +71,16 @@ pub(crate) fn clock() -> arke_core::index_query::Clock {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
-    let utc_offset = arke_platform::linux::time::local_time(now).map_or(0, |t| t.utc_offset);
     arke_core::index_query::Clock {
         now,
-        utc_offset: i64::from(utc_offset),
+        zone: arke_core::time::Zone::local(utc_offset(now), utc_offset),
     }
+}
+
+/// How far local time is ahead of UTC at `secs` (Unix seconds). The C library keeps the zone in
+/// memory, so asking it for every item of a list is quick.
+fn utc_offset(secs: i64) -> i64 {
+    arke_platform::linux::time::local_time(secs).map_or(0, |t| i64::from(t.utc_offset))
 }
 
 // ─── Arke's windows under X11 (`arke_platform::linux::x11_windows`). Under Wayland the protocol
@@ -164,7 +169,7 @@ pub(crate) fn refresh_ui_settings() {
 /// first as the app starts, so it also starts the clipboard's bridge to the UI thread (once).
 pub(crate) fn sync_ui_settings(cx: &mut gpui::App) {
     refresh_ui_settings();
-    cx.set_reduce_motion(!crate::motion::enabled());
+    crate::motion::apply(cx);
     super::clipboard::serve(cx);
 }
 
@@ -321,6 +326,7 @@ pub(crate) fn system_accent() -> Option<u32> {
 // (`linux/instance.rs`); and the processes it deals with
 pub(crate) use super::instance::{
     Listener, apply_activation_token, ask, listen, quit_resident_of, resident_exists, send, serve,
+    take_activation_token,
 };
 pub(crate) use arke_platform::linux::instance::{process_exe, process_running, wait_for_process};
 

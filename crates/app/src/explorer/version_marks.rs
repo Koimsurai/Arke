@@ -12,14 +12,15 @@
 //!   in them. When the folder changes, only those that did are read again. One without folders is
 //!   looked at once and left alone.
 //! - What takes long to read (a large project, or many) is shown as far as it is known.
-//! - Records that can't be read for a moment (another program holds them) take nothing away: what
-//!   was shown stays until the next read, for one of the reasons above.
+//! - Records that can't be read for a moment (another program holds them, or Subversion is in the
+//!   middle of an update) take nothing away: what was shown stays until the next read, for one of
+//!   the reasons above.
 //! - The next read waits as long as the last one took, so a huge repository keeps no more than
 //!   half a processor busy while it is built in; and the thread that reads lets others go first.
 //! - Only places on this PC's file system, and on a network only where thumbnails are read too.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
@@ -157,6 +158,8 @@ struct Before {
     watched: Option<PathBuf>,
     /// Only the listing is known to have changed since.
     listing_only: bool,
+    /// The marks of the folder shown were read before.
+    known: bool,
 }
 
 impl Before {
@@ -273,6 +276,8 @@ fn tells(event: &WatchEvent) -> bool {
                         "ORIG_HEAD",
                         "MERGE_HEAD",
                         "packed-refs",
+                        // No file's mark, but how far its branch is from the server's.
+                        "FETCH_HEAD",
                         "wc.db",
                     ]
                     .iter()
@@ -280,6 +285,29 @@ fn tells(event: &WatchEvent) -> bool {
                 })
         }),
         WatchEvent::Rescan | WatchEvent::Partial => true,
+    }
+}
+
+impl Watched {
+    /// Watches the records in `folder`.
+    fn of(fs: &dyn Fs, folder: &Path) -> Self {
+        let (changed_tx, changed) = flume::bounded(1);
+        let watch = fs.watch(
+            folder,
+            Box::new(move |event| {
+                if tells(&event) {
+                    // One waiting to be heard says as much as ten.
+                    let _ = changed_tx.try_send(());
+                }
+            }),
+        );
+        if let Err(err) = &watch {
+            log::info!("version control's records not watched: {err}");
+        }
+        Self {
+            watch: watch.ok(),
+            changed,
+        }
     }
 }
 
@@ -301,6 +329,9 @@ fn read(
     let mut unread = false;
     let mut any = false;
     let mut compared = compared.lock();
+    if !before.known {
+        compared.marks_gone();
+    }
     let mut scanner = Scanner::new(fs, &mut compared, &stale);
     for listing in listings {
         let seen = |entry: &Entry| before.seen(&listing.row_of(&entry.name), entry);
@@ -364,25 +395,7 @@ fn read(
         .ok()
         .and_then(Option::as_ref)
         .filter(|folder| before.watched.as_ref() != Some(*folder))
-        .map(|folder| {
-            let (changed_tx, changed_rx) = flume::bounded(1);
-            let watch = fs.watch(
-                folder,
-                Box::new(move |event| {
-                    if tells(&event) {
-                        // One waiting to be heard says as much as ten.
-                        let _ = changed_tx.try_send(());
-                    }
-                }),
-            );
-            if let Err(err) = &watch {
-                log::info!("version control's records not watched: {err}");
-            }
-            Watched {
-                watch: watch.ok(),
-                changed: changed_rx,
-            }
-        });
+        .map(|folder| Watched::of(fs, folder));
     Found {
         statuses,
         records,
@@ -404,6 +417,7 @@ impl Explorer {
         let Some(model) = shown else {
             if self.version_marks.dir.is_some() {
                 self.version_marks = VersionMarks::default();
+                self.forget_git();
             }
             return;
         };
@@ -446,6 +460,10 @@ impl Explorer {
                 return;
             }
         }
+        // What only changed the listing left the branch as it is; one may be made there, though.
+        if marks.version.is_none() || self.no_git_known() {
+            self.read_git_place(cx);
+        }
         self.read_version_marks(version, cx);
     }
 
@@ -476,6 +494,7 @@ impl Explorer {
             looked: Arc::clone(&marks.looked),
             watched: marks.records.as_ref().map(|records| records.folder.clone()),
             listing_only: marks.version.is_some(),
+            known: marks.records_known,
         };
         marks.version = Some(version);
         let compared = Arc::clone(&marks.compared);

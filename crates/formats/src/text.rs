@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! Encoding detection for text previews: BOM, then UTF-16 (with or without BOM), then
-//! UTF-8, then the system legacy code page (Big5 on Traditional Chinese systems).
+//! Encoding detection for text previews and the search inside files: BOM, then UTF-16 (with or
+//! without BOM), then UTF-8, then the system legacy code page (Big5 on Traditional Chinese
+//! systems).
 //!
-//! Only the head of the file is read (64 KB), so it may end mid-character; UTF-8 drops the
-//! incomplete tail. Binary-looking data returns `None`.
+//! A preview reads only the head of the file (64 KB), so it may end mid-character; UTF-8 drops
+//! the incomplete tail. Binary-looking data returns `None`.
 
 /// Detected encoding, shown in the preview details.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,37 +39,48 @@ pub fn decode_text(
     bytes: &[u8],
     legacy: &dyn Fn(&[u8]) -> String,
 ) -> Option<(String, TextEncoding)> {
-    if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
-        return Some((utf8_prefix(rest), TextEncoding::Utf8));
-    }
-    if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
-        return Some((utf16_prefix(rest, true), TextEncoding::Utf16Le));
-    }
-    if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
-        return Some((utf16_prefix(rest, false), TextEncoding::Utf16Be));
-    }
-    // UTF-16 without BOM: mostly-ASCII text has a 0 in every other byte, always on the same side.
-    if let Some(le) = utf16_without_bom(bytes) {
-        return Some((
-            utf16_prefix(bytes, le),
-            if le {
+    let encoding = told_by_start(bytes)?;
+    let marked = bom_len(bytes);
+    let rest = &bytes[marked..];
+    Some(match encoding {
+        TextEncoding::Utf16Le => (utf16_prefix(rest, true), encoding),
+        TextEncoding::Utf16Be => (utf16_prefix(rest, false), encoding),
+        _ if marked == 0 && is_legacy(rest) => (legacy(rest), TextEncoding::Legacy),
+        _ => (utf8_prefix(rest), TextEncoding::Utf8),
+    })
+}
+
+/// What the start of a file tells of its encoding: a byte order mark ([`bom_len`]), or the zero
+/// bytes of UTF-16. UTF-8 when there is neither, which can as well be the system's legacy
+/// encoding ([`is_legacy`]). `None` for binary data.
+pub fn told_by_start(head: &[u8]) -> Option<TextEncoding> {
+    match head {
+        [0xEF, 0xBB, 0xBF, ..] => Some(TextEncoding::Utf8),
+        [0xFF, 0xFE, ..] => Some(TextEncoding::Utf16Le),
+        [0xFE, 0xFF, ..] => Some(TextEncoding::Utf16Be),
+        _ if !head.contains(&0) => Some(TextEncoding::Utf8),
+        // UTF-16 without BOM: mostly-ASCII text has a 0 in every other byte, always on the same
+        // side.
+        _ => utf16_without_bom(head).map(|little_endian| {
+            if little_endian {
                 TextEncoding::Utf16Le
             } else {
                 TextEncoding::Utf16Be
-            },
-        ));
+            }
+        }),
     }
-    if bytes.contains(&0) {
-        return None;
-    }
+}
+
+/// Whether `bytes`, text without a byte order mark, are in the system's legacy encoding rather
+/// than in UTF-8.
+pub fn is_legacy(bytes: &[u8]) -> bool {
     match std::str::from_utf8(bytes) {
-        Ok(text) => Some((text.to_owned(), TextEncoding::Utf8)),
+        Ok(_) => false,
         // Only the tail was cut mid-character: still UTF-8.
-        Err(e) if e.error_len().is_none() => Some((utf8_prefix(bytes), TextEncoding::Utf8)),
+        Err(e) if e.error_len().is_none() => false,
         // A few stray bytes in an otherwise UTF-8 file (a pasted broken character, two files
         // joined) don't make it a legacy code page: the whole text would come out as mojibake.
-        Err(_) if mostly_utf8(bytes) => Some((utf8_prefix(bytes), TextEncoding::Utf8)),
-        Err(_) => Some((legacy(bytes), TextEncoding::Legacy)),
+        Err(_) => !mostly_utf8(bytes),
     }
 }
 
@@ -90,11 +102,17 @@ pub fn decode_route(bytes: &[u8], encoding: TextEncoding) -> &'static str {
 /// not counted.
 fn mostly_utf8(bytes: &[u8]) -> bool {
     let (mut multi, mut broken) = (0usize, 0usize);
+    let mut left = bytes.len();
     let mut chunks = bytes.utf8_chunks().peekable();
     while let Some(chunk) = chunks.next() {
         multi += chunk.valid().chars().filter(|c| !c.is_ascii()).count();
         let cut_tail = chunks.peek().is_none() && is_cut_sequence(chunk.invalid());
         broken += usize::from(!chunk.invalid().is_empty() && !cut_tail);
+        left -= chunk.valid().len() + chunk.invalid().len();
+        // Too many already, were all that is left characters of two bytes.
+        if broken * 20 > multi + left / 2 {
+            return false;
+        }
     }
     multi > 0 && broken * 20 <= multi
 }

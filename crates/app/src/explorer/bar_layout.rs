@@ -16,7 +16,7 @@ use gpui::{
 };
 
 use super::view::buttons::{ghost_button, ghost_button_signal};
-use super::{Explorer, ExplorerEvent, GoBack, GoForward, Refresh};
+use super::{Explorer, ExplorerEvent, Refresh};
 use crate::assets::Icon;
 use crate::key_reorder::KeyMove;
 use crate::layout::marks::{self, Mark};
@@ -103,7 +103,7 @@ impl Explorer {
     }
 
     /// The navigation group's buttons put at the start of the pane bar, before Up (#707), in
-    /// their order: Back and Forward for this pane's own history, Refresh and the pen, each
+    /// their order: Back and Forward (`Workspace::step_from_pane`), Refresh and the pen, each
     /// unless hidden (while the layout editor is open the hidden ones too, faded). Their right
     /// click is the history (Back, Forward) or the group's menu, as in the sidebar.
     pub(super) fn render_pane_nav(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -122,6 +122,12 @@ impl Explorer {
                 });
             })
         };
+        // Where back goes may be another tab: the window takes the step (#2627).
+        let step = |back: bool| {
+            cx.listener(move |_, _: &ClickEvent, _, cx| {
+                cx.emit(ExplorerEvent::HistoryStep { back });
+            })
+        };
         let buttons: Vec<AnyElement> = drawn
             .into_iter()
             .map(|item| {
@@ -134,9 +140,7 @@ impl Explorer {
                             Icon::ArrowLeft,
                             can_back,
                             crate::commands::with_key(t!("nav.back"), "go_back", cx),
-                            cx.listener(|this, _: &ClickEvent, window, cx| {
-                                this.go_back(&GoBack, window, cx);
-                            }),
+                            step(true),
                         ))
                         .into_any_element(),
                     Item::Forward => self
@@ -147,9 +151,7 @@ impl Explorer {
                             Icon::ArrowRight,
                             can_forward,
                             crate::commands::with_key(t!("nav.forward"), "go_forward", cx),
-                            cx.listener(|this, _: &ClickEvent, window, cx| {
-                                this.go_forward(&GoForward, window, cx);
-                            }),
+                            step(false),
                         ))
                         .into_any_element(),
                     Item::Refresh => self.bar_item(

@@ -74,6 +74,7 @@ fn find_with(
     show_hidden: bool,
 ) -> Vec<IndexHit> {
     let query = q(text);
+    let mut hits = index.find(&query, limit, show_hidden, 3);
     let mine = delta
         .search(&Search {
             query: &query,
@@ -85,7 +86,8 @@ fn find_with(
             cancel: None,
         })
         .hits;
-    merge_hits(index.find(&query, limit, show_hidden, 3), mine, limit)
+    hits.extend(mine);
+    best_hits(hits, query.best, limit)
 }
 
 fn dir(name: &str) -> Entry {
@@ -153,6 +155,7 @@ fn listed(parent: u32, name: &str, attributes: u32, size: u64) -> Listed {
         size,
         mtime: 1_700_000_000,
         link: false,
+        withheld: false,
     }
 }
 

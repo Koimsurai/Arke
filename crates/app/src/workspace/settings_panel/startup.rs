@@ -19,15 +19,15 @@ use crate::settings::{Settings, StartLocation};
 
 /// The locale keys of the start at login row and the application menu row: each system's own
 /// words ("Windows sign-in" and "Start menu" are not what Linux calls them).
-pub(in crate::workspace) const AUTOSTART_TITLE: &str = if cfg!(windows) {
-    "settings.autostart"
-} else {
+pub(in crate::workspace) const AUTOSTART_TITLE: &str = if cfg!(target_os = "linux") {
     "settings.autostart_linux"
-};
-pub(in crate::workspace) const START_MENU_TITLE: &str = if cfg!(windows) {
-    "settings.start_menu"
 } else {
+    "settings.autostart"
+};
+pub(in crate::workspace) const START_MENU_TITLE: &str = if cfg!(target_os = "linux") {
     "settings.start_menu_linux"
+} else {
+    "settings.start_menu"
 };
 
 /// `row`, dimmed in a portable copy.
@@ -215,6 +215,25 @@ pub(super) fn takeover(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElem
         admin_line(row, active, cx),
         active && p.panel.direct_launch,
     ))
+}
+
+/// "Choose files in Arke". Where the desktop can't be told, the line under it says why, and the
+/// switch can't be turned.
+#[cfg(target_os = "linux")]
+pub(super) fn choose_files(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let status = cx.try_global::<crate::platform::file_dialogs::Status>();
+    let status = status.cloned().unwrap_or_default();
+    let on = p.s.choose_files_in_arke && !crate::paths::is_portable();
+    let row = card(
+        Icon::Open,
+        t!("settings.choose_files"),
+        Some(status.says().into()),
+        switch("choose-files", on, |st| {
+            st.choose_files_in_arke = !st.choose_files_in_arke;
+        }),
+    );
+    // Turned again while the last turn is under way, it would ask for the password twice.
+    unless_portable(needs((status.available() || on) && !status.busy, row))
 }
 
 /// `row` with the line about the taskbar's File Explorer icon under it, where Windows sends that

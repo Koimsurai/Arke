@@ -24,11 +24,11 @@ pub(crate) fn vertical_divider() -> impl IntoElement {
 }
 
 /// One segment of the view switcher's segmented toggle: a folder's, and the Recycle Bin's
-/// (#1042).
+/// (#1042). Greyed out unless `enabled`: what is listed can't be shown in that view.
 pub(crate) fn view_segment(
     id: &'static str,
     icon: Icon,
-    active: bool,
+    (active, enabled): (bool, bool),
     tip: impl std::fmt::Display,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
@@ -39,14 +39,17 @@ pub(crate) fn view_segment(
         .flex()
         .items_center()
         .justify_center()
-        .cursor_pointer()
-        .map(|d| crate::components::segment(d, active, theme::text_subtle()))
-        .toolbar_button(id, on_click)
+        .when(enabled, |d| {
+            crate::components::segment(d.cursor_pointer(), active, theme::text_subtle())
+                .toolbar_button(id, on_click)
+        })
         .child(
             svg()
                 .path(icon.path())
                 .size(theme::icon())
-                .text_color(if active {
+                .text_color(if !enabled {
+                    theme::text_disabled()
+                } else if active {
                     theme::text()
                 } else {
                     theme::text_subtle()
@@ -54,6 +57,7 @@ pub(crate) fn view_segment(
         )
         .a11y_lazy(gpui::Role::RadioButton, || tip.to_string())
         .aria_toggled(crate::a11y::toggled(active))
+        .a11y_disabled(!enabled)
         .tooltip_below(tip.to_string())
 }
 
@@ -68,7 +72,7 @@ pub(crate) fn ghost_button(
     ghost_button_turned(id, icon, 0., enabled, tip, on_click)
 }
 
-/// [`ghost_button`] that tells the key doing the same (`keys`, as UI Automation's
+/// [`ghost_button`] that tells the key doing the same (`keys`, in the tip and as UI Automation's
 /// AcceleratorKey), for a button Quick Look's keys also reach (#795).
 pub(crate) fn ghost_button_keyed(
     id: &'static str,
@@ -78,7 +82,8 @@ pub(crate) fn ghost_button_keyed(
     keys: &'static str,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    let tip = SharedString::from(tip.to_string());
+    let keys = crate::commands::localized(keys);
+    let tip = SharedString::from(format!("{tip} ({keys})"));
     crate::components::IconButton::new(id, icon, tip.clone())
         .disabled(!enabled)
         .into_div()
@@ -146,6 +151,15 @@ pub(crate) fn caption_buttons(window: &Window) -> impl IntoElement {
 /// [`caption_buttons`] without the space before them (the title row makes that space a drag
 /// area).
 pub(in crate::explorer) fn caption_group(window: &Window) -> gpui::Div {
+    caption_row(window, false)
+}
+
+/// Close alone, for a window that isn't minimized or maximized (a dialog's).
+pub(crate) fn caption_close(window: &Window) -> impl IntoElement {
+    caption_row(window, true)
+}
+
+fn caption_row(window: &Window, close_only: bool) -> gpui::Div {
     let maximized = window.is_maximized();
     let gap = theme::s_2();
     let button = |id: &'static str, icon: Icon, area: WindowControlArea, close: bool| {
@@ -205,22 +219,24 @@ pub(in crate::explorer) fn caption_group(window: &Window) -> gpui::Div {
         .flex_none()
         .items_center()
         .gap(gap)
-        .child(button(
-            "win-min",
-            Icon::WinMin,
-            WindowControlArea::Min,
-            false,
-        ))
-        .child(button(
-            "win-max",
-            if maximized {
-                Icon::WinRestore
-            } else {
-                Icon::WinMax
-            },
-            WindowControlArea::Max,
-            false,
-        ))
+        .when(!close_only, |d| {
+            d.child(button(
+                "win-min",
+                Icon::WinMin,
+                WindowControlArea::Min,
+                false,
+            ))
+            .child(button(
+                "win-max",
+                if maximized {
+                    Icon::WinRestore
+                } else {
+                    Icon::WinMax
+                },
+                WindowControlArea::Max,
+                false,
+            ))
+        })
         .child(button(
             "win-close",
             Icon::WinClose,

@@ -975,6 +975,7 @@ pub struct App {
     pub(crate) mode: GpuiMode,
     pub(crate) cursor_hide_mode: CursorHideMode,
     pub(crate) reduce_motion: bool,
+    smooth_wheel: bool,
     /// Origin of the shared clock that phase-locks synced repeating animations.
     pub(crate) synced_animation_epoch: Instant,
     power_mode: PowerMode,
@@ -1093,6 +1094,7 @@ impl App {
                 quitting: false,
                 cursor_hide_mode: CursorHideMode::default(),
                 reduce_motion: false,
+                smooth_wheel: false,
                 synced_animation_epoch,
                 power_mode,
                 accessibility_force_disabled: false,
@@ -1435,6 +1437,17 @@ impl App {
             self.reduce_motion = reduce_motion;
             self.refresh_windows();
         }
+    }
+
+    /// Arke: whether a notch of a mouse wheel glides to where it scrolls to.
+    pub fn smooth_wheel(&self) -> bool {
+        self.smooth_wheel
+    }
+
+    /// Arke: sets whether a notch of a mouse wheel glides to where it scrolls to, or jumps there
+    /// (as it does unless set). Trackpads, touch and everything else that scrolls are as they are.
+    pub fn set_smooth_wheel(&mut self, smooth_wheel: bool) {
+        self.smooth_wheel = smooth_wheel;
     }
 
     /// Schedules all windows in the application to be redrawn. This can be called

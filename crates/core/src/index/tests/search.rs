@@ -522,6 +522,53 @@ fn non_ascii_names_ending_with_the_text_are_exact_matches() {
     );
 }
 
+/// #3111: a phrase in quotes is found as it is typed, in names and in the folder part.
+#[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_phrase_in_quotes_is_found_as_typed() {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\", vec![dir("My Docs"), dir("Docs of My")]);
+    for folder in [r"C:\My Docs", r"C:\Docs of My"] {
+        fs.insert_dir(
+            folder,
+            vec![
+                file("offene Rechnung Mai.txt"),
+                file("Rechnung offene Posten.txt"),
+            ],
+        );
+    }
+    let index = Index::build(
+        fs.as_ref(),
+        &[PathBuf::from(r"C:\")],
+        2,
+        &AtomicBool::new(false),
+        &BuildProgress::default(),
+        &|| {},
+        false,
+    );
+    for names in [NameMatch::Any, NameMatch::Exact] {
+        let find = |text: &str| {
+            let mut found = paths(&index.find(&Query { names, ..q(text) }, 50, false, 2));
+            found.sort();
+            found
+        };
+        assert_eq!(
+            find(r#""offene Rechnung""#),
+            [
+                r"C:\Docs of My\offene Rechnung Mai.txt",
+                r"C:\My Docs\offene Rechnung Mai.txt"
+            ],
+            "{names:?}"
+        );
+        assert_eq!(
+            find(r#""my docs\offene Rechnung""#),
+            [r"C:\My Docs\offene Rechnung Mai.txt"],
+            "{names:?}"
+        );
+        assert_eq!(find("offene Rechnung").len(), 4, "{names:?}");
+    }
+}
+
 /// #396: an exact search lists the names that have the text as typed, a similar one the
 /// other fuzzy matches only; together they are what a fuzzy search finds. A folder part
 /// counts too: a name as typed in a folder that only matches fuzzily is a similar match.
@@ -618,8 +665,8 @@ fn exact_and_similar_searches_split_the_fuzzy_matches() {
     assert_eq!(added(NameMatch::Similar), [r"C:\new\vxalidrive.zip"]);
 }
 
-/// How many match in all, however few are asked for (#953); not told with a folder's name in the
-/// query, which only the best candidates are held to.
+/// How many match in all, however few are asked for (#953); with a folder's name in the query, which
+/// only the best candidates are held to, not told until all of them are asked for.
 #[test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn matches_past_the_limit_are_counted() {
@@ -636,27 +683,31 @@ fn matches_past_the_limit_are_counted() {
         &|| {},
         false,
     );
-    let count = |text: &str| {
+    let count_up_to = |text: &str, limit: usize| {
         let query = Query {
             names: NameMatch::Exact,
             ..q(text)
         };
         let found = index.search(&Search {
             query: &query,
-            limit: 5,
+            limit,
             show_hidden: false,
             threads: 2,
             within: None,
             collect_matched: false,
             cancel: None,
         });
-        assert!(found.hits.len() <= 5);
+        assert!(found.hits.len() <= limit);
         found.count
     };
+    let count = |text: &str| count_up_to(text, 5);
     assert_eq!(count("report"), Some(30));
     assert_eq!(count("ext:txt"), Some(31));
     assert_eq!(count("nothing"), Some(0));
     assert_eq!(count(r"c\report"), None);
+    assert_eq!(count(r"c\nothing"), Some(0));
+    assert_eq!(count_up_to(r"c\report", 30), Some(30));
+    assert_eq!(count_up_to(r"c\report", usize::MAX), Some(30));
 }
 
 /// Exact names are left out while scanning, not afterwards: many exact matches scoring

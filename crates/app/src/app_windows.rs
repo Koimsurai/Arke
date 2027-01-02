@@ -138,15 +138,20 @@ pub(crate) fn last_window(cx: &App) -> Option<gpui::WindowHandle<Workspace>> {
     windows_last_used_first(cx).into_iter().next()
 }
 
+/// The windows with tabs, oldest first. Menus and Properties open in windows of their own, so these
+/// are what counts where the question is whether an Arke window is open: for the session, above all.
+pub(crate) fn explorer_windows(
+    cx: &App,
+) -> impl DoubleEndedIterator<Item = gpui::WindowHandle<Workspace>> + use<> {
+    cx.windows()
+        .into_iter()
+        .filter_map(|w| w.downcast::<Workspace>())
+}
+
 /// Arke's windows: the one used last, then the others from the newest to the oldest.
 pub(crate) fn windows_last_used_first(cx: &App) -> Vec<gpui::WindowHandle<Workspace>> {
     let last = last_active(cx);
-    let mut windows: Vec<_> = cx
-        .windows()
-        .into_iter()
-        .rev()
-        .filter_map(|w| w.downcast::<Workspace>())
-        .collect();
+    let mut windows: Vec<_> = explorer_windows(cx).rev().collect();
     // Stable: the others keep their order.
     windows.sort_by_key(|&w| Some(w) != last);
     windows
@@ -157,11 +162,7 @@ pub(crate) fn windows_last_used_first(cx: &App) -> Vec<gpui::WindowHandle<Worksp
 /// virtual desktop in use. `None` when none is there: the request opens a window on this desktop,
 /// as File Explorer does, instead of switching to another desktop (#664).
 pub(crate) fn last_window_here(cx: &mut App) -> Option<gpui::WindowHandle<Workspace>> {
-    let windows: Vec<_> = cx
-        .windows()
-        .into_iter()
-        .filter_map(|w| w.downcast::<Workspace>())
-        .collect();
+    let windows: Vec<_> = explorer_windows(cx).collect();
     let last = last_active(cx);
     let refs: Vec<Option<crate::shell::WindowRef>> = windows
         .iter()
@@ -289,7 +290,7 @@ pub(crate) fn open_explorer_window(
     // The startup path is string handling only; existence isn't checked, since startup must not
     // touch locations that might block. No path given: if settings say "last location/last tabs",
     // open there (switching once settings finish loading).
-    let first_window = cx.windows().is_empty();
+    let first_window = explorer_windows(cx).next().is_none();
     let (last, sessions, pinned, place, remembered, single_window, loaded) = {
         let store = settings::SettingsStore::global(cx).read(cx);
         let state = store.state.get();

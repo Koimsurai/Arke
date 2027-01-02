@@ -10,7 +10,8 @@
 //! Bin, section headings, the folder tree): Right expands or steps into a folder, Left collapses
 //! it or goes up to its parent, Enter or Space opens it (the keyboard then goes to the list, as
 //! after a click) and Escape goes back to the list. The row under the cursor is reported to
-//! screen readers as the focused item. On the Shelf's items Space selects instead, Shift with the
+//! screen readers as the focused item. Typing a name goes to its row, as in a list of files
+//! (`explorer/typing.rs`). On the Shelf's items Space selects instead, Shift with the
 //! arrows and Ctrl+A select more, and Delete takes them off the Shelf (`shelf_view/card.rs`).
 //!
 //! The sidebar takes the keyboard only through F6 and a click on one of the Shelf's items: it
@@ -26,17 +27,20 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
+use arke_core::{Entry, EntryKind};
 use gpui::{
     Bounds, Context, Div, Pixels, SharedString, Stateful, Window, actions, canvas, div, prelude::*,
 };
 
 use super::Workspace;
-use super::sidebar::Run;
+use super::sidebar::{RESTART_ROW, Run, Sidebar, SidebarEvent};
 use crate::a11y::A11yExt as _;
+use crate::explorer::{ListTyping, TypedList, typed_text};
 use crate::key_reorder::KeyMove;
 use crate::keynav::step_around;
-use crate::settings::{PinSlot, SettingsStore};
+use crate::settings::{PinSlot, SettingsStore, SidebarSection};
 use crate::theme;
 
 actions!(
@@ -61,7 +65,7 @@ actions!(
         SidebarOut,
         /// Enter: open the row.
         SidebarOpen,
-        /// Escape: the Shelf's selection goes first, then back to the list.
+        /// Escape: the Shelf's selection and the operations' list go first, then back to the list.
         SidebarLeave,
         /// Shift+F10 or the Menu key (with or without Shift): the row's menu, beside it.
         SidebarMenu,
@@ -106,10 +110,55 @@ pub(crate) fn bind_keys(cx: &mut gpui::App) {
     ]);
 }
 
-/// Opens a row (a click on it).
-pub(super) type Open = Rc<dyn Fn(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
-/// Expands (`true`) or collapses a row.
-pub(super) type Expand = Rc<dyn Fn(&mut Workspace, bool, &mut Context<Workspace>)>;
+/// What runs on the window a row is in.
+pub(super) type OnWindow = Rc<dyn Fn(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
+/// The same for what expands (`true`) and collapses.
+type ExpandOnWindow = Rc<dyn Fn(&mut Workspace, bool, &mut Context<Workspace>)>;
+
+/// What opening a row (a click on it) does.
+#[derive(Clone)]
+pub(super) enum Open {
+    /// Goes to the folder.
+    Folder(Rc<std::path::Path>),
+    /// Goes Home.
+    Home,
+    /// Collapses the section to this heading, or expands it.
+    Section(SidebarSection),
+    /// Folds the favorites' group of this title, or opens it.
+    Group(SharedString),
+    /// Something only a window with tabs does.
+    Window(OnWindow),
+}
+
+impl Open {
+    pub(super) fn window(
+        run: impl Fn(&mut Workspace, &mut Window, &mut Context<Workspace>) + 'static,
+    ) -> Self {
+        Self::Window(Rc::new(run))
+    }
+}
+
+/// What a row expands and collapses.
+#[derive(Clone)]
+pub(super) enum Expand {
+    /// A folder of the tree under the favorites (`favorite`) or under This PC.
+    Folder {
+        path: Rc<std::path::Path>,
+        favorite: bool,
+    },
+    Section(SidebarSection),
+    Group(SharedString),
+    /// Something only a window with tabs has.
+    Window(ExpandOnWindow),
+}
+
+impl Expand {
+    pub(super) fn window(
+        run: impl Fn(&mut Workspace, bool, &mut Context<Workspace>) + 'static,
+    ) -> Self {
+        Self::Window(Rc::new(run))
+    }
+}
 /// A row's menu, as its right click lists it.
 pub(super) type RowMenu =
     Rc<dyn Fn(&Workspace, &mut Context<Workspace>) -> Vec<super::sidebar::SidebarRow>>;
@@ -120,6 +169,8 @@ type DrawnAt = Rc<Cell<Option<Bounds<Pixels>>>>;
 /// What a sidebar row does, for the keyboard and screen readers.
 #[derive(Clone)]
 pub(super) struct NavRow {
+    /// What it is called, for typing to it; `None` where typing doesn't go.
+    pub(super) name: Option<SharedString>,
     /// Nesting: 0 for section headings, more for what is under them (Left goes up to the row
     /// before it with less).
     pub(super) depth: usize,
@@ -240,9 +291,19 @@ impl SidebarKeys {
         self.reveal.set(true);
     }
 
+    /// Whether the rows being drawn are noted: only while something asks for them.
+    fn notes_rows(&self) -> bool {
+        self.focused.get() || crate::a11y::active()
+    }
+
+    /// `label` as a [`NavRow`]'s name, while the rows are noted.
+    pub(super) fn name_of_row(&self, label: &str) -> Option<SharedString> {
+        self.notes_rows().then(|| label.to_owned().into())
+    }
+
     /// Notes a run of folders drawn this frame, while the rows are noted (`Sidebar::nav_row`).
     pub(super) fn add_run(&self, run: &Rc<Run>) {
-        if self.focused.get() || crate::a11y::active() {
+        if self.notes_rows() {
             self.runs.borrow_mut().push(Rc::clone(run));
         }
     }
@@ -252,24 +313,53 @@ impl SidebarKeys {
         (self.runs.borrow().iter()).find_map(|run| Some((Rc::clone(run), run.find(key)?)))
     }
 
-    /// Rows with their depth in the order they were drawn: top to bottom, then left to right. Rows
-    /// not drawn yet come last, in no particular order. Of the rows out of view in a run, only the
-    /// ones a key can go to are here.
+    /// Rows with their depth in the order they were drawn. Of the rows out of view in a run, only
+    /// the ones a key can go to are here.
     fn ordered(&self) -> Vec<(SharedString, usize)> {
+        let cursor = (self.cursor.borrow().as_ref()).and_then(|key| self.in_run(key));
+        self.in_order(
+            |row| row.depth,
+            |run| {
+                let at = (cursor.as_ref()).and_then(|(on, ix)| Rc::ptr_eq(on, run).then_some(*ix));
+                run.reachable(at)
+            },
+            |run, _| run.nav_depth(),
+        )
+    }
+
+    /// Every row typing goes to with its name, in the same order, the rows out of view too.
+    fn named(&self) -> Vec<(SharedString, SharedString)> {
+        self.in_order(
+            |row| row.name.clone(),
+            |run| run.rows(),
+            |run, ix| Some(run.name(ix)),
+        )
+        .into_iter()
+        .filter_map(|(key, name)| Some((key, name?)))
+        .collect()
+    }
+
+    /// The rows in the order they were drawn: top to bottom, then left to right. Rows not drawn yet
+    /// come last, in no particular order. `of_row` says what is wanted of a row; `of_run` which rows
+    /// of a run are wanted, and `in_run` the same of one of those that isn't drawn.
+    fn in_order<T>(
+        &self,
+        of_row: impl Fn(&NavRow) -> T,
+        of_run: impl Fn(&Rc<Run>) -> Vec<usize>,
+        in_run: impl Fn(&Run, usize) -> T,
+    ) -> Vec<(SharedString, T)> {
         let rows = self.rows.borrow();
         let mut out: Vec<_> = rows
             .iter()
             // The Shelf's list makes its first row to measure it, also when it is scrolled away.
             .filter(|(key, (_, at, _))| at.get().is_some() || !super::shelf_view::is_item(key))
-            .map(|(key, (row, at, part))| (key.clone(), row.depth, at.get(), *part))
+            .map(|(key, (row, at, part))| (key.clone(), of_row(row), at.get(), *part))
             .collect();
-        let cursor = (self.cursor.borrow().as_ref()).and_then(|key| self.in_run(key));
         for run in self.runs.borrow().iter() {
-            let at = (cursor.as_ref()).and_then(|(on, ix)| Rc::ptr_eq(on, run).then_some(*ix));
-            for ix in run.reachable(at) {
+            for ix in of_run(run) {
                 let key = run.key(ix);
                 if !rows.contains_key(&key) {
-                    out.push((key, run.nav_depth(), run.bounds(ix), run.part()));
+                    out.push((key, in_run(run, ix), run.bounds(ix), run.part()));
                 }
             }
         }
@@ -287,7 +377,7 @@ impl SidebarKeys {
             })
         });
         (out.into_iter())
-            .map(|(key, depth, ..)| (key, depth))
+            .map(|(key, wanted, ..)| (key, wanted))
             .collect()
     }
 
@@ -337,6 +427,20 @@ impl SidebarKeys {
         let rows = self.rows.borrow();
         rows.get(key).is_some_and(|(.., part)| *part == Part::Foot)
             && !super::shelf_view::is_item(key)
+            && key != RESTART_ROW
+    }
+
+    /// Where the row with `key` is among the rows in order, if it is drawn.
+    fn place_of(&self, key: &str) -> Option<usize> {
+        if !self.rows.borrow().contains_key(key) {
+            return None;
+        }
+        self.ordered().iter().position(|(row, _)| row == key)
+    }
+
+    /// Whether the cursor is on the row with `key`.
+    fn cursor_on(&self, key: &str) -> bool {
+        self.cursor.borrow().as_ref().is_some_and(|row| row == key)
     }
 
     /// Where the row with `key` was last drawn.
@@ -370,6 +474,9 @@ impl Workspace {
         }
         if view.error_toast_held(window) {
             return Region::Notice;
+        }
+        if view.git_menu_held(window, cx) {
+            return Region::Git;
         }
         if view.tag_list_held(window, cx) {
             return Region::Tags;
@@ -468,7 +575,11 @@ impl Workspace {
         // A page replaces the panes, the path bar, the pane row and the search box with it: they
         // aren't drawn, so the keyboard can't be left on them. A page's own search box (#559) is
         // reached with Ctrl+F and F6, the Recycle Bin's command bar (#1042) with F6, and they
-        // aren't in the round either (see `step_stop`).
+        // aren't in the round either (see `step_stop`). The page several items are renamed on takes
+        // the same places in its pane.
+        if self.active_view().read(cx).renaming_many() {
+            return ring;
+        }
         if !page {
             ring.extend([Stop::PathBar, Stop::Toolbar, Stop::Search]);
         } else if !self.sidebar_takes_keys() && self.shown_page_search(cx).is_some() {
@@ -578,7 +689,17 @@ impl Workspace {
         let page = self.page_focus(cx).is_some();
         let error = self.active_view().read(cx).error_toast_shown();
         let tags = self.active_view().read(cx).tag_corner_shown(cx);
+        let git = self.active_view().read(cx).git_chip_shown();
+        // The page several items are renamed on takes the place of the bar, the row and the status
+        // row; to search is to leave it.
+        let renaming = self.active_view().read(cx).renaming_many();
         let drawn = |region: Region| match region {
+            Region::Git | Region::Tags | Region::Toolbar | Region::PathBar | Region::Search
+                if renaming =>
+            {
+                false
+            }
+            Region::Git => !page && git,
             Region::Tags => !page && tags,
             Region::Sidebar => sidebar,
             Region::Toolbar => !page || self.recycle_open(),
@@ -611,19 +732,8 @@ impl Workspace {
         let view = self.active_view().clone();
         match region {
             Region::Sidebar => {
-                let keys = &self.sidebar.read(cx).keys;
-                let known = keys.cursor.borrow().as_ref().is_some_and(|c| {
-                    keys.rows.borrow().contains_key(c) || keys.in_run(c).is_some()
-                });
-                if !known {
-                    let start = keys.start_row();
-                    *keys.cursor.borrow_mut() = start;
-                }
-                keys.reveal.set(true);
-                let focus = self.sidebar.read(cx).focus.clone();
-                window.focus(&focus, cx);
-                // Where the rows are is known one frame later (`start_frame`).
-                crate::redraw::after_this_frame(window);
+                self.sidebar
+                    .update(cx, |sidebar, cx| sidebar.take_keys(window, cx));
                 cx.notify();
             }
             Region::PathBar => match self.home_focus(cx) {
@@ -645,6 +755,7 @@ impl Workspace {
                     });
                 }
             }
+            Region::Git => view.update(cx, |e, cx| e.hold_git_menu(window, cx)),
             Region::Tags => view.update(cx, |e, cx| e.hold_tag_list(window, cx)),
             Region::Notice => {
                 view.update(cx, |e, cx| {
@@ -664,26 +775,6 @@ impl Workspace {
     ) {
         self.focus_region(Region::Sidebar, window, cx);
         *self.sidebar.read(cx).keys.cursor.borrow_mut() = Some(key);
-    }
-
-    /// Moves the cursor to the row `pick` chooses from the rows in order, each with its depth, and
-    /// the cursor's place.
-    fn move_sidebar_cursor(
-        &mut self,
-        pick: impl FnOnce(&[(SharedString, usize)], Option<usize>) -> Option<usize>,
-        cx: &mut Context<Self>,
-    ) {
-        let keys = &self.sidebar.read(cx).keys;
-        let rows = keys.ordered();
-        let at = keys
-            .cursor
-            .borrow()
-            .as_ref()
-            .and_then(|c| rows.iter().position(|(k, _)| k == c));
-        if let Some(to) = pick(&rows, at).and_then(|ix| rows.get(ix)) {
-            keys.go_to(to.0.clone());
-            cx.notify();
-        }
     }
 
     /// Whether the keyboard is on the sidebar's rows, not in a box in it (a rename).
@@ -746,38 +837,24 @@ impl Workspace {
             return;
         }
         // The bottom row's buttons are side by side: up from any of them is what is above the row,
-        // the last item of the Shelf's card while it is open.
-        if self.cursor_in_foot(cx) {
+        // a waiting update's button, or the last item of the Shelf's card while it is open.
+        let foot = self.sidebar.read(cx).cursor_in_foot();
+        if foot && self.sidebar.update(cx, Sidebar::cursor_to_restart) {
+            return;
+        }
+        if foot || self.sidebar.read(cx).keys.cursor_on(RESTART_ROW) {
             if !self.to_last_on_shelf(cx) {
-                let start = self.foot_start(cx);
-                self.move_sidebar_cursor(|_, _| start?.checked_sub(1), cx);
+                self.sidebar.update(cx, Sidebar::cursor_over_foot);
             }
             return;
         }
-        self.move_sidebar_cursor(|_, at| Some(at.map_or(0, |ix| ix.saturating_sub(1))), cx);
+        self.sidebar.update(cx, Sidebar::cursor_up);
     }
 
     pub(super) fn sidebar_down(&mut self, _: &SidebarDown, _: &mut Window, cx: &mut Context<Self>) {
-        if self.step_shelf(true, false, cx) {
-            return;
+        if !self.step_shelf(true, false, cx) {
+            self.sidebar.update(cx, Sidebar::cursor_down);
         }
-        self.move_sidebar_cursor(
-            |rows, at| Some(at.map_or(0, |ix| (ix + 1).min(rows.len().saturating_sub(1)))),
-            cx,
-        );
-    }
-
-    pub(super) fn sidebar_first(
-        &mut self,
-        _: &SidebarFirst,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.move_sidebar_cursor(|_, _| Some(0), cx);
-    }
-
-    pub(super) fn sidebar_last(&mut self, _: &SidebarLast, _: &mut Window, cx: &mut Context<Self>) {
-        self.move_sidebar_cursor(|rows, _| rows.len().checked_sub(1), cx);
     }
 
     pub(super) fn sidebar_toggle_row(
@@ -786,7 +863,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.toggle_shelf_item(cx) {
+        if !self.sidebar.update(cx, |s, cx| s.type_space(window, cx)) && !self.toggle_shelf_item(cx)
+        {
             self.sidebar_open(&SidebarOpen, window, cx);
         }
     }
@@ -835,80 +913,18 @@ impl Workspace {
         }
     }
 
-    /// The cursor is on a button of the bottom row, where Left and Right go to the one beside it.
-    fn cursor_in_foot(&self, cx: &gpui::App) -> bool {
-        let keys = &self.sidebar.read(cx).keys;
-        let cursor = keys.cursor.borrow().clone();
-        cursor.is_some_and(|key| keys.in_bottom_row(&key))
-    }
-
-    /// Where the first button of the bottom row is among the rows in order.
-    fn foot_start(&self, cx: &gpui::App) -> Option<usize> {
-        let keys = &self.sidebar.read(cx).keys;
-        let rows = keys.ordered();
-        rows.iter().position(|(key, _)| keys.in_bottom_row(key))
-    }
-
-    pub(super) fn sidebar_in(&mut self, _: &SidebarIn, _: &mut Window, cx: &mut Context<Self>) {
-        if self.cursor_in_foot(cx) {
-            self.move_sidebar_cursor(
-                |rows, at| Some(at.map_or(0, |ix| (ix + 1).min(rows.len().saturating_sub(1)))),
-                cx,
-            );
-            return;
-        }
-        let Some(row) = self.sidebar.read(cx).cursor_row() else {
-            return;
-        };
-        match (row.expanded, row.expand) {
-            (Some(false), Some(expand)) => {
-                expand(self, true, cx);
-                cx.notify();
-            }
-            // Expanded: into its first row.
-            (Some(true), _) => {
-                self.move_sidebar_cursor(
-                    |rows, at| {
-                        let ix = at? + 1;
-                        (rows.get(ix)?.1 > row.depth).then_some(ix)
-                    },
-                    cx,
-                );
-            }
-            _ => {}
-        }
-    }
-
-    pub(super) fn sidebar_out(&mut self, _: &SidebarOut, _: &mut Window, cx: &mut Context<Self>) {
-        if self.cursor_in_foot(cx) {
-            // Not past the first one: the rows above are up, not left.
-            let start = self.foot_start(cx);
-            self.move_sidebar_cursor(|_, at| Some(at?.saturating_sub(1).max(start?)), cx);
-            return;
-        }
-        let Some(row) = self.sidebar.read(cx).cursor_row() else {
-            return;
-        };
-        if let (Some(true), Some(expand)) = (row.expanded, row.expand) {
-            expand(self, false, cx);
-            cx.notify();
-            return;
-        }
-        // Up to the row it is under.
-        self.move_sidebar_cursor(
-            |rows, at| (0..at?).rev().find(|&ix| rows[ix].1 < row.depth),
-            cx,
-        );
-    }
-
     pub(super) fn sidebar_open(
         &mut self,
         _: &SidebarOpen,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(row) = self.sidebar.read(cx).cursor_row() {
-            (row.open)(self, window, cx);
+        let Some(row) = self.sidebar.read(cx).cursor_row() else {
+            return;
+        };
+        match row.open {
+            Open::Window(run) => run(self, window, cx),
+            open => self.sidebar.update(cx, |s, cx| s.open_row(open, cx)),
         }
     }
 
@@ -1041,6 +1057,11 @@ impl Workspace {
         {
             return;
         }
+        // The operations' list, open from the bottom row, goes before the keyboard does.
+        let view = self.active_view().clone();
+        if view.update(cx, crate::explorer::Explorer::close_ops) {
+            return;
+        }
         self.focus_active(window, cx);
         cx.notify();
     }
@@ -1085,6 +1106,8 @@ pub(super) enum Region {
     /// The pane row's buttons, beside the path bar; on the Recycle Bin page, its command bar's.
     Toolbar,
     Search,
+    /// The branch a Git project is on, whose menu opens (#268).
+    Git,
     /// The list of tags in the corner of the status row, which opens (#312).
     Tags,
     /// The error toast's buttons, while one is up (#795).
@@ -1092,29 +1115,234 @@ pub(super) enum Region {
 }
 
 impl Region {
-    const ORDER: [Self; 7] = [
+    const ORDER: [Self; 8] = [
         Self::List,
         Self::Sidebar,
         Self::PathBar,
         Self::Toolbar,
         Self::Search,
+        Self::Git,
         Self::Tags,
         Self::Notice,
     ];
 }
 
-impl super::sidebar::Sidebar {
+impl Sidebar {
+    /// The keyboard is in the sidebar.
+    pub(crate) fn has_keys(&self, window: &Window, cx: &gpui::App) -> bool {
+        self.focus.contains_focused(window, cx)
+    }
+
+    /// Puts the keyboard in the sidebar, on the row it was on last, else on the first.
+    pub(crate) fn take_keys(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let keys = &self.keys;
+        let known = (keys.cursor.borrow().as_ref())
+            .is_some_and(|c| keys.rows.borrow().contains_key(c) || keys.in_run(c).is_some());
+        if !known {
+            let start = keys.start_row();
+            *keys.cursor.borrow_mut() = start;
+        }
+        keys.reveal.set(true);
+        window.focus(&self.focus, cx);
+        // Where the rows are is known one frame later (`start_frame`).
+        crate::redraw::after_this_frame(window);
+        cx.notify();
+    }
+
+    /// Moves the cursor to the row `pick` chooses from the rows in order, each with its depth, and
+    /// the cursor's place.
+    fn move_cursor(
+        &self,
+        pick: impl FnOnce(&[(SharedString, usize)], Option<usize>) -> Option<usize>,
+        cx: &mut Context<Self>,
+    ) {
+        let keys = &self.keys;
+        let rows = keys.ordered();
+        let at = keys
+            .cursor
+            .borrow()
+            .as_ref()
+            .and_then(|c| rows.iter().position(|(k, _)| k == c));
+        if let Some(to) = pick(&rows, at).and_then(|ix| rows.get(ix)) {
+            keys.go_to(to.0.clone());
+            cx.notify();
+        }
+    }
+
+    pub(super) fn cursor_up(&mut self, cx: &mut Context<Self>) {
+        self.move_cursor(|_, at| Some(at.map_or(0, |ix| ix.saturating_sub(1))), cx);
+    }
+
+    pub(super) fn cursor_down(&mut self, cx: &mut Context<Self>) {
+        self.move_cursor(
+            |rows, at| Some(at.map_or(0, |ix| (ix + 1).min(rows.len().saturating_sub(1)))),
+            cx,
+        );
+    }
+
+    /// Home and End.
+    pub(super) fn cursor_first(
+        &mut self,
+        _: &SidebarFirst,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.move_cursor(|_, _| Some(0), cx);
+    }
+
+    pub(super) fn cursor_last(&mut self, _: &SidebarLast, _: &mut Window, cx: &mut Context<Self>) {
+        self.move_cursor(|rows, _| rows.len().checked_sub(1), cx);
+    }
+
+    /// The cursor is on a button of the bottom row, where Left and Right go to the one beside it.
+    fn cursor_in_foot(&self) -> bool {
+        let cursor = self.keys.cursor.borrow().clone();
+        cursor.is_some_and(|key| self.keys.in_bottom_row(&key))
+    }
+
+    /// Where the first button of the bottom row is among the rows in order.
+    fn foot_start(&self) -> Option<usize> {
+        let rows = self.keys.ordered();
+        rows.iter()
+            .position(|(key, _)| self.keys.in_bottom_row(key))
+    }
+
+    /// From the bottom row to a waiting update's button over it. Returns whether there is one.
+    fn cursor_to_restart(&mut self, cx: &mut Context<Self>) -> bool {
+        let restart = self.keys.place_of(RESTART_ROW);
+        self.move_cursor(|_, _| restart, cx);
+        restart.is_some()
+    }
+
+    /// From the bottom row, or a waiting update's button over it, to what is above both.
+    fn cursor_over_foot(&mut self, cx: &mut Context<Self>) {
+        let start = (self.keys.place_of(RESTART_ROW)).or_else(|| self.foot_start());
+        self.move_cursor(|_, _| start?.checked_sub(1), cx);
+    }
+
+    /// Right: expands the row, or goes into it once it is expanded.
+    pub(super) fn cursor_in(&mut self, _: &SidebarIn, _: &mut Window, cx: &mut Context<Self>) {
+        if self.cursor_in_foot() {
+            self.cursor_down(cx);
+            return;
+        }
+        let Some(row) = self.cursor_row() else {
+            return;
+        };
+        match (row.expanded, row.expand) {
+            (Some(false), Some(expand)) => self.expand_row(&expand, true, cx),
+            // Expanded: into its first row.
+            (Some(true), _) => {
+                self.move_cursor(
+                    |rows, at| {
+                        let ix = at? + 1;
+                        (rows.get(ix)?.1 > row.depth).then_some(ix)
+                    },
+                    cx,
+                );
+            }
+            _ => {}
+        }
+    }
+
+    /// Left: collapses the row, or goes up to the one it is under.
+    pub(super) fn cursor_out(&mut self, _: &SidebarOut, _: &mut Window, cx: &mut Context<Self>) {
+        if self.cursor_in_foot() {
+            // Not past the first one: the rows above are up, not left.
+            let start = self.foot_start();
+            self.move_cursor(|_, at| Some(at?.saturating_sub(1).max(start?)), cx);
+            return;
+        }
+        let Some(row) = self.cursor_row() else {
+            return;
+        };
+        if let (Some(true), Some(expand)) = (row.expanded, row.expand) {
+            self.expand_row(&expand, false, cx);
+            return;
+        }
+        // Up to the row it is under.
+        self.move_cursor(
+            |rows, at| (0..at?).rev().find(|&ix| rows[ix].1 < row.depth),
+            cx,
+        );
+    }
+
+    /// Does what opening a row does, but for what only its window can ([`Open::Window`]).
+    pub(super) fn open_row(&mut self, open: Open, cx: &mut Context<Self>) {
+        match open {
+            Open::Folder(path) => cx.emit(SidebarEvent::Open {
+                path: path.to_path_buf(),
+                modifiers: gpui::Modifiers::default(),
+            }),
+            Open::Home => cx.emit(SidebarEvent::OpenHome {
+                modifiers: gpui::Modifiers::default(),
+            }),
+            Open::Section(section) => self.toggle_section(section, cx),
+            Open::Group(name) => self.toggle_group(&name, cx),
+            Open::Window(_) => {}
+        }
+    }
+
+    /// Expands a row or (`want` false) collapses it; nothing if it is so already.
+    pub(super) fn expand_row(&mut self, row: &Expand, want: bool, cx: &mut Context<Self>) {
+        let settings = &SettingsStore::global(cx).read(cx).settings;
+        match row {
+            Expand::Folder { path, favorite } => {
+                if self.tree.is_open(path, *favorite) != want {
+                    self.toggle_expand(path.to_path_buf(), *favorite, cx);
+                }
+            }
+            Expand::Section(section) => {
+                if self.is_collapsed(*section, settings) == want {
+                    self.toggle_section(*section, cx);
+                }
+            }
+            Expand::Group(name) => {
+                if self.is_folded(name, settings) == want {
+                    self.toggle_group(name, cx);
+                }
+            }
+            Expand::Window(run) => {
+                let (run, window) = (Rc::clone(run), self.workspace.clone());
+                // It changes the sidebar, which is busy here.
+                cx.defer(move |cx| {
+                    let _ = window.update(cx, |this, cx| run(this, want, cx));
+                });
+            }
+        }
+    }
+
     /// Gives `el` (a sidebar row with an id and a role) what the keyboard and screen readers
-    /// need: the actions `row` makes, run on the window `ws`, the cursor's outline and focus
-    /// report. `here`: it is the current folder's row. `row` only runs while the keyboard is in
-    /// the sidebar or a screen reader is attached.
+    /// need: the actions `row` makes, the cursor's outline and focus report. `here`: it is the
+    /// current folder's row. `row` only runs while the keyboard is in the sidebar or a screen
+    /// reader is attached.
     pub(super) fn nav_row(
         &self,
         el: Stateful<Div>,
         key: SharedString,
         here: bool,
         row: impl FnOnce() -> NavRow,
-        ws: gpui::WeakEntity<Workspace>,
+    ) -> Stateful<Div> {
+        self.nav_row_marked(el, key, here, row, |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(theme::r_8())
+                    .border_1()
+                    .border_color(theme::signal_line()),
+            )
+        })
+    }
+
+    /// The same for a row with a shape or an edge of its own: `mark` shows the cursor on it.
+    pub(super) fn nav_row_marked(
+        &self,
+        el: Stateful<Div>,
+        key: SharedString,
+        here: bool,
+        row: impl FnOnce() -> NavRow,
+        mark: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
     ) -> Stateful<Div> {
         let keys = &self.keys;
         if here {
@@ -1127,19 +1355,31 @@ impl super::sidebar::Sidebar {
                 clicked.set(true);
             }
         });
-        let focused = keys.focused.get();
-        if !focused && !crate::a11y::active() {
+        if !keys.notes_rows() {
             return el;
         }
+        let focused = keys.focused.get();
         let row = row();
-        let open = Rc::clone(&row.open);
-        let expand_ws = ws.clone();
-        let mut el = el.relative().a11y_on_click(move |window, cx| {
-            let _ = ws.update(cx, |this, cx| open(this, window, cx));
-        });
+        let open = row.open.clone();
+        let this = self.me.clone();
+        let mut el = el.relative();
+        el = match open {
+            Open::Window(run) => {
+                let ws = self.workspace.clone();
+                el.a11y_on_click(move |window, cx| {
+                    let _ = ws.update(cx, |this, cx| run(this, window, cx));
+                })
+            }
+            open => {
+                let this = this.clone();
+                el.a11y_on_click(move |_, cx| {
+                    let _ = this.update(cx, |this, cx| this.open_row(open.clone(), cx));
+                })
+            }
+        };
         if let Some(expand) = row.expand.clone() {
             el = el.a11y_on_expand(move |want, _, cx| {
-                let _ = expand_ws.update(cx, |this, cx| expand(this, want, cx));
+                let _ = this.update(cx, |this, cx| this.expand_row(&expand, want, cx));
             });
         }
         let at = Rc::new(Cell::new(None));
@@ -1156,14 +1396,79 @@ impl super::sidebar::Sidebar {
                 .size_full(),
         )
         .when(cursor, |d| {
-            d.aria_active_descendant().child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .rounded(theme::r_8())
-                    .border_1()
-                    .border_color(theme::signal_line()),
-            )
+            mark(d.aria_active_descendant()).child(self.typing.cursor_probe())
         })
+    }
+
+    /// Space while a name is being typed is part of it, as in a list of files. Returns whether it
+    /// was.
+    pub(super) fn type_space(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
+        let typing = self.typing.under_way();
+        if typing {
+            self.type_ahead(" ", window.key_event_is_held(), cx);
+        }
+        typing
+    }
+
+    /// A key no shortcut of the sidebar's took: a letter of a name. Not one in a box in it (a
+    /// rename).
+    pub(super) fn on_key_down(
+        &mut self,
+        event: &gpui::KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.focus.is_focused(window)
+            && let Some(text) = typed_text(event)
+        {
+            self.key_typed(text, event.is_held, cx);
+        }
+    }
+}
+
+/// Typing goes to the row with the name, in the order the arrow keys go: File Explorer's
+/// navigation pane does the same.
+impl TypedList for super::sidebar::Sidebar {
+    fn typing(&self) -> &ListTyping {
+        &self.typing
+    }
+
+    fn typing_mut(&mut self) -> &mut ListTyping {
+        &mut self.typing
+    }
+
+    fn keyboard(&self) -> &gpui::FocusHandle {
+        &self.focus
+    }
+
+    fn takes_typing(&self) -> bool {
+        self.keys.focused.get()
+    }
+
+    fn typed_among(&mut self) -> Option<(Arc<Vec<Entry>>, Option<usize>)> {
+        let (keys, names): (Vec<_>, Vec<_>) = self.keys.named().into_iter().unzip();
+        let cursor = (self.keys.cursor.borrow().as_ref())
+            .and_then(|on| keys.iter().position(|key| key == on));
+        self.typed_rows = keys;
+        let names = (names.iter())
+            .map(|name| Entry::new(name.as_ref(), EntryKind::Dir, 0, None, 0))
+            .collect();
+        Some((Arc::new(names), cursor))
+    }
+
+    fn go_to_typed(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if let Some(key) = self.typed_rows.get(ix) {
+            self.keys.go_to(key.clone());
+            cx.notify();
+        }
+    }
+
+    /// Nothing: Space is the sidebar's own key ([`SidebarToggle`]).
+    fn select_with_space(&mut self, _: &mut Context<Self>) {}
+
+    fn beep(&self, cx: &gpui::App) {
+        if let Some(view) = &self.props.view {
+            view.read(cx).services.shell.beep();
+        }
     }
 }

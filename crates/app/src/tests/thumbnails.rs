@@ -570,6 +570,37 @@ fn types_with_a_thumbnail_handler_ask_windows(cx: &mut TestAppContext) {
     assert_eq!(broken.kind, MediaKind::SystemIcon);
 }
 
+/// So does a text or code file of a type with a provider (#3089); one the provider made none for
+/// goes back to Arke's picture for its type, and the other types are never sent to Windows.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn code_with_a_thumbnail_handler_asks_windows(cx: &mut TestAppContext) {
+    crate::type_facts::THUMBNAILS.start(|ext| matches!(ext, "json" | "ts"), || {});
+    let dir = r"C:\models3089";
+    let fs = FakeFs::new();
+    let names = ["broken.json", "index.ts", "main.rs", "pig.geo.json"];
+    fs.insert_dir(dir, names.iter().map(|name| file(name, 100)).collect());
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+
+    cx.simulate_keystrokes("ctrl-shift-2");
+    let expected = vec![(Path::new(dir).join("pig.geo.json"), MediaKind::Video)];
+    draw_until(cx, "the model's picture", |cx| {
+        loaded_media(&view, cx) == expected && shell.video_thumbs.lock().len() >= 2
+    });
+    draw_frames(cx, 20);
+    let mut asked = shell.video_thumbs.lock().clone();
+    asked.sort();
+    assert_eq!(
+        asked,
+        ["broken.json", "pig.geo.json"].map(|name| Path::new(dir).join(name)),
+        "only the type with a handler, each once"
+    );
+    let broken = MediaKey::sized(Path::new(dir), &file("broken.json", 100), Some(192));
+    assert!(broken.is_none(), "Arke's own picture for its type");
+}
+
 /// An online-only cloud file (#1317) that would have a picture once downloaded asks the shell for
 /// its cloud thumbnail instead of being read (reading downloads it); one the shell has none for
 /// shows its type's icon and isn't asked again. Without thumbnails (Details) it isn't asked.
@@ -649,6 +680,18 @@ fn online_only_files_ask_for_their_cloud_thumbnail(cx: &mut TestAppContext) {
     );
 }
 
+/// Asserts that the 3:4 picture in `tile` stays in its square, with the link arrow on its corner.
+fn portrait_with_its_arrow(cx: &mut VisualTestContext, tile: &'static str) {
+    let square = super::kit::bounds(cx, tile);
+    assert_eq!(super::kit::bounds(cx, "own-picture"), square);
+    let arrow = super::kit::bounds(cx, "link-arrow");
+    let picture_left = square.left() + square.size.width / 8.;
+    assert!(
+        (arrow.left() - picture_left).abs() < arrow.size.width / 8.,
+        "on the picture's own corner: {arrow:?} {square:?}"
+    );
+}
+
 /// A shortcut to a picture shows the picture's own thumbnail, with the shortcut arrow drawn over
 /// it, as File Explorer does (#1660). Only a target on a fixed disk is looked at: one on a
 /// removable drive or a share, which may be asleep or gone, keeps the shortcut's icon and is never
@@ -657,7 +700,7 @@ fn online_only_files_ask_for_their_cloud_thumbnail(cx: &mut TestAppContext) {
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_shortcut_to_a_picture_shows_its_thumbnail_with_the_arrow(cx: &mut TestAppContext) {
     let desk = r"C:\desk1660";
-    let png = png_bytes(400, 300);
+    let png = png_bytes(300, 400);
     let picture = |name: &str, attributes| {
         Entry::new(name, EntryKind::File, png.len() as u64, None, attributes)
     };
@@ -724,6 +767,7 @@ fn a_shortcut_to_a_picture_shows_its_thumbnail_with_the_arrow(cx: &mut TestAppCo
         std::thread::sleep(Duration::from_millis(5));
     };
     assert_eq!(arrows, ["e-poster.lnk"]);
+    portrait_with_its_arrow(cx, "tile-visual-4");
     let loaded = loaded_media(&view, cx);
     assert!(
         loaded
@@ -1266,15 +1310,15 @@ fn customized_folders_show_their_own_icon(cx: &mut TestAppContext) {
         "neither a plain folder's desktop.ini nor Windows' own folder icon: {asked:?}"
     );
 
-    // Extra large icons: the icon at the size a plain folder's icon is drawn at (128), not at the
-    // thumbnail's (192), so it takes the same box as the folders beside it (#1249).
+    // Extra large icons: the icon at the size a plain folder's icon is drawn at (176, #3038), not
+    // at the thumbnail's (192), so it takes the same box as the folders beside it (#1249).
     cx.simulate_keystrokes("ctrl-shift-1");
     let deadline = Instant::now() + Duration::from_secs(20);
     while !shell
         .resource_icons
         .lock()
         .iter()
-        .any(|(file, _, px)| *file == cover_ico && *px >= 128)
+        .any(|(file, _, px)| *file == cover_ico && *px >= 176)
     {
         assert!(
             Instant::now() < deadline,
@@ -1285,8 +1329,8 @@ fn customized_folders_show_their_own_icon(cx: &mut TestAppContext) {
         cx.run_until_parked();
         std::thread::sleep(Duration::from_millis(5));
     }
-    // At the window's scale: what a 128 px plain folder icon is extracted at.
-    let icon_px = cx.update(|window, _| crate::media::icon_source_px(128., window.scale_factor()));
+    // At the window's scale: what a 176 px plain folder icon is extracted at.
+    let icon_px = cx.update(|window, _| crate::media::icon_source_px(176., window.scale_factor()));
     assert!(
         shell
             .resource_icons
@@ -1394,7 +1438,7 @@ fn a_folder_s_icon_is_read_again_when_icons_change(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     names("cover.ico");
-    cx.update(|_, cx| crate::media::MediaStore::reread_icons(cx));
+    cx.update(|_, cx| crate::media::MediaStore::icons_changed(cx));
     let covers = (PathBuf::from(r"C:\art2364\Covers"), MediaKind::FolderIcon);
     let deadline = Instant::now() + Duration::from_secs(20);
     while !loaded_media(&view, cx).contains(&covers) {
@@ -1418,6 +1462,62 @@ fn a_folder_s_icon_is_read_again_when_icons_change(cx: &mut TestAppContext) {
         asks,
         "read once each time"
     );
+}
+
+/// A program that draws the icons of its files and says that icons changed each time it is asked
+/// for one is asked once for each file, not again for its own news (#3172); a program's icon is
+/// read again for it. F5 asks for all of them again.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_program_that_says_icons_changed_when_asked_is_asked_once(cx: &mut TestAppContext) {
+    crate::type_facts::OWN_ICON.start(|ext| ext == "dwf", || {});
+    let fs = FakeFs::new();
+    let names = ["a.dwf", "b.dwf", "plan.lnk", "tool.exe"];
+    fs.insert_dir(r"C:\art3172", names.map(|name| file(name, 10)).to_vec());
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\art3172");
+    wait_until(cx, &view, "load", loaded(r"C:\art3172"));
+    let asked = || {
+        let icons = shell.icons.lock();
+        names.map(|name| {
+            let file = Path::new(r"C:\art3172").join(name);
+            icons.iter().filter(|icon| **icon == file).count()
+        })
+    };
+    // Frames drawn until each file was asked for as often as `wanted` says, the shell's news
+    // following each answer to one of the program's files.
+    let settle = |cx: &mut VisualTestContext, what: &str, wanted: &dyn Fn([usize; 4]) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut told = 0;
+        // Some frames more: the news of the last answer has to come to nothing.
+        let mut after = 10;
+        while after > 0 {
+            assert!(Instant::now() < deadline, "{what}: {:?}", asked());
+            let [a, b, link, tool] = asked();
+            // The news concerns the other program once its icon was asked for: threads ask, in
+            // any order.
+            if tool > 0 && a + b + link > told {
+                told = a + b + link;
+                cx.update(|_, cx| crate::media::MediaStore::icons_changed(cx));
+            }
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(5));
+            if wanted(asked()) {
+                after -= 1;
+            }
+        }
+    };
+    settle(cx, "the first look", &|[a, b, link, tool]| {
+        a > 0 && b > 0 && link > 0 && tool > 1
+    });
+    let [a, b, link, _] = asked();
+    assert_eq!([a, b, link], [1; 3], "not for its own news");
+
+    cx.simulate_keystrokes("f5");
+    settle(cx, "F5", &|[a, b, link, _]| a > 1 && b > 1 && link > 1);
+    let [a, b, link, _] = asked();
+    assert_eq!([a, b, link], [2; 3], "once for F5");
 }
 
 /// An Internet shortcut shows the icon its `[InternetShortcut]` section names (#1286): `IconFile`
@@ -1486,6 +1586,78 @@ fn internet_shortcuts_show_the_icon_they_name(cx: &mut TestAppContext) {
     );
 }
 
+/// A folder or an Internet shortcut whose icon is on another computer has the ordinary one, and
+/// that file isn't asked for; those beside it that name one here show it.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "desktop.ini and Windows paths")]
+fn an_icon_on_another_computer_isnt_asked_for(cx: &mut TestAppContext) {
+    let elsewhere = [
+        r"\\arke.invalid\s\a.ico",
+        "//arke.invalid/s/a.ico",
+        r"\\?\UNC\arke.invalid\s\a.ico",
+        r"\\.\UNC\arke.invalid\s\a.ico",
+        r"\\arke.invalid@SSL\s\a.ico",
+        r"@\\arke.invalid\s\a.ico",
+    ];
+    let fs = FakeFs::new();
+    let mut entries = vec![
+        Entry::new("Here", EntryKind::Dir, 0, None, 0x11),
+        file("here.url", 100),
+    ];
+    let name_icon = |name: &str, icon: &str| {
+        fs.set_content(
+            format!(r"C:\far\{name}\desktop.ini"),
+            format!("[.ShellClassInfo]\r\nIconResource={icon},0\r\n").into_bytes(),
+        );
+        fs.set_content(
+            format!(r"C:\far\{name}.url"),
+            format!("[InternetShortcut]\r\nURL=https://a.example/\r\nIconFile={icon}\r\n")
+                .into_bytes(),
+        );
+    };
+    for (i, icon) in elsewhere.iter().enumerate() {
+        let name = format!("far{i}");
+        entries.push(Entry::new(name.as_str(), EntryKind::Dir, 0, None, 0x11));
+        entries.push(file(&format!("{name}.url"), 100));
+        name_icon(&name, icon);
+    }
+    name_icon("Here", r"D:\icons\folder.ico");
+    name_icon("here", r"D:\icons\link.ico");
+    fs.set_content(
+        r"C:\far\Here\desktop.ini",
+        b"[.ShellClassInfo]\r\nIconResource=D:\\icons\\folder.ico,0\r\n".to_vec(),
+    );
+    fs.insert_dir(r"C:\far", entries);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\far");
+    wait_until(cx, &view, "load", loaded(r"C:\far"));
+
+    let asked = |file: &str| {
+        let icons = shell.resource_icons.lock();
+        icons.iter().any(|(f, ..)| f == Path::new(file))
+    };
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !(asked(r"D:\icons\folder.ico") && asked(r"D:\icons\link.ico")) {
+        assert!(
+            Instant::now() < deadline,
+            "{:?}",
+            shell.resource_icons.lock()
+        );
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    draw_frames(cx, 20);
+    let icons = shell.resource_icons.lock().clone();
+    // `@\\server` as a name is one in the folder.
+    assert!(
+        icons
+            .iter()
+            .all(|(f, ..)| f.starts_with(r"D:\icons") || f.starts_with(r"C:\far")),
+        "{icons:?}"
+    );
+}
+
 /// With "Thumbnails on network locations" off, network locations get no thumbnails and no system
 /// icons (local disks only); on, they get thumbnails and programs' icons (#2892), and no icon is
 /// read for a shortcut, which may point anywhere.
@@ -1530,6 +1702,34 @@ fn network_folders_get_no_thumbnails_or_system_icons(cx: &mut TestAppContext) {
         [PathBuf::from(r"\\server\share\app.exe")],
         "the program's, and not the shortcut's"
     );
+}
+
+/// The columns before the current one show Windows' icon for a type Arke has none for, as the
+/// current one does: also in a network location whose files are left unread.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "UNC paths")]
+fn the_columns_before_the_current_one_have_its_type_icons(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"\\nas\share\cad",
+        vec![dir("sub"), file("roof.dwg", 100), file("app.exe", 100)],
+    );
+    fs.insert_dir(r"\\nas\share\cad\sub", Vec::new());
+    fs.insert_dir(r"C:\w", Vec::new());
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\w");
+    wait_until(cx, &view, "load", loaded(r"C:\w"));
+    set_network_thumbnails(cx, false);
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(r"\\nas\share\cad\sub"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "share", loaded(r"\\nas\share\cad\sub"));
+    cx.dispatch_action(crate::explorer::ViewColumns);
+    draw_with_clock(cx, "the icon of the parent column's drawing", |cx| {
+        loaded_media(&view, cx) == [(PathBuf::from("*.dwg"), MediaKind::SystemIcon)]
+    });
+    assert_eq!(*shell.type_icons.lock(), ["dwg"]);
+    assert!(shell.icons.lock().is_empty(), "no file there is read");
 }
 
 /// Sets "Thumbnails on network locations" (the tests below ask for it explicitly: they are about
@@ -2124,6 +2324,115 @@ fn type_icons_wear_their_apps_badge(cx: &mut TestAppContext) {
     let mut asked = shell.app_icons.lock().clone();
     asked.sort();
     assert_eq!(asked, ["txt", "zip"], "once per type; not for the drawing");
+}
+
+/// #1864: a thumbnail has one mark, inside the picture's own bottom-right corner: a video its play
+/// mark, and another file the icon of the program that opens it, as big and in the same place. A
+/// photo wears none, though a program opens it, and keeps none while its thumbnail is read.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn thumbnails_wear_their_apps_icon_but_photos_dont(cx: &mut TestAppContext) {
+    use super::kit::{bounds, drawn};
+    use crate::explorer::ViewMode;
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\clips1864",
+        vec![file("song.mp3", 100), file("trip.mp4", 100)],
+    );
+    let png = png_bytes(400, 300);
+    fs.insert_dir(
+        r"C:\photos1864",
+        vec![file("beach.png", u64::try_from(png.len()).unwrap())],
+    );
+    fs.set_content(r"C:\photos1864\beach.png", png);
+    let shell = Arc::new(FakeShell::default());
+    shell
+        .app_icon_types
+        .lock()
+        .extend(["mp3", "mp4", "png"].map(str::to_owned));
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\clips1864");
+    wait_until(cx, &view, "load", loaded(r"C:\clips1864"));
+    let has = |cx: &mut VisualTestContext, path: &str, kind| {
+        loaded_media(&view, cx).contains(&(PathBuf::from(path), kind))
+    };
+
+    view.update(cx, |v, cx| v.pick_view_mode(ViewMode::Icons, cx));
+    draw_until(cx, "the song's badge and the video's frame", |cx| {
+        has(cx, "*.mp3", MediaKind::ThumbnailBadge) && drawn(cx, "video-badge")
+    });
+    draw_frames(cx, 2);
+    // Both pictures are 16:9, in the middle of a square.
+    let band = bounds(cx, "tile-visual-0").size.height * (7. / 32.);
+    marks_match(cx, ["tile-visual-0", "tile-visual-1"], band);
+
+    view.update(cx, |v, cx| v.pick_view_mode(ViewMode::Photos, cx));
+    draw_until(cx, "both on the wall", |cx| {
+        drawn(cx, "photo-0-picture")
+            && drawn(cx, "photo-1-picture")
+            && drawn(cx, "app-badge")
+            && drawn(cx, "video-badge")
+    });
+    draw_frames(cx, 2);
+    marks_match(cx, ["photo-0", "photo-1"], gpui::px(0.));
+    let asked = shell.thumbnail_badges.lock().clone();
+    assert!(asked.iter().all(|t| t == "mp3"), "not the video's");
+    assert!(asked.len() <= 2, "once per size");
+
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(r"C:\photos1864"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "the photos", loaded(r"C:\photos1864"));
+    // A folder opens in its own view.
+    view.update(cx, |v, cx| v.pick_view_mode(ViewMode::Photos, cx));
+    draw_until(cx, "the photo, and the answer about its type", |cx| {
+        drawn(cx, "photo-0-picture") && shell.thumbnail_badges.lock().iter().any(|t| t == "png")
+    });
+    draw_frames(cx, 3);
+    assert!(!drawn(cx, "app-badge") && !drawn(cx, "video-badge"));
+}
+
+/// Asserts that the program's icon in the first of `tiles` and the play mark in the second are as
+/// big as each other and as far in from the bottom-right corner of the picture, which leaves `band`
+/// of its tile empty at the bottom.
+fn marks_match(cx: &mut VisualTestContext, tiles: [&'static str; 2], band: gpui::Pixels) {
+    let [app, play] = [("app-badge", tiles[0]), ("video-badge", tiles[1])].map(|(mark, tile)| {
+        let (mark, tile) = (super::kit::bounds(cx, mark), super::kit::bounds(cx, tile));
+        let inset = (
+            tile.right() - mark.right(),
+            tile.bottom() - band - mark.bottom(),
+        );
+        assert!(
+            inset.0 > gpui::px(0.) && inset.1 > gpui::px(0.),
+            "in the picture: {mark:?} {tile:?}"
+        );
+        [inset.0, inset.1, mark.size.width, mark.size.height]
+    });
+    for (app, play) in app.into_iter().zip(play) {
+        assert!((app - play).abs() < gpui::px(1.), "{app:?} {play:?}");
+    }
+}
+
+/// A portrait cover stays inside its square with a badge on it, and the badge is on the cover.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_portrait_thumbnail_stays_in_its_square_under_a_badge(cx: &mut TestAppContext) {
+    use super::kit::bounds;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\reels1864", vec![file("portrait.mp3", 100)]);
+    let shell = Arc::new(FakeShell::default());
+    shell.app_icon_types.lock().push("mp3".to_owned());
+    let (view, cx) = setup(cx, fs, shell, r"C:\reels1864");
+    wait_until(cx, &view, "load", loaded(r"C:\reels1864"));
+    cx.simulate_keystrokes("ctrl-shift-2");
+    draw_until(cx, "the badge on the cover", |cx| {
+        super::kit::drawn(cx, "own-picture") && super::kit::drawn(cx, "app-badge")
+    });
+    let square = bounds(cx, "tile-visual-0");
+    assert_eq!(bounds(cx, "own-picture"), square);
+    let app = bounds(cx, "app-badge");
+    let picture_right = square.right() - square.size.width * (7. / 32.);
+    assert!(app.right() < picture_right && app.right() > picture_right - app.size.width);
+    assert!(app.bottom() < square.bottom());
 }
 
 /// On a disk that seeks, a photo's EXIF preview stands in for its bigger thumbnail and is drawn at

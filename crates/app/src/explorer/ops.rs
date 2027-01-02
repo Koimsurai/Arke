@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use arke_core::Selection;
 use arke_core::archive_path::{holding_file, in_archive};
+use arke_core::path::JoinName as _;
 use arke_core::site::off_disk;
 use gpui::{App, Context, KeyBinding, ScrollStrategy, Window, actions};
 
@@ -32,14 +33,18 @@ use crate::shell::{
 mod batch_names;
 mod clipboard;
 mod create;
+mod in_order;
+mod new_names;
 mod rename;
 mod taken_name;
 mod undo;
 
-use batch_names::BatchRename;
+pub(crate) use batch_names::{BatchRename, TakenNames};
 pub(crate) use clipboard::CutMarks;
 pub(crate) use create::NewItem;
 use create::PendingCreate;
+use in_order::{run_in_order, undo_in_order};
+pub(crate) use new_names::NewNames;
 #[cfg(test)]
 pub(crate) use rename::typing_problem;
 use rename::{RenameAgain, all_failed_for, name_can_be_retyped};
@@ -55,11 +60,15 @@ actions!(
         CopyFiles,
         CutFiles,
         PasteFiles,
+        /// Into the folder selected.
+        PasteIntoSelected,
         /// Shortcuts to the clipboard's files (`menu/commands.rs`).
         PasteShortcut,
         DeleteFiles,
         DeletePermanently,
         RenameFile,
+        /// The page several items are renamed on (`batch_rename.rs`).
+        BatchRenameFiles,
         /// Tab in the rename box: commits and renames the next item.
         RenameNext,
         /// Shift+Tab in the rename box: commits and renames the previous item.
@@ -829,7 +838,9 @@ impl JobEnv {
         op: &FileOp,
         progress: &Arc<OpProgress>,
     ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
-        let (result, undo) = self.shell.file_op_tracked(op, self.owner, progress);
+        let (result, undo) = run_in_order(op, |op| {
+            self.shell.file_op_tracked(op, self.owner, progress)
+        });
         self.tell_tags(&SettledOp::plain(op.clone()), &result, undo.as_ref());
         (result, undo)
     }
@@ -917,7 +928,13 @@ impl JobEnv {
                 Names::Ask(_) => SettledOp::plain(op.clone()),
             };
             turn.makes(&settled);
-            let result = self.shell.file_op_elevated(&settled, self.owner, progress);
+            let elevated = |op: &SettledOp| self.shell.file_op_elevated(op, self.owner, progress);
+            let result = if matches!(settled.op, FileOp::RenameMany { .. }) {
+                let run = |op: &FileOp| (elevated(&SettledOp::plain(op.clone())), None);
+                run_in_order(&settled.op, run).0
+            } else {
+                elevated(&settled)
+            };
             self.tell_tags(&settled, &result, None);
             (result, Some(landed(&settled, &[])))
         }))
@@ -986,7 +1003,9 @@ impl JobEnv {
                 Ok(turn) => turn,
                 Err(outcome) => return Ok(outcome),
             };
-            let result = self.shell.undo_tracked(undo, self.owner, progress);
+            let result = undo_in_order(undo, |undo| {
+                self.shell.undo_tracked(undo, self.owner, progress)
+            });
             self.tags.undone(undo, &result);
             result
         }))
@@ -1240,7 +1259,7 @@ fn source_of(settled: &SettledOp, path: &Path) -> PathBuf {
             let target = item.target().filter(|target| is_within(path, target))?;
             // Component by component: joining an empty path would end it in a separator.
             let inside = path.components().skip(target.components().count());
-            Some(inside.fold(item.source.clone(), |at, part| at.join(part)))
+            Some(inside.fold(item.source.clone(), |at, part| at.join_name(part)))
         })
         .unwrap_or_else(|| path.to_path_buf())
 }
@@ -1303,8 +1322,9 @@ fn rerun_of(settled: &SettledOp, lost: &[PathBuf]) -> Option<SettledOp> {
                 continue;
             };
             let depth = item.source.components().count();
-            let rel: PathBuf = path.components().skip(depth).collect();
-            let Some(folder) = target.join(rel).parent().map(Path::to_path_buf) else {
+            let inside = path.components().skip(depth);
+            let there = inside.fold(target, |at, part| at.join_name(part));
+            let Some(folder) = there.parent().map(Path::to_path_buf) else {
                 continue;
             };
             if is_move {
@@ -1440,10 +1460,10 @@ fn renamed_paths(
     result: &Result<OpOutcome, ShellError>,
 ) -> Vec<(PathBuf, PathBuf)> {
     let asked = match op {
-        FileOp::Rename { path, new_name } => vec![(path.clone(), path.with_file_name(new_name))],
+        FileOp::Rename { path, new_name } => vec![(path.clone(), path.with_name(new_name))],
         FileOp::RenameMany { items } => items
             .iter()
-            .map(|(path, new_name)| (path.clone(), path.with_file_name(new_name)))
+            .map(|(path, new_name)| (path.clone(), path.with_name(new_name)))
             .collect(),
         _ => return Vec::new(),
     };
@@ -1675,23 +1695,7 @@ impl Explorer {
     /// Full paths of the selection (only visible items while filtering), with their names. In
     /// search mode, the selected results, which may be in different folders.
     pub(super) fn selected_targets(&self) -> Vec<(PathBuf, Arc<str>)> {
-        if self.search.mode {
-            return self
-                .selected_hits()
-                .into_iter()
-                .map(|(path, hit)| (path, Arc::clone(&hit.entry.name)))
-                .collect();
-        }
-        if let Some((model, picked)) = self.level_pick() {
-            return vec![(model.path.join(&*picked.name), Arc::clone(&picked.name))];
-        }
-        let (Some(model), Some(view)) = (self.model.as_ref(), self.view()) else {
-            return Vec::new();
-        };
-        view.iter()
-            .filter(|e| self.selection.contains(&e.name))
-            .map(|e| (model.path.join(&*e.name), Arc::clone(&e.name)))
-            .collect()
+        self.selected_items(|path, entry| (path, Arc::clone(&entry.name)))
     }
 
     /// The paths of the first `most` selected items, for the page around a browser's window.
@@ -1746,7 +1750,7 @@ impl Explorer {
             .map(|(p, _)| p)
             .collect();
         if !sources.is_empty() && sources.iter().all(|p| p.parent() == Some(dest.as_path())) {
-            self.notice.text = Some(t!("ops.same_folder").into_owned());
+            self.notice.explain(t!("ops.same_folder").into_owned());
             cx.notify();
             return;
         }
@@ -1798,6 +1802,7 @@ impl Explorer {
         writable: Writable,
         cx: &mut Context<Self>,
     ) -> Option<u64> {
+        Self::remember_put_in(&dest, cx);
         let touched = Some(dest.clone());
         let names: Vec<Arc<str>> = sources
             .iter()
@@ -2121,6 +2126,7 @@ impl Explorer {
             });
             if left.is_err() {
                 log::debug!("the pane a drop was downloaded for is gone");
+                cx.update(|cx| crate::op_center::OpCenter::finish(cx, job, VERB, &result));
             }
         })
         .detach();
@@ -2132,7 +2138,7 @@ impl Explorer {
     /// listed in the operation center) or in a dialog (a rename or a new item); the toast reports
     /// only what else failed, if anything did. `denied` are the items refused inside a folder being
     /// copied or moved, with where they were going ([`denied_rerun`]).
-    fn show_op_failure(
+    pub(super) fn show_op_failure(
         &mut self,
         verb: &'static str,
         error: &ShellError,
@@ -2368,7 +2374,7 @@ impl Explorer {
                 names = super::confirm::some_names(many)
             ),
         };
-        self.notice.text = Some(text.into_owned());
+        self.notice.explain(text.into_owned());
         cx.notify();
     }
 
@@ -2386,6 +2392,7 @@ impl Explorer {
         if let Some(deleted) = &follow.deleted {
             self.awaited.reselect = Some(deleted.clone());
         }
+        self.new_names.sent(&op);
         let (job, progress) = self.track_op(op.verb(), op.subject(), op.listed(), cx);
         spawn_thread("file-op", move || {
             let (follow, op) = follow.around_unlisted(op, &*env.fs);
@@ -2400,7 +2407,7 @@ impl Explorer {
             // A new file of a type: given its start before it shows to be renamed (#735).
             if let (Ok(OpOutcome::Done), Some(fill), FileOp::NewFile { parent, name }) =
                 (&result, &follow.fill, &op)
-                && let made = made_item(undo.as_ref(), &parent.join(name))
+                && let made = made_item(undo.as_ref(), &parent.join_name(name))
                 && let Err(e) = env.shell.fill_new_file(&made, fill)
             {
                 log::warn!("new {name}: not filled: {e}");
@@ -2443,7 +2450,7 @@ impl Explorer {
     /// failure (not the user declining to run it as administrator).
     pub(crate) fn needs_user(event: &AppEvent) -> bool {
         match event {
-            AppEvent::ConflictAsk(_) | AppEvent::BinAsk(_) => true,
+            AppEvent::ConflictAsk(_) | AppEvent::BinAsk(_) | AppEvent::NotSavedBack { .. } => true,
             // Or what the user agreed to delete permanently is still to be.
             AppEvent::OpFinished { result, follow, .. } => {
                 (result.is_err() && !follow.refused) || !follow.purge.is_empty()
@@ -2454,11 +2461,59 @@ impl Explorer {
         }
     }
 
+    /// An operation whose tab closed was cancelled and is back, maybe long after its queue let it
+    /// go: its card says how it ended (#3222). Nothing for one that wasn't cancelled.
+    pub(crate) fn end_cancelled(event: &AppEvent, cx: &mut App) {
+        use crate::op_center::OpCenter;
+        let (job, refused) = match event {
+            AppEvent::OpFinished { follow, .. } => (follow.job, follow.refused),
+            AppEvent::ExtractDone { job, placed, .. }
+            | AppEvent::CompressDone { job, placed, .. } => {
+                (Some(*job), *placed == super::menu::Placed::Refused)
+            }
+            _ => (None, false),
+        };
+        let Some(job) = job else {
+            return;
+        };
+        let Some(progress) = OpCenter::cancel_unanswered(cx, job) else {
+            return;
+        };
+        if refused {
+            OpCenter::admin_refused(cx, job);
+            return;
+        }
+        let (verb, cancelled, files) = match event {
+            AppEvent::OpFinished { verb, result, .. } => {
+                OpCenter::finish(cx, job, verb, result);
+                return;
+            }
+            AppEvent::ExtractDone { result: Ok(s), .. } => ("op.extract", s.cancelled, s.files),
+            AppEvent::CompressDone { result: Ok(s), .. } => ("op.compress", s.cancelled, s.files),
+            // A failure needs the user ([`Self::needs_user`]).
+            _ => return,
+        };
+        // The count it ends with, as when its tab is there.
+        progress
+            .done
+            .store(files, std::sync::atomic::Ordering::Relaxed);
+        let end = if cancelled {
+            OpOutcome::Cancelled
+        } else {
+            OpOutcome::Done
+        };
+        OpCenter::finish::<ShellError>(cx, job, verb, &Ok(end));
+    }
+
     /// Takes over what an operation reports after its own tab closed (`finish_first.rs`).
     /// `opened`: this window opened for it, so a failure also shows the operation list, which
     /// the new window's first folder doesn't clear like a toast.
     pub(crate) fn adopt(&mut self, event: AppEvent, opened: bool, cx: &mut Context<Self>) {
-        let failed = !matches!(event, AppEvent::ConflictAsk(_) | AppEvent::BinAsk(_));
+        // What wasn't saved back has ended already (`save_back.rs`).
+        let failed = !matches!(
+            event,
+            AppEvent::ConflictAsk(_) | AppEvent::BinAsk(_) | AppEvent::NotSavedBack { .. }
+        );
         let archive = match &event {
             AppEvent::ExtractDone { job, result, .. } => {
                 result.as_ref().err().map(|e| (*job, "op.extract", e))
@@ -2588,11 +2643,12 @@ impl Explorer {
             self.notice.undo = undo_id.map(|id| (text.clone(), id));
             self.notice.text = Some(text);
         }
-        self.finish_rename_in_flight(
-            follow.op.as_deref(),
-            matches!(result, Ok(OpOutcome::Done)),
-            cx,
-        );
+        let done = matches!(result, Ok(OpOutcome::Done));
+        if let Some(op) = follow.op.as_deref() {
+            // Search hits take their new names now (`search_rename.rs`), not from a watcher.
+            self.new_names.ended(op, done && !self.search.mode);
+        }
+        self.finish_rename_in_flight(follow.op.as_deref(), done, cx);
         // Tabs on a renamed folder, in any window, and the favorites go on to its new path.
         let renamed = match follow.op.as_deref() {
             Some(op) => renamed_paths(op, follow.undo.as_ref(), &result),
@@ -2754,7 +2810,8 @@ impl Explorer {
             }
             Ok(OpOutcome::Cancelled) => {
                 self.scroll_to_cursor = None;
-                self.notice.text = Some(t!("ops.cancelled", op = t!(verb)).into_owned());
+                self.notice
+                    .explain(t!("ops.cancelled", op = t!(verb)).into_owned());
             }
             Ok(OpOutcome::Done) if here => {
                 let moved_on = follow.select_if_still
@@ -3021,6 +3078,12 @@ mod tests {
         assert_eq!(
             crate::shell::failure_text(&denied),
             t!("fail.access_denied", name = "secret.txt")
+        );
+        // #3349: it is the disk that can't be written to, not the file.
+        let locked_disk = failure(&at("photo.jpg"), FailReason::WriteProtected);
+        assert_eq!(
+            crate::shell::failure_text(&locked_disk),
+            t!("fail.write_protected", name = "photo.jpg")
         );
         let other = failure(&at("odd.bin"), FailReason::Other);
         assert_eq!(

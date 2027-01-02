@@ -21,6 +21,8 @@ pub(crate) struct SshAuth {
     #[expect(dead_code, reason = "no connection is made with it")]
     pub(crate) key_file: Option<PathBuf>,
     #[expect(dead_code, reason = "no connection is made with it")]
+    pub(crate) keys: Vec<PathBuf>,
+    #[expect(dead_code, reason = "no connection is made with it")]
     pub(crate) allow_sha1: bool,
 }
 
@@ -46,6 +48,9 @@ impl SftpConn {
     pub(crate) async fn stat(&self, _path: &str) -> RemoteResult<Entry> {
         match *self {}
     }
+    pub(crate) async fn size(&self, _path: &str) -> RemoteResult<Option<u64>> {
+        match *self {}
+    }
     pub(crate) async fn open(&self, _path: &str) -> RemoteResult<File> {
         match *self {}
     }
@@ -56,6 +61,12 @@ impl SftpConn {
         match *self {}
     }
     pub(crate) async fn set_modified(&self, _path: &str, _time: SystemTime) -> RemoteResult<()> {
+        match *self {}
+    }
+    pub(crate) async fn real_path(&self, _path: &str) -> RemoteResult<String> {
+        match *self {}
+    }
+    pub(crate) async fn copy_permissions(&self, _from: &str, _to: &str) -> RemoteResult<bool> {
         match *self {}
     }
     pub(crate) async fn mkdir(&self, _path: &str) -> RemoteResult<()> {

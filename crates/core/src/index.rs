@@ -50,12 +50,12 @@ use storage::{Column, Names, name_entry, push_name};
 use tree::Children;
 
 pub use defaults::{DefaultExclusions, DefaultRule, KnownFolders};
-pub use delta::{Delta, Look, Recorded, merge_hits};
+pub use delta::{Delta, Look, Recorded};
 pub use gone::{Aligned, LateRules};
 pub use merge::{MergePlan, Merged};
 pub use persist::{IndexHeader, Readahead, tags as extension_tags};
 pub(crate) use search::{PathMatcher, split_query};
-pub use search::{Search, SearchResult};
+pub use search::{Search, SearchResult, best_hits};
 pub use sizes::IndexedDirSize;
 pub use tree::PrunedFolders;
 
@@ -63,7 +63,6 @@ mod build;
 mod defaults;
 mod delta;
 mod gone;
-#[cfg(target_os = "linux")]
 pub(crate) use build::Boundary;
 mod merge;
 mod pace;
@@ -677,6 +676,9 @@ pub struct BuildProgress {
     pub reused: AtomicUsize,
     /// Roots that couldn't be listed, by their place among the build's roots, and why.
     pub failed_roots: parking_lot::Mutex<Vec<(usize, RootFailure)>>,
+    /// Folders a listing gave without what is in them, as the user couldn't list them
+    /// ([`Listed::withheld`]).
+    pub withheld: parking_lot::Mutex<Vec<PathBuf>>,
     /// Set by the caller when there's no index to search yet: the walk then puts a copy of what
     /// it has so far in `partial` every few seconds.
     pub want_partial: AtomicBool,

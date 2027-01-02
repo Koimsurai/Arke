@@ -25,8 +25,9 @@
 //!   custom icons from their `desktop.ini` (#274); the same read tells Windows' own folders
 //!   (Desktop, Downloads...) apart, which get Arke's icons for them (#915).
 //! - Type icons, one per extension (no file read): Windows' for types Arke has no icon for, and
-//!   the default app's icon that Arke's own type icons wear in a corner (#280,
-//!   [`MediaKey::app_badge`]). On the same thread as the system icons.
+//!   the default app's icon that Arke's own type icons and thumbnails wear in a corner (#280,
+//!   #1864, [`MediaKey::app_badge`], [`MediaKey::thumbnail_badge`]). On the same thread as the
+//!   system icons.
 //! - Both only on local fixed drives (cached per drive letter, on unix per mount point; the check
 //!   itself runs in the background).
 //! - A big JPEG's thumbnail is often the preview its EXIF block carries, read with the file's
@@ -57,10 +58,11 @@ use arke_core::filetype::{
     FileKind, MAX_THUMBNAIL_SOURCE, can_audio_thumbnail, can_design_thumbnail,
     can_device_thumbnail, can_handler_thumbnail, can_office_thumbnail, can_oversized_thumbnail,
     can_pdf_thumbnail, can_raw_thumbnail, can_shell_archive_thumbnail, can_shell_image_thumbnail,
-    can_thumbnail, can_video_thumbnail, design_file, is_svg_extension, maybe_transport_stream,
-    sniffed_kind, wants_system_icon, wants_type_icon, wants_url_icon,
+    can_text_thumbnail, can_thumbnail, can_video_thumbnail, design_file, is_svg_extension,
+    maybe_transport_stream, sniffed_kind, wants_system_icon, wants_type_icon, wants_url_icon,
 };
 use arke_core::loader::Loader;
+use arke_core::path::JoinName as _;
 use arke_core::recent::Recent;
 use arke_core::thumb_cache::{ThumbCache, ThumbKey};
 use arke_core::thumbs::{
@@ -140,12 +142,18 @@ pub(crate) enum MediaKind {
     /// icons view draws between the folder icon's back and its front (#324). Made from one read of
     /// the folder's listing and the pictures' own thumbnails.
     FolderPictures,
+    /// Windows' own picture of a folder and what is in it, which the icons view shows with the
+    /// system's icons (#2673). Made in the thumbnail host and kept by Windows alone.
+    SystemFolder,
     /// The small picture a phone has of one of its photos or videos (#1009).
     Device,
     /// The icon of the app that opens a type by default, which Arke's own type icons wear in a
     /// corner (#280): one per extension and size, read by the system icon thread from Windows'
     /// associations only (no file of that type is read).
     AppBadge,
+    /// The same for the corner of a thumbnail (#1864), where the system's rule leaves some types,
+    /// ordinary pictures above all, without one.
+    ThumbnailBadge,
     /// The icon the user chose for a favorite (#1205), read from `path` at `px`
     /// (`media/chosen.rs`).
     Chosen,
@@ -169,6 +177,7 @@ impl MediaKind {
                 | Self::Video
                 | Self::Pdf
                 | Self::FolderPictures
+                | Self::SystemFolder
                 | Self::Device
                 | Self::Preview
                 | Self::Cloud
@@ -210,6 +219,8 @@ pub(crate) struct ItemPicture {
     /// It is the file's own icon (a program's, a shortcut's), which fills a tile as a thumbnail
     /// does (#2315); the icon of a type or of a folder keeps the size of Arke's icons.
     pub(crate) own_icon: bool,
+    /// It shows what is in the file or folder ([`MediaKind::is_picture`]), and isn't an icon.
+    pub(crate) pictured: bool,
 }
 
 /// File path plus mtime and size: an edited file gets a new key and never a stale thumbnail.
@@ -272,12 +283,18 @@ fn remember(files: &mut Files, key: &MediaKey) {
 }
 
 fn remembered(files: &Mutex<Files>, path: &Path, entry: &Entry) -> bool {
+    is_remembered(files, path, entry.modified, entry.size)
+}
+
+fn is_remembered(
+    files: &Mutex<Files>,
+    path: &Path,
+    modified: Option<SystemTime>,
+    size: u64,
+) -> bool {
     let mut files = files.lock();
     // Nearly always empty: asked for every picture in every frame, so the path isn't copied then.
-    !files.is_empty()
-        && files
-            .get(&(path.to_path_buf(), entry.modified, entry.size))
-            .is_some()
+    !files.is_empty() && files.get(&(path.to_path_buf(), modified, size)).is_some()
 }
 
 /// Images and PDFs Arke couldn't make a thumbnail of this run: Windows is asked instead (#751),
@@ -300,10 +317,38 @@ pub(crate) struct ShortcutTarget {
     read: bool,
 }
 
+/// The thumbnails a view asks for.
+#[derive(Clone, Copy)]
+pub(crate) struct Thumbs {
+    /// How many pixels wide.
+    px: u32,
+    /// Drawn as small as a row, where a page of text says nothing (#1376).
+    small: bool,
+}
+
+impl Thumbs {
+    /// Those of tiles, `px` wide: of every file that has one.
+    pub(crate) const fn tiles(px: u32) -> Self {
+        Self { px, small: false }
+    }
+
+    /// Those of rows, `px` wide: only of files a small picture tells
+    /// ([`arke_core::filetype::is_told_by_small_thumbnail`]).
+    pub(crate) const fn rows(px: u32) -> Self {
+        Self { px, small: true }
+    }
+
+    /// The size `entry`'s is asked for at; `None` where it shows its icon.
+    pub(crate) fn of(self, entry: &Entry) -> Option<u32> {
+        (!self.small || arke_core::filetype::is_told_by_small_thumbnail(entry)).then_some(self.px)
+    }
+}
+
 impl ShortcutTarget {
-    /// The key of the picture or icon a symbolic link to this shows, with thumbnails of `px`.
-    fn key(&self, px: Option<u32>) -> Option<MediaKey> {
+    /// The key of the picture or icon a symbolic link to this shows, with `thumbs`.
+    fn key(&self, thumbs: Option<Thumbs>) -> Option<MediaKey> {
         if self.read {
+            let px = thumbs.and_then(|thumbs| thumbs.of(&self.entry));
             MediaKey::at(self.path.clone(), &self.entry, px)
         } else {
             MediaKey::type_icon(&self.entry)
@@ -550,6 +595,9 @@ const DEVICE_PX: u32 = 384;
 /// has images only Windows decodes, where that type was shown (#2868).
 const FOLDER_PICTURES_LAYOUT: u64 = 3;
 
+/// The size in the key of a [`MediaKind::SystemFolder`], which no folder is listed with.
+const BY_THE_SYSTEM: u64 = u64::MAX;
+
 /// Added to the size in the key of a picture that Windows' thumbnail providers made (not of a
 /// video or music: those have no transparency), above any real file size: up to 0.14.1 a see-through
 /// one was kept opaque or with its colours off (#2370), and those aren't shown again.
@@ -579,7 +627,7 @@ impl MediaKey {
     /// Like [`Self::for_entry`], with thumbnails decoded at `thumbnail_px` (`None`: no
     /// thumbnails). `entry.name` may be a nested tree row's relative path.
     pub(crate) fn sized(dir: &Path, entry: &Entry, thumbnail_px: Option<u32>) -> Option<Self> {
-        Self::at(dir.join(&*entry.name), entry, thumbnail_px)
+        Self::at(dir.join_name(&*entry.name), entry, thumbnail_px)
     }
 
     /// Key for the file at `path` (whose listing entry is `entry`).
@@ -616,12 +664,15 @@ impl MediaKey {
             });
         }
         // A type the theme has no icon for but Windows has a thumbnail provider for (a macro
-        // document, a Visio drawing, a font), and a design file that carried no thumbnail (the
-        // program that made it registers a provider): the thumbnail Windows makes in the thumbnail
-        // host, until it turns out to have none for this file: then the type's icon, below.
+        // document, a Visio drawing, a font), a text or code file with one (#3089), and a design
+        // file that carried no thumbnail (the program that made it registers a provider): the
+        // thumbnail Windows makes in the thumbnail host, until it turns out to have none for this
+        // file: then the type's icon, below.
         if let Some(px) = thumbnail_px
             && ((can_design_thumbnail(entry) && asks_windows(&path, entry))
-                || ((can_handler_thumbnail(entry) || can_shell_archive_thumbnail(entry))
+                || ((can_handler_thumbnail(entry)
+                    || can_shell_archive_thumbnail(entry)
+                    || can_text_thumbnail(entry))
                     && !has_no_preview(&path, entry)))
             && THUMBNAILS.of(entry.extension())
         {
@@ -694,7 +745,7 @@ impl MediaKey {
             && can_device_thumbnail(entry)
             && arke_core::remote::RemoteUrl::from_path(dir).is_some_and(|url| url.scheme.is_mtp())
         {
-            let path = dir.join(&*entry.name);
+            let path = dir.join_name(&*entry.name);
             if !has_no_preview(&path, entry) {
                 return Some(Self {
                     path,
@@ -727,31 +778,37 @@ impl MediaKey {
     /// Whether the icons view shows the pictures a folder holds on its icon (#324): a plain
     /// folder, not one with a custom icon of its own ([`Self::folder_icon`]), a link (it may lead
     /// anywhere, a network share included) or an online-only cloud folder (listing it downloads).
-    /// None with the system's icons, which have no front for them to be tucked behind.
+    /// With the system's icons only where the system draws such folders itself (#2673): its icon has
+    /// no front for pictures to be tucked behind.
     pub(crate) fn shows_pictures(entry: &Entry) -> bool {
         entry.kind == arke_core::EntryKind::Dir
-            && !system_look::is_on()
+            && (cfg!(windows) || !system_look::is_on())
             && !entry.is_cloud_placeholder()
             && !crate::localized::may_have_name(entry.attributes)
     }
 
     /// Key for the pictures on the icon of the folder `entry` in `dir`, at `px` (the tile's
-    /// thumbnail size). `None` for a folder that shows none ([`Self::shows_pictures`]) or that was
-    /// found to hold none. The folder's modified time is part of the key, so adding or removing
-    /// a file makes a new one.
+    /// thumbnail size; with the system's icons the size those are kept at). `None` for a folder
+    /// that shows none ([`Self::shows_pictures`]) or that was found to hold none. The folder's
+    /// modified time is part of the key, so adding or removing a file makes a new one.
     pub(crate) fn folder_pictures(dir: &Path, entry: &Entry, px: u32) -> Option<Self> {
         if !Self::shows_pictures(entry) {
             return None;
         }
-        let path = dir.join(&*entry.name);
-        let pictures = !has_no_preview(&path, entry);
-        pictures.then_some(Self {
-            path,
+        // What one finds nothing to show in, the other may: each is remembered by its size.
+        let (kind, size) = if system_look::is_on() {
+            (MediaKind::SystemFolder, BY_THE_SYSTEM)
+        } else {
+            (MediaKind::FolderPictures, 0)
+        };
+        let key = Self {
+            path: dir.join_name(&*entry.name),
             modified: entry.modified,
-            size: 0,
-            kind: MediaKind::FolderPictures,
+            size,
+            kind,
             px,
-        })
+        };
+        (!is_remembered(&NO_PREVIEW, &key.path, key.modified, key.size)).then_some(key)
     }
 
     /// Key for the custom icon of the folder at `path`, as a favorite shows it (`px`: the
@@ -830,6 +887,19 @@ impl MediaKey {
             .then(|| Self::of_type(entry.extension(), MediaKind::AppBadge, px))
     }
 
+    /// Key for the icon `entry`'s thumbnail wears in its corner (#1864), as [`Self::app_badge`]:
+    /// for any file a program opens, whoever draws its type's icon, since the thumbnail shows
+    /// none. Not a video's, whose one mark is its play mark (#481), nor a shortcut's, whose
+    /// thumbnail is its target's and has the arrow.
+    pub(crate) fn thumbnail_badge(entry: &Entry, px: u32) -> Option<Self> {
+        let kind = arke_core::filetype::file_kind(entry);
+        (!matches!(kind, FileKind::Folder | FileKind::Executable)
+            && !arke_core::filetype::maybe_video(entry)
+            && !wants_system_icon(entry)
+            && !entry.extension().is_empty())
+        .then(|| Self::of_type(entry.extension(), MediaKind::ThumbnailBadge, px))
+    }
+
     /// An icon read from the file itself: a program's, a shortcut's, an icon file's. Not one that
     /// every file of a type shares.
     fn is_own_icon(&self) -> bool {
@@ -889,6 +959,19 @@ impl MediaKey {
     /// The extension of a [`Self::type_icon`] key.
     fn type_icon_extension(&self) -> Option<&str> {
         self.path.to_str()?.strip_prefix(TYPE_ICON_PREFIX)
+    }
+
+    /// Whether this is an icon the shell may have another program draw for this one file: of a
+    /// type whose icon is the file's own ([`OWN_ICON`]), or a shortcut's, which may lead to one.
+    /// Programs and icon files have theirs in the file.
+    fn is_drawn_for_its_file(&self) -> bool {
+        self.kind == MediaKind::SystemIcon
+            && self.type_icon_extension().is_none()
+            && self.path.extension().is_none_or(|ext| {
+                !["exe", "ico", "url"]
+                    .iter()
+                    .any(|own| ext.eq_ignore_ascii_case(own))
+            })
     }
 
     fn thumb_key(&self) -> ThumbKey {
@@ -1107,18 +1190,28 @@ fn folder_look(
             return known.map(FolderLook::Known);
         }
     }
-    shell
-        .icon_resource(&file, spec.index, px)
+    named_icon(shell, &file, spec.index, dir, px)
         .or_else(|| {
             // Some tools write the file as `@name.ico`.
             let bare = spec.file.strip_prefix('@')?;
-            shell.icon_resource(
-                &crate::localized::icon_file(dir, bare, expand),
-                spec.index,
-                px,
-            )
+            let file = crate::localized::icon_file(dir, bare, expand);
+            named_icon(shell, &file, spec.index, dir, px)
         })
         .map(FolderLook::Icon)
+}
+
+/// The icon `index` of `file`, which something in the folder `dir` names, `px` wide. `None` for a
+/// file that isn't read for that ([`crate::platform::sys::is_within_reach`]).
+fn named_icon(
+    shell: &dyn crate::shell::Shell,
+    file: &Path,
+    index: i32,
+    dir: &Path,
+    px: u32,
+) -> Option<Thumbnail> {
+    crate::platform::sys::is_within_reach(file, dir)
+        .then(|| shell.icon_resource(file, index, px))
+        .flatten()
 }
 
 /// A `.url` file is a few lines; anything far larger isn't one.
@@ -1144,7 +1237,7 @@ fn url_look(
     let spec = arke_core::url_shortcut::icon_of(&bytes, &|b| shell.decode_ansi(b))?;
     let dir = path.parent()?;
     let file = crate::localized::icon_file(dir, &spec.file, |text| shell.expand_env(text));
-    let icon = shell.icon_resource(&file, spec.index, px);
+    let icon = named_icon(shell, &file, spec.index, dir, px);
     if icon.is_none() && URL_ICONS_LOGGED.first("unusable") {
         log::info!(
             "{}: IconFile {} (index {}) can't be used, the type's default icon is shown instead",
@@ -1189,7 +1282,7 @@ fn folder_pictures(
         if photos.len() == arke_core::folder_pictures::MAX_PICTURES {
             break;
         }
-        let path = dir.join(&*entry.name);
+        let path = dir.join_name(&*entry.name);
         let by_windows = arke_core::folder_pictures::made_by_windows(entry);
         let key = MediaKey {
             path: path.clone(),
@@ -1244,10 +1337,10 @@ fn folder_pictures(
 /// Folders [`folder_pictures`] logged as holding pictures or videos yet showing none this run.
 static FOLDER_PICTURES_LOGGED: arke_core::once::Seen = arke_core::once::Seen::new();
 
-/// The default apps' icons read this run, by extension and the size asked (#280), for the system
-/// icon loader alone: a badge evicted with the decoded pictures and wanted again is taken from
-/// here instead of asking Windows again.
-struct AppIcons(Mutex<Recent<(String, u32), Option<Thumbnail>>>);
+/// The badges read this run (#280, #1864), each by its key (the extension, the size asked and which
+/// of the two it is), for the system icon loader alone: a badge evicted with the decoded pictures
+/// and wanted again is taken from here instead of asking Windows again.
+struct AppIcons(Mutex<Recent<MediaKey, Option<Thumbnail>>>);
 
 impl Default for AppIcons {
     /// One per type and size seen, so a few hundred at most in practice.
@@ -1257,19 +1350,18 @@ impl Default for AppIcons {
 }
 
 impl AppIcons {
-    /// The icon for `ext` at `px`, read with `read` the first time.
+    /// The badge `key`, read with `read` (given the extension and the size to ask for) the first
+    /// time.
     fn get(
         &self,
-        ext: &str,
-        px: u32,
-        read: impl FnOnce() -> Option<Thumbnail>,
+        key: &MediaKey,
+        read: impl FnOnce(&str, u32) -> Option<Thumbnail>,
     ) -> Option<Thumbnail> {
-        let key = (ext.to_owned(), px);
-        if let Some(icon) = self.0.lock().get(&key) {
+        if let Some(icon) = self.0.lock().get(key) {
             return icon.clone();
         }
-        let icon = read();
-        self.0.lock().insert(key, icon.clone());
+        let icon = read(key.type_icon_extension()?, icon_request_px(key.px));
+        self.0.lock().insert(key.clone(), icon.clone());
         icon
     }
 }
@@ -1763,10 +1855,10 @@ impl MediaStore {
                             None => None,
                         }
                     }
-                    MediaKind::AppBadge => key.type_icon_extension().and_then(|ext| {
-                        let px = icon_request_px(key.px);
-                        app_icons.get(ext, key.px, || shell.app_icon(ext, px))
-                    }),
+                    MediaKind::AppBadge => app_icons.get(key, |ext, px| shell.app_icon(ext, px)),
+                    MediaKind::ThumbnailBadge => {
+                        app_icons.get(key, |ext, px| shell.thumbnail_badge(ext, px))
+                    }
                     MediaKind::Chosen => chosen::look(
                         fs.as_ref(),
                         shell.as_ref(),
@@ -1860,10 +1952,18 @@ impl MediaStore {
             // changes) and keeps the plain folder icon, which is what it shows until then.
             let svg = cx.svg_renderer();
             Loader::new("folder-pictures", 2, move |key: &MediaKey| {
-                let thumb = thumb_cache().load(&key.thumb_key(), || {
-                    let (fs, shell) = (fs.as_ref(), shell.as_ref());
-                    folder_pictures(fs, shell, &svg, &turns, &key.path, key.px)
-                });
+                let thumb = if key.kind == MediaKind::SystemFolder {
+                    let Ok(made) = shell.video_thumbnail(&key.path, key.px) else {
+                        let _ = tx.send(MediaEvent::Unavailable(key.clone()));
+                        return;
+                    };
+                    made.and_then(|folder| fit_icon(folder, key.px))
+                } else {
+                    thumb_cache().load(&key.thumb_key(), || {
+                        let (fs, shell) = (fs.as_ref(), shell.as_ref());
+                        folder_pictures(fs, shell, &svg, &turns, &key.path, key.px)
+                    })
+                };
                 if thumb.is_none() {
                     remember_no_preview(key);
                 }
@@ -1952,11 +2052,14 @@ impl MediaStore {
                     MediaKind::SystemIcon
                     | MediaKind::FolderIcon
                     | MediaKind::AppBadge
+                    | MediaKind::ThumbnailBadge
                     | MediaKind::Chosen => self.icon_read(&key, cx),
                     MediaKind::Video => self.videos.acknowledge(&key),
                     MediaKind::Cloud => self.clouds.acknowledge(&key),
                     MediaKind::Pdf => self.pdfs.acknowledge(&key),
-                    MediaKind::FolderPictures => self.folder_pictures.acknowledge(&key),
+                    MediaKind::FolderPictures | MediaKind::SystemFolder => {
+                        self.folder_pictures.acknowledge(&key);
+                    }
                     MediaKind::Device => self.devices.acknowledge(&key),
                 }
                 if key.kind == MediaKind::FolderIcon {
@@ -1987,6 +2090,7 @@ impl MediaStore {
                     MediaKind::Cloud => self.clouds.acknowledge(&key),
                     // A read let go because the thumbnail was no longer wanted.
                     MediaKind::Thumbnail | MediaKind::Preview => self.thumbs.acknowledge(&key),
+                    MediaKind::SystemFolder => self.folder_pictures.acknowledge(&key),
                     _ => self.videos.acknowledge(&key),
                 }
                 // Asked again when the next frame ends.
@@ -2048,6 +2152,19 @@ impl MediaStore {
     /// names is written over, so an icon read too early, or not there yet, stayed as it was until
     /// Arke was started again (#2364). What is shown stays until the new icon comes.
     pub(crate) fn reread_icons(cx: &mut App) {
+        Self::reread_icons_of(|_| true, cx);
+    }
+
+    /// Windows says that icons changed: [`Self::reread_icons`], but for those another program may
+    /// draw for one file ([`MediaKey::is_drawn_for_its_file`]). Asked for one, such a program may
+    /// say that icons changed itself; asked again for that, it would say so again, without end, and
+    /// the desktop draws its icons anew each time (#3172). They are read again on F5 and when their
+    /// file changes.
+    pub(crate) fn icons_changed(cx: &mut App) {
+        Self::reread_icons_of(|key| !key.is_drawn_for_its_file(), cx);
+    }
+
+    fn reread_icons_of(which: impl Fn(&MediaKey) -> bool, cx: &mut App) {
         system_look::reread(|_| true, cx);
         let Some(store) = Self::existing(cx) else {
             return;
@@ -2059,16 +2176,17 @@ impl MediaStore {
                     MediaKind::SystemIcon
                         | MediaKind::FolderIcon
                         | MediaKind::AppBadge
+                        | MediaKind::ThumbnailBadge
                         | MediaKind::Chosen
-                )
+                ) && which(key)
             };
-            store.stale_icons = store
-                .decoded
-                .keys()
-                .filter(|key| icon(key))
-                .map(|key| (key.clone(), false))
-                .chain(store.icons.in_flight().into_iter().map(|key| (key, true)))
-                .collect();
+            // One left out now may still have to be read again since F5.
+            store.stale_icons.retain(|key, _| !icon(key));
+            let kept = store.decoded.keys().map(|key| (key.clone(), false));
+            let being_read = store.icons.in_flight().into_iter().map(|key| (key, true));
+            store
+                .stale_icons
+                .extend(kept.chain(being_read).filter(|(key, _)| icon(key)));
             if !store.stale_icons.is_empty() {
                 store.resend = true;
                 store.open_frame(cx);
@@ -2243,6 +2361,7 @@ impl MediaStore {
         Some(ItemPicture {
             image: self.get_or_nearby(key)?,
             own_icon: key.is_own_icon(),
+            pictured: key.kind.is_picture(),
         })
     }
 
@@ -2252,7 +2371,12 @@ impl MediaStore {
         if !key.kind.is_picture() {
             return None;
         }
-        let mut others: Vec<u32> = SOURCE_SIZES.into_iter().filter(|&s| s != key.px).collect();
+        let sizes: &[u32] = if key.kind == MediaKind::SystemFolder {
+            &system_look::SIDES
+        } else {
+            &SOURCE_SIZES
+        };
+        let mut others: Vec<u32> = sizes.iter().copied().filter(|&s| s != key.px).collect();
         others.sort_by_key(|&s| s.abs_diff(key.px));
         let mut probe = key.clone();
         others
@@ -2477,6 +2601,39 @@ impl MediaStore {
         self.pins.want(view, true, keys);
     }
 
+    /// The pictures of the items `view`'s list draws, by the items' `keys`: those there are
+    /// already ([`Self::picture`]). The others are asked for ([`Self::want`]), and after them the
+    /// ones `near` the items drawn.
+    pub(crate) fn pictures(
+        &mut self,
+        view: EntityId,
+        keys: &[Option<MediaKey>],
+        near: impl IntoIterator<Item = MediaKey>,
+        cx: &mut Context<Self>,
+    ) -> Vec<Option<ItemPicture>> {
+        let wanted = keys.iter().flatten().cloned().chain(near).collect();
+        self.want(view, wanted, cx);
+        self.pictures_there(keys)
+    }
+
+    /// [`Self::pictures`] of a list beside `view`'s main one, asked for after it
+    /// ([`Self::want_side`]).
+    pub(crate) fn side_pictures(
+        &mut self,
+        view: EntityId,
+        keys: &[Option<MediaKey>],
+        cx: &mut Context<Self>,
+    ) -> Vec<Option<ItemPicture>> {
+        self.want_side(view, keys.iter().flatten().cloned().collect(), cx);
+        self.pictures_there(keys)
+    }
+
+    fn pictures_there(&self, keys: &[Option<MediaKey>]) -> Vec<Option<ItemPicture>> {
+        keys.iter()
+            .map(|key| key.as_ref().and_then(|key| self.picture(key)))
+            .collect()
+    }
+
     /// Ends the frame once the update under way is done. Not now: this runs while a window draws,
     /// and `drop_image` skips the window being updated, so its GPU atlas would keep every freed
     /// thumbnail.
@@ -2514,7 +2671,7 @@ impl MediaStore {
         }
     }
 
-    /// The key of the thumbnail the shortcut at `path` (a `.lnk`, listed as `entry`) shows at `px`
+    /// The key of the thumbnail the shortcut at `path` (a `.lnk`, listed as `entry`) shows of `thumbs`
     /// instead of its icon (#1660): its target's own, drawn with the shortcut arrow. `None` until the
     /// shortcut has been read in the background (it keeps its icon till then), and for one whose
     /// target has no picture or may not be looked at ([`read_shortcut_target`]). Asked every frame
@@ -2525,7 +2682,7 @@ impl MediaStore {
         &mut self,
         path: &Path,
         entry: &Entry,
-        px: u32,
+        thumbs: Thumbs,
         cx: &mut Context<Self>,
     ) -> Option<MediaKey> {
         if entry.kind != arke_core::EntryKind::File
@@ -2535,24 +2692,26 @@ impl MediaStore {
             return None;
         }
         let target = self.shortcut_leads_to(path, entry, cx)?;
+        let px = thumbs.of(&target.entry)?;
         MediaKey::at(target.path.clone(), &target.entry, Some(px))
             .filter(|key| key.kind.is_picture() && key.kind != MediaKind::Cloud)
     }
 
-    /// The key of the picture or icon the item at `path` (listed as `entry`) shows, with thumbnails
-    /// of `px`: a symbolic link to a file shows its target's (#1854), once that was read in the
+    /// The key of the picture or icon the item at `path` (listed as `entry`) shows, with `thumbs`:
+    /// a symbolic link to a file shows its target's (#1854), once that was read in the
     /// background as a shortcut's is ([`Self::shortcut_key`]), and any other item its own.
     pub(crate) fn shown_key(
         &mut self,
         path: PathBuf,
         entry: &Entry,
-        px: Option<u32>,
+        thumbs: Option<Thumbs>,
         cx: &mut Context<Self>,
     ) -> Option<MediaKey> {
         if !is_file_link(entry) {
+            let px = thumbs.and_then(|thumbs| thumbs.of(entry));
             return MediaKey::at(path, entry, px);
         }
-        self.shortcut_leads_to(&path, entry, cx)?.key(px)
+        self.shortcut_leads_to(&path, entry, cx)?.key(thumbs)
     }
 
     /// What the symbolic link to a file at `path` (listed as `entry`) leads to, once
@@ -2714,11 +2873,12 @@ impl MediaStore {
                 MediaKind::SystemIcon
                 | MediaKind::FolderIcon
                 | MediaKind::AppBadge
+                | MediaKind::ThumbnailBadge
                 | MediaKind::Chosen => icons.push(key.clone()),
                 MediaKind::Video => videos.push(key.clone()),
                 MediaKind::Cloud => clouds.push(key.clone()),
                 MediaKind::Pdf => pdfs.push(key.clone()),
-                MediaKind::FolderPictures => folders.push(key.clone()),
+                MediaKind::FolderPictures | MediaKind::SystemFolder => folders.push(key.clone()),
                 MediaKind::Device => devices.push(key.clone()),
             }
         }
@@ -3039,6 +3199,28 @@ mod app_badge_tests {
         let folder = Entry::new("notes.txt", EntryKind::Dir, 0, None, 0x10);
         assert!(MediaKey::app_badge(&folder, 20).is_none());
     }
+
+    /// A thumbnail's is a badge of its own per type, also for the types whose icon is Windows'
+    /// (#1864).
+    #[test]
+    fn thumbnails_have_a_badge_of_their_own() {
+        let badge = |name: &str| MediaKey::thumbnail_badge(&file(name), 20);
+        let plan = badge("plan.dwg").expect("what opens it");
+        assert_eq!(plan.kind, MediaKind::ThumbnailBadge);
+        assert_eq!(badge("b.DWG"), Some(plan), "one per type");
+        assert_ne!(
+            badge("a.pdf"),
+            MediaKey::app_badge(&file("a.pdf"), 20),
+            "asked with a rule of its own"
+        );
+        let clip = file("a.mp4");
+        assert!(badge("a.mp4").is_none(), "it has its play mark");
+        assert!(MediaKey::app_badge(&clip, 20).is_some(), "on its icon");
+        assert!(badge("Trip.lnk").is_none(), "its target's thumbnail");
+        assert!(badge("README").is_none());
+        let folder = Entry::new("photos.mp4", EntryKind::Dir, 0, None, 0x10);
+        assert!(MediaKey::thumbnail_badge(&folder, 20).is_none());
+    }
 }
 
 #[cfg(test)]
@@ -3249,6 +3431,50 @@ mod svg_thumbnail_tests {
     #[test]
     fn something_that_is_not_an_svg_gives_none() {
         assert!(render("not an svg", 96).is_none());
+    }
+
+    /// The pictures in the file are drawn, also in a drawing in it; one it only names isn't.
+    #[test]
+    fn an_svg_is_drawn_with_the_pictures_it_has_in_it() {
+        const RED: [u8; 4] = [255, 0, 0, 255];
+        let mut png = Vec::new();
+        image::RgbaImage::from_pixel(8, 8, image::Rgba(RED))
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let beside = dir.path().join("a.png");
+        std::fs::write(&beside, &png).unwrap();
+        let middle = |svg: &str| {
+            let t = render(svg, 64).expect("a picture");
+            let at = ((t.height / 2 * t.width + t.width / 2) * 4) as usize;
+            <[u8; 4]>::try_from(&t.rgba[at..at + 4]).unwrap()
+        };
+        let with = |tag: &str, href: &str| {
+            format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:é="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="8" height="8"><{tag} width="8" height="8" xlink:href="{href}"/></svg>"#
+            )
+        };
+        let base64 = |bytes: &[u8]| {
+            use base64::Engine as _;
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        };
+        let inside = format!("data:image/png;base64,{}", base64(&png));
+        let path = beside.to_str().unwrap();
+        for tag in ["image", "é:image"] {
+            assert_eq!(middle(&with(tag, &inside)), RED, "{tag}");
+            let nested = |href: &str| {
+                let svg = with(tag, href);
+                with(
+                    "image",
+                    &format!("data:image/svg+xml;base64,{}", base64(svg.as_bytes())),
+                )
+            };
+            assert_eq!(middle(&nested(&inside)), RED, "{tag} nested");
+            for named in [path.to_owned(), format!("file:///{path}")] {
+                assert_eq!(middle(&with(tag, &named))[3], 0, "{tag} {named}");
+                assert_eq!(middle(&nested(&named))[3], 0, "{tag} {named} nested");
+            }
+        }
     }
 }
 

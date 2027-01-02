@@ -41,6 +41,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
+use arke_core::path::JoinName as _;
 use arke_core::path_set::PathSet;
 use parking_lot::{Condvar, Mutex, MutexGuard};
 
@@ -109,19 +110,18 @@ impl Claim {
                 (landing(sources, dest), load)
             }
             FileOp::Delete { paths, .. } => (paths.clone(), Load::Light),
-            FileOp::Rename { path, new_name } => (
-                vec![path.clone(), path.with_file_name(new_name)],
-                Load::Light,
-            ),
+            FileOp::Rename { path, new_name } => {
+                (vec![path.clone(), path.with_name(new_name)], Load::Light)
+            }
             FileOp::RenameMany { items } => (
                 items
                     .iter()
-                    .flat_map(|(path, name)| [path.clone(), path.with_file_name(name)])
+                    .flat_map(|(path, name)| [path.clone(), path.with_name(name)])
                     .collect(),
                 Load::Light,
             ),
             FileOp::NewFolder { parent, name } | FileOp::NewFile { parent, name } => {
-                (vec![parent.join(name)], Load::Light)
+                (vec![parent.join_name(name)], Load::Light)
             }
         };
         Self::new(drives, paths.iter().map(PathBuf::as_path), load).heavy_off_disk()
@@ -138,7 +138,7 @@ impl Claim {
                 (
                     items
                         .iter()
-                        .flat_map(|i| [PathBuf::from(&i.now), i.parent.join(&i.name)])
+                        .flat_map(|i| [PathBuf::from(&i.now), i.parent.join_name(&i.name)])
                         .collect(),
                     if within { Load::Light } else { Load::Sized },
                 )
@@ -183,7 +183,7 @@ fn landing(sources: &[PathBuf], dest: &Path) -> Vec<PathBuf> {
         .chain(
             sources
                 .iter()
-                .filter_map(|source| source.file_name().map(|name| dest.join(name))),
+                .filter_map(|source| source.file_name().map(|name| dest.join_name(name))),
         )
         .collect()
 }
@@ -228,7 +228,7 @@ pub(crate) fn transfer_is_small(fs: &dyn arke_core::Fs, sources: &[PathBuf]) -> 
                 items += 1;
             }
             SizeItem::Dir { name, .. } => {
-                folders.push(folder.join(name));
+                folders.push(folder.join_name(name));
                 items += 1;
             }
             SizeItem::Unreadable => unreadable = true,

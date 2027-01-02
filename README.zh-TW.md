@@ -38,12 +38,12 @@ GPU 繪製，用 Rust 寫成，只有一個小小的執行檔。</p>
 
 不確定選哪個？大多數電腦是 x64。需要 Windows 10 1809、Windows Server 2019 或更新的版本。
 
-[所有版本](https://github.com/Koimsurai/Arke/releases) · [Scoop](#安裝) · [Linux 預覽版](#linux-預覽版)
+[所有版本](https://github.com/Koimsurai/Arke/releases) · [winget](#安裝) · [Scoop](#安裝) · [Linux 預覽版](#linux-預覽版)
 
 </div>
 
 > [!IMPORTANT]
-> Arke 只在 [GitHub Releases](https://github.com/Koimsurai/Arke/releases) 和 [Scoop bucket](https://github.com/Koimsurai/scoop-bucket) 發布，[SourceForge](https://sourceforge.net/projects/arke/) 上有鏡像。[arke.page](https://arke.page/zh-TW) 是官方網站，上面的下載按鈕也是連到 GitHub 的同一份檔案。其他網站都不是我經營的，上面的檔案也和官方版本不一致；`arke-explorer.com` 和 `github.com/arke-file-explorer` [提供的檔案帶有木馬](https://github.com/Koimsurai/Arke/issues/1034)。每個版本都附有 SHA-256 校驗值可以核對；官方的 Arke 第一次啟動時也不會要求系統管理員權限。
+> Arke 只在 [GitHub Releases](https://github.com/Koimsurai/Arke/releases)、winget（`Koimsurai.Arke`）和 [Scoop bucket](https://github.com/Koimsurai/scoop-bucket) 發布，[SourceForge](https://sourceforge.net/projects/arke/) 上有鏡像。[arke.page](https://arke.page/zh-TW) 是官方網站，上面的下載按鈕也是連到 GitHub 的同一份檔案。其他網站都不是我經營的，上面的檔案也和官方版本不一致；`arke-explorer.com` 和 `github.com/arke-file-explorer` [提供的檔案帶有木馬](https://github.com/Koimsurai/Arke/issues/1034)。每個版本都附有 SHA-256 校驗值可以核對；官方的 Arke 第一次啟動時也不會要求系統管理員權限。
 
 <table align="center">
   <tr>
@@ -138,6 +138,12 @@ GPU 繪製，用 Rust 寫成，只有一個小小的執行檔。</p>
 - **安裝版**：加到開始功能表和「設定 › 應用程式」。裝給自己的帳號不需要系統管理員權限，也可以裝給所有使用者。
 - **免安裝版**：只有一個執行檔，放在哪個資料夾都能執行。要移除就用 設定 › 關於與更新 › **從這台電腦移除 Arke**。
 
+用 winget 安裝，裝的是同一個安裝版，之後由 Arke 自己更新：
+
+```bash
+winget install Koimsurai.Arke
+```
+
 用 [Scoop](https://scoop.sh) 安裝，之後也由它更新：
 
 ```bash
@@ -150,7 +156,7 @@ SmartScreen 可能會要你確認（[照著做](https://arke.page/zh-TW/docs)）
 
 ### Linux 預覽版
 
-Arke 也能在 Linux 上執行，目前是隨候選版（RC）推出的預覽版，支援 X11 和 Wayland、x86_64 和 ARM64。下面的指令會裝到你的家目錄，
+Arke 也能在 Linux 上執行，目前還是預覽版，每次發版都會一起推出，支援 X11 和 Wayland、x86_64 和 ARM64。下面的指令會裝到你的家目錄，
 不需要 root：
 
 ```bash

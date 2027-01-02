@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use arke_core::failure::FailReason;
-use arke_core::path::{key, key_within};
+use arke_core::path::{JoinName as _, key, key_within};
 use gpui::{AnyElement, ClickEvent, Context, SharedString, div, prelude::*};
 
 use super::{Job, PURGE_VERB, RecycleBin, RecycleEvent, Running};
@@ -49,7 +49,7 @@ pub(super) fn refused(asked: &[RecycledItem], failed: &[ItemFailure]) -> Vec<Rec
     asked
         .iter()
         .filter(|item| {
-            let origin = key(&item.from.join(&item.name));
+            let origin = key(&item.from.join_name(&item.name));
             failed
                 .iter()
                 .any(|f| f.reason == FailReason::AccessDenied && key_within(&key(&f.path), &origin))
@@ -96,7 +96,7 @@ impl AdminAsk {
             Phase::Approving => t!("search.service_busy").into_owned(),
             Phase::NotApproved => t!("elevate.not_approved").into_owned(),
             Phase::Asking => match self.items.as_slice() {
-                [one] => one.from.join(&one.name).display().to_string(),
+                [one] => one.from.join_name(&one.name).display().to_string(),
                 many => tn!("elevate.items_waiting", many.len()).into_owned(),
             },
         }

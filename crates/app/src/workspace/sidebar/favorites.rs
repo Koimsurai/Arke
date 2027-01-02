@@ -131,8 +131,10 @@ impl Sidebar {
                 }),
             )
             .with_pin_drops(&self.workspace)
-            .on_drag(dragged, move |dragged, grab, _, cx| {
-                start_pin_drag(&workspace, dragged, grab, cx)
+            .when(self.pick.is_none(), |d| {
+                d.on_drag(dragged, move |dragged, grab, _, cx| {
+                    start_pin_drag(&workspace, dragged, grab, cx)
+                })
             })
             .on_drop(self.on_window(move |this, dragged: &DraggedPin, window, cx| {
                 this.drop_pin_in_list(dragged, slot, window, cx);
@@ -222,7 +224,7 @@ impl Sidebar {
         let ungrouped = groups.first().map_or(pinned.len(), |g| g.rows.start);
         // Collapsed, Favorites keeps only its heading: the tiles go with the list (#648). While a
         // favorite is renamed it is drawn open, so the box shows (Rename from Home, #795).
-        let collapsed = settings.is_collapsed(SidebarSection::Favorites) && !renaming;
+        let collapsed = self.is_collapsed(SidebarSection::Favorites, settings) && !renaming;
         // Hidden (#323, #463): Favorites takes its tiles and its list with it; hiding Home only
         // removes the Home row. The Recycle Bin and the Shelf are sections of their own (#1026).
         let list_hidden = settings.is_hidden(SidebarSection::Favorites);
@@ -258,7 +260,7 @@ impl Sidebar {
         self.fav_here.set(at_favorite);
         // Slots count every favorite, tiles or rows: drops and the saved order use them.
         let tile_count = favorites.len();
-        let layout = self.tile_layout(tile_count);
+        let layout = self.tile_layout();
         let mut tiles: Vec<AnyElement> = Vec::new();
         // Folded away, the tiles aren't drawn, nor their custom icons asked for.
         if !folded {
@@ -591,22 +593,21 @@ impl Sidebar {
                     this.open_sidebar_menu(e.position, menu.clone(), cx);
                 }),
             );
-        self.nav_row(
-            row,
-            gpui::SharedString::from("recycle"),
-            open,
-            move || super::super::sidebar_keys::NavRow {
+        self.nav_row(row, gpui::SharedString::from("recycle"), open, move || {
+            super::super::sidebar_keys::NavRow {
+                name: Some(t!("recycle.title").into_owned().into()),
                 depth: 0,
                 expanded: None,
-                open: std::rc::Rc::new(|this, window, cx| this.open_recycle(false, window, cx)),
+                open: super::super::sidebar_keys::Open::window(|this, window, cx| {
+                    this.open_recycle(false, window, cx);
+                }),
                 expand: None,
                 menu: Some(std::rc::Rc::new(move |_, _| row_menu.clone())),
                 pin: None,
                 // A section of its own: Shift+Alt with the arrows moves it among the others.
                 section: Some(crate::layout::Item::RecycleBin),
-            },
-            self.workspace.clone(),
-        )
+            }
+        })
         .into_any_element()
     }
 
@@ -642,9 +643,9 @@ impl Sidebar {
     }
 }
 
-/// The menu of the Recycle Bin's row, and of its button in the collapsed sidebar (#2018).
-pub(in crate::workspace) fn recycle_menu(cx: &App) -> Vec<(gpui::SharedString, SidebarAction)> {
-    let mut menu = vec![
+/// What the menus of the Recycle Bin outside its page do with it: Home's card has just these.
+pub(in crate::workspace) fn bin_commands() -> Vec<(gpui::SharedString, SidebarAction)> {
+    vec![
         (
             t!("sidebar.open_in_new_tab").to_string().into(),
             SidebarAction::OpenRecycleInNewTab,
@@ -658,7 +659,12 @@ pub(in crate::workspace) fn recycle_menu(cx: &App) -> Vec<(gpui::SharedString, S
             t!("recycle.empty_bin").to_string().into(),
             SidebarAction::EmptyRecycleBin,
         ),
-    ];
+    ]
+}
+
+/// The menu of the Recycle Bin's row, and of its button in the collapsed sidebar (#2018).
+pub(in crate::workspace) fn recycle_menu(cx: &App) -> Vec<(gpui::SharedString, SidebarAction)> {
+    let mut menu = bin_commands();
     menu.extend(super::sections::section_menu(
         SidebarSection::RecycleBin,
         cx,
@@ -723,6 +729,18 @@ pub(in crate::workspace) fn home_favorites(
     let store = SettingsStore::global(cx);
     let settings = &store.read(cx).settings;
     named(settings, places, settings.home_favorites(places))
+}
+
+/// Every folder among the favorites with its name and icon, as the sidebar has them: the tiles,
+/// then the list. Its files aren't in it.
+pub(crate) fn favorite_folders(
+    settings: &crate::settings::Settings,
+    places: &[Place],
+) -> Vec<(PathBuf, String, Icon)> {
+    let mut paths = settings.tiles(places);
+    let listed = settings.pinned.iter();
+    paths.extend(listed.filter(|p| !settings.is_favorite_file(p)).cloned());
+    named(settings, places, paths)
 }
 
 /// The sidebar's tiles with their names and icons, in order.

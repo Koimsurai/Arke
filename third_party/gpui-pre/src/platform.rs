@@ -2491,14 +2491,20 @@ impl PlatformInputHandler {
         self.handler.accepts_text_input(window, cx)
     }
 
+    /// Whether the window's input method is to be on: the handler accepts text input, and by one
+    /// (Arke: [`InputHandler::takes_input_method`]).
     #[allow(dead_code)]
     pub fn query_accepts_text_input(&mut self) -> bool {
         self.cx
-            .update(|window, cx| self.handler.accepts_text_input(window, cx))
+            .update(|window, cx| {
+                self.handler.accepts_text_input(window, cx)
+                    && self.handler.takes_input_method(window, cx)
+            })
             .unwrap_or(true)
     }
 
     /// Checks eligibility against the current focus, including before the next frame is drawn.
+    /// Arke: for the input method too, as [`Self::query_accepts_text_input`].
     ///
     /// Unlike the legacy acceptance query, this fails closed when the window cannot
     /// be updated and requires registration through `Window::handle_input`.
@@ -2509,6 +2515,7 @@ impl PlatformInputHandler {
                 focus_id.is_some()
                     && window.focus == focus_id
                     && self.handler.accepts_text_input(window, cx)
+                    && self.handler.takes_input_method(window, cx)
             })
             .unwrap_or(false)
     }
@@ -2717,6 +2724,13 @@ pub trait InputHandler: 'static {
         true
     }
 
+    /// Arke: whether text may come through an input method, whose windows show it as it is typed.
+    /// `false` for a password: the characters its keys type still reach it, and are preferred
+    /// over key bindings as in any field.
+    fn takes_input_method(&mut self, _window: &mut Window, _cx: &mut App) -> bool {
+        true
+    }
+
     /// The contiguous range of text, in UTF-16 code units, that platform text
     /// input may read and edit around the current selection.
     ///
@@ -2826,6 +2840,16 @@ pub enum TextInputAction {
     Send,
 }
 
+/// Arke: another program's window, as that program names it for others to stay above it (the
+/// `parent_window` of the desktop portals). Only Linux takes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ForeignParent {
+    /// A handle from the xdg-foreign protocol
+    Wayland(String),
+    /// A window's X11 id
+    X11(u32),
+}
+
 /// The variables that can be configured when creating a new window
 #[derive(Debug)]
 pub struct WindowOptions {
@@ -2897,6 +2921,9 @@ pub struct WindowOptions {
 
     /// Application identifier of the window. Can by used by desktop environments to group applications together.
     pub app_id: Option<String>,
+
+    /// Arke: the window of another program this one stays above.
+    pub foreign_parent: Option<ForeignParent>,
 
     /// Window minimum size
     pub window_min_size: Option<Size<Pixels>>,
@@ -2980,6 +3007,13 @@ pub struct WindowParams {
     #[cfg_attr(feature = "wayland", allow(dead_code))]
     pub app_id: Option<String>,
 
+    /// Arke: see [`WindowOptions::foreign_parent`]
+    #[cfg_attr(
+        not(any(target_os = "linux", target_os = "freebsd")),
+        allow(dead_code)
+    )]
+    pub foreign_parent: Option<ForeignParent>,
+
     pub window_min_size: Option<Size<Pixels>>,
 
     #[cfg(target_os = "macos")]
@@ -3048,6 +3082,7 @@ impl Default for WindowOptions {
             window_background: WindowBackgroundAppearance::default(),
             icon: None,
             app_id: None,
+            foreign_parent: None,
             window_min_size: None,
             window_decorations: None,
             tabbing_identifier: None,

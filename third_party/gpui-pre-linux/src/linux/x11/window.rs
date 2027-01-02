@@ -3,7 +3,8 @@ use x11rb::connection::RequestConnection;
 
 use crate::linux::X11ClientStatePtr;
 use gpui::{
-    AnyWindowHandle, Bounds, Decorations, DevicePixels, ForegroundExecutor, GpuSpecs, Modifiers,
+    AnyWindowHandle, Bounds, Decorations, DevicePixels, ForegroundExecutor, ForeignParent,
+    GpuSpecs, Modifiers,
     Pixels, PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler, PlatformWindow,
     Point, PromptButton, PromptLevel, RequestFrameOptions, ResizeEdge, Scene, Size,
     TextInputStateChange, Tiling, WindowAppearance, WindowBackgroundAppearance, WindowBounds,
@@ -20,6 +21,7 @@ use x11rb::{
     errors::ConnectionError,
     properties::{WmHints, WmSizeHints, WmSizeHintsSpecification},
     protocol::{
+        randr::ConnectionExt as _,
         sync,
         xinput::{self, ConnectionExt as _},
         xproto::{self, ClientMessageEvent, ConnectionExt, TranslateCoordinatesReply},
@@ -155,6 +157,54 @@ pub(crate) fn popup_bounds(
         G::BottomRight => Point::new(x, y),
     };
     Bounds::new(origin, size)
+}
+
+/// Where a window of `size` goes to be over the middle of `parent`, another program's: on the
+/// monitor that window is on, which an X screen, spanning all of them, doesn't tell. `None` when
+/// the window is gone.
+fn over_window(
+    xcb: &XCBConnection,
+    root: xproto::Window,
+    parent: xproto::Window,
+    size: Size<DevicePixels>,
+) -> Option<Point<DevicePixels>> {
+    let area = xcb.get_geometry(parent).ok()?.reply().ok()?;
+    let at = (xcb.translate_coordinates(parent, root, 0, 0).ok()?)
+        .reply()
+        .ok()?;
+    let parent = [
+        at.dst_x.into(),
+        at.dst_y.into(),
+        area.width.into(),
+        area.height.into(),
+    ];
+    let monitors = (xcb.randr_get_monitors(root, true).ok())
+        .and_then(|cookie| cookie.reply().ok())
+        .map(|reply| reply.monitors)
+        .unwrap_or_default();
+    let monitors: Vec<[i32; 4]> = monitors
+        .iter()
+        .map(|m| [m.x.into(), m.y.into(), m.width.into(), m.height.into()])
+        .collect();
+    let [x, y] = centered_over(parent, &monitors, [size.width.0, size.height.0]);
+    Some(gpui::point(x.into(), y.into()))
+}
+
+/// The top left corner of a window of `size` over the middle of `parent`, inside the one of
+/// `monitors` the middle is on. Areas are x, y, width and height.
+fn centered_over(parent: [i32; 4], monitors: &[[i32; 4]], size: [i32; 2]) -> [i32; 2] {
+    let middle = [0, 1].map(|axis| parent[axis] + parent[axis + 2] / 2);
+    let on = monitors
+        .iter()
+        .find(|m| [0, 1].iter().all(|&i| (m[i]..m[i] + m[i + 2]).contains(&middle[i])));
+    [0, 1].map(|axis| {
+        let start = middle[axis] - size[axis] / 2;
+        match on {
+            // One larger than the monitor keeps its title bar in it.
+            Some(m) => start.min(m[axis] + m[axis + 2] - size[axis]).max(m[axis]),
+            None => start,
+        }
+    })
 }
 
 fn resize_edge_to_moveresize(edge: ResizeEdge) -> u32 {
@@ -762,6 +812,11 @@ impl X11WindowState {
             );
 
         let mut bounds = params.bounds.to_device_pixels(scale_factor);
+        if let Some(ForeignParent::X11(parent)) = params.foreign_parent
+            && let Some(origin) = over_window(xcb, visual_set.root, parent, bounds.size)
+        {
+            bounds.origin = origin;
+        }
         if bounds.size.width.0 == 0 || bounds.size.height.0 == 0 {
             log::warn!(
                 "Window bounds contain a zero value. height={}, width={}. Falling back to defaults.",
@@ -917,6 +972,18 @@ impl X11WindowState {
                         ),
                     )?;
                 }
+            }
+
+            // Best effort: another program's window may be gone by now.
+            if let Some(ForeignParent::X11(parent_window)) = params.foreign_parent {
+                xcb.change_property32(
+                    xproto::PropMode::REPLACE,
+                    x_window,
+                    atoms.WM_TRANSIENT_FOR,
+                    xproto::AtomEnum::WINDOW,
+                    &[parent_window],
+                )
+                .log_err();
             }
 
             let parent = if params.kind == WindowKind::Dialog
@@ -2495,7 +2562,7 @@ impl accesskit::DeactivationHandler for TrivialDeactivationHandler {
 
 #[cfg(test)]
 mod startup_id_tests {
-    use super::{mesa_before_24_0_2, startup_time};
+    use super::{centered_over, mesa_before_24_0_2, startup_time};
 
     #[test]
     fn startup_ids_give_the_launch_time() {
@@ -2504,6 +2571,18 @@ mod startup_id_tests {
         assert_eq!(startup_time("no-time-here"), None);
         assert_eq!(startup_time("x_TIME0"), None);
         assert_eq!(startup_time("x_TIME"), None);
+    }
+
+    #[test]
+    fn a_window_goes_over_its_parent_on_the_parents_monitor() {
+        let monitors = [[0, 0, 1000, 800], [1000, 0, 1000, 800]];
+        let over = |parent, size| centered_over(parent, &monitors, size);
+        assert_eq!(over([1200, 200, 400, 200], [200, 100]), [1300, 250]);
+        // In the corner: not past the edges, nor onto the other monitor.
+        assert_eq!(over([1000, 0, 100, 100], [600, 400]), [1000, 0]);
+        assert_eq!(over([1900, 700, 100, 100], [600, 400]), [1400, 400]);
+        assert_eq!(over([100, 100, 100, 100], [1200, 900]), [0, 0]);
+        assert_eq!(centered_over([0, 0, 100, 100], &[], [200, 100]), [-50, 0]);
     }
 
     #[test]

@@ -23,6 +23,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -137,6 +138,11 @@ struct State {
     scan: u64,
     /// While a scan reads the records it doesn't know yet.
     reading: Option<Reading>,
+    /// Deletes waiting for the first scan ([`Bin::usage_by`]): it reads at normal priority for
+    /// them.
+    waiting: usize,
+    /// The pace in `reading` is the one at normal priority: measured since a delete waited.
+    hurried: bool,
     stopped: bool,
 }
 
@@ -175,6 +181,23 @@ impl State {
             self.total = self.total.saturating_sub(old.bytes());
         }
     }
+
+    /// The first delete to wait for a scan already reading has its pace measured anew: until now
+    /// it read in the background, behind whatever else used the disk (#3223). Later ones go by
+    /// that measure.
+    fn measure_anew(&mut self, now: Instant) {
+        if self.hurried {
+            return;
+        }
+        if let Some(reading) = &mut self.reading {
+            self.hurried = true;
+            *reading = Reading {
+                since: now,
+                total: reading.total.saturating_sub(reading.done),
+                done: 0,
+            };
+        }
+    }
 }
 
 /// One bin folder and its thread.
@@ -185,6 +208,17 @@ struct Bin {
     work: Condvar,
     /// Wakes those waiting for the first scan.
     ready: Condvar,
+    /// A delete is making room here ([`Tracker::claim`]).
+    making_room: AtomicBool,
+}
+
+/// Making room in a bin is up to whoever holds this; the next one may once it is dropped.
+pub(crate) struct Claim(Arc<Bin>);
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        self.0.making_room.store(false, Ordering::SeqCst);
+    }
 }
 
 /// The bins being kept track of, each with its own thread.
@@ -210,6 +244,12 @@ impl Tracker {
     /// Starts keeping `bin`'s total (once), without waiting for the first scan.
     pub(crate) fn track(&self, bin: &Path) {
         let _ = self.bin(bin);
+    }
+
+    /// Whether `bin` is kept track of and its first scan isn't done.
+    pub(crate) fn is_counting(&self, bin: &Path) -> bool {
+        self.get(bin)
+            .is_some_and(|bin| bin.state.lock().listed.is_none())
     }
 
     /// How much `bin`'s records hold. Until its first scan is done this waits, off the UI thread,
@@ -271,6 +311,23 @@ impl Tracker {
         if let Some(tracked) = self.get(bin) {
             tracked.state.lock().remove(name);
         }
+    }
+
+    /// Bytes `bin`'s records hold now, without waiting; `None` while they aren't known.
+    pub(crate) fn total(&self, bin: &Path) -> Option<u64> {
+        let tracked = self.get(bin)?;
+        let state = tracked.state.lock();
+        (state.listed == Some(true)).then_some(state.total)
+    }
+
+    /// Leaves making room in `bin` to the caller; `None` while another delete is at it there
+    /// (#3535): several at once would delete the same old items, and wait for each other's. The
+    /// one at it goes by what the bin holds after each item, so what others bring meanwhile is
+    /// in it.
+    pub(crate) fn claim(&self, bin: &Path) -> Option<Claim> {
+        let tracked = self.get(bin)?;
+        let taken = tracked.making_room.swap(true, Ordering::SeqCst);
+        (!taken).then(|| Claim(tracked))
     }
 
     /// Lists `bin`'s folder again and forgets the records no longer in it, or whose item (`$R`)
@@ -359,6 +416,7 @@ impl Tracker {
             state: Mutex::default(),
             work: Condvar::new(),
             ready: Condvar::new(),
+            making_room: AtomicBool::new(false),
         });
         bins.insert(path.to_path_buf(), Arc::clone(&bin));
         drop(bins);
@@ -397,6 +455,31 @@ impl Drop for Tracker {
         for bin in self.bins.lock().values() {
             bin.stop();
         }
+    }
+}
+
+/// Whether a bin's thread reads at normal priority, for a delete that waits for it. Dropped, it is
+/// a background thread again.
+struct Hurry(bool);
+
+impl Hurry {
+    fn set(&mut self, on: bool) {
+        let changed = std::mem::replace(&mut self.0, on) != on;
+        // Tests' threads are never in the background ([`Tracker::bin`]).
+        if !changed || cfg!(any(test, feature = "test-support")) {
+            return;
+        }
+        if on {
+            crate::windows::normal_io_priority();
+        } else {
+            crate::windows::lower_io_priority();
+        }
+    }
+}
+
+impl Drop for Hurry {
+    fn drop(&mut self) {
+        self.set(false);
     }
 }
 
@@ -471,11 +554,21 @@ fn worth_waiting(reading: Option<Reading>, now: Instant, deadline: Instant) -> b
 
 impl Bin {
     /// [`Tracker::usage`] for this bin.
+    fn usage_by(&self, deadline: Instant, stop: &dyn Fn() -> bool) -> Usage {
+        let mut state = self.state.lock();
+        state.waiting += 1;
+        state.measure_anew(Instant::now());
+        drop(state);
+        let usage = self.wait_for_usage(deadline, stop);
+        self.state.lock().waiting -= 1;
+        usage
+    }
+
     #[expect(
         clippy::significant_drop_tightening,
         reason = "the lock is the condition variable's, released while it waits"
     )]
-    fn usage_by(&self, deadline: Instant, stop: &dyn Fn() -> bool) -> Usage {
+    fn wait_for_usage(&self, deadline: Instant, stop: &dyn Fn() -> bool) -> Usage {
         /// How often `stop` is asked while waiting.
         const SLICE: Duration = Duration::from_millis(50);
         let mut state = self.state.lock();
@@ -600,15 +693,22 @@ impl Bin {
                 total: unknown.len(),
                 done: 0,
             });
+            state.hurried = state.waiting > 0;
             drop(guard);
             unknown
         };
         let read = unknown.len();
         let mut saved = (Instant::now(), 0);
+        let mut hurry = Hurry(false);
         for (done, (name, stamp)) in unknown.into_iter().enumerate() {
-            if self.state.lock().stopped {
+            let (stopped, waited_for) = {
+                let state = self.state.lock();
+                (state.stopped, state.waiting > 0)
+            };
+            if stopped {
                 return read;
             }
+            hurry.set(waited_for);
             let head = read_head(fs, &self.path.join(&name));
             let mut state = self.state.lock();
             if let Some(head) = head {
@@ -620,7 +720,7 @@ impl Bin {
                 state.insert(name, rec);
             }
             if let Some(reading) = &mut state.reading {
-                reading.done = done + 1;
+                reading.done += 1;
             }
             drop(state);
             // Arke may close before a scan of a huge bin is done: what it has read so far is kept,
@@ -901,6 +1001,24 @@ mod tests {
         );
     }
 
+    /// #3535: one delete at a time makes room in a bin; another one goes on without.
+    #[test]
+    fn one_delete_makes_room_at_a_time() {
+        let fs = fake();
+        add_record(&fs, "AAAAAA", VERSION, 100);
+        let tracker = Tracker::new(fs, None);
+        assert_eq!(tracker.total(&bin()), None, "not counted yet");
+        assert!(tracker.claim(&bin()).is_none(), "nor known");
+        assert_eq!(tracker.bytes(&bin()), Some(100));
+        let first = tracker.claim(&bin()).unwrap();
+        assert!(tracker.claim(&bin()).is_none(), "one is at it");
+        assert!(tracker.claim(&bin()).is_none(), "asking leaves it so");
+        tracker.note_removed(&bin(), "$IAAAAAA");
+        assert_eq!(tracker.total(&bin()), Some(0));
+        drop(first);
+        assert!(tracker.claim(&bin()).is_some(), "free again");
+    }
+
     #[test]
     fn changes_the_watcher_reports_keep_the_total_current() {
         let fs = fake();
@@ -1070,6 +1188,48 @@ mod tests {
         assert!(worth(1_000, 200, 100), "a second left");
         assert!(worth(1_000, 3, 0), "none read in a second: 3 s at most");
         assert!(!worth(1_000, 10, 0), "none read in a second: 10 s");
+    }
+
+    /// The pace a scan had in the background, behind the delete's own reading, doesn't make the
+    /// delete give up on it: it is measured once more now that somebody waits (#3223).
+    #[test]
+    fn a_scan_is_measured_anew_once_a_delete_waits_for_it() {
+        let start = Instant::now();
+        let window = Duration::from_secs(5);
+        let mut state = State {
+            reading: Some(Reading {
+                since: start,
+                total: 300,
+                done: 30,
+            }),
+            ..State::default()
+        };
+        let now = start + Duration::from_secs(30);
+        assert!(!worth_waiting(state.reading, now, now + window));
+        state.measure_anew(now);
+        assert!(worth_waiting(state.reading, now, now + window));
+        let reading = state.reading.unwrap();
+        assert_eq!((reading.total, reading.done), (270, 0));
+
+        // Still slow: given up on, and the next delete doesn't measure again.
+        let later = now + Duration::from_secs(1);
+        assert!(!worth_waiting(state.reading, later, later + window));
+        state.measure_anew(later);
+        assert!(!worth_waiting(state.reading, later, later + window));
+    }
+
+    #[test]
+    fn a_bin_is_being_counted_until_its_first_scan_is_done() {
+        let fs = fake();
+        add_record(&fs, "AAAAAA", VERSION, 100);
+        fs.hang(bin());
+        let tracker = Tracker::new(Arc::clone(&fs) as Arc<dyn Fs>, None);
+        assert!(!tracker.is_counting(&bin()), "not kept track of");
+        tracker.track(&bin());
+        assert!(tracker.is_counting(&bin()));
+        fs.release_all();
+        assert_eq!(tracker.bytes(&bin()), Some(100));
+        assert!(!tracker.is_counting(&bin()));
     }
 
     /// #1163: Arke may close before a scan of a huge bin is done; what it read so far is kept.

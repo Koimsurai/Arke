@@ -6,6 +6,27 @@
 
 use super::*;
 
+/// #3314: a tab kept on `F:agent`, which Windows reads from the current folder on that drive,
+/// opens the folder it was meant as.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
+fn a_folder_kept_without_the_drives_root_opens_from_there(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"F:\", vec![dir("agent"), dir("other")]);
+    fs.insert_many(r"F:\agent", 1);
+    fs.insert_many(r"F:\other", 1);
+    let (view, cx) = setup(cx, fs, Arc::default(), "F:agent");
+    wait_until(cx, &view, "agent", loaded(r"F:\agent"));
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from("F:other"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "other", loaded(r"F:\other"));
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from("F:"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "the drive", loaded(r"F:\"));
+}
+
 #[gpui::test]
 fn restores_last_session_tabs(cx: &mut TestAppContext) {
     use crate::settings::{Session, SessionTab};

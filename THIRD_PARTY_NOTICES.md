@@ -87,11 +87,45 @@ remaining dependencies are permissively licensed (MIT, Apache-2.0, BSD, Zlib and
 unmodified. `cargo deny check licenses` enforces the allowlist in `deny.toml`, and
 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) lists each crate with its license text.
 
+## libgit2 2.0 (GPL-2.0 with linking exception)
+
+- License: GNU General Public License, version 2, with a linking exception
+- Copyright © the libgit2 contributors
+- Source: <https://github.com/libgit2/libgit2>, unmodified, as in the crate `libgit2-sys` 0.19.0
+  on crates.io
+
+What Arke does to a Git project's branches and with its server (#268) is done by libgit2, which is
+built into `arke.exe` through the crates `git2` and `libgit2-sys` (MIT OR Apache-2.0). Its linking
+exception:
+
+> In addition to the permissions in the GNU General Public License, the authors give you unlimited
+> permission to link the compiled version of this library into combinations with other programs, and
+> to distribute those combinations without any restriction coming from the use of this file. (The
+> General Public License restrictions do apply in other respects; for example, they cover
+> modification of the file, and distribution when not linked into a combined executable.)
+
+libgit2 brings PCRE2 (BSD), zlib (Zlib), llhttp, ntlmclient, its SHA-1 collision detection (MIT) and
+other code with it. The full texts of all of them are in
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md), under libgit2.
+
+## Icons for Git
+
+- The Git logo by Jason Long, <https://git-scm.com/about/logos>, is licensed under the Creative
+  Commons Attribution 3.0 Unported License, <https://creativecommons.org/licenses/by/3.0/>. Arke
+  shows it in one color, beside the branch a project is on. Git and the Git logo are trademarks of
+  Software Freedom Conservancy, Inc.; Arke isn't affiliated with the Git project or endorsed by it.
+- The signs for pulling and pushing are redrawn after "repo-pull" and "repo-push" of Visual Studio
+  Code's icons, <https://github.com/microsoft/vscode-codicons>, © Microsoft Corporation, licensed
+  under the Creative Commons Attribution 4.0 International License,
+  <https://creativecommons.org/licenses/by/4.0/>. Changed: new lines on a grid of 16, in the
+  thickness of Arke's other icons.
+
 ## RAR and compressed tars (no bundled code)
 
 Arke contains no RAR decoder. RAR, `.tar.xz`, `.tar.bz2` and `.tar.zst` are read by the copy of
 libarchive that ships with Windows (`System32\archiveint.dll`, or `System32\tar.exe` on older
-versions), loaded or run at run time as part of the operating system.
+versions) or that the Linux distribution installs (`libarchive.so.13`), loaded or run at run time as
+part of the operating system.
 
 ## Files app (MIT): design reference and translations
 

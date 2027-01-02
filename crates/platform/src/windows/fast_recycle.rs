@@ -58,13 +58,17 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::windows::bin_evict::{Evicted, Evictor, delete_for_good};
-use crate::windows::bin_usage::{Stamp, Usage, tracker};
+use crate::types::OpOutcome;
+use crate::windows::bin_evict::{End, Evicted, Evictor, Fate, delete_for_good};
+use crate::windows::bin_usage::{Claim, Stamp, Usage, tracker};
+use crate::windows::elevation::{trusted_owner, user_sid};
 
-/// How long a delete waits at most for its drive's bin to be counted the first time
+/// How long a delete waits for its drive's bin to be counted the first time
 /// (`windows/bin_usage.rs`), and only while the count would be done by then; past that it goes
 /// through Windows (#1163). Waiting is only worth it when the fast path saves more than this,
 /// which it does for a folder of many files; a few files take Windows a fraction of a second.
+/// Items that took longer than this to weigh are worth a wait as long as that: Windows goes
+/// through all of them again, and more slowly (#3223).
 /// Tests wait as long as before, so the live ones still find the fast path on a big bin.
 const COUNT_PATIENCE: std::time::Duration = if cfg!(any(test, feature = "test-support")) {
     std::time::Duration::from_secs(600)
@@ -154,6 +158,9 @@ fn keeps_back(
     true
 }
 
+/// What [`measure`] found: whether the item is a folder, and its bytes.
+type Measured = Option<(bool, u64)>;
+
 /// Whether the item at `path` is a folder, and the bytes it takes in the bin: from `read` where it
 /// was read before, else read now. `None` (logged) when it stays with the engine ([`keeps_back`]),
 /// is gone or can't be measured ([`item_size`]).
@@ -163,7 +170,7 @@ fn measure(
     path: &Path,
     read: Option<&Read>,
     stop: &dyn Fn() -> bool,
-) -> Option<(bool, u64)> {
+) -> Measured {
     if let Some(read) = read {
         if keeps_back(sync_roots, cloud, path, read.meta.file_attributes()) {
             return None;
@@ -242,8 +249,8 @@ impl Outcome {
 /// (#379). It is only asked while this version of Windows hasn't been seen counting an item moved
 /// to a bin ([`Counted`]). The bytes in the bin are then kept up to date locally.
 ///
-/// When the bin is full, the item goes in first and older items are then deleted for good until
-/// it fits, oldest first and never items of this batch, as Windows does ([`crate::windows::bin_evict`]).
+/// When the bin is full, the items go in first and older ones are then deleted for good until they
+/// fit, oldest first and never items of this batch, as Windows does ([`crate::windows::bin_evict`]).
 ///
 /// What is left per item is creating its `$I` record and the rename; real-time antivirus sets
 /// their cost (0.2 ms each with Defender, about 2 ms with another product, measured). Items go
@@ -264,6 +271,8 @@ pub(crate) struct Batch {
     sync_roots: std::collections::HashMap<PathBuf, bool>,
     /// Items left to the engine as the sync client's, logged once at the end.
     cloud: usize,
+    /// How long the items took to weigh ([`Limits::sort`]).
+    weighed: std::time::Duration,
     /// Where the time went, logged once at the end.
     steps: Steps,
 }
@@ -348,8 +357,7 @@ struct Drive {
     _hold: fs::File,
     /// The bin's maximum size, MB.
     max_mb: u32,
-    /// Bytes in the bin: what its records held at the start, plus what this batch added, minus
-    /// what it deleted to make room.
+    /// Bytes in the bin: what its records held at the start, plus what this batch added.
     used: u64,
     /// Items Windows counted at the start, while this version of Windows hasn't been seen
     /// counting an item moved to a bin ([`Counted`]).
@@ -368,8 +376,6 @@ struct Drive {
     /// Whether `used` was checked against the bin's folder ([`Self::check_used`]): `None` not
     /// yet, `Some(false)` it couldn't be, and no room is made.
     used_checked: Option<bool>,
-    /// What that deleted, logged once at the end.
-    evicted: Evicted,
 }
 
 impl Batch {
@@ -382,14 +388,69 @@ impl Batch {
         })
     }
 
+    /// This user's SID, if Group Policy leaves the bin to Arke.
+    fn user(&self) -> Option<&str> {
+        self.user
+            .get_or_init(|| policy_allows().then(user_sid).flatten())
+            .as_deref()
+    }
+
+    /// Has the bins `paths` go to counted from now on, while the items are weighed, rather than
+    /// once the first one is to move (#3223). Nothing is waited for; a bin that was counted
+    /// before costs nothing.
+    pub(crate) fn count_ahead(&self, paths: &[PathBuf]) {
+        let Some(sid) = self.user().filter(|_| counted().allowed()) else {
+            return;
+        };
+        let mut seen = HashSet::new();
+        for root in paths.iter().filter_map(|path| drive_root(path)) {
+            if seen.contains(&root) {
+                continue;
+            }
+            if let Some(own) = OwnBin::check(&root, sid) {
+                tracker().track(&own.folder);
+            }
+            seen.insert(root);
+        }
+    }
+
+    /// The items took this long to weigh ([`Sorted::took`]).
+    pub(crate) const fn weighed_in(&mut self, took: std::time::Duration) {
+        self.weighed = took;
+    }
+
+    /// The bin on the drive at `root` for this batch, its first item there being `path`
+    /// ([`Self::recycle`]). While the bin is still being counted and the item isn't weighed yet,
+    /// it is weighed meanwhile, into `measured`.
+    fn open_drive(
+        &mut self,
+        root: &Path,
+        sid: &str,
+        (path, read): (&Path, Option<&Read>),
+        measured: &mut Option<Measured>,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Drive> {
+        let own = OwnBin::check(root, sid)?;
+        tracker().track(&own.folder);
+        let mut weighed = self.weighed;
+        if read.is_none() && tracker().is_counting(&own.folder) {
+            let started = std::time::Instant::now();
+            *measured = Some(measure(
+                &mut self.sync_roots,
+                &mut self.cloud,
+                path,
+                None,
+                stop,
+            ));
+            weighed = self.steps.lap(Step::Measure, started) - started;
+        }
+        Drive::open(root, own, COUNT_PATIENCE.max(weighed), stop)
+    }
+
     /// One item of the batch: in the bin, too big for it, or for the engine. `read`: what
     /// [`Limits::sort`] read of it, which isn't read again.
     pub(crate) fn recycle(&mut self, path: &Path, read: Option<&Read>) -> Outcome {
-        let Some(sid) = self
-            .user
-            .get_or_init(|| policy_allows().then(user_sid).flatten())
-            .clone()
-        else {
+        let Some(sid) = self.user().map(str::to_owned) else {
             declined(|| format!("{}: policy or user", path.display()));
             return Outcome::UNMEASURED;
         };
@@ -402,20 +463,29 @@ impl Batch {
             declined(|| format!("{}: no drive letter", path.display()));
             return Outcome::UNMEASURED;
         };
-        let progress = self.progress.as_deref();
-        let stop = || progress.is_some_and(|p| p.cancel.load(Ordering::Relaxed));
-        let Some(drive) = self
-            .drives
-            .entry(root.clone())
-            .or_insert_with(|| Drive::check(&root, &sid, &stop))
-            .as_mut()
-        else {
-            declined(|| format!("{}: the drive isn't taken (Drive::check)", path.display()));
-            return Outcome::UNMEASURED;
+        let progress = self.progress.clone();
+        let stop = || {
+            progress
+                .as_ref()
+                .is_some_and(|p| p.cancel.load(Ordering::Relaxed))
         };
-        let started = std::time::Instant::now();
-        let measured = measure(&mut self.sync_roots, &mut self.cloud, path, read, &stop);
-        self.steps.lap(Step::Measure, started);
+        let mut measured = None;
+        if !self.drives.contains_key(&root) {
+            let drive = self.open_drive(&root, &sid, (path, read), &mut measured, &stop);
+            self.drives.insert(root.clone(), drive);
+        }
+        let Some(drive) = self.drives.get_mut(&root).and_then(Option::as_mut) else {
+            declined(|| format!("{}: the drive isn't taken (Drive::open)", path.display()));
+            return Outcome::Engine {
+                size: measured.flatten().map(|(_, size)| size),
+            };
+        };
+        let measured = measured.unwrap_or_else(|| {
+            let started = std::time::Instant::now();
+            let measured = measure(&mut self.sync_roots, &mut self.cloud, path, read, &stop);
+            self.steps.lap(Step::Measure, started);
+            measured
+        });
         let Some((is_dir, size)) = measured else {
             return Outcome::UNMEASURED;
         };
@@ -504,18 +574,16 @@ impl Batch {
         }
     }
 
-    /// Tells Explorer windows and the desktop icon what changed. Call once, after the last item.
-    pub(crate) fn finish(self) {
+    /// Tells Explorer windows and the desktop icon what changed, and leaves making room in the
+    /// bins the batch took over their maximum to be done apart ([`Drive::make_room`]). Call once,
+    /// after the last item.
+    pub(crate) fn finish(mut self) {
         if self.cloud > 0 {
             log::info!(
                 "fast recycle: {} items of a sync client left to Windows, which deletes them \
                  without downloading",
                 self.cloud
             );
-        }
-        let now = now_filetime();
-        for drive in self.drives.values().flatten() {
-            drive.evicted.log(&drive.bin, now);
         }
         if self.steps.items > 0 {
             let line = self.steps.line();
@@ -536,6 +604,15 @@ impl Batch {
             .map(|d| d.bin.as_path())
             .collect();
         notify(&self.moved, &bins);
+        let progress = self.progress.take().unwrap_or_default();
+        if progress.cancel.load(Ordering::Relaxed) {
+            return;
+        }
+        for mut drive in std::mem::take(&mut self.drives).into_values().flatten() {
+            if let Some(claim) = drive.claim_room() {
+                progress.leave(Box::new(move |progress| drive.make_room(claim, progress)));
+            }
+        }
     }
 }
 
@@ -546,29 +623,59 @@ impl Drop for Drive {
     }
 }
 
-impl Drive {
-    /// The drive's bin, if it can take items directly; `None` leaves the drive to the engine.
-    /// `stop` says the delete was cancelled, which ends a wait for the bin to be counted.
-    fn check(root: &Path, sid: &str, stop: &dyn Fn() -> bool) -> Option<Self> {
+/// A drive's bin that takes items directly, how much it holds aside.
+struct OwnBin {
+    folder: PathBuf,
+    /// [`own_bin`]'s.
+    hold: fs::File,
+    /// Its maximum size, MB.
+    max_mb: u32,
+}
+
+impl OwnBin {
+    /// The bin on the drive at `root`; `None` leaves the drive to the engine.
+    fn check(root: &Path, sid: &str) -> Option<Self> {
         if !local_ntfs(root) {
             return None;
         }
-        let (bin, hold) = own_bin(root, sid)?;
-        if !layout_is_known(&bin) {
+        let (folder, hold) = own_bin(root, sid)?;
+        if !layout_is_known(&folder) {
             return None;
         }
         let (max_mb, nuke) = bin_settings(root)?;
-        if nuke {
-            return None;
-        }
+        (!nuke).then_some(Self {
+            folder,
+            hold,
+            max_mb,
+        })
+    }
+}
+
+impl Drive {
+    /// The bin `own` on the drive at `root`, once it is counted; `None` leaves the drive to the
+    /// engine. The count is waited for up to `patience`; `stop` says the delete was cancelled,
+    /// which ends the wait.
+    fn open(
+        root: &Path,
+        own: OwnBin,
+        patience: std::time::Duration,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Self> {
+        let OwnBin {
+            folder: bin,
+            hold,
+            max_mb,
+        } = own;
         // A big bin on a slow disk can take many minutes to be counted the first time (#1163):
         // only waited for while it would be counted soon, else this delete goes through Windows.
-        let deadline = std::time::Instant::now() + COUNT_PATIENCE;
-        let used = match tracker().usage(&bin, deadline, stop) {
+        let started = std::time::Instant::now();
+        let used = match tracker().usage(&bin, started + patience, stop) {
             Usage::Known(used) => used,
             Usage::Counting => {
                 log::info!(
-                    "fast recycle: {} is still being counted; this delete goes through Windows",
+                    "fast recycle: a bin is still being counted after {:.1?} of up to \
+                     {patience:.1?}; this delete goes through Windows: {}",
+                    started.elapsed(),
                     bin.display()
                 );
                 return None;
@@ -592,7 +699,6 @@ impl Drive {
             engine_bytes: 0,
             evictor: None,
             used_checked: None,
-            evicted: Evicted::default(),
         })
     }
 
@@ -632,14 +738,14 @@ impl Drive {
         if self.used_checked != Some(true) {
             return false;
         }
-        let bin = &self.bin;
+        let (bin, mine) = (&self.bin, &self.mine);
         self.evictor
-            .get_or_insert_with(|| Evictor::new(tracker().candidates(bin)))
-            .can_free(need, &self.mine)
+            .get_or_insert_with(|| Evictor::new(tracker().candidates(bin), mine))
+            .can_free(need)
     }
 
-    /// The item [`place`] moved here (`size` bytes) is in the bin: counted, and if that took the
-    /// bin over its maximum, older items are deleted for good until it fits.
+    /// The item [`place`] moved here (`size` bytes) is in the bin: counted. If that took the bin
+    /// over its maximum, room is made once the batch is over ([`Self::make_room`]).
     fn add(&mut self, placed: &Placed, size: u64) {
         let name = placed
             .info
@@ -654,18 +760,72 @@ impl Drive {
         self.used = self.used.saturating_add(size);
         self.mine_bytes = self.mine_bytes.saturating_add(size);
         self.mine.insert(name);
-        let need = self.used.saturating_sub(max_bytes(self.max_mb));
-        // Room is made only from a total checked against the bin's folder (#1163).
-        if need == 0 || self.used_checked != Some(true) {
-            return;
+    }
+
+    /// How many bytes the bin is over its maximum now.
+    fn over(&self) -> u64 {
+        let total = tracker().total(&self.bin);
+        total.map_or(0, |total| total.saturating_sub(max_bytes(self.max_mb)))
+    }
+
+    /// The batch is over: what it is to make room with, if it took the bin over its maximum.
+    /// `None` also while another delete is at it in this bin, which makes this one's room too.
+    fn claim_room(&mut self) -> Option<Claim> {
+        // The watcher looks at the items from now on: one of them put back is room too.
+        tracker().settled(&self.bin, &std::mem::take(&mut self.writing));
+        // Made only once the bin was full, from a total checked against its folder (#1163).
+        if self.evictor.is_none() || self.over() == 0 {
+            return None;
         }
-        let bin = &self.bin;
-        let evicted = self
-            .evictor
-            .get_or_insert_with(|| Evictor::new(tracker().candidates(bin)))
-            .evict(need, &self.mine, |c| delete_for_good(bin, c));
-        self.used = self.used.saturating_sub(evicted.bytes);
-        self.evicted.absorb(evicted);
+        let claim = tracker().claim(&self.bin);
+        if claim.is_none() {
+            log::info!(
+                "recycle bin {}: another delete is making room",
+                self.bin.display()
+            );
+        }
+        claim
+    }
+
+    /// Deletes older items for good until the bin is within its maximum. An old folder of many
+    /// files takes minutes, so the delete this makes room for doesn't wait for it (#3535).
+    fn make_room(
+        mut self,
+        claim: Claim,
+        progress: &std::sync::Arc<crate::types::OpProgress>,
+    ) -> OpOutcome {
+        let Some(mut evictor) = self.evictor.take() else {
+            return OpOutcome::Done;
+        };
+        let started = std::time::Instant::now();
+        let mut evicted = Evicted::default();
+        let mut claim = Some(claim);
+        while let Some(at_it) = claim.take() {
+            evicted.absorb(evictor.evict(
+                || self.over(),
+                |c| {
+                    let fate = delete_for_good(&self.bin, c, progress);
+                    if fate == Fate::Deleted {
+                        progress.done.fetch_add(1, Ordering::Relaxed);
+                    }
+                    fate
+                },
+            ));
+            drop(at_it);
+            // Again when another delete found this one at it, just as it ended.
+            if evicted.end == End::Fits && self.over() > 0 {
+                claim = tracker().claim(&self.bin);
+            }
+        }
+        evicted.log(&self.bin, now_filetime(), started.elapsed());
+        if !evicted.items.is_empty() {
+            notify_bins(&[self.bin.as_path()]);
+        }
+        if evicted.end == End::Stopped {
+            OpOutcome::Cancelled
+        } else {
+            OpOutcome::Done
+        }
     }
 }
 
@@ -734,43 +894,7 @@ fn path_on_drive(file: &fs::File) -> Option<String> {
 /// The SID, as text, of the account that owns the open `file`.
 fn owner_of(file: &fs::File) -> Option<String> {
     use std::os::windows::io::AsRawHandle as _;
-    use windows::Win32::Foundation::{HANDLE, HLOCAL};
-    use windows::Win32::Security::Authorization::{GetSecurityInfo, SE_FILE_OBJECT};
-    use windows::Win32::Security::{OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID};
-    let mut owner = PSID::default();
-    let mut descriptor = PSECURITY_DESCRIPTOR::default();
-    // SAFETY: the handle is open with READ_CONTROL for as long as `file` is borrowed; both out
-    // pointers are valid.
-    let status = unsafe {
-        GetSecurityInfo(
-            HANDLE(file.as_raw_handle()),
-            SE_FILE_OBJECT,
-            OWNER_SECURITY_INFORMATION,
-            Some(&raw mut owner),
-            None,
-            None,
-            None,
-            Some(&raw mut descriptor),
-        )
-    };
-    if status.is_err() {
-        return None;
-    }
-    // SAFETY: GetSecurityInfo allocated the descriptor for this function; LocalFree'd on drop,
-    // after the owner inside it is read below.
-    let _memory = unsafe { windows::core::Owned::new(HLOCAL(descriptor.0)) };
-    // SAFETY: on success owner points to a SID inside the descriptor, or is null.
-    (!owner.is_invalid())
-        .then(|| unsafe { sid_text(owner) })
-        .flatten()
-}
-
-/// Whether `owner` may own the bin folder of user `sid`: the user, Windows itself, or the
-/// administrators, who own what one of them makes while elevated.
-fn trusted_owner(owner: &str, sid: &str) -> bool {
-    const SYSTEM: &str = "S-1-5-18";
-    const ADMINISTRATORS: &str = "S-1-5-32-544";
-    [sid, SYSTEM, ADMINISTRATORS].contains(&owner)
+    super::elevation::owner_of(windows::Win32::Foundation::HANDLE(file.as_raw_handle()))
 }
 
 /// An item [`place`] moved into the bin.
@@ -959,60 +1083,6 @@ fn fixed_drive(root: &Path) -> bool {
     let root = windows::core::HSTRING::from(root.as_os_str());
     // SAFETY: root is NUL-terminated.
     unsafe { GetDriveTypeW(&root) == DRIVE_FIXED }
-}
-
-/// This user's SID as text, the name of their bin folder.
-pub(crate) fn user_sid() -> Option<String> {
-    use windows::Win32::Foundation::HANDLE;
-    use windows::Win32::Security::{GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser};
-    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
-    use windows::core::Owned;
-    let mut token = HANDLE::default();
-    // SAFETY: GetCurrentProcess returns a pseudo handle that needs no closing.
-    let process = unsafe { GetCurrentProcess() };
-    // SAFETY: token is a valid out pointer.
-    unsafe { OpenProcessToken(process, TOKEN_QUERY, &raw mut token) }.ok()?;
-    // SAFETY: OpenProcessToken returned a new handle that only this function holds.
-    let token = unsafe { Owned::new(token) };
-    let mut len = 0u32;
-    // Ignored: without a buffer this call fails by design; it only reports the size needed.
-    // SAFETY: the first call only asks for the required size.
-    let _ = unsafe { GetTokenInformation(*token, TokenUser, None, 0, &raw mut len) };
-    let mut buf = vec![0u64; (len as usize).div_ceil(8)];
-    // SAFETY: buf holds at least `len` bytes, aligned for the TOKEN_USER the call writes.
-    let got = unsafe {
-        GetTokenInformation(
-            *token,
-            TokenUser,
-            Some(buf.as_mut_ptr().cast()),
-            len,
-            &raw mut len,
-        )
-    };
-    drop(token);
-    got.ok()?;
-    // SAFETY: on success buf starts with a TOKEN_USER whose pointers point into buf.
-    let user = unsafe { &*buf.as_ptr().cast::<TOKEN_USER>() };
-    // SAFETY: user.User.Sid is a valid SID in buf.
-    unsafe { sid_text(user.User.Sid) }
-}
-
-/// `sid` as text (`S-1-5-…`).
-///
-/// # Safety
-/// `sid` must point to a valid SID.
-unsafe fn sid_text(sid: windows::Win32::Security::PSID) -> Option<String> {
-    use windows::Win32::Foundation::HLOCAL;
-    use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
-    use windows::core::Owned;
-    let mut text = windows::core::PWSTR::null();
-    // SAFETY: sid is valid (the function contract); text is a valid out pointer.
-    unsafe { ConvertSidToStringSidW(sid, &raw mut text) }.ok()?;
-    // SAFETY: ConvertSidToStringSidW allocated the string for this function; LocalFree'd on drop,
-    // after it is copied below.
-    let _text_memory = unsafe { Owned::new(HLOCAL(text.0.cast())) };
-    // SAFETY: text is a system-allocated NUL-terminated string.
-    unsafe { text.to_string() }.ok()
 }
 
 /// What the `$I` records already in a bin say about their layout.
@@ -1246,6 +1316,8 @@ pub(crate) struct Sorted {
     pub(crate) windows: Vec<PathBuf>,
     /// Fit, all of them together.
     pub(crate) fits: Vec<Item>,
+    /// How long weighing them took, pauses aside.
+    pub(crate) took: std::time::Duration,
 }
 
 /// What one delete hands to the engine, against what each drive's bin may hold.
@@ -1299,12 +1371,15 @@ impl Limits {
         let mut over = Vec::new();
         let mut unsure = HashSet::new();
         let mut rest = Vec::with_capacity(paths.len());
+        let mut took = std::time::Duration::ZERO;
         for path in paths {
             progress.wait_if_paused();
             if stop() {
                 return None;
             }
+            let started = std::time::Instant::now();
             let (fit, read) = self.weigh_in(path, None, &stop);
+            took += started.elapsed();
             let bytes = match fit {
                 Fit::TooBig => {
                     over.push(path.clone());
@@ -1333,6 +1408,7 @@ impl Limits {
             over,
             windows: windows.into_iter().map(|item| item.path).collect(),
             fits,
+            took,
         })
     }
 
@@ -2051,7 +2127,7 @@ pub mod test_support {
         super::DECLINES.lock().clone()
     }
 
-    /// Why the fast path would leave `path` to the engine, one line per condition `Drive::check`
+    /// Why the fast path would leave `path` to the engine, one line per condition `OwnBin::check`
     /// tests with its value. For the messages of failing live tests only.
     #[cfg_attr(
         not(test),

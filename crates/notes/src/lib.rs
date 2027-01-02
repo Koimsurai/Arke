@@ -272,7 +272,7 @@ pub const HIGHLIGHT_KEY: &str = "highlight";
 /// Front matter key of a highlight's picture (`media: top-layout`).
 pub const MEDIA_KEY: &str = "media";
 /// The most highlights a version has.
-pub const MAX_HIGHLIGHTS: u8 = 4;
+pub const MAX_HIGHLIGHTS: u8 = 6;
 /// What the comment of a highlight's step in the changelogs starts with.
 const STEP_KEY: &str = "step";
 /// Between a step's title and its text there.

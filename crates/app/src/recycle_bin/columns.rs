@@ -38,7 +38,7 @@ impl RecycleBin {
     /// What a row has before its name: the check box, when there are any, and the icon, each with
     /// the gap after it.
     fn lead(&self) -> Pixels {
-        let icon = theme::icon() + gap();
+        let icon = self.display.icon_slot().width + gap();
         if self.display.checkboxes {
             theme::icon() + gap() + icon
         } else {
@@ -220,7 +220,7 @@ impl RecycleBin {
             .text_size(theme::fs_12())
             .text_color(theme::text_muted())
             .children(self.display.checkboxes.then(|| self.header_checkbox(cx)))
-            .child(div().w(theme::icon()).flex_none())
+            .child(div().w(self.display.icon_slot().width).flex_none())
             .child(self.header_cell(Column::Name, None, cx))
             .children(from.map(|width| self.header_cell(Column::From, Some(width), cx)))
             .child(self.header_cell(Column::Deleted, Some(crate::prefs::modified_width()), cx))

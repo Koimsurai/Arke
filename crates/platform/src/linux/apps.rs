@@ -7,9 +7,11 @@
 //! command lines that open files with one (`Exec=`).
 
 use std::ffi::OsString;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use super::mime::{MimeDb, OCTET_STREAM};
+use super::mounts;
 
 /// An installed application.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,6 +61,54 @@ pub fn default_for(db: &MimeDb, mime: &str) -> Option<DesktopEntry> {
         .iter()
         .filter(|m| *m != OCTET_STREAM)
         .find_map(|m| lists.candidates(m).into_iter().find_map(|id| find(&id)))
+}
+
+/// Whether the user is asked before the program at `path` runs: it is somewhere every file is
+/// marked as a program ([`mounts::Mount::keeps_permissions`]), a stick somebody else wrote for
+/// one, so the mark doesn't say that anyone meant it to run.
+pub fn asks_to_run(path: &Path) -> bool {
+    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    !mounts::mount_of(&mounts::mounts(), &real).is_some_and(mounts::Mount::keeps_permissions)
+}
+
+/// Whether opening the file at `path`, whose type is `mime`, runs it: it is a program
+/// ([`is_program`]), and no app says it opens just that type (`AppImageLauncher` does). As the
+/// desktops' file managers do (#3055).
+pub fn runs(db: &MimeDb, path: &Path, mime: &str) -> bool {
+    is_program(db, path)
+        && !Lists::read()
+            .candidates(db.canonical(mime))
+            .iter()
+            .any(|id| find(id).is_some())
+}
+
+/// Whether the file at `path` is a compiled program or an `AppImage` that may be run: marked
+/// executable, on a disk that lets programs run, and in the system's own format, which its first
+/// bytes tell (a Windows program is of a kind of `x-executable` too). Not a script, which is text
+/// and opens as text, nor a library, which has the same format and is told by its name.
+fn is_program(db: &MimeDb, path: &Path) -> bool {
+    let named_library = || {
+        path.file_name()
+            .and_then(|name| db.type_of_name(&name.to_string_lossy()))
+            == Some("application/x-sharedlib")
+    };
+    let is_elf = || {
+        let mut head = [0; 4];
+        std::fs::File::open(path)
+            .and_then(|mut file| file.read_exact(&mut head))
+            .is_ok_and(|()| head == *b"\x7fELF")
+    };
+    is_runnable(path) && is_elf() && !named_library()
+}
+
+/// Whether the user may run the file at `path`.
+pub(super) fn is_runnable(path: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt as _;
+    let Ok(name) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    // SAFETY: `name` is NUL-terminated and lives through the call.
+    path.is_file() && unsafe { libc::access(name.as_ptr(), libc::X_OK) } == 0
 }
 
 /// Every app that opens `mime`, the default first, each once. Text types include the text
@@ -387,18 +437,14 @@ pub(super) fn unescape(value: &str) -> String {
 /// Where `program` is: itself when it has a slash, else the first of `$PATH` that has it as an
 /// executable file.
 pub fn find_program(program: &str) -> Option<PathBuf> {
-    use std::os::unix::fs::PermissionsExt as _;
-    let runnable = |p: &Path| {
-        std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-    };
     if program.contains('/') {
         let path = PathBuf::from(program);
-        return runnable(&path).then_some(path);
+        return is_runnable(&path).then_some(path);
     }
     let paths = std::env::var_os("PATH")?;
     std::env::split_paths(&paths)
         .map(|dir| dir.join(program))
-        .find(|p| runnable(p))
+        .find(|p| is_runnable(p))
 }
 
 /// The command lines that open `files` with `entry`: one for them all when its `Exec` takes a
@@ -477,7 +523,7 @@ fn expand(
 
 /// `Exec`'s words, quoting undone as the spec says: double quotes group, and inside them `\`
 /// escapes `"`, `` ` ``, `$` and `\`. `None` for an unclosed quote.
-fn split_exec(exec: &str) -> Option<Vec<String>> {
+pub(super) fn split_exec(exec: &str) -> Option<Vec<String>> {
     let mut words = Vec::new();
     let mut word = String::new();
     let mut in_word = false;
@@ -517,9 +563,10 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{
-        DesktopEntry, command_lines, ini_section, locale_keys, parse, parse_with, shown_in,
-        split_exec,
+        DesktopEntry, command_lines, ini_section, is_program, locale_keys, parse, parse_with,
+        shown_in, split_exec,
     };
+    use crate::linux::mime::MimeDb;
 
     const EDITOR: &str = "\
 [Desktop Entry]
@@ -551,6 +598,30 @@ Exec=gnome-text-editor --new-window
 
     fn files() -> Vec<PathBuf> {
         vec!["/home/me/a b.txt".into(), "/home/me/c.txt".into()]
+    }
+
+    /// A program has no extension on Linux: opening one runs it (#3055).
+    #[test]
+    fn programs_run_and_scripts_and_libraries_do_not() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mut db = MimeDb::default();
+        db.add("50:application/x-sharedlib:*.so\n", "", "");
+        let dir = tempfile::tempdir().unwrap();
+        let program = |name: &str, content: &[u8], mode: u32| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, content).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+            is_program(&db, &path)
+        };
+        let elf = b"\x7fELF\x02\x01\x01";
+        assert!(program("openomsi", elf, 0o755));
+        assert!(program("Arke.AppImage", elf, 0o755));
+        assert!(!program("downloaded", elf, 0o644));
+        assert!(!program("libc.so", elf, 0o755));
+        assert!(!program("build", b"#!/bin/sh\n", 0o755));
+        assert!(!program("setup.exe", b"MZ\x90\0", 0o755));
+        assert!(!program("empty", b"", 0o755));
+        assert!(!is_program(&db, dir.path()), "a folder");
     }
 
     #[test]

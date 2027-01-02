@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! cargo xtask change <patch|minor|major> <text> --area <area> --zh-TW <text> --zh-CN <text>
-//!                    [--issues <N,N>] [--behavior] [--highlight <1-4> [--media <name>]]
+//!                    [--issues <N,N>] [--behavior] [--highlight <1-6> [--media <name>]]
 //!                                                 record a change (.changeset/*.md, knope format,
 //!                                                 with the translations; see crates/notes): one
 //!                                                 sentence, the part of the notes it is listed
@@ -214,9 +214,9 @@ fn media_files(pictures: &[String]) -> impl Iterator<Item = String> {
 }
 
 /// What is wrong with the highlights of `changes` (a release refuses them) and what only looks
-/// wrong (`status` says so): at most four, each place once, a card title in every language,
-/// and each picture's two files in `root`'s `.changeset/media`, none over 500 KB. A feature
-/// release (`bump` minor or more) without any highlight is only a warning.
+/// wrong (`status` says so): at most six, each place once, a card title in every language, and
+/// each picture's two files in `root`'s `.changeset/media`, none over 500 KB. A feature release
+/// (`bump` minor or more) without any highlight is only a warning.
 fn highlight_report(root: &Path, changes: &[Change], bump: Bump) -> (Vec<String>, Vec<String>) {
     let mut problems = Vec::new();
     let mut warnings = Vec::new();
@@ -233,7 +233,7 @@ fn highlight_report(root: &Path, changes: &[Change], bump: Bump) -> (Vec<String>
     }
     if highlighted.is_empty() && bump >= Bump::Minor {
         warnings.push(
-            "a feature release without highlights: mark up to four changes with highlight: N \
+            "a feature release without highlights: mark up to six changes with highlight: N \
              (cargo xtask change ... --highlight N --media NAME)"
                 .to_owned(),
         );
@@ -474,10 +474,38 @@ fn cmd_licenses() -> Result<()> {
     let app = json("crates/app/Cargo.toml")?;
     let host = json("crates/video-host/Cargo.toml")?;
     let mut text = std::fs::read_to_string(root().join(LICENSES))?;
+    text.push_str(&libgit2_license(&cargo)?);
     text.push_str(&host_only_licenses(&app, &host));
     std::fs::write(root().join(LICENSES), text)?;
     println!("wrote {LICENSES}");
     Ok(())
+}
+
+/// The section of `THIRD_PARTY_LICENSES.md` for libgit2, whose C code the crate `libgit2-sys`
+/// brings under a license other than the crate's own, the only one cargo-about knows of. Its file
+/// has the licenses of what is bundled with libgit2 as well.
+fn libgit2_license(cargo: &str) -> Result<String> {
+    let listed = Command::new(cargo)
+        .args(["metadata", "--locked", "--offline", "--format-version", "1"])
+        .current_dir(root())
+        .output()
+        .with_context(|| format!("running {cargo} metadata"))?;
+    ensure!(listed.status.success(), "cargo metadata failed");
+    let listed: serde_json::Value = serde_json::from_slice(&listed.stdout)?;
+    let package = (listed["packages"].as_array().into_iter().flatten())
+        .find(|package| package["name"] == "libgit2-sys")
+        .context("libgit2-sys is no dependency any more: take libgit2_license out")?;
+    let version = package["version"].as_str().unwrap_or_default();
+    let manifest = Path::new(package["manifest_path"].as_str().unwrap_or_default());
+    let file = manifest.with_file_name("libgit2").join("COPYING");
+    let text = std::fs::read(&file).with_context(|| format!("reading {}", file.display()))?;
+    let text = String::from_utf8_lossy(&text).replace("\r\n", "\n");
+    Ok(format!(
+        "\n## GNU General Public License v2.0 with linking exception (libgit2)\n\nUsed by:\n\n\
+         - libgit2 and what is bundled with it, in libgit2-sys {version} \
+         (https://github.com/libgit2/libgit2)\n\n````text\n{}\n````\n",
+        text.trim_end()
+    ))
 }
 
 /// The section of `THIRD_PARTY_LICENSES.md` for the crates in cargo-about's `host` listing
@@ -595,7 +623,7 @@ fn section(changes: &[Change], lang: &str) -> String {
 fn new_changeset(args: &[String]) -> Result<String> {
     const USAGE: &str = "usage: cargo xtask change <patch|minor|major> <summary> --area <area> \
                          --zh-TW <text> --zh-CN <text> [--issues <N,N>] [--behavior] \
-                         [--highlight <1-4> [--media <name>]]";
+                         [--highlight <1-6> [--media <name>]]";
     let bump = args.first().and_then(|b| Bump::parse(b)).context(USAGE)?;
     // English words until the first --lang option; each option but --behavior takes the next
     // argument.
@@ -1057,15 +1085,37 @@ fn make_latest_copies(packaged: &[PathBuf], version: &str) -> Result<Vec<PathBuf
 /// The release page: the download table, then the notes. Arke's own notes file stays the list.
 /// The Linux row is there when the release has Linux files.
 fn release_page(repo: &str, version: &str, packaged: &[PathBuf], notes: &str) -> String {
-    let linux = packaged
+    let table = download_table(repo, version, has_linux(packaged));
+    format!("{table}\n\n{notes}")
+}
+
+/// Whether the Linux files are among those to publish.
+fn has_linux(packaged: &[PathBuf]) -> bool {
+    packaged
         .iter()
-        .any(|f| f.to_string_lossy().ends_with(LINUX_FILES[0]));
-    format!("{}\n\n{notes}", download_table(repo, version, linux))
+        .any(|f| f.to_string_lossy().ends_with(LINUX_FILES[0]))
+}
+
+/// The page of a release that was out before its Linux files, with their row in its table; `None`
+/// when it needs no change. The rest of the page stays as it is by now (virustotal.yml adds to
+/// it). Arke's updater needs the row too: from the releases feed, it takes a tarball only when the
+/// page links it.
+fn page_with_linux(repo: &str, version: &str, page: &str) -> Result<Option<String>> {
+    let page = page.replace("\r\n", "\n");
+    let table = download_table(repo, version, true);
+    if page.contains(&table) {
+        return Ok(None);
+    }
+    let (above, below) = page
+        .split_once(&download_table(repo, version, false))
+        .context("the release page has no download table: add the Linux row by hand")?;
+    Ok(Some(format!("{above}{table}{below}")))
 }
 
 /// The table that opens the release page: the installer and the portable exe for each
 /// architecture, linked to this release's files (`repo` is `owner/name`); with `linux`, a row
-/// with the Linux tarball and packages too (x86_64 under x64, aarch64 under ARM64).
+/// with the Linux tarball and packages too (x86_64 under x64, aarch64 under ARM64), and a line
+/// that Linux is a preview.
 fn download_table(repo: &str, version: &str, linux: bool) -> String {
     let link = |file: &str, label: &str| {
         format!("[{label}](https://github.com/{repo}/releases/download/v{version}/{file})")
@@ -1099,7 +1149,11 @@ fn download_table(repo: &str, version: &str, linux: bool) -> String {
                 links.join(" · ")
             })
             .collect();
-        let _ = write!(table, "\n| **Linux** | {} |", cells.join(" | "));
+        let _ = write!(
+            table,
+            "\n| **Linux** | {} |\n\nLinux is still a [preview](https://github.com/{repo}#linux-preview).",
+            cells.join(" | ")
+        );
     }
     table
 }
@@ -1449,8 +1503,8 @@ fn prebuilt_linux(dist: &Path, version: &str) -> Result<Vec<PathBuf>> {
             }
         }
     }
-    // In every release, Linux files or not: `releases/latest/download/install.sh` must work while
-    // the stable releases are for Windows alone (it then installs the newest RC).
+    // In every release, Linux files or not: `releases/latest/download/install.sh` must work before
+    // the latest one has them, too (it then installs the newest release that does).
     let script = dist.join(INSTALL_SCRIPT);
     if found.is_empty() {
         let own = root().join("packaging").join("linux").join(INSTALL_SCRIPT);
@@ -1464,8 +1518,10 @@ fn prebuilt_linux(dist: &Path, version: &str) -> Result<Vec<PathBuf>> {
 }
 
 /// The files of `uploads` a release doesn't have yet, given the assets it has (GitHub's JSON):
-/// what is left when an earlier try stopped halfway. One that is there with other bytes is an
-/// error, not replaced: someone may have it already. A signature may differ and still be good.
+/// what is left when an earlier try stopped halfway, or the Linux files of one that is out. One
+/// that is there with other bytes is an error, not replaced: someone may have it already. A
+/// signature may differ and still be good. The checksums and signatures come first, so a file
+/// that shows up in a release that is out can be checked at once.
 fn missing_uploads(
     uploads: Vec<(PathBuf, String)>,
     assets: &serde_json::Value,
@@ -1498,6 +1554,7 @@ fn missing_uploads(
             "the release has another {name} already"
         );
     }
+    missing.sort_by_key(|(_, name)| !(name.ends_with(".sha256") || name.ends_with(".minisig")));
     Ok(missing)
 }
 
@@ -1509,7 +1566,9 @@ fn missing_uploads(
 ///
 /// The release is a draft until every file is up, so a step that fails leaves nothing half
 /// published (0.13.0 was out without its fixed-name files, and the README's links were dead).
-/// Run again, it goes on with the files the release doesn't have.
+/// Run again, it goes on with the files the release doesn't have. That is also how the Linux files
+/// get there: release.yml publishes the Windows ones without waiting for them, and runs this again
+/// once they are built and tried, which adds them to the page as well ([`page_with_linux`]).
 #[expect(clippy::too_many_lines, reason = "one release, step by step")]
 fn cmd_publish(args: &[String]) -> Result<()> {
     let repo = releases_repo();
@@ -1661,11 +1720,14 @@ fn cmd_publish(args: &[String]) -> Result<()> {
         ensure!(uploaded, "uploading {name} failed: {answer}");
         println!("uploaded {name}");
     }
-    let published = api(
-        "PATCH",
-        &format!("releases/{id}"),
-        Some(&serde_json::json!({ "draft": false })),
-    )?;
+    let mut change = serde_json::json!({ "draft": false });
+    if has_linux(&packaged) {
+        let page = release["body"].as_str().unwrap_or_default();
+        if let Some(page) = page_with_linux(&repo, &version, page)? {
+            change["body"] = page.into();
+        }
+    }
+    let published = api("PATCH", &format!("releases/{id}"), Some(&change))?;
     ensure!(
         published["draft"] == false,
         "publishing the release failed: {published}"
@@ -1864,7 +1926,11 @@ mod tests {
                 .collect())
         };
         assert_eq!(names(&assets).unwrap(), ["b.exe", "c.exe"]);
-        assert_eq!(names(&serde_json::json!([])).unwrap().len(), 4);
+        // What a file is checked with goes up before the file.
+        assert_eq!(
+            names(&serde_json::json!([])).unwrap(),
+            ["a.exe.minisig", "a.exe", "b.exe", "c.exe"]
+        );
         assets[0]["digest"] = "sha256:other".into();
         assert!(names(&assets).unwrap_err().to_string().contains("a.exe"));
     }
@@ -1940,6 +2006,35 @@ mod tests {
                  [Arch]({base}/arke-0.12.0-linux-aarch64.pkg.tar.zst) |"
             )
         );
+        assert_eq!(
+            table.lines().last().unwrap(),
+            "Linux is still a [preview](https://github.com/Koimsurai/Arke#linux-preview)."
+        );
+    }
+
+    /// The Linux files come after the release is out: their row goes into its page, once, and what
+    /// the page got in between stays.
+    #[test]
+    fn the_linux_row_goes_into_a_page_that_is_out() {
+        let page = |files: &[&str], notes: &str| {
+            let files: Vec<PathBuf> = files.iter().map(PathBuf::from).collect();
+            release_page("o/r", "0.12.0", &files, notes)
+        };
+        let add = |page: &str| page_with_linux("o/r", "0.12.0", page);
+        let notes = "### Fixes\n\n- One\n\nVirusTotal scans of this release:\n[a](b)";
+        let windows = page(&["arke-0.12.0.exe"], notes);
+        let both = page(
+            &["arke-0.12.0.exe", "arke-0.12.0-linux-x86_64.tar.gz"],
+            notes,
+        );
+        assert_ne!(windows, both);
+        assert_eq!(add(&windows).unwrap().as_deref(), Some(both.as_str()));
+        assert_eq!(
+            add(&windows.replace('\n', "\r\n")).unwrap().as_deref(),
+            Some(both.as_str())
+        );
+        assert_eq!(add(&both).unwrap(), None);
+        assert!(add("written by hand").is_err());
     }
 
     #[test]
@@ -2136,7 +2231,8 @@ mod tests {
                 "---\ndefault: minor\nhighlight: {place}\n---\n\n# T\nX\n<!-- zh-TW -->\n# T\nX\n<!-- zh-CN -->\n# T\nX\n"
             )
         };
-        let (three, again, four) = (many(3), many(3), many(4));
+        let (three, again) = (many(3), many(3));
+        let (four, five, six) = (many(4), many(5), many(6));
         let dir = checkout(
             &[
                 ("a.md", CARDS),
@@ -2144,6 +2240,8 @@ mod tests {
                 ("c.md", three.as_str()),
                 ("d.md", again.as_str()),
                 ("e.md", four.as_str()),
+                ("f.md", five.as_str()),
+                ("g.md", six.as_str()),
             ],
             // cards-dark.webp is missing, big.webp is over 500 KB.
             &[
@@ -2156,7 +2254,7 @@ mod tests {
         let (problems, _) = highlight_report(dir.path(), &changes, Bump::Minor);
         let all = problems.join("\n");
         assert!(
-            all.contains("5 highlights; a version has at most 4"),
+            all.contains("7 highlights; a version has at most 6"),
             "{all}"
         );
         assert!(

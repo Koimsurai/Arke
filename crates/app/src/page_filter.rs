@@ -28,6 +28,8 @@ use gpui::{
 use crate::assets::Icon;
 use crate::explorer::FILTER_PACE;
 use crate::explorer::scope::Scope;
+use crate::layout::marks::{self, Mark};
+use crate::layout::{self, Item};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 
@@ -198,6 +200,12 @@ impl SearchBox {
     /// Whether the keyboard is in the box.
     pub(crate) fn is_focused(&self, window: &Window, cx: &App) -> bool {
         self.input.read(cx).focus_handle(cx).is_focused(window)
+    }
+
+    /// Whether it is typed in, its own menu is open, or it holds text.
+    fn is_used(&self, window: &Window, cx: &App) -> bool {
+        let input = self.input.read(cx);
+        self.is_focused(window, cx) || input.menu_open() || !input.text().is_empty()
     }
 
     /// Ctrl+F: the keyboard goes to the box with its text selected, so typing replaces it.
@@ -381,6 +389,27 @@ impl Render for SearchBox {
             .when(text, |d| d.child(Self::clear_button(cx)))
             .children(chip)
     }
+}
+
+/// What a title row puts its search box in, or `None` when the row goes without: hidden in the
+/// layout editor (#3090), the box is only drawn while it is `used` (typed in, or holding text),
+/// and faded while the editor is open, which finds it by its mark and can show it again.
+pub(crate) fn title_box(used: bool, window: &Window, cx: &App) -> Option<gpui::Div> {
+    let hidden = !used
+        && crate::settings::SettingsStore::try_global(cx)
+            .is_some_and(|s| layout::is_hidden(Item::SearchBox, &s.read(cx).settings));
+    (!hidden || marks::on_in(window))
+        .then(|| marks::mark(div(), Mark::Item(Item::SearchBox)).when(hidden, |d| d.opacity(0.35)))
+}
+
+/// `search`, a page's search box, as [`title_box`] has it in the page's title row.
+pub(crate) fn in_title(
+    search: &Entity<SearchBox>,
+    window: &Window,
+    cx: &App,
+) -> Option<AnyElement> {
+    let used = search.read(cx).is_used(window, cx);
+    title_box(used, window, cx).map(|d| d.w_full().child(search.clone()).into_any_element())
 }
 
 /// A page's search box in its title row, as wide as the folder's at rest.

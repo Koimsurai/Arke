@@ -27,13 +27,15 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use arke_core::at::Folder;
 use parking_lot::{Condvar, Mutex};
 
 use super::{
-    Child, Kind, PARALLEL_MIN, Patience, account, list_dir, remove_child, remove_writable, workers,
+    Child, Kind, Opened, PARALLEL_MIN, Patience, account, open_dir, remove_child, remove_writable,
+    workers,
 };
 use crate::types::OpProgress;
 
@@ -59,14 +61,17 @@ struct Node {
     left: usize,
     /// Something in it couldn't be removed, which is reported already: the folder itself isn't.
     failed: bool,
+    /// The folder, open from its listing until it is removed itself. Few are at a time, those
+    /// above the ones at work: the last folder added goes first.
+    folder: Option<Arc<Folder>>,
 }
 
 /// What a thread does next.
 enum Task {
     /// Lists this folder and removes what is in it.
     Folder(usize),
-    /// Removes these files and links of a big folder.
-    Files(usize, Vec<Child>),
+    /// Removes these files and links of a big folder, which is open.
+    Files(usize, Vec<Child>, Option<Arc<Folder>>),
 }
 
 #[derive(Default)]
@@ -145,6 +150,7 @@ pub(super) fn remove_folder(
                 parent: None,
                 left: 0,
                 failed: false,
+                folder: None,
             }],
             folders: vec![0],
             allowed,
@@ -184,8 +190,9 @@ impl Walk<'_> {
         while let Some(task) = self.next(who) {
             seen += match task {
                 Task::Folder(node) => self.empty(node),
-                Task::Files(node, files) => {
-                    let failed = self.remove(&files);
+                Task::Files(node, files, folder) => {
+                    // Closed again before the folder may go, in `done`.
+                    let failed = folder.is_some_and(|folder| self.remove(&files, &folder));
                     self.done(node, failed);
                     files.len()
                 }
@@ -216,7 +223,8 @@ impl Walk<'_> {
             let task = if queue.active >= queue.allowed {
                 None
             } else if let Some((node, files)) = queue.files.pop() {
-                Some(Task::Files(node, files))
+                let folder = queue.nodes[node].folder.clone();
+                Some(Task::Files(node, files, folder))
             } else if self.across || who != Who::Helper {
                 queue.folders.pop().map(Task::Folder)
             } else {
@@ -236,8 +244,7 @@ impl Walk<'_> {
     /// Whether the operation was cancelled; the walk then ends. A paused one waits here first, so
     /// nothing more is listed or removed until it is resumed.
     fn cancelled(&self) -> bool {
-        self.progress.wait_if_paused();
-        let cancelled = self.progress.cancel.load(Ordering::Relaxed);
+        let cancelled = !self.progress.goes_on();
         if cancelled {
             self.queue.lock().cancelled = true;
         }
@@ -254,10 +261,24 @@ impl Walk<'_> {
         if self.cancelled() {
             return 0;
         }
-        let path = self.queue.lock().nodes[node].path.clone();
-        // Listed in full and closed before going deeper.
-        let children = match list_dir(&path) {
-            Ok(children) => children,
+        let (path, parent) = {
+            let nodes = &self.queue.lock().nodes;
+            let parent = nodes[node].parent.and_then(|up| nodes[up].folder.clone());
+            (nodes[node].path.clone(), parent)
+        };
+        // Listed in full before going deeper.
+        let opened = open_dir(&path, parent.as_deref());
+        drop(parent);
+        let Opened {
+            children,
+            mut folder,
+        } = match opened {
+            Ok(Some(opened)) => opened,
+            Ok(None) => {
+                self.queue.lock().nodes[node].left = 1;
+                self.done(node, false);
+                return 0;
+            }
             Err(e) => {
                 let gone = e.kind() == io::ErrorKind::NotFound;
                 if !gone {
@@ -276,13 +297,15 @@ impl Walk<'_> {
         let mut failed = false;
         let mut shares = Vec::new();
         if files.len() < PARALLEL_MIN {
-            failed = self.remove(&files);
+            failed = self.remove(&files, &folder);
         } else {
+            folder.hold();
             shares = in_shares(node, files);
         }
         let mut queue = self.queue.lock();
         // One for this listing, so nobody finishes the folder before `done` below.
         queue.nodes[node].left = folders.len() + shares.len() + 1;
+        queue.nodes[node].folder = Some(Arc::new(folder));
         for child in folders.into_iter().rev() {
             let at = queue.nodes.len();
             queue.nodes.push(Node {
@@ -291,6 +314,7 @@ impl Walk<'_> {
                 parent: Some(node),
                 left: 0,
                 failed: false,
+                folder: None,
             });
             queue.folders.push(at);
         }
@@ -301,15 +325,16 @@ impl Walk<'_> {
         count
     }
 
-    /// Removes files and links; cancel is checked before each. True when one couldn't be.
-    fn remove(&self, files: &[Child]) -> bool {
+    /// Removes files and links of `folder`; cancel is checked before each. True when one couldn't
+    /// be.
+    fn remove(&self, files: &[Child], folder: &Folder) -> bool {
         let mut failed = false;
         for child in files {
             if self.cancelled() {
                 break;
             }
             let started = Instant::now();
-            let result = remove_child(child, self.patience);
+            let result = remove_child(child, folder, self.patience);
             if result.is_ok() {
                 self.paced(started.elapsed());
             }
@@ -338,8 +363,16 @@ impl Walk<'_> {
             }
             failed = at.failed;
             let (path, readonly, parent) = (std::mem::take(&mut at.path), at.readonly, at.parent);
+            let folder = at.folder.take();
+            let above = parent.and_then(|up| queue.nodes[up].folder.clone());
             drop(queue);
-            let remove = || remove_writable(&path, readonly, |p| fs::remove_dir(p));
+            // A folder is gone only once nobody has it open. Whatever takes its place now is
+            // removed as an empty folder or a link, or not at all.
+            drop(folder);
+            let remove = || match (&above, path.file_name()) {
+                (Some(above), Some(name)) => above.remove_folder(name, readonly),
+                _ => remove_writable(&path, readonly, |p| fs::remove_dir(p)),
+            };
             // A folder that stays for a child already reported isn't tried again, which would only
             // spend the waiting budget, and isn't reported itself.
             let started = Instant::now();
@@ -348,6 +381,7 @@ impl Walk<'_> {
             } else {
                 self.patience.run(remove)
             };
+            drop(above);
             if result.is_ok() {
                 self.paced(started.elapsed());
             }

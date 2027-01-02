@@ -19,6 +19,8 @@
 //!   to tell its mark, which downloads it (#2836). `overlay_host.rs` looks once more before it asks.
 //! - Marks for Git and Subversion are not asked for in a working copy, nor shown on one seen from
 //!   the folder it is in: Arke reads those itself (`version_marks.rs`).
+//! - Nor are those of a sync client in a folder it keeps in the cloud, on an item Arke shows the
+//!   cloud's state of (`cloud.rs`): the two would say the same side by side.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -42,6 +44,8 @@ const ASK_GAP: Duration = Duration::from_millis(500);
 pub(in crate::explorer) struct ProgramMark {
     pub(super) program: SharedString,
     pub(super) picture: Arc<RenderImage>,
+    /// It says what Arke's own mark of the cloud does: shown only on an item without one.
+    pub(super) of_cloud: bool,
 }
 
 /// This tab's marks.
@@ -76,6 +80,8 @@ struct Following {
 /// What one program was asked.
 struct Program {
     source: MarkSource,
+    /// It keeps the folder shown in the cloud.
+    syncs_here: bool,
     /// It is asked nothing more.
     off: bool,
     /// It didn't answer in time: it is asked nothing until then.
@@ -97,6 +103,7 @@ impl Program {
     fn new(source: MarkSource) -> Self {
         Self {
             source,
+            syncs_here: false,
             off: false,
             rests_until: None,
             out: Vec::new(),
@@ -176,14 +183,16 @@ impl ProgramMarks {
                 Some(ProgramMark {
                     program: program.source.name.clone(),
                     picture: Arc::clone(program.marks.get(name)?.1.as_ref()?),
+                    of_cloud: program.syncs_here,
                 })
             })
             .collect()
     }
 
-    /// How many marks the row `name` has ([`Self::shown`]).
-    pub(super) fn count(&self, name: &str, ours: bool) -> usize {
+    /// How many marks the row `name` has ([`Self::shown`]); `clouded`: Arke has one of the cloud.
+    pub(super) fn count(&self, name: &str, ours: bool, clouded: bool) -> usize {
         self.shown(ours)
+            .filter(|program| !(clouded && program.syncs_here))
             .filter(|program| {
                 let mark = program.marks.get(name);
                 mark.is_some_and(|(_, picture)| picture.is_some())
@@ -248,6 +257,8 @@ impl Explorer {
             for program in marks.programs.iter_mut().flatten() {
                 program.marks.clear();
                 program.next.clear();
+                let mut synced = program.source.synced.iter();
+                program.syncs_here = synced.any(|root| arke_core::path::is_within(path, root));
             }
             if marks.any() {
                 self.follow_marks(path.clone(), cx);
@@ -359,6 +370,7 @@ impl Explorer {
         }
         // Known only once Arke has looked for one.
         let in_working_copy = self.version_marks.is_working_copy();
+        let (in_cloud, states) = (self.in_cloud(&dir), self.cloud.snapshot());
         let round = self.program_marks.round;
         // The list may ask for rows past the end.
         let end = range.end.min(entries.len());
@@ -382,6 +394,10 @@ impl Explorer {
                     continue;
                 }
                 if program.source.versions && self.version_marks.marks(&entry.name) {
+                    continue;
+                }
+                let state = || entry.cloud_status(in_cloud, states.get(&entry.name).copied());
+                if program.syncs_here && state().is_some() {
                     continue;
                 }
                 let known = program.marks.get(&entry.name);

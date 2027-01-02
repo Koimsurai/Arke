@@ -5,6 +5,7 @@
 //! Back/forward navigation history.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// Kind of navigation. Only written to history once the background listing confirms
 /// it (first batch received).
@@ -62,11 +63,40 @@ impl From<NavPage> for Location {
     }
 }
 
+/// Where a list is scrolled to: an item, and how far the top of the list is past it. Not a distance
+/// from the list's start, so the item is found again when others came or went before it, or the
+/// list is drawn in another view or size.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScrollAnchor {
+    /// The item's name.
+    pub name: Arc<str>,
+    /// How far the top of the list is past where the item's line starts, in lines (1 is a whole
+    /// row, line of tiles, column or picture). Negative when the item starts below the top.
+    pub past: f32,
+}
+
+/// What part of a folder's list was on screen when it was left.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LeftAt {
+    /// The item at the top. `None`: the list was at its very start.
+    pub top: Option<ScrollAnchor>,
+    /// The last item on screen.
+    pub last: Arc<str>,
+}
+
+/// A place in the history.
+#[derive(Clone, Debug)]
+struct Visit {
+    location: Location,
+    /// Where the folder's list was left, to go back to.
+    left: Option<LeftAt>,
+}
+
 /// Back and forward stacks of visited locations (back keeps at most 256).
 #[derive(Clone, Default, Debug)]
 pub struct History {
-    back: Vec<Location>,
-    forward: Vec<Location>,
+    back: Vec<Visit>,
+    forward: Vec<Visit>,
 }
 
 const MAX_HISTORY: usize = 256;
@@ -94,34 +124,47 @@ impl History {
 
     /// Location a back navigation would open.
     pub fn back_target(&self) -> Option<&Location> {
-        self.back.last()
+        self.back_at(1)
     }
 
     /// Location a forward navigation would open.
     pub fn forward_target(&self) -> Option<&Location> {
-        self.forward.last()
+        self.forward_at(1)
     }
 
     /// The `steps`-th entry down the back stack (1 is the top).
     pub fn back_at(&self, steps: usize) -> Option<&Location> {
-        let ix = self.back.len().checked_sub(steps)?;
-        self.back.get(ix)
+        nth_from_top(&self.back, steps).map(|visit| &visit.location)
     }
 
     /// The `steps`-th entry down the forward stack (1 is the top).
     pub fn forward_at(&self, steps: usize) -> Option<&Location> {
-        let ix = self.forward.len().checked_sub(steps)?;
-        self.forward.get(ix)
+        nth_from_top(&self.forward, steps).map(|visit| &visit.location)
     }
 
     /// Back entries, the one Back opens first.
     pub fn back_entries(&self) -> impl Iterator<Item = &Location> {
-        self.back.iter().rev()
+        self.back.iter().rev().map(|visit| &visit.location)
     }
 
     /// Forward entries, the one Forward opens first.
     pub fn forward_entries(&self) -> impl Iterator<Item = &Location> {
-        self.forward.iter().rev()
+        self.forward.iter().rev().map(|visit| &visit.location)
+    }
+
+    /// Where the list of `to`, which `kind` goes to, was left: at the step it goes back or forward
+    /// to, and for a new navigation the last time it was left on the way here. Asked before the
+    /// navigation is recorded.
+    pub fn left_at(&self, kind: NavKind, to: &Location) -> Option<&LeftAt> {
+        let visit = match kind {
+            NavKind::Refresh => None,
+            NavKind::New => self.back.iter().rev().find(|visit| visit.location == *to),
+            NavKind::Back => self.back.last(),
+            NavKind::Forward => self.forward.last(),
+            NavKind::Jump { back: true, steps } => nth_from_top(&self.back, steps),
+            NavKind::Jump { back: false, steps } => nth_from_top(&self.forward, steps),
+        };
+        visit?.left.as_ref()
     }
 
     /// Takes `page` out of both stacks, for a page that can't be shown any more. `here` is the
@@ -129,9 +172,9 @@ impl History {
     /// the same one goes too.
     pub fn forget(&mut self, page: NavPage, here: Option<&Path>) {
         for stack in [&mut self.back, &mut self.forward] {
-            stack.retain(|location| *location != Location::Page(page));
-            stack.dedup();
-            while here.is_some() && stack.last().and_then(Location::as_folder) == here {
+            stack.retain(|visit| visit.location != Location::Page(page));
+            stack.dedup_by(|a, b| a.location == b.location);
+            while here.is_some() && stack.last().and_then(|v| v.location.as_folder()) == here {
                 stack.pop();
             }
         }
@@ -140,8 +183,8 @@ impl History {
     /// Rewrites the folders of both stacks: `moved` gives a folder's new path, or `None` to keep
     /// it. For a folder that was renamed, so Back and Forward still lead to it.
     pub fn rebase(&mut self, mut moved: impl FnMut(&Path) -> Option<PathBuf>) {
-        for location in self.back.iter_mut().chain(self.forward.iter_mut()) {
-            if let Location::Folder(path) = location
+        for visit in self.back.iter_mut().chain(self.forward.iter_mut()) {
+            if let Location::Folder(path) = &mut visit.location
                 && let Some(new) = moved(path)
             {
                 *path = new;
@@ -152,11 +195,24 @@ impl History {
     /// Called after a navigation succeeds. `from` is the previous location (`None` on the first
     /// navigation at startup).
     pub fn commit(&mut self, kind: NavKind, from: Option<Location>, to: &Location) {
+        self.commit_leaving(kind, from, None, to);
+    }
+
+    /// [`Self::commit`] from a folder whose list was at `left`, which [`Self::left_at`] gives back
+    /// when a later navigation returns to it.
+    pub fn commit_leaving(
+        &mut self,
+        kind: NavKind,
+        from: Option<Location>,
+        left: Option<LeftAt>,
+        to: &Location,
+    ) {
+        let from = from.map(|location| Visit { location, left });
         match kind {
             NavKind::Refresh => {}
             NavKind::New => {
                 if let Some(from) = from
-                    && from != *to
+                    && from.location != *to
                 {
                     self.back.push(from);
                     if self.back.len() > MAX_HISTORY {
@@ -193,6 +249,10 @@ impl History {
             }
         }
     }
+}
+
+fn nth_from_top(stack: &[Visit], steps: usize) -> Option<&Visit> {
+    stack.get(stack.len().checked_sub(steps)?)
 }
 
 #[cfg(test)]
@@ -302,8 +362,8 @@ mod tests {
         stepped.commit(NavKind::Back, Some(f("e")), &f("d"));
         stepped.commit(NavKind::Back, Some(f("d")), &f("c"));
         stepped.commit(NavKind::Back, Some(f("c")), &f("b"));
-        assert_eq!(jumped.back, stepped.back);
-        assert_eq!(jumped.forward, stepped.forward);
+        assert!(jumped.back_entries().eq(stepped.back_entries()));
+        assert!(jumped.forward_entries().eq(stepped.forward_entries()));
         // And forward again over the skipped ones.
         jumped.commit(
             NavKind::Jump {
@@ -315,5 +375,41 @@ mod tests {
         );
         assert_eq!(jumped.back_entries().next(), Some(&f("d")));
         assert!(!jumped.can_go_forward());
+    }
+
+    /// Every step keeps where its list was left, whichever way it is come back to.
+    #[test]
+    fn a_step_keeps_where_its_list_was_left() {
+        let at = |name: &str| {
+            let top = ScrollAnchor {
+                name: name.into(),
+                past: 0.5,
+            };
+            Some(LeftAt {
+                top: Some(top),
+                last: name.into(),
+            })
+        };
+        let (a, b, c) = (f("a"), f("b"), f("c"));
+        let mut h = History::default();
+        h.commit_leaving(NavKind::New, Some(a.clone()), at("in a"), &b);
+        h.commit_leaving(NavKind::New, Some(b.clone()), at("in b"), &c);
+        assert_eq!(h.left_at(NavKind::Back, &b).cloned(), at("in b"));
+        // Up to a folder on the way here, and to one that isn't.
+        assert_eq!(h.left_at(NavKind::New, &a).cloned(), at("in a"));
+        assert_eq!(h.left_at(NavKind::New, &f("d")), None);
+        let two_back = NavKind::Jump {
+            back: true,
+            steps: 2,
+        };
+        assert_eq!(h.left_at(two_back, &a).cloned(), at("in a"));
+        // The step passed over keeps its own.
+        h.commit_leaving(two_back, Some(c.clone()), at("in c"), &a);
+        assert_eq!(h.left_at(NavKind::Forward, &b).cloned(), at("in b"));
+        h.commit_leaving(NavKind::Forward, Some(a), at("further in a"), &b);
+        assert_eq!(h.left_at(NavKind::Forward, &c).cloned(), at("in c"));
+        let back = h.left_at(NavKind::Back, &f("a")).cloned();
+        assert_eq!(back, at("further in a"));
+        assert_eq!(h.left_at(NavKind::Refresh, &b), None);
     }
 }

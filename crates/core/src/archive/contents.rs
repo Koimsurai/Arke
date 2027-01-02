@@ -123,8 +123,8 @@ pub struct TreeOptions<'a> {
     pub progress: &'a dyn Fn(ExtractProgress),
     /// Given what was read so far now and then, for the kinds that are read through.
     pub partial: &'a dyn Fn(ArchiveTree),
-    /// The least time between two of them. It grows with the archive, so that making them takes at
-    /// most a tenth of the time.
+    /// The least time between two of them ([`Duration::MAX`]: none at all). It grows with the
+    /// archive, so that making them takes at most a tenth of the time.
     pub partial_every: Duration,
     /// Decoder for non-UTF-8 names.
     pub decode_legacy: &'a dyn Fn(&[u8]) -> String,
@@ -173,7 +173,7 @@ const UNKNOWN_SIZE: u64 = u64::MAX;
 const NO_METHOD: u16 = u16::MAX;
 /// Folders inside folders at most. Extracting anything near that fails anyway, and a small archive
 /// could otherwise ask for folders without end.
-const MAX_DEPTH: usize = 512;
+pub(super) const MAX_DEPTH: usize = 512;
 
 /// Flags of a [`Node`].
 const FOLDER: u8 = 1;
@@ -644,7 +644,7 @@ impl Growing<'_> {
         if self.due.is_some_and(|due| due <= start) {
             (self.opts.partial)(self.builder.so_far(self.kind, self.stamp));
             let pause = self.opts.partial_every.max(start.elapsed() * 10);
-            self.due = Some(Instant::now() + pause);
+            self.due = Instant::now().checked_add(pause);
         }
         ControlFlow::Continue(())
     }
@@ -684,13 +684,15 @@ pub fn read_tree(
         tick: &tick,
     };
     let at_once = matches!(kind, ArchiveKind::Zip | ArchiveKind::SevenZip);
+    // A pause longer than the clock goes: none is wanted.
+    let first_due = Instant::now().checked_add(opts.partial_every);
     let mut growing = Growing {
         builder: Builder::new(),
         kind,
         stamp,
         opts,
         count: &count,
-        due: (!at_once).then(|| Instant::now() + opts.partial_every),
+        due: first_due.filter(|_| !at_once),
     };
     let mut facts = ZipFacts {
         replaced: 0,

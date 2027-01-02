@@ -25,11 +25,12 @@
 //!   ([`extract_staged`]), under the same check.
 
 use super::contents::{Each, Found};
+use super::folders::Folders;
 use super::rar_sums::{self, Stated, Sums};
 use super::system::system_dir;
 use super::{
     ArchiveError, ArchiveKind, ArchiveListing, CountingReader, Dest, ExtractOptions,
-    ExtractProgress, ExtractSummary, Places, SystemReaderError, Wanted, Watch,
+    ExtractProgress, ExtractSummary, Places, SystemReaderError, Upto, Wanted, Watch,
 };
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -327,17 +328,17 @@ fn status_error(kind: ArchiveKind, code: i32, message: String) -> Option<Archive
     })
 }
 
-/// Lists through tar.exe, stopping (and killing it) at item `max`.
+/// Lists through tar.exe, stopping (and killing it) at the last item wanted.
 pub(super) fn list(
     tar: &Path,
     kind: ArchiveKind,
     path: &Path,
-    max: usize,
+    upto: Upto<'_>,
     decode_legacy: &dyn Fn(&[u8]) -> String,
 ) -> Result<ArchiveListing, ArchiveError> {
     let mut decoder = Decoder::spawn(tar, path)?;
     let mut stdout = Marked::new(&mut decoder.stdout);
-    let listed = super::list_tar(&mut stdout, max, decode_legacy);
+    let listed = super::list_tar(&mut stdout, upto, decode_legacy);
     let whole = stdout.whole();
     match listed {
         Ok(listing) if !listing.complete => Ok(listing),
@@ -510,7 +511,7 @@ impl Staging {
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let name = format!(".arke-tar-{}-{n}", std::process::id());
         Self(match dest {
-            Dest::Folder(dest, _) => dest.join(name),
+            Dest::Folder(target) => target.path.join(name),
             Dest::Placed(placing) => placing.beside.join(name),
             Dest::Memory(_) | Dest::Stream(_) => std::env::temp_dir().join(name),
         })
@@ -718,16 +719,6 @@ fn said(outcome: &Result<(), ArchiveError>) -> String {
     }
 }
 
-/// Moves a staged file to its place, on the same drive.
-fn move_into_place(from: &Path, to: &Path) -> Result<(), ArchiveError> {
-    fs::rename(from, to)
-        .or_else(|_| fs::copy(from, to).map(drop))
-        .map_err(|source| ArchiveError::Write {
-            path: to.to_path_buf(),
-            source,
-        })
-}
-
 /// Extracts with `tar.exe -x` into a folder inside `dest`, then moves the result into place. For
 /// archives whose pax stream tar.exe breaks (see [`extract`]). The archive's checksums decide, not
 /// tar.exe's exit code: unless every file is there and whole ([`all_whole`]) nothing is moved and
@@ -765,10 +756,16 @@ fn staged_try(
 
     let total = fs::metadata(archive).map_or(0, |m| m.len());
     let staging = Staging::for_dest(places.dest);
-    fs::create_dir_all(&staging.0).map_err(|source| ArchiveError::Create {
+    // Open from the start, so what is moved out of it is what is in this one.
+    let opened = match places.dest.folders() {
+        Some(folders) => folders.folder(&staging.0),
+        None => Folders::of([staging.0.as_path()]).folder(&staging.0),
+    }
+    .map_err(|source| ArchiveError::Create {
         path: staging.0.clone(),
         source,
     })?;
+    let opened = Folders::inside(&staging.0, opened);
     let mut decoder = Decoder::spawn_with(tar, archive, |tar, file| {
         extract_command(tar, file, &staging.0)
     })?;
@@ -840,16 +837,17 @@ fn staged_try(
             }
         },
     }
-    let mut summary = place_staged(&staging.0, &staged, sums, places, progress, opts)?;
+    let staging = (staging.0.as_path(), &opened);
+    let mut summary = place_staged(staging, &staged, sums, places, progress, opts)?;
     if places.wanted.is_none() {
         summary.skipped_unsafe += links;
     }
     Ok(summary)
 }
 
-/// Moves what tar.exe left in `staging` to its place.
+/// Moves what tar.exe left in `staging`, which is open, to its place.
 fn place_staged(
-    staging: &Path,
+    (staging, opened): (&Path, &Folders),
     staged: &[Staged],
     sums: Option<&Sums>,
     places: &Places<'_>,
@@ -884,22 +882,26 @@ fn place_staged(
         }
         let from = staging.join(&item.rel);
         let into = places.dest;
-        let Some(dest) = into.folder() else {
-            let file = File::open(&from).map_err(|source| ArchiveError::Read {
-                path: rel.clone(),
-                source,
-            })?;
+        let source = opened.existing(&from);
+        let Some(folders) = into.folders() else {
+            let file =
+                source
+                    .and_then(|source| source.open())
+                    .map_err(|source| ArchiveError::Read {
+                        path: rel.clone(),
+                        source,
+                    })?;
             let read = into.write(&rel, file, Some(item.size), None, &mut |_| {}, opts)?;
             read.count(&mut summary);
             continue;
         };
-        let target = dest.join(&rel);
-        if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent).map_err(|source| ArchiveError::Create {
-                path: parent.to_path_buf(),
+        let target = into.path(&rel);
+        let spot = folders
+            .spot(&target)
+            .map_err(|source| ArchiveError::Create {
+                path: target.parent().unwrap_or(&target).to_path_buf(),
                 source,
             })?;
-        }
         // The stream pass before this one wrote it, unless it is something of the user's.
         let written = |there: &fs::Metadata| {
             there.is_file()
@@ -918,8 +920,15 @@ fn place_staged(
             }
             Err(_) => {
                 // Before it moves, so it is never in the destination without its mark.
-                into.mark().put_keeping_date(&from);
-                move_into_place(&from, &target)?;
+                source
+                    .and_then(|source| {
+                        into.mark().put_keeping_date(&source, &from);
+                        spot.take(&source)
+                    })
+                    .map_err(|source| ArchiveError::Write {
+                        path: target.clone(),
+                        source,
+                    })?;
                 into.placed(&target);
                 summary.files += 1;
             }
@@ -995,6 +1004,7 @@ fn extract_stream(
 
 #[cfg(test)]
 mod tests {
+    use super::super::Target;
     use super::*;
 
     #[test]
@@ -1133,7 +1143,7 @@ mod tests {
                 &self.tar,
                 ArchiveKind::Rar,
                 &self.archive,
-                &Places::everything(&dest),
+                &Places::everything(&Target::unmarked(&dest)),
                 &opts(&cancel),
             );
             let mut left: Vec<_> = fs::read_dir(&dest)
@@ -1333,9 +1343,11 @@ mod tests {
             let by_tar = tar_exe()
                 .map(|tar| (tar, dir.path().join(format!("tar{n}"))))
                 .map(|(tar, to)| {
-                    let places = Places::everything(&to);
+                    let target = Target::unmarked(&to);
+                    let places = Places::everything(&target);
                     let done = extract(&tar, ArchiveKind::Rar, &archive, &places, &opts);
                     drop(places);
+                    drop(target);
                     (done, to)
                 });
             let by_dll = super::super::libarchive::api()
@@ -1345,7 +1357,7 @@ mod tests {
                         api,
                         ArchiveKind::Rar,
                         &archive,
-                        &Places::everything(&to),
+                        &Places::everything(&Target::unmarked(&to)),
                         &opts,
                     );
                     (done, to)

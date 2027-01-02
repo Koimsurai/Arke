@@ -24,6 +24,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
+use arke_core::path::JoinName as _;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(inline_js = "
@@ -157,7 +158,7 @@ pub fn arke_many(folder: String, names: String, sizes: Vec<f64>, times: Vec<f64>
             .lines()
             .zip(sizes.iter().zip(&times))
             .map(|(name, (size, time))| {
-                let path = folder.join(name);
+                let path = folder.join_name(name);
                 if let Ok(file) = fs::File::create(&path) {
                     let _ = file.set_len(*size as u64);
                     let at = SystemTime::UNIX_EPOCH + Duration::from_secs_f64(time / 1000.0);

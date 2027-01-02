@@ -508,6 +508,10 @@ pub(super) enum ViewSwitch {
     GroupRows,
     /// The Details tree (Details only).
     DetailsTree,
+    /// Thumbnails in the rows (not in Icons and Photos, which have them anyway, #1376).
+    ListThumbnails,
+    /// Every other row shaded (Details only, #1395).
+    StripeRows,
     /// Hidden items.
     ShowHidden,
     /// File name extensions.
@@ -520,6 +524,8 @@ impl ViewSwitch {
         match self {
             Self::GroupRows => grouped,
             Self::DetailsTree => s.details_tree,
+            Self::ListThumbnails => s.list_thumbnails,
+            Self::StripeRows => s.stripe_rows,
             Self::ShowHidden => s.show_hidden,
             Self::ShowExtensions => s.show_extensions,
         }
@@ -531,6 +537,8 @@ impl ViewSwitch {
         match self {
             Self::GroupRows => {}
             Self::DetailsTree => s.details_tree = !s.details_tree,
+            Self::ListThumbnails => s.list_thumbnails = !s.list_thumbnails,
+            Self::StripeRows => s.stripe_rows = !s.stripe_rows,
             Self::ShowHidden => s.show_hidden = !s.show_hidden,
             Self::ShowExtensions => s.show_extensions = !s.show_extensions,
         }
@@ -664,12 +672,12 @@ impl Explorer {
             }
             ("left" | "right", false) if choices[at] == Choice::IconSize => {
                 let size = if key == "right" {
-                    self.icons.size.larger()
+                    self.shown_icon_size().larger()
                 } else {
-                    self.icons.size.smaller()
+                    self.shown_icon_size().smaller()
                 };
                 match size {
-                    Some(size) if self.view_mode == ViewMode::Photos => {
+                    Some(size) if self.shown_view() == ViewMode::Photos => {
                         self.pick_photo_size(size, cx);
                     }
                     Some(size) => self.pick_icon_size(size, cx),

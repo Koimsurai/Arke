@@ -11,7 +11,7 @@ use super::{BACKDROP_ACRYLIC, BACKDROP_KEY, Material, Settings, SidebarSection};
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-pub(super) const SETTINGS_VERSION: u32 = 4;
+pub(super) const SETTINGS_VERSION: u32 = 5;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
@@ -20,6 +20,7 @@ pub(super) const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usiz
     Settings::migrate_to_2,
     Settings::migrate_to_3,
     Settings::migrate_to_4,
+    Settings::migrate_to_5,
 ];
 
 /// "Open folders from other apps in a tab" before 0.7 (see [`Settings::migrate_single_window`]).
@@ -64,9 +65,6 @@ impl Settings {
         self.migrate_single_window(bytes);
         self.migrate_this_pc_collapsed(bytes);
         self.migrate_pin_owners(bytes);
-        // The TeraCopy and QuickLook switches of 0.9, which ran only on Windows.
-        #[cfg(windows)]
-        crate::legacy_tools::migrate(self, bytes);
     }
 
     /// Version 1 to 2: paths compare by one rule, [`arke_core::path::key`], where each feature
@@ -118,6 +116,17 @@ impl Settings {
     /// keeps the number, so it doesn't switch them on again when the file comes back to this one.
     fn migrate_to_4(&mut self, _bytes: &[u8]) {
         self.network_thumbnails = true;
+    }
+
+    /// Version 4 to 5: the menu entries that came since and are off until they are turned on
+    /// ([`crate::menu_layout::hidden_at_first`]) are off in an older file too, which says nothing
+    /// of them. After this the file is of version 5, so one turned on stays on.
+    fn migrate_to_5(&mut self, _bytes: &[u8]) {
+        for key in crate::menu_layout::hidden_at_first() {
+            if !self.menu_hidden.contains(&key) {
+                self.menu_hidden.push(key);
+            }
+        }
     }
 
     /// "Open folders from other apps in a tab" (`open_external_in_tab`, before 0.7) became single

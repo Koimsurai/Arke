@@ -934,6 +934,18 @@ pub(crate) fn read_dir(dir: &Path) -> Option<io::Result<crate::fs::DirIter>> {
     find_dir(&pattern, volume)
 }
 
+/// [`crate::at::Folder::list`].
+pub(crate) fn list_open(folder: &std::fs::File, dir: &Path) -> Option<crate::fs::DirIter> {
+    use std::os::windows::io::IntoRawHandle as _;
+    if crate::fs::old_listing() {
+        return None;
+    }
+    let own = HANDLE(folder.try_clone().ok()?.into_raw_handle());
+    // SAFETY: the handle just duplicated, given up by its `File`: nothing else closes it.
+    let own = unsafe { Handle::new(own) };
+    by_handle::entries_of(own, dir).map(|entries| Box::new(entries) as crate::fs::DirIter)
+}
+
 /// Lists what `pattern` (`dir\*`, NUL-terminated) names with `FindFirstFileExW`, asking for large
 /// fetches (std asks for small ones). On a network share each fetch is a round trip to the
 /// server, so a folder of a few hundred files comes back in one instead of a dozen. `None` where
@@ -962,7 +974,7 @@ fn find_dir(pattern: &[u16], volume: String) -> Option<io::Result<crate::fs::Dir
             // Nothing matched, as for the root of an empty drive (which has no `.`): std lists
             // that as empty too.
             FindFailure::Empty => Some(Ok(Box::new(std::iter::empty()))),
-            FindFailure::Error => Some(Err(err.into())),
+            FindFailure::Error => Some(Err(listing_error(&err))),
             FindFailure::Unsupported => {
                 log::info!(
                     "{volume} doesn't take large directory fetches ({err}), listing it like std"
@@ -1014,6 +1026,12 @@ const fn win32_code(err: &windows::core::Error) -> u32 {
     } else {
         hr
     }
+}
+
+/// `err` as std tells it: with the Win32 code, which has a kind (`NotFound`), not the HRESULT
+/// around it, which has none.
+fn listing_error(err: &windows::core::Error) -> io::Error {
+    io::Error::from_raw_os_error(win32_code(err).cast_signed())
 }
 
 /// Volumes (`x:` or `\\server\share`, lowercase) whose listings go through std: they rejected
@@ -1069,7 +1087,8 @@ impl Iterator for FindEntries {
                 && let Err(err) = unsafe { FindNextFileW(find.0, &raw mut self.data) }
             {
                 self.find = None;
-                return (err.code() != ERROR_NO_MORE_FILES.to_hresult()).then(|| Err(err.into()));
+                return (err.code() != ERROR_NO_MORE_FILES.to_hresult())
+                    .then(|| Err(listing_error(&err)));
             }
             if let Some(entry) = entry_of(&self.data, &mut self.text) {
                 return Some(Ok(entry));
@@ -1619,6 +1638,14 @@ mod tests {
         bad.push("\0x");
         let err = read_dir(Path::new(&bad)).unwrap().err().unwrap();
         assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+    }
+
+    /// A folder that isn't there is told as std tells it, by its kind too.
+    #[test]
+    fn a_missing_folder_is_not_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = read_dir(&dir.path().join("gone")).unwrap().err().unwrap();
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
     }
 
     /// Errors that std would hit too are returned; a redirector rejecting the large-fetch flags

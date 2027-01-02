@@ -229,33 +229,34 @@ fn open_with_card(
     // Last row: paste a path, or browse for the program. The + and the button line up with the
     // text box, not with the label and box together (#281).
     let beside_field = |d: gpui::Div| d.flex_none().h(theme::h_ctl()).flex().items_center();
-    rows.push(
-        div()
-            .min_h(super::settings_panel::card_min_h())
-            .px(theme::s_16())
-            .py(theme::s_12())
-            .flex()
-            .items_end()
-            .gap(theme::s_16())
-            .child(beside_field(div()).child(super::settings_panel::row_icon(
-                Icon::Plus,
-                theme::text_muted(),
-            )))
-            .child(super::settings_panel::row_text(
-                t!("openwith.add").into_owned().into(),
-                Some(field),
-            ))
-            .child(
-                beside_field(div()).child(super::settings_panel::text_button(
-                    "openwith-browse",
-                    t!("settings.browse"),
-                    cx.listener(|_, _: &ClickEvent, _, cx| {
-                        cx.emit(SettingsEvent::Browse(Browse::OpenWithProgram));
-                    }),
-                )),
-            )
-            .into_any_element(),
-    );
+    let title = gpui::SharedString::from(t!("openwith.add").into_owned());
+    let row = div()
+        .min_h(super::settings_panel::card_min_h())
+        .px(theme::s_16())
+        .py(theme::s_12())
+        .flex()
+        .items_end()
+        .gap(theme::s_16());
+    let row = super::settings_panel::read_row(row, &title, None, |row| {
+        row.child(beside_field(div()).child(super::settings_panel::row_icon(
+            Icon::Plus,
+            theme::text_muted(),
+        )))
+        .child(super::settings_panel::text_column(
+            title.clone(),
+            Some(field),
+        ))
+        .child(
+            beside_field(div()).child(super::settings_panel::text_button(
+                "openwith-browse",
+                t!("settings.browse"),
+                cx.listener(|_, _: &ClickEvent, _, cx| {
+                    cx.emit(SettingsEvent::Browse(Browse::OpenWithProgram));
+                }),
+            )),
+        )
+    });
+    rows.push(row.into_any_element());
     super::settings_panel::group(Some(t!("openwith.title")), rows)
 }
 
@@ -319,6 +320,7 @@ mod tests {
         let menu = [
             include_str!("../explorer/menu/build.rs"),
             include_str!("../explorer/menu/open_with.rs"),
+            include_str!("../explorer/menu/put_in.rs"),
             include_str!("../explorer/menu/tags.rs"),
             include_str!("../explorer/menu.rs"),
             // The rows of a place's menu, and the samples Settings draws.

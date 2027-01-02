@@ -3,7 +3,8 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! The sidebar's bottom row: Settings, the saved workspaces with "+" to save the tabs as one, the
-//! Shelf and the Recycle Bin, as icons. It stays while the places and tabs above it scroll, and
+//! Shelf and the Recycle Bin, as icons, and the operations' button where it was moved from the
+//! title row (`explorer/op_view.rs`). It stays while the places and tabs above it scroll, and
 //! is the same with the tabs in the sidebar and on top; the collapsed sidebar stacks the same
 //! buttons at its foot (`rail.rs`). The Shelf and the Recycle Bin can be moved up among the
 //! sections (`layout::move_foot`), and are drawn there then.
@@ -27,7 +28,7 @@ use super::{FileDropTarget as _, Sidebar, SidebarAction, SidebarRow, row};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::Target as DropTarget;
-use crate::explorer::{Added, DropPlace, drop_over, landing, landing_on};
+use crate::explorer::{Added, DropPlace, Explorer, OpsAt, drop_over, landing, landing_on};
 use crate::layout::Item;
 use crate::layout::marks::{self, Mark};
 use crate::saved_workspaces::{SavedWorkspace, WorkspaceStore};
@@ -35,9 +36,12 @@ use crate::settings::SettingsStore;
 use crate::theme;
 use crate::workspace::Workspace;
 use crate::workspace::pages::PageKind;
-use crate::workspace::sidebar_keys::{Expand, NavRow, Open, RowMenu};
+use crate::workspace::sidebar_keys::{Expand, NavRow, OnWindow, Open, RowMenu};
 use crate::workspace::workspace_card::Look;
 use crate::workspace_icon::{self, WorkspaceIcon};
+
+/// The key of the restart button over the row (`Sidebar::foot_restart`), for the keyboard.
+pub(in crate::workspace) const RESTART_ROW: &str = "restart-to-update";
 
 /// Where the buttons are drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -197,24 +201,20 @@ impl Sidebar {
         if shape == Shape::Rail {
             return el.into_any_element();
         }
-        self.nav_row(
-            el,
-            SharedString::from(key.to_owned()),
-            false,
-            move || {
-                let (expanded, expand) = fold.unzip();
-                NavRow {
-                    depth: 0,
-                    expanded,
-                    open,
-                    expand,
-                    menu,
-                    pin: None,
-                    section: None,
-                }
-            },
-            self.workspace.clone(),
-        )
+        self.nav_row(el, SharedString::from(key.to_owned()), false, move || {
+            let (expanded, expand) = fold.unzip();
+            NavRow {
+                // An icon: no name shows.
+                name: None,
+                depth: 0,
+                expanded,
+                open,
+                expand,
+                menu,
+                pin: None,
+                section: None,
+            }
+        })
         .into_any_element()
     }
 
@@ -267,8 +267,9 @@ impl Sidebar {
         &self,
         items: Vec<(Item, bool)>,
         alone: bool,
-        cx: &Context<Self>,
+        cx: &mut Context<Self>,
     ) -> AnyElement {
+        let operations = self.foot_operations(cx);
         let marked = |d: Div| marks::mark(d, Mark::SidebarFoot);
         div()
             .when(alone, gpui::Styled::mt_auto)
@@ -278,10 +279,7 @@ impl Sidebar {
             .gap(theme::s_4())
             // Its bottom lines up with the paper's.
             .pb(theme::paper_gap())
-            // A downloaded update waits: its restart, over the row while it does.
-            .children(crate::workspace::update_page::restart_badge(cx).map(|badge| {
-                div().flex().flex_none().child(badge)
-            }))
+            .children(self.foot_restart(cx))
             .child(
                 marked(div())
                     .debug_selector(|| "sidebar-foot".to_owned())
@@ -292,6 +290,7 @@ impl Sidebar {
                     .gap(theme::s_2())
                     .child(self.foot_settings(Shape::Row, cx))
                     .child(self.foot_workspaces_row(cx))
+                    .children(operations)
                     .children(items.into_iter().map(|(item, hidden)| {
                         let button = match item {
                             Item::Shelf => self.foot_shelf(Shape::Row, cx),
@@ -316,9 +315,48 @@ impl Sidebar {
         let s = &store.read(cx).settings;
         crate::layout::foot(s)
             .into_iter()
+            // It comes and goes with the operations ([`Self::foot_operations`]).
+            .filter(|item| *item != Item::Operations)
             .map(|item| (item, crate::layout::is_hidden(item, s)))
             .filter(|(_, hidden)| !hidden || marks::on())
             .collect()
+    }
+
+    /// The operations' button and its list, while there are any and the layout has it in the row
+    /// (#1793); in the title row otherwise.
+    fn foot_operations(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let view = self.props.view.clone()?;
+        let open = view.read(cx).ops_list.is_open();
+        let toggle = |this: &Workspace, cx: &mut Context<Workspace>| {
+            let view = this.active_view().clone();
+            view.update(cx, Explorer::toggle_ops);
+        };
+        let fold = Expand::window(move |this, want, cx| {
+            if want != open {
+                toggle(this, cx);
+            }
+        });
+        let menu = |cx: &App| super::sections::item_menu(Item::Operations, cx);
+        let dress = |el: Stateful<Div>| {
+            let el = el.on_mouse_down(
+                MouseButton::Right,
+                self.on_window(move |this, e: &MouseDownEvent, _, cx| {
+                    this.open_sidebar_menu(e.position, menu(cx), cx);
+                }),
+            );
+            self.foot_keys_folding(
+                el,
+                Shape::Row,
+                "operations",
+                Open::window(move |this, _, cx| toggle(this, cx)),
+                Some(Rc::new(move |_, cx| menu(cx))),
+                Some((open, fold)),
+            )
+        };
+        let viewport = self.window_size.get();
+        view.update(cx, |view, cx| {
+            view.render_op_center(OpsAt::Foot, dress, viewport, cx)
+        })
     }
 
     /// What a resting drag is told of the Shelf, beside its button.
@@ -341,11 +379,64 @@ impl Sidebar {
         )
     }
 
-    /// Settings: a dot on it says there is news of an update.
+    /// "Restart to update" over the row, while an update downloaded in the background waits. A
+    /// button, not a row like the tabs above it: round ends, its text in the middle, in the
+    /// accent.
+    fn foot_restart(&self, cx: &App) -> Option<AnyElement> {
+        use crate::components::{Button, ButtonVariant};
+        let (label, admin) = crate::workspace::update_page::restart_offer(cx)?;
+        let (inset, pad) = (theme::s_2(), theme::s_8());
+        // Beside the text: the button's edge and padding, and its icon.
+        let chrome = (inset + px(1.) + pad) * 2. + theme::icon() + theme::s_6();
+        let (weight, size) = (theme::FW_STRONG, theme::fs_13());
+        let cut = super::tree::cut_off(&label, weight, size, self.places_width() - chrome, cx);
+        let button = Button::new("update-badge-restart", label)
+            .variant(ButtonVariant::PrimaryOutline)
+            .map(|b| {
+                if admin {
+                    b.uac_shield()
+                } else {
+                    b.icon(Icon::Update)
+                }
+            })
+            .when_some(cut, |b, label| b.tooltip(crate::workspace::tooltip(label)))
+            .on_click(|_, _, cx| {
+                cx.stop_propagation();
+                crate::update_quiet::restart_now(cx);
+            })
+            .w_full()
+            .h(theme::h_ctl_md())
+            .px(pad)
+            .rounded(theme::R_FULL)
+            .text_size(size)
+            .font_weight(weight)
+            .into_div();
+        let row = || NavRow {
+            // Something to do, not a place to go to.
+            name: None,
+            depth: 0,
+            expanded: None,
+            open: Open::window(|_, _, cx| crate::update_quiet::restart_now(cx)),
+            expand: None,
+            menu: None,
+            pin: None,
+            section: None,
+        };
+        // The cursor's usual outline would be lost on the button's own.
+        let button = self.nav_row_marked(button, RESTART_ROW.into(), false, row, |d| {
+            d.shadow(theme::focus_ring())
+        });
+        Some(div().flex_none().px(inset).child(button).into_any_element())
+    }
+
+    /// Settings: a dot on it says there is news of an update, unless [`Self::foot_restart`] over
+    /// the row says it.
     pub(in crate::workspace) fn foot_settings(&self, shape: Shape, cx: &App) -> AnyElement {
         let open = self.props.settings_open;
         let title = t!("settings.title").into_owned();
-        let label = if crate::update::UpdateState::has_news(cx) {
+        let news = crate::update::UpdateState::has_news(cx)
+            && (shape == Shape::Rail || !crate::workspace::update_page::restart_offered(cx));
+        let label = if news {
             crate::a11y::item_label(&title, &[t!("update.badge")])
         } else {
             title
@@ -371,7 +462,7 @@ impl Sidebar {
             lit: open,
         };
         let el = Self::foot_button(button, shape, glyph(Icon::Settings, open))
-            .children(crate::workspace::rail::update_dot(cx))
+            .children(news.then(crate::workspace::rail::update_dot))
             .tooltip(crate::workspace::tooltip(tip))
             .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
                 // Ctrl: a new tab behind, as for a folder (#591), and never closes it.
@@ -387,7 +478,7 @@ impl Sidebar {
                     this.open_page_in_background(PageKind::Settings, ctrl, window, cx);
                 }),
             );
-        self.foot_keys(el, shape, "settings", Rc::new(toggle), None)
+        self.foot_keys(el, shape, "settings", Open::window(toggle), None)
     }
 
     /// The Recycle Bin: what is let go on it is deleted.
@@ -425,7 +516,7 @@ impl Sidebar {
             el,
             shape,
             "recycle",
-            Rc::new(|this, window, cx| this.open_recycle(false, window, cx)),
+            Open::window(|this, window, cx| this.open_recycle(false, window, cx)),
             Some(Rc::new(|_, cx| super::recycle_menu(cx))),
         )
     }
@@ -494,7 +585,7 @@ impl Sidebar {
                 Workspace::shelf_drop_place(&key, self.workspace.clone()),
                 cx,
             );
-        let fold: Expand = Rc::new(move |this, want, cx| {
+        let fold = Expand::window(move |this, want, cx| {
             if want != open {
                 show(this, cx);
             }
@@ -503,7 +594,7 @@ impl Sidebar {
             el,
             shape,
             crate::workspace::shelf_view::SHELF_ROW,
-            Rc::new(move |this, _, cx| show(this, cx)),
+            Open::window(move |this, _, cx| show(this, cx)),
             Some(Rc::new(|this, cx| this.shelf_menu(cx))),
             Some((open, fold)),
         )
@@ -623,11 +714,11 @@ impl Sidebar {
                 }
             })
         };
-        let open: Open = {
+        let open: OnWindow = {
             let name = name.clone();
             Rc::new(move |this, window, cx| {
                 if now {
-                    this.open_workspace_list(ListAt::Icon, cx);
+                    this.open_workspace_list(ListAt::Icon, window, cx);
                 } else {
                     this.open_saved_workspace(&name, window, cx);
                 }
@@ -656,7 +747,7 @@ impl Sidebar {
                 }),
             )
             .with_file_drop(place, cx);
-        self.foot_keys(el, shape, &key, open, Some(menu))
+        self.foot_keys(el, shape, &key, Open::Window(open), Some(menu))
     }
 
     /// The tabs that are in no workspace: this window's (`now`), or the kept ones.
@@ -668,9 +759,9 @@ impl Sidebar {
             label: label.clone(),
             lit: now,
         };
-        let open: Open = Rc::new(move |this, window, cx| {
+        let open: OnWindow = Rc::new(move |this, window, cx| {
             if now {
-                this.open_workspace_list(ListAt::Icon, cx);
+                this.open_workspace_list(ListAt::Icon, window, cx);
             } else {
                 this.open_unsaved_tabs(window, cx);
             }
@@ -692,7 +783,13 @@ impl Sidebar {
                     this.open_sidebar_menu(e.position, items, cx);
                 }),
             );
-        self.foot_keys(el, shape, "workspace-unsaved", open, Some(menu))
+        self.foot_keys(
+            el,
+            shape,
+            "workspace-unsaved",
+            Open::Window(open),
+            Some(menu),
+        )
     }
 
     /// "+": opens the card that saves the tabs as a workspace, and closes it. Quiet until there is
@@ -732,7 +829,7 @@ impl Sidebar {
             el,
             shape,
             "workspace-save",
-            Rc::new(Workspace::toggle_new_workspace),
+            Open::window(Workspace::toggle_new_workspace),
             None,
         ))
     }
@@ -825,7 +922,7 @@ impl Workspace {
         };
         let place = place.unwrap_or_else(|| MenuAt::Above(Self::foot_corner(window)));
         let items = self.workspace_list(cx);
-        self.open_sidebar_menu_at(place, items, cx);
+        self.open_find_menu_at(place, items, window, cx);
         if window.last_input_was_keyboard() {
             self.show_menu_cues();
         }
@@ -838,7 +935,12 @@ impl Workspace {
     }
 
     /// The list of every workspace, with the one shown now checked, and saving these tabs as one.
-    pub(in crate::workspace) fn open_workspace_list(&mut self, at: ListAt, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn open_workspace_list(
+        &mut self,
+        at: ListAt,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         let items = self.workspace_list(cx);
         let place = {
             let sidebar = self.sidebar.read(cx);
@@ -848,7 +950,7 @@ impl Workspace {
             }
         };
         if let Some(place) = place {
-            self.open_sidebar_menu_at(place, items, cx);
+            self.open_find_menu_at(place, items, window, cx);
         }
     }
 
@@ -1017,7 +1119,7 @@ impl Workspace {
                     then(this, icon, cx);
                 } else {
                     this.active_view().update(cx, |e, cx| {
-                        e.notice.text = Some(t!("sidebar.icon_unusable").into_owned());
+                        e.notice.explain(t!("sidebar.icon_unusable").into_owned());
                         cx.notify();
                     });
                 }

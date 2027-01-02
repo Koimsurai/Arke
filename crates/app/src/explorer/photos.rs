@@ -31,10 +31,12 @@ use std::time::Instant;
 
 use crate::motion::Slide;
 use arke_core::Entry;
-use arke_core::filetype::{FileKind, can_read_photo_header, file_kind, maybe_transport_stream};
+use arke_core::filetype::{FileKind, can_read_photo_header, file_kind, maybe_video};
 use gpui::{Bounds, Context, Pixels, ScrollStrategy, SharedString, Window, point, px};
 
+use super::place::Reach;
 use super::{Explorer, IconSize, Step, ViewMode, ViewPhotos};
+use crate::folder_views::ListLook;
 use crate::theme;
 use dates::{Day, Mark, Timeline};
 use layout::{Frame, Place, Vertical, Wall};
@@ -55,7 +57,7 @@ pub(crate) struct PhotoWall {
     laid: RefCell<Option<Rc<Laid>>>,
     /// A scroll to an item asked for before the wall was laid out (a new view, a folder that just
     /// opened with an item to select).
-    pending_scroll: Cell<Option<(usize, ScrollStrategy)>>,
+    pending_scroll: Cell<Option<(usize, Reach)>>,
     /// That scroll only keeps the item in sight ([`Explorer::photo_keep_in_sight`]).
     pending_lenient: Cell<bool>,
     /// The timeline's run the bar showed in the last render, so scrolling to another one draws
@@ -226,15 +228,15 @@ impl Laid {
 }
 
 impl Explorer {
-    /// The photo wall is showing the folder (not search results).
+    /// The photo wall is showing the list.
     pub(crate) fn photos_active(&self) -> bool {
-        self.view_mode == ViewMode::Photos && !self.search.mode
+        self.shown_view() == ViewMode::Photos
     }
 
     /// The wall as last laid out, if it was laid out for the list shown now.
     pub(crate) fn photo_laid(&self) -> Option<Rc<Laid>> {
         let laid = self.photos.laid.borrow().clone()?;
-        let list = self.view()?;
+        let list = self.list_rows()?;
         Arc::ptr_eq(&laid.list, &list).then_some(laid)
     }
 
@@ -256,6 +258,7 @@ impl Explorer {
             .as_ref()
             .filter(|l| Arc::ptr_eq(&l.list, list) && l.key == key)
         {
+            self.photo_scroll_pending(laid);
             return Rc::clone(laid);
         }
         let old = self.photos.laid.borrow_mut().take();
@@ -281,17 +284,29 @@ impl Explorer {
             && let Some(ix) = self.photo_anchor(&old, top)
             && let (Some(before), Some(after)) = (old.wall.cells.get(ix), laid.wall.cells.get(ix))
         {
-            self.set_photo_scroll_top(after.y + (top - before.y));
+            let handle = self.list_scroll().0.borrow().base_handle.clone();
+            let top = px((after.y + (top - before.y)).max(0.));
+            handle.correct_offset(point(handle.offset().x, -top));
         }
         *self.photos.laid.borrow_mut() = Some(Rc::clone(&laid));
-        if let Some((ix, strategy)) = self.photos.pending_scroll.take() {
-            if self.photos.pending_lenient.take() {
-                self.photo_in_sight(&laid, ix);
-            } else {
-                self.photo_scroll_in(&laid, ix, strategy);
+        self.photo_scroll_pending(&laid);
+        laid
+    }
+
+    /// The scroll asked for before the wall was laid out, now that it is `laid`.
+    fn photo_scroll_pending(&self, laid: &Laid) {
+        let Some((ix, reach)) = self.photos.pending_scroll.take() else {
+            return;
+        };
+        match reach {
+            _ if self.photos.pending_lenient.take() => self.photo_in_sight(laid, ix),
+            Reach::By(strategy) => self.photo_scroll_in(laid, ix, strategy),
+            Reach::Past(past) => {
+                if let Some(cell) = laid.wall.cells.get(ix) {
+                    self.photo_scroll_within(laid, cell.y + cell.h * past);
+                }
             }
         }
-        laid
     }
 
     /// The item to keep in place when the wall is laid out again: the keyboard's (the picture
@@ -299,7 +314,7 @@ impl Explorer {
     /// with the width, so the first at the top may be far from what was being looked at.
     fn photo_anchor(&self, old: &Laid, top: f32) -> Option<usize> {
         let bottom = top + self.photo_view_height(old);
-        self.cursor
+        self.current_cursor()
             .filter(|&ix| {
                 old.wall
                     .cells
@@ -314,7 +329,7 @@ impl Explorer {
         let gap = f32::from(theme::photo_gap());
         Frame {
             width: f32::from(width),
-            column: f32::from(self.icons.size.photo_column()),
+            column: f32::from(self.shown_icon_size().photo_column()),
             gap,
             top: gap,
             // Room after the last picture to right-click the folder or drop into it.
@@ -652,7 +667,7 @@ impl Explorer {
         }
         let thumb = {
             let shapes = self.photos.thumb_shapes.borrow();
-            (shapes.0.as_deref() == self.current_path())
+            (shapes.0.as_deref() == self.list_root())
                 .then(|| shapes.1.get(&entry.name).copied())
                 .flatten()
         };
@@ -662,7 +677,7 @@ impl Explorer {
         }
         let shape = if can_read_photo_header(entry) {
             UNKNOWN_PICTURE
-        } else if file_kind(entry) == FileKind::Video || maybe_transport_stream(entry) {
+        } else if maybe_video(entry) {
             VIDEO
         } else {
             1.
@@ -718,7 +733,7 @@ impl Explorer {
     /// The timeline of `list`: pictures and videos by the day they were taken (EXIF), else last
     /// modified.
     fn photo_timeline(&self, list: &[Entry]) -> Option<Timeline> {
-        let offset = super::groups::day_buckets(self.services.shell.as_ref()).offset;
+        let zone = self.services.shell.zone();
         let marks: Vec<Mark> = list
             .iter()
             .map(|entry| {
@@ -733,7 +748,7 @@ impl Explorer {
                     day: t.day,
                 });
                 taken
-                    .or_else(|| entry.modified.and_then(|t| Day::of(t, offset)))
+                    .or_else(|| entry.modified.and_then(|t| Day::of(t, zone)))
                     .map_or(Mark::Undated, Mark::On)
             })
             .collect();
@@ -742,18 +757,18 @@ impl Explorer {
 
     /// How far the wall is scrolled down.
     pub(crate) fn photo_scroll_top(&self) -> f32 {
-        -f32::from(self.scroll.0.borrow().base_handle.offset().y)
+        -f32::from(self.list_scroll().0.borrow().base_handle.offset().y)
     }
 
     fn set_photo_scroll_top(&self, top: f32) {
-        let handle = self.scroll.0.borrow().base_handle.clone();
+        let handle = self.list_scroll().0.borrow().base_handle.clone();
         let offset = handle.offset();
         handle.set_offset(point(offset.x, px(-top.max(0.))));
     }
 
     /// The height the wall is seen in: the list less the timeline bar, "Similar results" under the
     /// wall while filtering, and the list's bottom padding.
-    fn photo_view_height(&self, laid: &Laid) -> f32 {
+    pub(super) fn photo_view_height(&self, laid: &Laid) -> f32 {
         let list = self.list_bounds.get().size.height;
         let height = if list > px(0.) {
             list
@@ -770,9 +785,19 @@ impl Explorer {
         if let Some(laid) = self.photo_laid() {
             self.photo_scroll_in(&laid, ix, strategy);
         } else {
-            self.photos.pending_scroll.set(Some((ix, strategy)));
-            self.photos.pending_lenient.set(false);
+            self.photo_reach(ix, Reach::By(strategy));
         }
+    }
+
+    /// Scrolls to item `ix` when the wall is laid out next.
+    pub(super) fn photo_reach(&self, ix: usize, reach: Reach) {
+        self.photos.pending_scroll.set(Some((ix, reach)));
+        self.photos.pending_lenient.set(false);
+    }
+
+    /// Whether a scroll waits for the wall to be laid out.
+    pub(super) fn photo_scroll_waits(&self) -> bool {
+        self.photos.pending_scroll.get().is_some()
     }
 
     /// Keeps item `ix` in sight after the list changed under it (the one after a deleted
@@ -784,7 +809,7 @@ impl Explorer {
         } else {
             self.photos
                 .pending_scroll
-                .set(Some((ix, ScrollStrategy::Nearest)));
+                .set(Some((ix, Reach::By(ScrollStrategy::Nearest))));
             self.photos.pending_lenient.set(true);
         }
     }
@@ -827,8 +852,13 @@ impl Explorer {
                 }
             }
         };
-        let max = (laid.wall.height - view).max(0.);
-        self.set_photo_scroll_top(target.clamp(0., max));
+        self.photo_scroll_within(laid, target);
+    }
+
+    /// Scrolls the wall down to `top`, or as far as it goes.
+    fn photo_scroll_within(&self, laid: &Laid, top: f32) {
+        let max = (laid.wall.height - self.photo_view_height(laid)).max(0.);
+        self.set_photo_scroll_top(top.clamp(0., max));
     }
 
     /// Where `step` goes on the wall; `None` when it isn't laid out for this list.
@@ -836,7 +866,7 @@ impl Explorer {
         let laid = self.photo_laid()?;
         let len = laid.wall.len();
         let last = len.checked_sub(1)?;
-        let Some(cur) = self.cursor.filter(|&c| c < len) else {
+        let Some(cur) = self.current_cursor().filter(|&c| c < len) else {
             return Some(if matches!(step, Step::Last) { last } else { 0 });
         };
         let page = self.photo_view_height(&laid);
@@ -889,12 +919,20 @@ impl Explorer {
         true
     }
 
-    /// The view mode is changing to `mode`: leaving the wall stops reading headers.
-    pub(super) fn photos_view_changed(&mut self, mode: ViewMode) {
-        if mode != ViewMode::Photos {
+    /// Another view is shown, or another list: leaving the wall stops reading headers.
+    pub(super) fn photos_view_changed(&mut self) {
+        if !self.photos_active() {
             self.photos.headers.stop();
             self.photos.jump_open = false;
         }
+    }
+
+    /// The results take the folder's place on screen, or go: what was open over the wall, or was
+    /// still to be scrolled to, was the other list's.
+    pub(super) fn photos_list_changed(&mut self) {
+        self.photos.jump_open = false;
+        self.photos.pending_scroll.set(None);
+        self.photos_view_changed();
     }
 
     /// Headers read in the background arrived.
@@ -904,24 +942,30 @@ impl Explorer {
         batch: Vec<Found>,
         cx: &mut Context<Self>,
     ) {
-        if self.photos.headers.take(job, batch) && self.photos_active() {
+        // The rename page puts the day a photo was taken in its name.
+        if self.photos.headers.take(job, batch) && (self.photos_active() || self.renaming_many()) {
             cx.notify();
         }
     }
 
     /// The user picked a picture size on the wall (Ctrl+wheel, the slider): the wall stays, at
-    /// that size, remembered for the folder, with the item under the cursor kept in view.
+    /// that size, remembered, with the item under the cursor kept in view.
     pub(crate) fn pick_photo_size(&mut self, size: IconSize, cx: &mut Context<Self>) {
-        if self.icons.size == size {
+        if self.shown_icon_size() == size {
             return;
         }
-        self.set_icon_size(size);
-        if let Some(ix) = self.cursor {
+        self.pick_look(
+            ListLook {
+                view: self.shown_view(),
+                icons: size,
+            },
+            cx,
+        );
+        if let Some(ix) = self.current_cursor() {
             self.photos
                 .pending_scroll
-                .set(Some((ix, ScrollStrategy::Center)));
+                .set(Some((ix, Reach::By(ScrollStrategy::Center))));
         }
-        self.remember_folder_view(cx);
         cx.notify();
     }
 

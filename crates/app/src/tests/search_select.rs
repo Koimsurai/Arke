@@ -7,6 +7,7 @@
 //! folders (delete, copy, the menu, the shelf, drag); and for opening a hit's folder from its
 //! Location (#398).
 
+use arke_core::search::FIRST_HITS;
 use gpui::{Modifiers, MouseButton, point, px};
 
 use super::*;
@@ -133,7 +134,7 @@ fn ctrl_a_selects_every_result(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes("down ctrl-a");
     assert_eq!(selected(&view, cx), hits);
-    assert_eq!(view.update(cx, |v, _| v.search_selected_count()), 3);
+    assert_eq!(view.update(cx, |v, _| v.selected_count()), 3);
 
     // Ctrl+Space takes the one under the cursor out again.
     cx.simulate_keystrokes("ctrl-space");
@@ -570,19 +571,16 @@ fn open_file_location_in_new_tab_stops_at_the_limit(cx: &mut TestAppContext) {
     assert_eq!(tabs, 1 + crate::explorer::search_select::MAX_LOCATION_TABS);
 }
 
-/// #1912: more matches than the list shows are all kept and counted (the search keeps a small
-/// handle of each, not a copy), the first ones listed; sorting them by a header, selecting,
-/// copying and going to a hit's folder work on them as on a few.
-#[gpui::test]
-#[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn more_matches_than_listed_are_counted_and_the_listed_ones_work(cx: &mut TestAppContext) {
-    use arke_core::search::MAX_HITS;
-    let many = MAX_HITS + 1;
+/// `C:\s` searched for the `many` files in it, once they are all found.
+fn search_many<'a>(
+    cx: &'a mut TestAppContext,
+    shell: &Arc<FakeShell>,
+    many: usize,
+) -> (Entity<Explorer>, &'a mut VisualTestContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\s", vec![dir("many"), file("other.md", 1)]);
     fs.insert_many(r"C:\s\many", many);
-    let shell = Arc::new(FakeShell::default());
-    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\s");
+    let (view, cx) = setup(cx, fs, Arc::clone(shell), r"C:\s");
     wait_until(cx, &view, "load", loaded(r"C:\s"));
     cx.dispatch_action(FocusSearch);
     cx.simulate_input("file_");
@@ -592,9 +590,118 @@ fn more_matches_than_listed_are_counted_and_the_listed_ones_work(cx: &mut TestAp
             .as_ref()
             .is_some_and(|r| !r.searching && r.matched as usize == many)
     });
+    (view, cx)
+}
+
+/// D#2386: scrolled to its end, the list goes on with the next matches, and what is listed stays
+/// where it is.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_list_goes_on_at_its_end(cx: &mut TestAppContext) {
+    let many = FIRST_HITS * 2 + 1;
+    let (view, cx) = search_many(cx, &Arc::default(), many);
+    let first = view.update(cx, |v, _| final_hits(v));
+    assert_eq!(first.len(), FIRST_HITS);
+    cx.run_until_parked();
+    let listed = view.update(cx, |v, _| final_hits(v).len());
+    assert_eq!(listed, FIRST_HITS, "nothing more is asked for at the top");
+
+    for want in [FIRST_HITS * 2, many] {
+        let (last, area) = view.update(cx, |v, _| {
+            let last = final_hits(v).pop().expect("hits");
+            (last, v.list_bounds_for_test())
+        });
+        kit::wheel_to_end(cx, area.center());
+        let drawn = format!("name:{}", last.trim_start_matches(r"many\"));
+        let before = kit::bounds(cx, &drawn);
+        assert!(before.bottom() <= area.bottom(), "the last one is in view");
+        wait_until(cx, &view, "the list goes on", |v| {
+            final_hits(v).len() == want
+        });
+        cx.run_until_parked();
+        assert_eq!(kit::bounds(cx, &drawn), before, "it stays in place");
+    }
+    view.update(cx, |v, _| {
+        let mut each = final_hits(v);
+        assert_eq!(each[..FIRST_HITS], first, "only added to");
+        each.sort();
+        each.dedup();
+        assert_eq!(each.len(), many, "each once");
+        assert!(!v.search.results.as_ref().expect("results").more);
+    });
+}
+
+/// D#1052: "Select all", "Invert selection" and End are for every match, listed yet or not.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn select_all_invert_and_end_go_past_what_is_listed(cx: &mut TestAppContext) {
+    let many = FIRST_HITS * 2 + 1;
+    let all = |v: &Explorer| final_hits(v).len() == many;
+
+    let shell = Arc::default();
+    let (view, cx) = search_many(cx, &shell, many);
+    cx.simulate_keystrokes("down ctrl-a");
+    wait_until(cx, &view, "all selected", |v| v.selected_count() == many);
+
+    // A new query starts with its first ones.
+    let again = |cx: &mut VisualTestContext, query: &str| {
+        cx.dispatch_action(FocusSearch);
+        cx.simulate_keystrokes("ctrl-a");
+        cx.simulate_input(query);
+        wait_until(cx, &view, "searched again", |v| {
+            let done = |r: &arke_core::SearchResults| !r.searching && r.matched as usize == many;
+            v.search.results.as_ref().is_some_and(done) && final_hits(v).len() == FIRST_HITS
+        });
+        cx.simulate_keystrokes("down");
+    };
+    again(cx, "file");
+    assert_eq!(selected(&view, cx).len(), 1);
+    cx.dispatch_action(crate::explorer::InvertSelection);
+    wait_until(cx, &view, "the others selected", |v| {
+        v.selected_count() == many - 1
+    });
+
+    again(cx, "file_");
+    let from = view.update(cx, |v, _| v.search.cursor).expect("on a match");
+    cx.simulate_keystrokes("shift-end");
+    wait_until(cx, &view, "all from there to the last", |v| {
+        all(v) && v.search.cursor == Some(many - 1)
+    });
+    let count = view.update(cx, |v, _| v.selected_count());
+    assert_eq!(count, many - from);
+    again(cx, "file");
+    cx.simulate_keystrokes("end");
+    // The last stop of the list is "Similar results", after the last match.
+    wait_until(cx, &view, "at the very end", |v| {
+        all(v) && v.similar_focused()
+    });
+
+    // Another pick before the rest is there: that is what stays.
+    again(cx, "file_");
+    cx.update(|window, cx| {
+        window.dispatch_action(Box::new(crate::explorer::SelectAll), cx);
+        let view = view.clone();
+        cx.defer(move |cx| view.update(cx, |v, cx| v.select_index(3, cx)));
+    });
+    wait_until(cx, &view, "all listed", all);
+    assert_eq!(
+        view.update(cx, |v, _| (v.selected_count(), v.search.cursor)),
+        (1, Some(3))
+    );
+}
+
+/// #1912: more matches than the list shows are all kept and counted (the search keeps a small
+/// handle of each, not a copy), the first ones listed; sorting them by a header, selecting,
+/// copying and going to a hit's folder work on them as on a few.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn more_matches_than_listed_are_counted_and_the_listed_ones_work(cx: &mut TestAppContext) {
+    let many = FIRST_HITS + 1;
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = search_many(cx, &shell, many);
     view.update(cx, |v, cx| {
         let r = v.search.results.as_ref().expect("results");
-        assert_eq!(r.hits.len(), MAX_HITS, "the list shows the first ones");
+        assert_eq!(r.hits.len(), FIRST_HITS, "the list shows the first ones");
         assert!(!r.truncated);
         assert!(r.hits.iter().all(|h| h.rel.starts_with(r"many\file_")));
         let parts = v.info_parts(cx);
@@ -609,9 +716,14 @@ fn more_matches_than_listed_are_counted_and_the_listed_ones_work(cx: &mut TestAp
     view.update(cx, |v, cx| {
         v.click_search_header(arke_core::SearchColumn::Name, cx);
     });
-    cx.run_until_parked();
+    wait_until(cx, &view, "the first of all by name", |v| {
+        v.search
+            .results
+            .as_ref()
+            .is_some_and(|r| r.listing.sort.is_some() && r.hits[0].rel.ends_with("file_000000.txt"))
+    });
     let hits = view.update(cx, |v, _| final_hits(v));
-    assert_eq!(hits.len(), MAX_HITS);
+    assert_eq!(hits.len(), FIRST_HITS);
     assert!(hits.windows(2).all(|w| w[0] < w[1]), "by name");
 
     // The hit under the cursor is copied with its whole path.

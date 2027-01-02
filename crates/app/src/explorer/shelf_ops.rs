@@ -75,27 +75,9 @@ impl Explorer {
         }
     }
 
-    /// Selected items (or search results) with whether each is a folder.
-    fn shelf_targets(&self) -> Vec<(PathBuf, bool)> {
-        if self.search.mode {
-            return self.selected_hit_items();
-        }
-        let (Some(model), Some(view)) = (self.model.as_ref(), self.view()) else {
-            return Vec::new();
-        };
-        view.iter()
-            .filter(|e| self.selection.contains(&e.name))
-            .map(|e| (model.path.join(&*e.name), e.is_dir_like()))
-            .collect()
-    }
-
-    /// Ctrl+Shift+A and "Add to shelf": puts the selection on the shelf (paths only).
+    /// Ctrl+Shift+A: puts the selection on the shelf, as "Add to shelf" in the menu does.
     pub(super) fn add_to_shelf(&mut self, _: &AddToShelf, _: &mut Window, cx: &mut Context<Self>) {
-        self.add_selection_to_shelf(cx);
-    }
-
-    fn add_selection_to_shelf(&mut self, cx: &mut Context<Self>) {
-        let targets = self.shelf_targets();
+        let targets = self.menu_targets();
         self.add_paths_to_shelf(targets, cx);
     }
 
@@ -110,11 +92,12 @@ impl Explorer {
         }
         let count = targets.len();
         let added = ShelfStore::global(cx).update(cx, |s, cx| s.add(targets, cx));
-        self.notice.text = Some(if added == 0 {
-            tn!("shelf.already", count).into_owned()
+        if added == 0 {
+            self.notice
+                .explain(tn!("shelf.already", count).into_owned());
         } else {
-            tn!("shelf.added", added).into_owned()
-        });
+            self.notice.text = Some(tn!("shelf.added", added).into_owned());
+        }
         cx.notify();
     }
 
@@ -136,7 +119,7 @@ impl Explorer {
             .cloned()
             .collect();
         if paths.is_empty() {
-            self.notice.text = Some(t!("shelf.nothing_to_do").into_owned());
+            self.notice.explain(t!("shelf.nothing_to_do").into_owned());
             cx.notify();
             return;
         }
@@ -153,27 +136,6 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) {
         self.add_paths_to_shelf(items, cx);
-    }
-
-    /// Paths dragged from item `ix` (see `drag_paths`) with whether each is a folder. Read from
-    /// the list shown, so nested rows of the Details tree (named by relative path) count too.
-    pub(crate) fn drag_items(&self, ix: usize) -> Vec<(PathBuf, bool)> {
-        if self.search.mode {
-            return self.search_drag_items(ix);
-        }
-        let (Some(model), Some(view)) = (self.model.as_ref(), self.view()) else {
-            return Vec::new();
-        };
-        if !view
-            .get(ix)
-            .is_some_and(|e| self.selection.contains(&e.name))
-        {
-            return self.path_at(ix).into_iter().collect();
-        }
-        view.iter()
-            .filter(|e| self.selection.contains(&e.name))
-            .map(|e| (model.path.join(&*e.name), e.is_dir_like()))
-            .collect()
     }
 
     /// After a file operation: items on the shelf may have moved or been deleted.

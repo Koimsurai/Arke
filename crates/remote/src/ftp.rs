@@ -1275,8 +1275,15 @@ impl Session {
         self.finish(cancel)
     }
 
-    /// The size the server has for the file just uploaded to `path` (`arg` on the wire), as far as
-    /// one question tells: `None` when it doesn't say.
+    /// The size of the file at `path`, of what it leads to for a link; `None` when the server
+    /// doesn't say.
+    pub(crate) fn size(&mut self, path: &str, cancel: Cancel<'_>) -> RemoteResult<Option<u64>> {
+        let arg = self.wire(path)?;
+        self.stored_size(path, &arg, cancel)
+    }
+
+    /// The size the server has for the file at `path` (`arg` on the wire), as far as one question
+    /// tells: `None` when it doesn't say.
     fn stored_size(
         &mut self,
         path: &str,

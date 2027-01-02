@@ -17,8 +17,6 @@ use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
-use std::time::Duration;
-
 use arke_core::net::{NetProbe, Reach, Share};
 use arke_core::wide;
 use windows::Win32::Foundation::{HWND, WIN32_ERROR};
@@ -52,10 +50,6 @@ fn net_error(code: WIN32_ERROR) -> NetError {
         _ => NetError::Os(windows::core::Error::from_hresult(code.to_hresult()).into()),
     }
 }
-/// Name resolution budget; past this, fall through to the normal directory listing wait.
-const RESOLVE_BUDGET: Duration = Duration::from_secs(3);
-/// Connect timeout per address.
-const CONNECT_TIMEOUT: Duration = Duration::from_millis(1500);
 
 /// Windows' error for a DLL that isn't there (`ERROR_MOD_NOT_FOUND`).
 const MOD_NOT_FOUND: u32 = 126;
@@ -140,6 +134,7 @@ impl NetProbe for WinNetProbe {
     }
 
     fn reach(&self, server: &str) -> Reach {
+        use arke_core::net::{CONNECT_TIMEOUT, RESOLVE_BUDGET};
         arke_core::net::tcp_reach_with(server, resolve_wide, RESOLVE_BUDGET, CONNECT_TIMEOUT)
     }
 
@@ -352,6 +347,16 @@ fn drive_target(letter: char) -> Option<(PathBuf, bool)> {
         return None;
     }
     Some((target, connected))
+}
+
+/// The share behind the mapped drive `letter`, whether it is connected or only remembered (empty
+/// when Windows doesn't say); `None` for any other drive. No network access.
+pub(crate) fn share_behind(letter: char) -> Option<PathBuf> {
+    let known = drive_target(letter).map(|(share, _)| share);
+    known.or_else(|| {
+        let root = PathBuf::from(format!("{letter}:\\"));
+        crate::windows::is_network_path(&root).then(PathBuf::new)
+    })
 }
 
 /// What Windows' stored mapping says of drive `letter`: the result of `WNetGetConnectionW` and the
@@ -855,7 +860,7 @@ pub fn drive_dialog(owner: Option<WindowRef>, map: bool) -> Result<bool, NetErro
     if !mpr() {
         return Err(no_mpr());
     }
-    let owner = owner.map_or_else(HWND::default, |h| HWND(h.raw() as *mut _));
+    let owner = super::owner_window(owner);
     let result = if map {
         // SAFETY: owner is the Arke window or null; the call returns once the dialog closes.
         unsafe { WNetConnectionDialog(owner, RESOURCETYPE_DISK.0) }
@@ -1034,6 +1039,6 @@ mod tests {
         // Q: is almost never mapped; the call must not touch the network or hang.
         let start = std::time::Instant::now();
         let _ = mapped_drive_label('Q');
-        assert!(start.elapsed() < Duration::from_secs(2));
+        assert!(start.elapsed() < std::time::Duration::from_secs(2));
     }
 }

@@ -83,6 +83,8 @@ fn parse_line(line: &str) -> Option<(&str, &str, &str)> {
 /// edits made while Arke runs take effect.
 pub struct KnownHosts {
     path: Option<PathBuf>,
+    /// Another list, only read, for the servers this one says nothing of ([`Self::beside`]).
+    other: Option<PathBuf>,
     /// In-memory content when there is no file (tests); also serializes writes.
     memory: Mutex<String>,
 }
@@ -92,7 +94,19 @@ impl KnownHosts {
     pub const fn new(path: Option<PathBuf>) -> Self {
         Self {
             path,
+            other: None,
             memory: Mutex::new(String::new()),
+        }
+    }
+
+    /// The same list to look servers up in, with `other` (OpenSSH's own) for those it says
+    /// nothing of. Not to be written through.
+    #[cfg(windows)]
+    pub(crate) fn beside(&self, other: PathBuf) -> Self {
+        Self {
+            path: self.path.clone(),
+            other: Some(other),
+            memory: Mutex::new(self.memory.lock().clone()),
         }
     }
 
@@ -105,7 +119,13 @@ impl KnownHosts {
 
     /// Looks up a key.
     pub fn verdict(&self, host: &HostKey) -> Verdict {
-        check(&self.read(), &host.host, &host.algorithm, &host.key)
+        let told = |text: &str| check(text, &host.host, &host.algorithm, &host.key);
+        match (told(&self.read()), &self.other) {
+            (Verdict::Unknown, Some(other)) => {
+                told(&std::fs::read_to_string(other).unwrap_or_default())
+            }
+            (verdict, _) => verdict,
+        }
     }
 
     /// Trusts the key from now on, replacing an older key of the same type.

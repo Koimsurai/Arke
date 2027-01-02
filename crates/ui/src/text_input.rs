@@ -157,6 +157,15 @@ pub enum InputEvent {
     Changed,
 }
 
+/// Several lines were pasted into a box that takes them ([`TextInput::set_takes_lines`]): these,
+/// without the empty ones. The text is as it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PastedLines(pub Vec<String>);
+
+/// The label a character is drawn as, for one that stands for something else
+/// ([`TextInput::set_tokens`]).
+pub type Tokens = fn(char) -> Option<SharedString>;
+
 /// How a [`rename_box`] was left.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RenameEnd {
@@ -240,6 +249,10 @@ pub struct TextInput {
     is_selecting: bool,
     /// Password field: drawn as dots, copy and cut disabled
     masked: bool,
+    /// The characters drawn as a label ([`Self::set_tokens`]).
+    tokens: Option<Tokens>,
+    /// Several lines pasted go to the owner ([`Self::set_takes_lines`]).
+    takes_lines: bool,
     /// Tab stops here and the page scrolls it into view ([`Self::key_stop`]).
     key_stop: bool,
     /// Earlier states (content and selection), newest last, for Undo.
@@ -353,6 +366,7 @@ const fn edit_keys(command: EditCommand) -> &'static str {
 const MASK: &str = "•";
 
 impl EventEmitter<InputEvent> for TextInput {}
+impl EventEmitter<PastedLines> for TextInput {}
 
 impl TextInput {
     /// A field Tab stops at, on a page that moves through its controls with Tab (Settings, #322;
@@ -384,6 +398,8 @@ impl TextInput {
             caret_before_next: None,
             is_selecting: false,
             masked: false,
+            tokens: None,
+            takes_lines: false,
             key_stop: false,
             undo: Vec::new(),
             step: None,
@@ -435,40 +451,145 @@ impl TextInput {
             .map(|(_, row)| row)
     }
 
-    /// Content byte offset -> offset in the drawn line (password dots differ in length from the
-    /// characters).
+    /// Draws the characters `tokens` knows as their labels, on a wash of the accent: something
+    /// each item fills in for itself, one character to the caret, Backspace and the selection.
+    /// Copied, they are their labels, except to a box that has them too. In a box of one line.
+    pub fn set_tokens(&mut self, tokens: Tokens, cx: &mut Context<Self>) {
+        self.tokens = Some(tokens);
+        cx.notify();
+    }
+
+    /// Whether several lines pasted at once are for the owner ([`PastedLines`]) rather than joined
+    /// into one.
+    pub const fn set_takes_lines(&mut self, takes: bool) {
+        self.takes_lines = takes;
+    }
+
+    /// Puts `text` in the place of the bytes `range`, as typing it would, but as an Undo step of
+    /// its own; the caret goes after it.
+    pub fn insert(
+        &mut self,
+        range: &Range<usize>,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let range = self.range_to_utf16(range);
+        self.step = None;
+        self.replace_text_in_range(Some(range), text, window, cx);
+        self.step = None;
+    }
+
+    /// What `c` is drawn as where that isn't itself: a dot in a password field, and the label of a
+    /// token with some room at its sides.
+    fn drawn_as(&self, c: char) -> Option<SharedString> {
+        if self.masked {
+            return Some(SharedString::new_static(MASK));
+        }
+        let label = self.tokens?(c)?;
+        Some(format!("\u{a0}{label}\u{a0}").into())
+    }
+
+    /// Every character with where it starts and how long it is as it is drawn.
+    fn drawn_chars(&self) -> impl Iterator<Item = (usize, char, usize, bool)> + '_ {
+        self.content.char_indices().map(|(at, c)| {
+            let other = self.drawn_as(c);
+            let len = other
+                .as_ref()
+                .map_or_else(|| c.len_utf8(), |text| text.len());
+            (at, c, len, other.is_some())
+        })
+    }
+
+    /// Whether every character is drawn as itself, so that the offsets below are the same.
+    const fn drawn_as_is(&self) -> bool {
+        !self.masked && self.tokens.is_none()
+    }
+
+    /// Content byte offset -> offset in the drawn line (password dots and tokens differ in length
+    /// from the characters).
     fn display_offset(&self, offset: usize) -> usize {
-        if !self.masked {
+        if self.drawn_as_is() {
             return offset;
         }
         let offset = offset.min(self.content.len());
-        self.content
-            .char_indices()
-            .take_while(|(at, _)| *at < offset)
-            .count()
-            * MASK.len()
+        self.drawn_chars()
+            .take_while(|(at, ..)| *at < offset)
+            .map(|(_, _, len, _)| len)
+            .sum()
     }
 
-    /// The text drawn: the placeholder while empty, dots for a password, otherwise the content.
+    /// The text drawn: the placeholder while empty, dots for a password, labels for tokens,
+    /// otherwise the content.
     fn drawn_text(&self) -> SharedString {
         if self.content.is_empty() {
-            self.placeholder.clone()
-        } else if self.masked {
-            SharedString::from(MASK.repeat(self.content.chars().count()))
-        } else {
-            self.content.clone()
+            return self.placeholder.clone();
         }
+        if self.drawn_as_is() {
+            return self.content.clone();
+        }
+        let mut drawn = String::with_capacity(self.content.len());
+        for c in self.content.chars() {
+            match self.drawn_as(c) {
+                Some(text) => drawn.push_str(&text),
+                None => drawn.push(c),
+            }
+        }
+        drawn.into()
     }
 
-    /// Offset in the drawn line -> content byte offset.
+    /// Offset in the drawn line -> content byte offset. In a token: its nearer side.
     fn content_offset(&self, display: usize) -> usize {
-        if !self.masked {
+        if self.drawn_as_is() {
             return display;
         }
-        self.content
-            .char_indices()
-            .nth(display / MASK.len())
-            .map_or(self.content.len(), |(at, _)| at)
+        let mut drawn = 0;
+        for (at, c, len, other) in self.drawn_chars() {
+            if display < drawn + len {
+                let past = other && !self.masked && (display - drawn) * 2 >= len;
+                return if past { at + c.len_utf8() } else { at };
+            }
+            drawn += len;
+        }
+        self.content.len()
+    }
+
+    /// Where the tokens are in the drawn line.
+    fn token_ranges(&self) -> Vec<Range<usize>> {
+        if self.tokens.is_none() || self.masked {
+            return Vec::new();
+        }
+        let mut drawn = 0;
+        self.drawn_chars()
+            .filter_map(|(_, _, len, token)| {
+                let start = drawn;
+                drawn += len;
+                token.then_some(start..drawn)
+            })
+            .collect()
+    }
+
+    /// `text` of the box as text anywhere else: tokens are their labels.
+    fn plain(&self, text: &str) -> String {
+        let mut plain = String::with_capacity(text.len());
+        for c in text.chars() {
+            match self.tokens.and_then(|label| label(c)) {
+                Some(label) => plain.push_str(&label),
+                None => plain.push(c),
+            }
+        }
+        plain
+    }
+
+    /// The selection for the clipboard. A box with tokens finds them again next to the text.
+    fn copied(&self) -> ClipboardItem {
+        let text = &self.content[self.selected_range.clone()];
+        let plain = self.plain(text);
+        if plain == text {
+            ClipboardItem::new_string(plain)
+        } else {
+            ClipboardItem::new_string_with_metadata(plain, text.to_owned())
+        }
     }
 
     /// The selected byte range (empty: the caret).
@@ -1112,7 +1233,25 @@ impl TextInput {
     }
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+        let Some(item) = cx.read_from_clipboard() else {
+            return;
+        };
+        if let Some(mut text) = item.text() {
+            if self.takes_lines {
+                let lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+                if lines.clone().nth(1).is_some() {
+                    cx.emit(PastedLines(lines.map(str::to_owned).collect()));
+                    return;
+                }
+                // A line copied with its end.
+                text.truncate(text.trim_end_matches(['\r', '\n']).len());
+            }
+            // Copied from a box with tokens: what is next to the text is this text with them.
+            if self.tokens.is_some()
+                && let Some(own) = item.metadata().filter(|own| self.plain(own) == text)
+            {
+                text.clone_from(own);
+            }
             // A paste is a step of its own: it doesn't join the word typed before it, and what is
             // typed after it doesn't join the paste.
             self.step = None;
@@ -1123,17 +1262,13 @@ impl TextInput {
 
     fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
         if !self.selected_range.is_empty() && !self.masked {
-            cx.write_to_clipboard(ClipboardItem::new_string(
-                self.content[self.selected_range.clone()].to_string(),
-            ));
+            cx.write_to_clipboard(self.copied());
         }
     }
 
     fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
         if !self.selected_range.is_empty() && !self.masked {
-            cx.write_to_clipboard(ClipboardItem::new_string(
-                self.content[self.selected_range.clone()].to_string(),
-            ));
+            cx.write_to_clipboard(self.copied());
             self.replace_text_in_range(None, "", window, cx);
         }
     }
@@ -1393,6 +1528,12 @@ impl TextInput {
 }
 
 impl EntityInputHandler for TextInput {
+    /// A password is typed without the input method, whose candidate window would show it, as in
+    /// Windows' own password boxes (#2686).
+    fn takes_input_method(&self, _window: &mut Window, _cx: &mut Context<Self>) -> bool {
+        !self.masked
+    }
+
     fn text_for_range(
         &mut self,
         range_utf16: Range<usize>,
@@ -2086,11 +2227,44 @@ fn text_runs(run: TextRun, marked: Option<&Range<usize>>) -> Vec<TextRun> {
     .collect()
 }
 
+/// `runs` with the text in `ranges` (in order, apart from each other) in `color`.
+fn colored(runs: Vec<TextRun>, ranges: &[Range<usize>], color: gpui::Hsla) -> Vec<TextRun> {
+    if ranges.is_empty() {
+        return runs;
+    }
+    let mut out = Vec::with_capacity(runs.len() + ranges.len() * 2);
+    let mut start = 0;
+    for run in runs {
+        let end = start + run.len;
+        while start < end {
+            let inside = ranges.iter().find(|range| range.contains(&start));
+            let next = match inside {
+                Some(range) => range.end,
+                None => ranges
+                    .iter()
+                    .map(|range| range.start)
+                    .find(|at| *at > start)
+                    .unwrap_or(end),
+            }
+            .min(end);
+            out.push(TextRun {
+                len: next - start,
+                color: if inside.is_some() { color } else { run.color },
+                ..run.clone()
+            });
+            start = next;
+        }
+    }
+    out
+}
+
 struct TextElement {
     input: Entity<TextInput>,
 }
 
 struct PrepaintState {
+    /// Behind the tokens.
+    tokens: Vec<PaintQuad>,
     line: Option<ShapedLine>,
     /// The rows, in a box that wraps (instead of `line`).
     wrapped: Option<Wrapped>,
@@ -2099,6 +2273,19 @@ struct PrepaintState {
     selection: Option<PaintQuad>,
     more_selection: Vec<PaintQuad>,
     scroll_x: Pixels,
+}
+
+impl PrepaintState {
+    /// The selection shows only in the box with the keyboard, as in a Windows edit box: of two
+    /// boxes with all of their text selected, one is typed over.
+    fn paint_selection(&mut self, focus: &FocusHandle, window: &mut Window) {
+        if !focus.is_focused(window) {
+            return;
+        }
+        for selection in (self.selection.take().into_iter()).chain(self.more_selection.drain(..)) {
+            window.paint_quad(selection);
+        }
+    }
 }
 
 impl Element for TextElement {
@@ -2190,6 +2377,8 @@ impl Element for TextElement {
         if input.wrap_lines.is_some() {
             return prepaint_wrapped(input, display_text, &runs, bounds, window, cx);
         }
+        let tokens = input.token_ranges();
+        let runs = colored(runs, &tokens, theme::signal().into());
 
         let font_size = style.font_size.to_pixels(window.rem_size());
         let line = window
@@ -2234,7 +2423,25 @@ impl Element for TextElement {
                 None,
             )
         };
+        let tokens = tokens
+            .iter()
+            .flat_map(|range| {
+                let (first, rest) = selection_spans(glyph_edges(&line), line.width(), range);
+                first.into_iter().chain(rest)
+            })
+            .map(|span| {
+                fill(
+                    Bounds::from_corners(
+                        point(left + span.start, bounds.top()),
+                        point(left + span.end, bounds.bottom()),
+                    ),
+                    theme::signal_wash(),
+                )
+                .corner_radii(theme::r_4())
+            })
+            .collect();
         PrepaintState {
+            tokens,
             line: Some(line),
             wrapped: None,
             cursor,
@@ -2286,12 +2493,10 @@ impl Element for TextElement {
             size(bounds.size.width + caret_width(), bounds.size.height),
         );
         window.with_content_mask(Some(gpui::ContentMask { bounds: mask }), |window| {
-            if let Some(selection) = prepaint.selection.take() {
-                window.paint_quad(selection);
+            for token in prepaint.tokens.drain(..) {
+                window.paint_quad(token);
             }
-            for selection in prepaint.more_selection.drain(..) {
-                window.paint_quad(selection);
-            }
+            prepaint.paint_selection(&focus_handle, window);
             if let Err(err) = line.paint(
                 point(bounds.left() - scroll_x, bounds.top()),
                 window.line_height(),
@@ -2392,6 +2597,7 @@ fn prepaint_wrapped(
         (first, quads.collect(), None)
     };
     PrepaintState {
+        tokens: Vec::new(),
         line: None,
         wrapped: Some(wrapped),
         cursor,
@@ -2419,12 +2625,7 @@ impl TextElement {
             size(bounds.size.width + caret_width() * 2., bounds.size.height),
         );
         window.with_content_mask(Some(gpui::ContentMask { bounds: mask }), |window| {
-            if let Some(selection) = prepaint.selection.take() {
-                window.paint_quad(selection);
-            }
-            for selection in prepaint.more_selection.drain(..) {
-                window.paint_quad(selection);
-            }
+            prepaint.paint_selection(focus_handle, window);
             for (ix, row) in wrapped.rows.iter().enumerate() {
                 let top = bounds.top() + wrapped.line_height * ix as f32 - wrapped.scroll_y;
                 // Rows scrolled out of the box aren't drawn.
@@ -2468,17 +2669,16 @@ impl TextInput {
     /// Screen reader view of the field: one text run holding the text (dots for a password) and
     /// the caret or selection in it, so the reader can echo typing and move by character.
     fn a11y_text(&self) -> impl FnOnce(&mut gpui::A11ySubtreeBuilder) + 'static {
+        let text = if self.content.is_empty() {
+            String::new()
+        } else {
+            self.drawn_text().to_string()
+        };
         let at = |offset: usize| {
-            self.content
-                .get(..offset.min(self.content.len()))
+            text.get(..self.display_offset(offset).min(text.len()))
                 .map_or(0, |s| s.chars().count())
         };
         let selection = (at(self.selected_range.start), at(self.selected_range.end));
-        let text = if self.masked {
-            MASK.repeat(self.content.chars().count())
-        } else {
-            self.content.to_string()
-        };
         let reversed = self.selection_reversed;
         let placeholder = self.placeholder.clone();
         move |builder| {
@@ -2830,6 +3030,115 @@ mod mask_tests {
             assert_eq!(input.content_offset(dot + 1), 1);
             assert_eq!(input.content_offset(99), 7);
         });
+    }
+}
+
+#[cfg(test)]
+mod token_tests {
+    use super::*;
+
+    const DAY: char = '\u{10_A001}';
+
+    fn label(c: char) -> Option<SharedString> {
+        (c == DAY).then(|| "Day".into())
+    }
+
+    fn open<'a>(
+        text: &str,
+        cx: &'a mut gpui::TestAppContext,
+    ) -> (Entity<TextInput>, &'a mut gpui::VisualTestContext) {
+        let text = text.replace('@', &DAY.to_string());
+        let (input, cx) = cx.add_window_view(|_, cx| {
+            let mut input = TextInput::new("", cx);
+            input.set_tokens(label, cx);
+            input.set_takes_lines(true);
+            input.set_text(text, cx);
+            input
+        });
+        cx.update(|window, cx| {
+            bind_keys(cx);
+            window.focus(&input.focus_handle(cx), cx);
+        });
+        cx.run_until_parked();
+        (input, cx)
+    }
+
+    fn text(input: &Entity<TextInput>, cx: &gpui::VisualTestContext) -> String {
+        input.read_with(cx, |input, _| input.text().replace(DAY, "@"))
+    }
+
+    #[gpui::test]
+    fn a_token_is_one_character_drawn_as_its_label(cx: &mut gpui::TestAppContext) {
+        let (input, cx) = open("a@b", cx);
+        input.read_with(cx, |input, _| {
+            assert_eq!(input.drawn_text(), "a\u{a0}Day\u{a0}b");
+            assert_eq!(input.token_ranges(), std::slice::from_ref(&(1..8)));
+            // a(1) token(4) b(1), drawn as 1, 7 and 1.
+            for (content, shown) in [(0, 0), (1, 1), (5, 8), (6, 9)] {
+                assert_eq!(input.display_offset(content), shown);
+                assert_eq!(input.content_offset(shown), content);
+            }
+            // A click in the label puts the caret on its nearer side.
+            assert_eq!(input.content_offset(3), 1);
+            assert_eq!(input.content_offset(6), 5);
+        });
+        cx.simulate_keystrokes("left backspace");
+        assert_eq!(text(&input, cx), "ab");
+        cx.simulate_keystrokes("ctrl-z");
+        assert_eq!(text(&input, cx), "a@b");
+    }
+
+    #[gpui::test]
+    fn a_copied_token_is_its_label_elsewhere_and_itself_here(cx: &mut gpui::TestAppContext) {
+        let (input, cx) = open("a @", cx);
+        cx.simulate_keystrokes("ctrl-a ctrl-x");
+        let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+        assert_eq!(copied.as_deref(), Some("a Day"));
+        cx.simulate_keystrokes("ctrl-v ctrl-v");
+        assert_eq!(text(&input, cx), "a @a @");
+    }
+
+    #[gpui::test]
+    fn several_lines_go_to_the_owner(cx: &mut gpui::TestAppContext) {
+        let (input, cx) = open("x", cx);
+        let heard = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let into = std::rc::Rc::clone(&heard);
+        let _subscription = cx.update(|_, cx| {
+            cx.subscribe(&input, move |_, lines: &PastedLines, _| {
+                into.borrow_mut().extend(lines.0.iter().cloned());
+            })
+        });
+        let paste = |text: &str, cx: &mut gpui::VisualTestContext| {
+            cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned())));
+            cx.simulate_keystrokes("ctrl-v");
+        };
+        paste("one\r\n", cx);
+        assert_eq!(text(&input, cx), "xone");
+        paste("one\r\n\r\n two \n", cx);
+        assert_eq!(text(&input, cx), "xone");
+        assert_eq!(*heard.borrow(), ["one", "two"]);
+    }
+
+    #[test]
+    fn runs_are_colored_across_an_underline() {
+        let run = |len, color| TextRun {
+            len,
+            font: gpui::font("x"),
+            color,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let (plain, accent) = (gpui::black(), gpui::red());
+        let got = colored(vec![run(3, plain), run(5, plain)], &[1..2, 2..5], accent);
+        let got: Vec<_> = got
+            .iter()
+            .map(|run| (run.len, run.color == accent))
+            .collect();
+        assert_eq!(
+            got,
+            [(1, false), (1, true), (1, true), (2, true), (3, false)]
+        );
     }
 }
 
@@ -3620,6 +3929,25 @@ mod ime_tests {
                     .bounds_for_range(6..6, bounds, window, cx)
                     .expect("the caret's place");
                 assert!(caret.left() > bounds.left(), "after the dots");
+            });
+        });
+    }
+
+    /// The input method is off in a password field, whose candidate window would show what is
+    /// typed, and on again once it shows its text (#2686); it takes typed characters either way.
+    #[gpui::test]
+    fn a_password_is_typed_without_the_input_method(cx: &mut gpui::TestAppContext) {
+        let (input, cx) = cx.add_window_view(|_, cx| {
+            let mut input = TextInput::new("", cx);
+            input.set_masked(true, cx);
+            input
+        });
+        cx.update(|window, cx| {
+            input.update(cx, |input, cx| {
+                assert!(!input.takes_input_method(window, cx));
+                assert!(input.accepts_text_input(window, cx));
+                input.set_masked(false, cx);
+                assert!(input.takes_input_method(window, cx));
             });
         });
     }

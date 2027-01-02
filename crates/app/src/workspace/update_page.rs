@@ -538,8 +538,8 @@ pub(super) fn downloading_text(version: &str, got: u64, total: u64) -> String {
     t!(
         "update.downloading",
         version = version,
-        got = format!("{:.1}", mb(got)),
-        total = format!("{:.1}", mb(total))
+        got = arke_core::format::format_decimals(mb(got), 1),
+        total = arke_core::format::format_decimals(mb(total), 1)
     )
     .into_owned()
 }
@@ -574,17 +574,11 @@ pub(super) fn last_checked_text(
     now: u64,
     date: impl FnOnce(std::time::SystemTime) -> String,
 ) -> String {
-    use crate::home::Ago;
     use std::time::{Duration, UNIX_EPOCH};
     let at = |secs: u64| UNIX_EPOCH + Duration::from_secs(secs);
-    let when = match crate::home::ago(at(now), at(checked)) {
-        Ago::JustNow => t!("home.just_now").into_owned(),
-        Ago::Minutes(n) => tn!("home.minutes_ago", n).into_owned(),
-        Ago::Hours(n) => tn!("home.hours_ago", n).into_owned(),
-        Ago::Yesterday => t!("home.yesterday").into_owned(),
-        Ago::Days(n) => tn!("home.days_ago", n).into_owned(),
-        Ago::Date => date(at(checked)),
-    };
+    let when = crate::ago::ago(at(now), at(checked))
+        .text()
+        .unwrap_or_else(|| date(at(checked)));
     t!("update.last_checked", when = when).into_owned()
 }
 
@@ -757,46 +751,27 @@ pub(super) fn button(
         .into_any_element()
 }
 
-/// "Restart to update" over the sidebar's bottom row, for an update downloaded in the background:
-/// the one place that says so, and restarts on click. (Any other news is a dot on Settings.)
-pub(super) fn restart_badge(cx: &App) -> Option<AnyElement> {
-    if !UpdateState::has_news(cx) || !crate::update_quiet::ready_quietly(cx) {
+/// Whether an update downloaded in the background waits for a restart: the button over the
+/// sidebar's bottom row says so (`sidebar/foot.rs`). Any other news is a dot on Settings.
+pub(super) fn restart_offered(cx: &App) -> bool {
+    UpdateState::has_news(cx) && crate::update_quiet::ready_quietly(cx)
+}
+
+/// What that button says, and whether its click runs the installer as administrator
+/// (`update_quiet::restart_now`, #2165).
+pub(super) fn restart_offer(cx: &App) -> Option<(SharedString, bool)> {
+    if !restart_offered(cx) {
         return None;
     }
-    let badge = div()
-        .px(theme::s_8())
-        .h(theme::s_20())
-        .flex()
-        .items_center()
-        .rounded(theme::R_FULL)
-        .bg(theme::signal_wash())
-        .text_size(theme::fs_12())
-        .text_color(theme::text());
+    let admin = needs_admin(&UpdateState::get(cx), cx);
     let label = if crate::update_quiet::restart_waiting(cx) {
         t!("update.restart_after_ops")
-    } else if needs_admin(&UpdateState::get(cx), cx) {
-        // Its click runs the installer as administrator (`update_quiet::restart_now`, #2165).
+    } else if admin {
         t!("update.now")
     } else {
         t!("update.ready_short")
     };
-    Some(
-        badge
-            .id("update-badge-restart")
-            .debug_selector(|| "update-badge-restart".to_owned())
-            .a11y_lazy(gpui::Role::Button, {
-                let label = label.to_string();
-                move || label
-            })
-            .cursor_pointer()
-            .hover(|s| s.bg(theme::signal()).text_color(theme::on_signal()))
-            .child(label.into_owned())
-            .on_click(|_, _, cx| {
-                cx.stop_propagation();
-                crate::update_quiet::restart_now(cx);
-            })
-            .into_any_element(),
-    )
+    Some((label.into_owned().into(), admin))
 }
 
 impl Workspace {

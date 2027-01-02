@@ -14,6 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use arke_core::path::JoinName as _;
 use arke_core::{Entry, SearchHit, SearchResults};
 use gpui::Context;
 
@@ -31,7 +32,7 @@ pub(super) struct RenamedHit {
 
 /// `hit` (below `root`) as `renames` leave it; `None` when it was not renamed.
 fn renamed(root: &Path, hit: &SearchHit, renames: &Renames) -> Option<SearchHit> {
-    let now = renames.rebased(&root.join(&*hit.rel))?;
+    let now = renames.rebased(&root.join_name(&*hit.rel))?;
     let rel = now.strip_prefix(root).ok()?.to_string_lossy();
     Some(SearchHit {
         rel: Arc::from(rel.as_ref()),
@@ -47,10 +48,8 @@ impl Explorer {
         if let Some(dir) = level {
             self.level_model(dir)
                 .map(|model| Arc::clone(&model.entries))
-        } else if self.search.mode {
-            self.search_keys()
         } else {
-            self.view()
+            self.list_rows()
         }
     }
 
@@ -67,30 +66,6 @@ impl Explorer {
         } else {
             self.current_path().map(Path::to_path_buf)
         }
-    }
-
-    /// The hit the keyboard is on, and all the selected ones when it is one of several.
-    pub(super) fn hits_to_rename(&mut self) -> Option<(Arc<str>, Vec<Arc<str>>)> {
-        let keys = self.search_keys()?;
-        let pick = &self.search_pick;
-        let hit = match self.search.cursor {
-            Some(ix) => keys.get(ix),
-            // Everything was selected before any hit was gone to (#2837).
-            None if pick.picked => keys.iter().find(|e| pick.selection.contains(&e.name)),
-            None => None,
-        };
-        let name = Arc::clone(&hit?.name);
-        let several = pick.picked && pick.selection.len() > 1 && pick.selection.contains(&name);
-        let batch = if several {
-            keys.iter()
-                .map(|entry| &entry.name)
-                .filter(|name| pick.selection.contains(name))
-                .cloned()
-                .collect()
-        } else {
-            Vec::new()
-        };
-        Some((name, batch))
     }
 
     /// Items were renamed in Arke (`pairs`: old path, new path): the hits that are them, or in

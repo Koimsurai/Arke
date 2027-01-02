@@ -8,7 +8,7 @@
 use super::*;
 use crate::fs::WatchEvent;
 use crate::index::IndexHit;
-use crate::index_query::NameMatch;
+use crate::index_query::{BestBy, NameMatch, Wanted};
 use crate::index_service::set::{drive_file, newest_header};
 
 /// Two drives, `C:\Users\me` with a report and `D:\data` with a sheet.
@@ -283,17 +283,53 @@ fn the_drives_are_searched_at_once_best_first() {
     let set = IndexSet::start(fs, set_opts(&cache, &[r"C:\", r"D:\"]), || {});
     wait("both drives", || found_in(&set, "report").len() == 4);
     let cancel = AtomicBool::new(false);
+    let find = |best: BestBy, limit: usize| {
+        let wanted = Wanted {
+            names: NameMatch::Any,
+            best,
+        };
+        set.search_until("report", Clock::default(), wanted, limit, false, &cancel)
+            .unwrap()
+    };
+    // In the order of a column, as sorting all of them has it.
+    for sort in [true, false] {
+        for (best, all) in [
+            (
+                BestBy::Name { ascending: sort },
+                [
+                    r"C:\Users\me\old-report-draft.docx",
+                    r"D:\data\quarterly-report-final.pdf",
+                    r"C:\Users\me\report.docx",
+                    r"D:\data\report.txt",
+                ],
+            ),
+            (
+                BestBy::Location { ascending: sort },
+                [
+                    r"C:\Users\me\report.docx",
+                    r"C:\Users\me\old-report-draft.docx",
+                    r"D:\data\report.txt",
+                    r"D:\data\quarterly-report-final.pdf",
+                ],
+            ),
+        ] {
+            let mut all: Vec<&Path> = all.map(Path::new).to_vec();
+            match best {
+                BestBy::Name { ascending: false } => all.reverse(),
+                // Those in one folder keep their order.
+                BestBy::Location { ascending: false } => all.rotate_left(2),
+                _ => {}
+            }
+            for limit in 1..=4 {
+                let found = find(best, limit);
+                let paths: Vec<&Path> = found.hits.iter().map(|hit| hit.path.as_path()).collect();
+                assert_eq!(paths, all[..limit], "{best:?}, limit {limit}");
+                assert_eq!(found.count, Some(4));
+            }
+        }
+    }
     for limit in [1, 2, 3, 10] {
-        let together = set
-            .search_until(
-                "report",
-                Clock::default(),
-                NameMatch::Any,
-                limit,
-                false,
-                &cancel,
-            )
-            .unwrap();
+        let together = find(BestBy::Match, limit).hits;
         let mut each: Vec<IndexHit> = set
             .parts()
             .iter()
@@ -307,6 +343,7 @@ fn the_drives_are_searched_at_once_best_first() {
                     &cancel,
                 )
                 .unwrap()
+                .hits
             })
             .collect();
         each.sort_by_key(|hit| std::cmp::Reverse(hit.score()));

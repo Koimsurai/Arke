@@ -25,6 +25,7 @@
 use std::collections::VecDeque;
 use std::path::PathBuf;
 
+use arke_core::path::JoinName as _;
 use gpui::{
     App, ClickEvent, Context, FocusHandle, KeyBinding, KeyDownEvent, KeyUpEvent, SharedString,
     Window, actions, anchored, deferred, point, prelude::*, px,
@@ -278,12 +279,16 @@ pub(crate) enum ConfirmAction {
     /// Let the location of the remote file `path` send it on to `server` from now on, without
     /// the sign-in, and open it again (#381, #1404).
     Redirect { path: PathBuf, server: String },
+    /// Run the program, which is on a disk that marks every file as one.
+    Run(PathBuf),
     /// Delete items that don't fit the Recycle Bin permanently, and recycle the rest; the delete
     /// waits for the answer, with nothing moved (#1132).
     Bin(Box<bin_ask::Ask>),
     /// Give the renamed file the first free name, or merge the renamed folder into the one with
     /// its new name; cancelling brings the rename box back (#2150).
     TakenName(Box<TakenName>),
+    /// Delete this branch with the commits no other one has (#268).
+    DeleteBranch(String),
 }
 
 /// The dialog asking to run a rename or a new item as administrator (#586).
@@ -314,8 +319,10 @@ impl ConfirmAction {
             | Self::NoBin { .. }
             | Self::Elevate(_)
             | Self::Redirect { .. }
+            | Self::Run(_)
             | Self::Bin(_)
-            | Self::TakenName(_) => t!("confirm.cancel"),
+            | Self::TakenName(_)
+            | Self::DeleteBranch(_) => t!("confirm.cancel"),
         }
         .into_owned()
         .into()
@@ -446,6 +453,11 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.picking.is_some() {
+            // Nothing is deleted for good from a picker.
+            self.pick_keeps(purge, cx);
+            return;
+        }
         let body = no_bin_text(why, &purge, recycle.len());
         self.ask(
             t!("recycle.confirm_purge_title").into_owned(),
@@ -488,6 +500,10 @@ impl Explorer {
         }
         while let Some(ask) = self.confirm_dialog.bin_asks.pop_front() {
             if ask.cancelled() {
+                ask.answer(BinAnswer::Cancel);
+                continue;
+            }
+            if self.picking.is_some() {
                 ask.answer(BinAnswer::Cancel);
                 continue;
             }
@@ -556,6 +572,24 @@ impl Explorer {
             t!("redirect.go").into_owned(),
             false,
             ConfirmAction::Redirect { path, server },
+            window,
+            cx,
+        );
+    }
+
+    /// Asks whether to run a program opened on a disk that marks every file as one (`run_asks`).
+    /// Called during render, since the dialog takes focus, and only once no other dialog is open.
+    pub(super) fn poll_run_ask(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.confirm_dialog.is_open() || self.run_asks.is_empty() {
+            return;
+        }
+        let path = self.run_asks.remove(0);
+        self.ask(
+            t!("confirm.run_title").into_owned(),
+            t!("confirm.run_body", name = item_name(&path)).into_owned(),
+            t!("confirm.run_ok").into_owned(),
+            false,
+            ConfirmAction::Run(path),
             window,
             cx,
         );
@@ -709,7 +743,7 @@ impl Explorer {
         use arke_core::filetype::{FileKind, file_kind, kind_for_extension};
         let (path, name) = match op {
             FileOp::NewFolder { .. } => return FileKind::Folder,
-            FileOp::NewFile { parent, name } => (parent.join(name), name.clone()),
+            FileOp::NewFile { parent, name } => (parent.join_name(name), name.clone()),
             FileOp::Rename { path, .. } => (path.clone(), item_name(path)),
             FileOp::RenameMany { items } => match items.first() {
                 Some((path, _)) => (path.clone(), item_name(path)),
@@ -810,12 +844,14 @@ impl Explorer {
             }
             ConfirmAction::DropProperties(ask) => self.run_without_properties(*ask, cx),
             ConfirmAction::TakenName(taken) => self.taken_name_agreed(*taken, cx),
+            ConfirmAction::DeleteBranch(name) => self.delete_unmerged(name, window, cx),
             // Both answered above.
             ConfirmAction::Elevate(_) | ConfirmAction::Bin(_) => {}
             ConfirmAction::Redirect { path, server } => {
                 crate::remote_shell::allow_redirect(&self.services.remotes, &path, &server, cx);
                 self.open_file(path, cx);
             }
+            ConfirmAction::Run(path) => self.run_program(path),
         }
         cx.notify();
     }
@@ -870,7 +906,9 @@ impl Explorer {
                 ConfirmAction::Op(..)
                 | ConfirmAction::NoBin { .. }
                 | ConfirmAction::Elevate(_)
-                | ConfirmAction::Redirect { .. } => None,
+                | ConfirmAction::Redirect { .. }
+                | ConfirmAction::Run(_)
+                | ConfirmAction::DeleteBranch(_) => None,
             };
             crate::motion::Leaving::start(
                 self,

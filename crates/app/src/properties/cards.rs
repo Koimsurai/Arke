@@ -12,7 +12,7 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, SharedString, Window, div, prelude::*, px, relative, svg,
 };
 
-use super::{Counting, Drive, EST_GAP, EST_HEADING, HashState, Properties, Tri};
+use super::{Counting, Drive, EST_GAP, EST_HEADING, Properties, Tri};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{CheckState, Checkbox};
@@ -21,18 +21,18 @@ use crate::shell::{ATTR_HIDDEN, ATTR_READONLY};
 use crate::theme;
 
 /// Width of the labels in the rows.
-const LABEL_W: gpui::Pixels = px(100.);
+pub(super) const LABEL_W: gpui::Pixels = px(100.);
 
 /// A row of a card, with the height it is drawn at (to size the window).
-struct CardRow {
-    element: AnyElement,
-    height: f32,
+pub(super) struct CardRow {
+    pub(super) element: AnyElement,
+    pub(super) height: f32,
 }
 
-const ROW_H: f32 = 42.;
+pub(super) const ROW_H: f32 = 42.;
 
 /// The row layout of every card: label on the left, the value (and what goes with it) after it.
-fn field(label: String, value: AnyElement, height: f32) -> CardRow {
+pub(super) fn field(label: String, value: AnyElement, height: f32) -> CardRow {
     // What's on the right is read with the row's label ("Size, 3 B"; "Location, C:\...").
     let a11y = crate::a11y::active();
     CardRow {
@@ -62,7 +62,7 @@ fn field(label: String, value: AnyElement, height: f32) -> CardRow {
 }
 
 /// A row with a single control (a check box), no label column.
-fn wide(element: AnyElement, height: f32) -> CardRow {
+pub(super) fn wide(element: AnyElement, height: f32) -> CardRow {
     CardRow {
         element: div()
             .min_h(px(ROW_H))
@@ -76,7 +76,7 @@ fn wide(element: AnyElement, height: f32) -> CardRow {
     }
 }
 
-fn text_value(id: &'static str, text: impl Into<SharedString>) -> AnyElement {
+pub(super) fn text_value(id: &'static str, text: impl Into<SharedString>) -> AnyElement {
     let text: SharedString = text.into();
     div()
         .id(id)
@@ -107,7 +107,7 @@ fn problem_text(id: &'static str, text: &str) -> CardRow {
 
 /// A card like the settings page's: icon and title above, a box of rows below, a line between
 /// the rows. Returns the card and its height.
-fn card(icon: Icon, title: String, rows: Vec<CardRow>) -> (AnyElement, f32) {
+pub(super) fn card(icon: Icon, title: String, rows: Vec<CardRow>) -> (AnyElement, f32) {
     let height = EST_HEADING + rows.iter().map(|r| r.height).sum::<f32>() + EST_GAP;
     let element = div()
         .flex()
@@ -167,25 +167,10 @@ pub(super) fn button(
         .into_any_element()
 }
 
-/// [`button`] on the focus handle `focus`, which the control drawn in its place next keeps: the
-/// keyboard stays on the row when the button is swapped for another (#795).
-fn button_on(
-    id: &'static str,
-    label: impl std::fmt::Display,
-    focus: &gpui::FocusHandle,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> AnyElement {
-    crate::components::Button::new(id, label.to_string())
-        .in_row()
-        .key_stop()
-        .track_focus(focus)
-        .on_click(on_click)
-        .into_any_element()
-}
-
-/// A link-like click target (accent text), on the focus handle `focus` when given (see
-/// [`button_on`]).
-fn link(
+/// A link-like click target (accent text), on the focus handle `focus` when given: the control
+/// drawn in its place next keeps that, so the keyboard stays on the row when one is swapped for
+/// another (#795).
+pub(super) fn link(
     id: &'static str,
     text: impl Into<SharedString>,
     focus: Option<&gpui::FocusHandle>,
@@ -512,69 +497,6 @@ impl Properties {
         )
     }
 
-    fn checksum_row(&self, cx: &mut Context<Self>) -> Option<CardRow> {
-        self.single()
-            .filter(|r| !r.entry.is_dir_like() && !r.entry.is_cloud_placeholder())?;
-        // Calculate, Cancel and Copy take turns on one focus handle, so the keyboard stays on the
-        // row as one replaces the other (#795).
-        let focus = &self.hash_focus;
-        let value: AnyElement = match &self.hash {
-            HashState::Idle => button_on(
-                "props-hash",
-                t!("props.hash_calculate"),
-                focus,
-                cx.listener(|this, _: &ClickEvent, _, cx| this.start_hash(cx)),
-            ),
-            HashState::Running(percent) => div()
-                .flex()
-                .items_center()
-                .gap(theme::s_12())
-                .child(text_value("props-hash-progress", format!("{percent}%")))
-                .child(link(
-                    "props-hash-cancel",
-                    t!("props.cancel").to_string(),
-                    Some(focus),
-                    cx.listener(|this, _: &ClickEvent, _, cx| this.cancel_hash(cx)),
-                ))
-                .into_any_element(),
-            HashState::Done(hex) => {
-                let copy = hex.clone();
-                let (a, b) = hex.split_at(hex.len() / 2);
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(theme::s_8())
-                    .child(
-                        div()
-                            .id("props-hash-value")
-                            .debug_selector(|| "props-hash-value".to_owned())
-                            .a11y_row_text(hex.clone().into())
-                            .flex_1()
-                            .min_w_0()
-                            .text_size(theme::fs_12())
-                            .text_color(theme::text())
-                            .child(format!("{a}\n{b}")),
-                    )
-                    .child(button_on(
-                        "props-hash-copy",
-                        t!("props.hash_copy"),
-                        focus,
-                        cx.listener(move |this, _: &ClickEvent, _, _| {
-                            this.copy_text(copy.clone());
-                        }),
-                    ))
-                    .into_any_element()
-            }
-            HashState::Failed(error) => text_value("props-hash-error", error.clone()),
-        };
-        let height = if matches!(self.hash, HashState::Done(_)) {
-            ROW_H + 24.
-        } else {
-            ROW_H
-        };
-        Some(field("SHA-256".to_owned(), value, height))
-    }
-
     pub(super) fn security_card(&self, cx: &mut Context<Self>) -> (AnyElement, f32) {
         let mut rows = vec![
             self.attribute_row(
@@ -629,7 +551,6 @@ impl Properties {
         if let Some(e) = self.unblock_error.as_ref() {
             rows.push(problem_text("props-unblock-error", e));
         }
-        rows.extend(self.checksum_row(cx));
         card(Icon::Settings, t!("props.attributes").into_owned(), rows)
     }
 

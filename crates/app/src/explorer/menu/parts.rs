@@ -40,6 +40,7 @@ use std::time::Duration;
 
 use gpui::Context;
 
+use super::pin_names::note_pin_names;
 use super::windows_menu::{find_pinned, partly_read_may_have, pin_key, tell_apart, typed_pin_key};
 use super::{ContextMenu, MenuEntry};
 use crate::explorer::{AppEvent, Explorer, spawn_thread};
@@ -456,7 +457,11 @@ impl Explorer {
             .into_iter()
             .map(|e| MenuEntry::from_shell_in(e, &[], Some(part.session)))
             .collect();
+        let learned = menu
+            .pin_names
+            .apply(&mut entries, |name| menu.hides_name(name));
         tell_apart(&mut entries, &settings.menu_pinned, &menu.pin_verbs);
+        note_pin_names(learned, cx);
         menu.apart.retain(|key| !expected.contains(key));
         // Rows drawn ahead that this source turned out not to have (hidden for these items).
         // Only what was read in full says so: a submenu cut short or left to fill may still have
@@ -739,7 +744,7 @@ pub(super) fn sync_pins(menu: &mut ContextMenu, cx: &mut gpui::App) {
         .settings
         .menu_pinned
         .clone();
-    menu.tell_apart(&pinned);
+    note_pin_names(menu.tell_apart(&pinned), cx);
     let missing: Vec<String> = menu
         .coming
         .iter()

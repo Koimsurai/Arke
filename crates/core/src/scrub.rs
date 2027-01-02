@@ -249,15 +249,35 @@ fn path_follows(after: &str) -> bool {
     drive_at(after) || after.starts_with(['\\', '/'])
 }
 
+/// Where the segment at the start of `text` ends at the latest: at a separator, a character that
+/// ends it, or a space before another path.
+fn segment_end(text: &str) -> usize {
+    text.char_indices()
+        .find(|&(at, c)| ends_segment(c) || (c == ' ' && path_follows(&text[at + 1..])))
+        .map_or(text.len(), |(i, _)| i)
+}
+
+/// Whether a drive root (`E:\`) before `after` is all of the path, and `after` the sentence going
+/// on (`E:\ (46 MB)`, `E:\, no rewalk`, #3221): a space or a comma and a space follow, which names
+/// hardly ever start with, and what comes then holds neither a separator nor a file's extension
+/// (`E:\ plan.docx` is taken for a name).
+fn root_stands_alone(after: &str) -> bool {
+    let end = segment_end(after);
+    let has_extension = after[..end]
+        .split('.')
+        .skip(1)
+        .any(|part| part.starts_with(|c: char| c.is_ascii_alphabetic()));
+    (after.starts_with(' ') || after.starts_with(", "))
+        && !has_extension
+        && !after[end..].starts_with(['\\', '/'])
+}
+
 /// The segment at the start of `text` (up to a separator, a character that ends it, or a space
 /// before another path) and its byte length. When nothing follows on the path, a `)` that closes
 /// nothing in it ends it (a path in parentheses), so does a space after `name.ext`, and a comma
 /// or dot after it is left out (Windows names never end in a dot).
 fn segment(text: &str) -> (&str, usize) {
-    let end = text
-        .char_indices()
-        .find(|&(at, c)| ends_segment(c) || (c == ' ' && path_follows(&text[at + 1..])))
-        .map_or(text.len(), |(i, _)| i);
+    let end = segment_end(text);
     let mut seg = &text[..end];
     let is_last = !text[end..].starts_with(['\\', '/']);
     if is_last {
@@ -429,6 +449,11 @@ fn mask_drives(text: &str) -> String {
     while i < text.len() {
         let rest = &text[i..];
         if drive_at(rest) && drive_can_start(&out) {
+            if root_stands_alone(&rest[3..]) {
+                out.push_str(&rest[..3]);
+                i += 3;
+                continue;
+            }
             out.push_str(&rest[..2]);
             i += 2;
             let windows = segment(&rest[3..]).0.eq_ignore_ascii_case("Windows");
@@ -506,7 +531,9 @@ fn servers(text: &str, mask_names: bool) -> String {
                 }
                 continue;
             }
-            out.push_str(&rest[..host_end]);
+            // Who signed in there, or with what, is as private on a host that isn't.
+            out.push_str(&rest[..host_start]);
+            out.push_str(authority.rsplit('@').next().unwrap_or_default());
             i += host_end;
             continue;
         }
@@ -734,6 +761,43 @@ mod tests {
         assert_eq!(scrub(r"D:\data\edge", &who, false), r"D:\data\edge");
     }
 
+    /// What a log line says after a drive root or a quoted path isn't a name: a report without it
+    /// can't be read (#3221).
+    #[test]
+    fn keeps_what_a_line_says_after_the_path() {
+        let who = alice();
+        for line in [
+            r"merged 12 changes into the index of E:\, no rewalk (46 items, 3 left out)",
+            r"saved the index of E:\ (46 MB, 92 MB of index files this run)",
+            r"global search: E:\ MFT listing, 1200 items",
+            r"global search: journal for E:\ doesn't match the index",
+            r"global search: rebuilding C:\, E:\: the exclusions changed",
+        ] {
+            assert_eq!(scrub(line, &who, true), line);
+        }
+        assert_eq!(
+            scrub(
+                r#"counted "E:\demo\sub" from the index in 12 ms: 3 files"#,
+                &who,
+                true
+            ),
+            r#"counted "E:\***\***" from the index in 12 ms: 3 files"#
+        );
+        // Names in a root stay hidden, whatever they start with, and so does a path that goes on.
+        assert_eq!(
+            scrub(r"cannot read E:\(old) plan.docx", &who, true),
+            r"cannot read E:\***.docx"
+        );
+        assert_eq!(
+            scrub(r"cannot read E:\ plans\budget.xlsx", &who, true),
+            r"cannot read E:\***\***.xlsx"
+        );
+        assert_eq!(
+            scrub(r"cannot read E:\ budget.xlsx", &who, true),
+            r"cannot read E:\***.xlsx"
+        );
+    }
+
     /// A second drive path in the same line, after a space or glued on, was left readable
     /// (#1646): the visit log prints a rename as `old -> new`.
     #[test]
@@ -799,6 +863,10 @@ mod tests {
         assert_eq!(
             scrub("GET https://api.github.com/repos/x/y/releases", &who, true),
             "GET https://api.github.com/repos/x/y/releases"
+        );
+        assert_eq!(
+            scrub("fetch https://bob:t0ken@github.com/x/y failed", &who, true),
+            "fetch https://github.com/x/y failed"
         );
         // Device paths and pipes are not servers.
         assert_eq!(

@@ -25,11 +25,36 @@ use crate::shell::ClipboardFiles;
 #[derive(Default)]
 struct Copying {
     running: usize,
-    /// The view each paste was asked in, and the folder it goes to.
-    pastes: Vec<(WeakEntity<Explorer>, PathBuf)>,
+    /// The view each paste was asked in, and where it goes.
+    pastes: Vec<(WeakEntity<Explorer>, PasteTo)>,
 }
 
 impl Global for Copying {}
+
+/// Where a paste goes.
+#[derive(Clone)]
+pub(super) struct PasteTo {
+    pub(super) folder: PathBuf,
+    /// Where it goes instead when `folder` is itself among the files on the clipboard, which
+    /// can't go into themselves.
+    pub(super) unless_copied: Option<PathBuf>,
+}
+
+impl PasteTo {
+    /// The folder the files `copied` go to.
+    pub(super) fn with_copied(self, copied: &[PathBuf]) -> PathBuf {
+        match self.unless_copied {
+            Some(instead)
+                if copied
+                    .iter()
+                    .any(|p| arke_core::path::same(p, &self.folder)) =>
+            {
+                instead
+            }
+            _ => self.folder,
+        }
+    }
+}
 
 /// The number of the newest copy put on the clipboard; held while one is, so they go one by one.
 static NEWEST: Mutex<u64> = Mutex::new(0);
@@ -83,17 +108,15 @@ impl Explorer {
         cx.notify();
     }
 
-    /// Leaves a paste into `dest` for when the copies under way are on the clipboard. `false`
-    /// when there are none: paste now.
-    pub(super) fn paste_after_copying(dest: &std::path::Path, cx: &mut Context<Self>) -> bool {
+    /// Leaves a paste to `to` for when the copies under way are on the clipboard. `false` when
+    /// there are none: paste now.
+    pub(super) fn paste_after_copying(to: &PasteTo, cx: &mut Context<Self>) -> bool {
         if cx.try_global::<Copying>().is_none_or(|c| c.running == 0) {
             return false;
         }
         log::info!("clipboard: the paste waits for the copy before it");
         let view = cx.weak_entity();
-        cx.global_mut::<Copying>()
-            .pastes
-            .push((view, dest.to_path_buf()));
+        cx.global_mut::<Copying>().pastes.push((view, to.clone()));
         true
     }
 }
@@ -110,8 +133,8 @@ fn copy_finished(set: bool, cx: &mut App) {
     if !set {
         return;
     }
-    for (view, dest) in pastes {
+    for (view, to) in pastes {
         // A view closed meanwhile pastes nothing.
-        let _ = view.update(cx, |view, cx| view.paste_into(dest, cx));
+        let _ = view.update(cx, |view, cx| view.paste_to(to, cx));
     }
 }

@@ -12,7 +12,7 @@
 //!   8.3 short name), so which entry wins never depends on timing. Such a zip is extracted in
 //!   order, as before.
 //! - Existing files are never overwritten; each file makes its folders before it is created, as
-//!   before (`create_dir_all` takes another thread making the same folder).
+//!   before (another thread may make the same folder: it is then opened).
 //! - Cancel stops every thread within one buffer and removes the file each was writing; an error
 //!   stops the others the same way. Of several errors, the first entry's is reported.
 //! - Progress is counted in one place, so it only grows.
@@ -34,7 +34,7 @@ use std::time::SystemTime;
 /// Fewer files than this per thread: another thread isn't worth starting.
 const FILES_PER_WORKER: usize = 8;
 /// Most threads whatever the caller allows: past this the drive is the limit, not the CPU.
-const MAX_WORKERS: usize = 8;
+pub(super) const MAX_WORKERS: usize = 8;
 
 /// How many threads to extract `entries` on, at most `allowed`: 1 for a small zip, or one where
 /// two entries could land on the same path.

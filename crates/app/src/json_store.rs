@@ -26,6 +26,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
+use arke_core::path::JoinName as _;
 use gpui::{App, Context, Entity, Global, Subscription, Task};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -54,10 +55,24 @@ pub(crate) fn reachable(path: &Path, look: impl Fn(&Path) -> io::Result<()>) -> 
     false
 }
 
+/// The file at `path`, a file of the user's places. One an older version wrote an address with a
+/// password to is written again without it ([`arke_core::remote::without_passwords`]).
+pub(crate) fn contents(path: &Path) -> io::Result<Vec<u8>> {
+    let bytes = std::fs::read(path)?;
+    let Some(clean) = arke_core::remote::without_passwords(&bytes) else {
+        return Ok(bytes);
+    };
+    if let Err(err) = write_bytes(path, &clean) {
+        // Tried again at the next start, or written with the next change.
+        log::warn!("{} couldn't be written again: {err}", path.display());
+    }
+    Ok(clean)
+}
+
 /// What the file at `path` holds; `None` when there is none. An error is a file that may be there
 /// and can't be read now.
 pub(crate) fn bytes(path: &Path) -> io::Result<Option<Vec<u8>>> {
-    match std::fs::read(path) {
+    match contents(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(err)
             if err.kind() == io::ErrorKind::NotFound
@@ -130,7 +145,7 @@ pub(crate) fn keep_aside(path: &Path) -> io::Result<()> {
         .map_or(0, |since| since.as_secs());
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(format!(".unreadable-{secs}"));
-    let copy = path.with_file_name(name);
+    let copy = path.with_name(name);
     match std::fs::copy(path, &copy) {
         Ok(_) => {
             log::warn!(
@@ -669,6 +684,18 @@ mod tests {
             assert_eq!(std::fs::read_to_string(&copies[0]).unwrap(), broken);
             std::fs::remove_file(&copies[0]).unwrap();
         }
+    }
+
+    /// A file with a password in an address is read without it, and is without it from then on.
+    #[test]
+    fn a_saved_address_loses_its_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("n.json");
+        std::fs::write(&path, r#"{"pinned": ["ftp://bob:s3cret@nas/a"]}"#).unwrap();
+        let clean = br#"{"pinned": ["ftp://bob@nas/a"]}"#;
+        assert_eq!(bytes(&path).unwrap().as_deref(), Some(&clean[..]));
+        assert_eq!(std::fs::read(&path).unwrap(), clean);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     /// A file is read once it can be, however often it takes, and only one that can't be for some

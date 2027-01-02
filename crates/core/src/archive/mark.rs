@@ -12,7 +12,14 @@
 //! ([`super::write_new_file`]), as writing the stream would change the date again.
 
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use super::folders::Spot;
+
+/// The stream of a file it is kept in.
+const STREAM: &str = "Zone.Identifier";
 
 /// The zones whose files Windows asks about: the internet, and sites the user doesn't trust.
 const MARKED_ZONES: [u32; 2] = [3, 4];
@@ -34,28 +41,32 @@ impl Mark {
         }))
     }
 
-    /// Puts it on the file at `path`, which was just written. A drive that can't keep it (FAT)
-    /// keeps none on any file: that is no error.
-    pub(super) fn put(&self, path: &Path) {
-        let Some(mark) = &self.0 else {
-            return;
-        };
-        if let Err(error) = fs::write(stream(path), mark) {
-            log::debug!("no mark of the web on {}: {error}", path.display());
+    /// Puts it on the file at `spot`, which was just written; `path` is its path, for the log. A
+    /// drive that can't keep it (FAT) keeps none on any file: that is no error.
+    pub(super) fn put_on(&self, spot: &Spot<'_>, path: &Path) {
+        self.put(spot, path, None);
+    }
+
+    /// [`Self::put_on`] a file whose date is set already (one tar.exe wrote): it keeps that date.
+    #[cfg(windows)]
+    pub(super) fn put_keeping_date(&self, spot: &Spot<'_>, path: &Path) {
+        if self.0.is_some() {
+            let modified = spot.open().and_then(|file| file.metadata()?.modified());
+            self.put(spot, path, modified.ok());
         }
     }
 
-    /// [`Self::put`] on a file whose date is set already (one tar.exe wrote): it gets that date
-    /// back.
-    #[cfg(windows)]
-    pub(super) fn put_keeping_date(&self, path: &Path) {
-        if self.0.is_none() {
+    fn put(&self, spot: &Spot<'_>, path: &Path, modified: Option<SystemTime>) {
+        let Some(mark) = &self.0 else {
             return;
-        }
-        let modified = fs::metadata(path).and_then(|meta| meta.modified());
-        self.put(path);
-        if let (Ok(modified), Ok(file)) = (modified, fs::File::options().write(true).open(path)) {
-            let _ = file.set_modified(modified);
+        };
+        let put = spot.stream(STREAM).and_then(|mut stream| {
+            stream.write_all(mark)?;
+            // The dates are the file's, whichever stream of it is open.
+            modified.map_or(Ok(()), |modified| stream.set_modified(modified))
+        });
+        if let Err(error) = put {
+            log::debug!("no mark of the web on {}: {error}", path.display());
         }
     }
 }
@@ -75,6 +86,7 @@ pub fn zone_of(file: &Path) -> Option<u32> {
 /// Where the mark of the file at `path` is kept.
 pub(crate) fn stream(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
-    name.push(":Zone.Identifier");
+    name.push(":");
+    name.push(STREAM);
     PathBuf::from(name)
 }

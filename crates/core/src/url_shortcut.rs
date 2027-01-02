@@ -58,6 +58,22 @@ pub fn icon_in(text: &str) -> Option<UrlIcon> {
     })
 }
 
+/// Every icon file the bytes of a `desktop.ini` or an `autorun.inf` name, whatever the section, as
+/// written (quotes, a leading `@` and the index after it included). `legacy` is as for
+/// [`icon_of`]. `None` for data that isn't text.
+pub fn icons_named(bytes: &[u8], legacy: &dyn Fn(&[u8]) -> String) -> Option<Vec<String>> {
+    const KEYS: [&str; 4] = ["IconResource", "IconFile", "Icon", "DefaultIcon"];
+    let (text, _) = arke_formats::text::decode_text(bytes, legacy)?;
+    let is_icon = |key: &str| KEYS.iter().any(|k| key.trim().eq_ignore_ascii_case(k));
+    let named = text
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .filter(|(key, _)| is_icon(key))
+        .map(|(_, value)| value.to_owned())
+        .collect();
+    Some(named)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

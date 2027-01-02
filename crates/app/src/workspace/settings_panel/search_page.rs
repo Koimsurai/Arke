@@ -197,15 +197,7 @@ fn root_line(root: &RootStatus, now: SystemTime) -> String {
 
 /// "Last change: 2 minutes ago"; nothing for a week or more, or for a clock that went back.
 fn changed_text(at: SystemTime, now: SystemTime) -> Option<String> {
-    use crate::home::Ago;
-    let when = match crate::home::ago(now, at) {
-        Ago::JustNow => t!("home.just_now").into_owned(),
-        Ago::Minutes(n) => tn!("home.minutes_ago", n).into_owned(),
-        Ago::Hours(n) => tn!("home.hours_ago", n).into_owned(),
-        Ago::Yesterday => t!("home.yesterday").into_owned(),
-        Ago::Days(n) => tn!("home.days_ago", n).into_owned(),
-        Ago::Date => return None,
-    };
+    let when = crate::ago::ago(now, at).text()?;
     Some(t!("settings.index_status_changed", when = when).into_owned())
 }
 

@@ -4,6 +4,7 @@
 
 //! GPUI tests: renaming: the inline box, its checks and click to rename.
 
+use super::tabs::split_to;
 use super::*;
 
 #[gpui::test]
@@ -344,7 +345,7 @@ fn a_new_folder_shows_without_a_change_notice(cx: &mut TestAppContext) {
 #[gpui::test]
 fn renaming_several_items_names_them_all(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
-    let dir_path = Path::new(r"C:b");
+    let dir_path = Path::new(r"C:\b");
     fs.insert_dir(
         dir_path,
         vec![
@@ -356,15 +357,15 @@ fn renaming_several_items_names_them_all(cx: &mut TestAppContext) {
     );
     let shell = Arc::new(FakeShell::default());
     apply_to_fake_fs(&fs, &shell);
-    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:b");
-    wait_until(cx, &view, "load", loaded(r"C:b"));
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\b");
+    wait_until(cx, &view, "load", loaded(r"C:\b"));
     wait_watcher(&fs, dir_path);
     // Album, a.jpg, b.png: select the first three with the cursor on b.png.
     cx.simulate_keystrokes("down shift-down shift-down f2 ctrl-a");
     cx.simulate_input("trip.jpg");
     cx.simulate_keystrokes("enter");
     wait_shell("batch rename", || !shell.ops().is_empty());
-    let b = PathBuf::from(r"C:b");
+    let b = PathBuf::from(r"C:\b");
     assert_eq!(
         shell.ops(),
         [FileOp::RenameMany {
@@ -570,6 +571,13 @@ fn click_to_rename_in_icons_and_column_views(cx: &mut TestAppContext) {
             "columns" => cx.dispatch_action(crate::explorer::ViewColumns),
             _ => cx.dispatch_action(crate::explorer::ViewList),
         }
+        if what == "columns" {
+            // The parent's column gets its own width once it is listed, and the names their place.
+            wait_until(cx, &view, "the parent's column", |v| {
+                !v.parent_column_names().is_empty()
+            });
+            super::kit::draw(cx);
+        }
         cx.run_until_parked();
         let a = name_at(cx, "name:a.txt");
         // `a` may still be selected from the last view: select the other item first.
@@ -731,6 +739,59 @@ fn clicking_another_item_while_renaming_selects_it(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(renaming(&view, cx), None, "committed");
     assert_eq!(view.update(cx, |v, _| selected_names(v)), ["a.txt"]);
+}
+
+/// #3181: in split view, a click in the other pane while renaming commits the rename and leaves
+/// that pane active with the keyboard, on an item as on empty space.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_click_in_the_other_pane_while_renaming_keeps_the_keyboard_there(cx: &mut TestAppContext) {
+    use gpui::{Focusable as _, Modifiers};
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\t", vec![dir("one"), dir("two")]);
+    fs.insert_dir(r"C:\t\one", vec![file("a.txt", 1)]);
+    fs.insert_dir(r"C:\t\two", vec![file("b.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    apply_to_fake_fs(&fs, &shell);
+    let (ws, cx) = setup_workspace_with(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\t\one");
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "load", loaded(r"C:\t\one"));
+    let (left, right) = split_to(&ws, cx, r"C:\t\two");
+    wait_watcher(&fs, Path::new(r"C:\t\one"));
+    wait_watcher(&fs, Path::new(r"C:\t\two"));
+    cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(700.)));
+    // The box only hears that it lost the keyboard in the active window.
+    cx.update(|window, _| window.activate_window());
+    left.update(cx, |_, cx| cx.emit(ExplorerEvent::Activated));
+    cx.run_until_parked();
+    let has_keys = |view: &Entity<Explorer>, cx: &mut VisualTestContext| {
+        cx.update(|window, cx| view.read(cx).focus_handle(cx).is_focused(window))
+    };
+
+    cx.simulate_keystrokes("home f2");
+    cx.simulate_input("notes");
+    let b = name_at(cx, "name:b.txt");
+    cx.simulate_click(b, Modifiers::none());
+    wait_until(cx, &left, "the new name", |v| {
+        v.renaming.is_none() && names(v) == ["notes.txt"]
+    });
+    cx.run_until_parked();
+    assert_eq!(ws.update(cx, |ws, _| ws.active_pane()), 1);
+    assert_eq!(right.update(cx, |v, _| selected_names(v)), ["b.txt"]);
+    assert!(has_keys(&right, cx), "the right pane has the keyboard");
+
+    // And back, onto empty space of the left pane.
+    cx.simulate_keystrokes("f2");
+    assert_eq!(renaming(&right, cx).as_deref(), Some("b.txt"));
+    cx.simulate_input("memo");
+    let below = name_at(cx, "name:notes.txt") + gpui::point(gpui::px(0.), gpui::px(250.));
+    cx.simulate_click(below, Modifiers::none());
+    wait_until(cx, &right, "the new name", |v| {
+        v.renaming.is_none() && names(v) == ["memo.txt"]
+    });
+    cx.run_until_parked();
+    assert_eq!(ws.update(cx, |ws, _| ws.active_pane()), 0);
+    assert!(has_keys(&left, cx), "the left pane has the keyboard");
 }
 
 /// A folder `C:\x` with the given entries, with "Show file extensions" on or off.
@@ -1036,7 +1097,8 @@ fn a_folder_still_being_copied_into_is_not_renamed(cx: &mut TestAppContext) {
     });
     assert_eq!(listed(&fs, r"C:\into\Photos"), ["a.jpg", "b.jpg"]);
 
-    // Copied: now it can be renamed.
+    // Copied: now it can be renamed, and nothing waits any more.
+    drop(go_on);
     view.update(cx, |v, cx| {
         let op = FileOp::Rename {
             path: dest.join("Photos"),
@@ -1097,6 +1159,57 @@ fn a_refused_rename_brings_the_box_back_with_the_typed_name(cx: &mut TestAppCont
         assert_eq!(input.selection(), end..end, "the caret is at the end");
         assert!(v.error.is_some(), "the notice says why");
     });
+}
+
+/// #3148: from Enter on the item is shown by its new name, selected, though the list only has it
+/// once the watcher tells; a refused rename shows the old one again.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_new_name_shows_while_the_rename_runs(cx: &mut TestAppContext) {
+    let (view, cx, shell) = refusing_rename_setup(cx, &["a.txt"]);
+    let rows = |v: &Explorer| -> Vec<(String, String, bool)> {
+        let entries = v.view().expect("a list");
+        let row = |e: &Entry| {
+            let shown = v.shown_name_of(e).to_string();
+            (e.name.to_string(), shown, v.row_selected(e))
+        };
+        entries.iter().map(row).collect()
+    };
+    let row = |name: &str, shown: &str, selected| (name.to_owned(), shown.to_owned(), selected);
+    let (go, gate) = flume::unbounded();
+    *shell.op_gate.lock() = Some(gate);
+
+    cx.simulate_keystrokes("home f2");
+    cx.simulate_input("aa");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let running = [
+        row("a.txt", "aa.txt", true),
+        row("busy.txt", "busy.txt", false),
+    ];
+    assert_eq!(view.update(cx, |v, _| rows(v)), running);
+    go.send(()).unwrap();
+    let renamed = [
+        row("aa.txt", "aa.txt", true),
+        row("busy.txt", "busy.txt", false),
+    ];
+    wait_until(cx, &view, "listed", |v| rows(v) == renamed);
+
+    cx.simulate_keystrokes("end f2");
+    cx.simulate_input("free");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let shown = |v: &Explorer| rows(v).pop().map(|(_, shown, _)| shown);
+    assert_eq!(
+        view.update(cx, |v, _| shown(v)).as_deref(),
+        Some("free.txt")
+    );
+    go.send(()).unwrap();
+    wait_until(cx, &view, "refused", |v| v.error.is_some());
+    assert_eq!(
+        view.update(cx, |v, _| shown(v)).as_deref(),
+        Some("busy.txt")
+    );
 }
 
 /// The box doesn't come back over something the user went on to: here another item's rename

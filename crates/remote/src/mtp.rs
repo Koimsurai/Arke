@@ -197,6 +197,18 @@ pub struct NewFile {
     pub modified: Option<SystemTime>,
 }
 
+/// Free and total bytes of a device whose storages (its memory, a memory card) have these, each as
+/// far as it says: a storage that doesn't say both is left out, and `None` is left with none.
+pub fn together(
+    storages: impl IntoIterator<Item = (Option<u64>, Option<u64>)>,
+) -> Option<(u64, u64)> {
+    storages
+        .into_iter()
+        .filter_map(|(free, total)| Some((free?, total.filter(|total| *total > 0)?)))
+        .map(|(free, total)| (free.min(total), total))
+        .reduce(|a, b| (a.0.saturating_add(b.0), a.1.saturating_add(b.1)))
+}
+
 /// What Arke needs from the devices: the WPD backend, or a fake one in tests.
 ///
 /// The changes come with defaults that refuse ([`RemoteError::ReadOnly`]), for devices reached in
@@ -230,6 +242,13 @@ pub trait Portable: Send + Sync {
     fn access(&self, device: &str, path: &str) -> RemoteResult<Access> {
         let _ = (device, path);
         Ok(Access::default())
+    }
+
+    /// Free and total bytes of the device's storages together ([`together`]); `None` while it
+    /// shows none (its screen is locked) and for a device that doesn't say.
+    fn space(&self, device: &str) -> RemoteResult<Option<(u64, u64)>> {
+        let _ = device;
+        Ok(None)
     }
 
     /// Creates the folder `path`; [`RemoteError::Exists`] when its name is taken.
@@ -593,6 +612,22 @@ mod tests {
             ..every
         };
         assert!(!Access::of(StorageAccess::ReadWrite, no_folders, None).create);
+    }
+
+    /// A phone with a memory card has the room of both; what doesn't say its size counts for
+    /// nothing, and a device that says nothing has no bar.
+    #[test]
+    fn a_devices_space_is_its_storages_together() {
+        let memory = (Some(10), Some(100));
+        assert_eq!(together([memory]), Some((10, 100)));
+        assert_eq!(together([memory, (Some(5), Some(50))]), Some((15, 150)));
+        assert_eq!(
+            together([(Some(3), None), memory, (None, Some(9)), (Some(0), Some(0))]),
+            Some((10, 100))
+        );
+        assert_eq!(together([(Some(9), Some(7))]), Some((7, 7)), "never over");
+        assert_eq!(together([(None, None)]), None);
+        assert_eq!(together([]), None);
     }
 
     /// Giving up on a stalled device withdraws its requests only while all of them only look: a

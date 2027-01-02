@@ -874,6 +874,41 @@ fn picture_folders_open_in_icons(cx: &mut TestAppContext) {
     );
 }
 
+/// #1608: turned off, a folder of pictures opens in the default view, and the one shown in icons
+/// for its pictures goes back to it; so it does without thumbnails.
+#[gpui::test]
+fn picture_folders_open_in_the_default_view_when_told_to(cx: &mut TestAppContext) {
+    let pictures: Vec<Entry> = (0..6)
+        .map(|i| file(&format!("IMG_{i:04}.jpg"), 10))
+        .collect();
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\photos", pictures);
+    fs.insert_dir(r"C:\docs", vec![file("a.txt", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\photos");
+    let icons = |view: &Entity<Explorer>, cx: &mut VisualTestContext| {
+        wait_until(cx, view, "icons for pictures", |v| {
+            v.view_mode == ViewMode::Icons
+        });
+    };
+    let turns: [fn(&mut crate::settings::Settings, bool); 2] =
+        [|s, on| s.media_icons = on, |s, on| s.show_thumbnails = on];
+    for turn in turns {
+        icons(&view, cx);
+        change_settings(cx, |s| turn(s, false));
+        assert_eq!(view_mode(&view, cx), ViewMode::Details, "at once");
+        go(&view, cx, r"C:\docs");
+        go(&view, cx, r"C:\photos");
+        cx.run_until_parked();
+        assert_eq!(view_mode(&view, cx), ViewMode::Details);
+        assert_eq!(remembered(cx, r"C:\photos"), None);
+
+        go(&view, cx, r"C:\docs");
+        change_settings(cx, |s| turn(s, true));
+        go(&view, cx, r"C:\photos");
+    }
+    icons(&view, cx);
+}
+
 /// #1020: with folder views remembered, a column switched on in a folder is the folder's own: the
 /// setting stays as it was and another folder keeps the app-wide columns; the folder gets it back.
 #[gpui::test]

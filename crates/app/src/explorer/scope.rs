@@ -24,11 +24,13 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Instant;
 
 use arke_core::format::format_count;
 use arke_core::index_query as iq;
 use arke_core::index_query::Facet;
 use arke_core::index_service::{Listed, OpenSearch};
+use arke_core::search::Listing;
 use arke_core::{Entry, EntryKind, SearchHit, SearchResults};
 use gpui::{
     AnyElement, App, ClickEvent, Context, FocusHandle, Focusable, KeyBinding, KeyDownEvent,
@@ -38,7 +40,7 @@ use gpui::{
 
 use super::filters::PanelGeometry;
 use super::search_select::Fresh;
-use super::{Explorer, ExplorerEvent};
+use super::{Explorer, ExplorerEvent, picking};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::global_search::{Found, GlobalSearch};
@@ -221,9 +223,6 @@ pub(super) fn panel_heading(
         .children(trailing)
 }
 
-/// Max "this PC" results (top matches by score).
-const MAX_COMPUTER_HITS: usize = 1_000;
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Scope {
@@ -254,13 +253,24 @@ impl Scope {
 }
 
 /// Convert index hits to search results: empty root, full path in `rel` (`root.join(rel)` is the
-/// path). Similar hits, when looked for, come after the exact ones (#396).
-fn to_results(found: Found, generation: arke_core::service::Gen) -> SearchResults {
-    let similar = found.similar.as_ref().map_or(0, Vec::len);
-    let hits: Vec<Arc<SearchHit>> = found
-        .exact
+/// path). Similar hits, when looked for, come after the exact ones (#396). `listing`: what was asked
+/// for. When how many match can't be told, that is as many as are listed, with more to come. Not for
+/// the UI thread: there may be as many hits as there are items on the PC.
+fn to_results(
+    found: Found,
+    generation: arke_core::service::Gen,
+    listing: Listing,
+) -> SearchResults {
+    let Found { exact, similar } = found;
+    let similar = similar.unwrap_or_default();
+    let more = exact.more || similar.more;
+    let similar_total = if exact.more { Some(0) } else { similar.total };
+    let total = exact.total.zip(similar_total).map(|(a, b)| a + b);
+    let similar_len = similar.hits.len();
+    let hits: Vec<Arc<SearchHit>> = exact
+        .hits
         .into_iter()
-        .chain(found.similar.into_iter().flatten())
+        .chain(similar.hits)
         .map(|hit| {
             let name = hit.path.file_name().map_or_else(
                 || hit.path.display().to_string(),
@@ -287,7 +297,9 @@ fn to_results(found: Found, generation: arke_core::service::Gen) -> SearchResult
     SearchResults {
         generation,
         root: PathBuf::new(),
-        matched: u32::try_from(hits.len()).unwrap_or(u32::MAX),
+        listing,
+        more,
+        matched: u32::try_from(total.unwrap_or(hits.len())).unwrap_or(u32::MAX),
         hits: Arc::new(hits),
         scanned: 0,
         errors: 0,
@@ -297,7 +309,7 @@ fn to_results(found: Found, generation: arke_core::service::Gen) -> SearchResult
         read: 0,
         unread: 0,
         missing: 0,
-        similar,
+        similar: similar_len,
     }
 }
 
@@ -317,6 +329,8 @@ pub(super) struct PcQuery {
     full: (bool, bool),
     /// Which of the names that matched the last query lists, when it is full.
     best: iq::BestBy,
+    /// Not to be asked again before this, after a query for a long list.
+    rest: Option<Rest>,
     /// The tab is behind another one, or its window isn't on screen (minimized): a change waits
     /// until it is back. A window in sight beside the program that makes the change keeps up.
     tab_behind: bool,
@@ -329,6 +343,15 @@ struct OnScreen {
     search: OpenSearch,
     /// Asks again when the indexes say so.
     _wake: gpui::Task<()>,
+}
+
+/// How long "this PC" is left alone after a query for more than the first hits: as long as that
+/// took. A list with a good part of the PC in it concerns nearly every change on it, which would
+/// have it asked for all the time.
+struct Rest {
+    until: Instant,
+    /// Asks what changed meanwhile, once a change came.
+    then: Option<gpui::Task<()>>,
 }
 
 /// Why "this PC" is asked ([`Explorer::query_pc`]).
@@ -345,6 +368,7 @@ impl PcQuery {
     fn cancel(&mut self) {
         self.serial += 1;
         self.task = None;
+        self.rest = None;
     }
 
     /// The scope is left: the query in flight goes, and no index tells of changes any more.
@@ -781,7 +805,7 @@ impl Explorer {
         self.pc_query.cancel();
         let serial = self.pc_query.serial;
         // The index has names only: `content:` is left out (the result area says so).
-        let query = iq::without_content(&self.query).trim().to_string();
+        let query = self.pickable_text(iq::without_content(&self.query).trim().to_string());
         // Before the query looks at an index: what is recorded from here on is told.
         let back = self
             .pc_query
@@ -800,10 +824,10 @@ impl Explorer {
         let global = GlobalSearch::global(cx).filter(|_| !query.is_empty());
         let on = global.as_ref().is_some_and(|g| g.read(cx).enabled());
         let best = iq::BestBy::from(self.search.sort);
-        let search = global.filter(|_| on).and_then(|g| {
-            g.read(cx)
-                .search(query, MAX_COMPUTER_HITS, similar, best, cx)
-        });
+        let listing = self.listing();
+        let search = global
+            .filter(|_| on)
+            .and_then(|g| g.read(cx).search(query, listing.upto, similar, best, cx));
         let Some(search) = search else {
             // The index is being started again: what it found stays until it can be asked.
             if ask == Ask::Typed || !on {
@@ -816,8 +840,22 @@ impl Explorer {
             return;
         };
         self.pc_query.best = best;
+        let generation = self.search.service.current_gen();
+        let asked = Instant::now();
+        let only = self.listed_files();
+        let search = cx.background_executor().spawn(async move {
+            let mut found = search.await;
+            if let Some(only) = only {
+                picking::keep_pickable_hits(&only, &mut found);
+            }
+            let full = (
+                found.exact.more,
+                found.similar.as_ref().is_some_and(|similar| similar.more),
+            );
+            (full, to_results(found, generation, listing))
+        });
         self.pc_query.task = Some(cx.spawn(async move |this, cx| {
-            let found = search.await;
+            let (full, results) = search.await;
             let _ = this.update(cx, |this, cx| {
                 if this.pc_query.serial != serial {
                     return;
@@ -826,14 +864,17 @@ impl Explorer {
                 if this.active_scope() != Scope::Computer {
                     return;
                 }
-                let full = |hits: usize| hits >= MAX_COMPUTER_HITS;
-                this.pc_query.full = (
-                    full(found.exact.len()),
-                    full(found.similar.as_ref().map_or(0, Vec::len)),
-                );
-                let results = to_results(found, this.search.service.current_gen());
+                this.pc_query.full = full;
                 if this.show_search_results(results, why) {
                     cx.notify();
+                }
+                this.all_listed(cx);
+                if listing.upto > arke_core::rank::FIRST_HITS {
+                    let now = Instant::now();
+                    this.pc_query.rest = Some(Rest {
+                        until: now + now.duration_since(asked),
+                        then: None,
+                    });
                 }
                 this.pc_sorted(cx);
                 // Something changed while it ran.
@@ -873,9 +914,30 @@ impl Explorer {
     /// Asks "this PC" again if something it may list changed since it was asked last. Not while it
     /// is still being asked or out of sight: then once that ends.
     fn ask_again_if_due(&mut self, cx: &mut Context<Self>) {
-        if self.active_scope() == Scope::Computer && self.pc_query.should_ask() {
-            self.query_pc(Ask::Changed, cx);
+        if self.active_scope() != Scope::Computer || !self.pc_query.should_ask() {
+            return;
         }
+        if let Some(rest) = self.pc_query.rest.as_mut() {
+            let left = rest.until.saturating_duration_since(Instant::now());
+            if !left.is_zero() {
+                rest.then.get_or_insert_with(|| {
+                    cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(left).await;
+                        let _ = this.update(cx, |this, cx| {
+                            this.pc_query.rest = None;
+                            this.ask_again_if_due(cx);
+                        });
+                    })
+                });
+                return;
+            }
+        }
+        self.query_pc(Ask::Changed, cx);
+    }
+
+    /// The list of "this PC" goes on: more of the same is asked for.
+    pub(super) fn query_more(&mut self, cx: &mut Context<Self>) {
+        self.query_pc(Ask::Changed, cx);
     }
 
     /// The results are listed, or put in another order. When more matched than are listed, the order
@@ -983,16 +1045,13 @@ impl Explorer {
     pub(super) fn computer_info(&self, cx: &App) -> Vec<String> {
         let mut parts = Vec::new();
         if let Some(r) = &self.search.results {
-            // The index returns only the top matches, so the total is unknown. Exact and similar
-            // matches are capped apart.
-            let exact = r.hits.len() - r.similar;
-            parts.push(
-                if exact >= MAX_COMPUTER_HITS || r.similar >= MAX_COMPUTER_HITS {
-                    t!("scope.top_hits", count = format_count(MAX_COMPUTER_HITS)).into_owned()
-                } else {
-                    tn!("info.matched", r.hits.len()).into_owned()
-                },
-            );
+            let (matched, listed) = (r.matched as usize, r.hits.len());
+            // How many more is unknown with a folder's name in the query ([`to_results`]).
+            parts.push(if r.more && matched <= listed {
+                t!("scope.top_hits", count = format_count(listed)).into_owned()
+            } else {
+                tn!("info.matched", matched).into_owned()
+            });
         }
         if let Some(status) = index_status_text(cx) {
             parts.push(status);

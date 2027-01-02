@@ -31,6 +31,21 @@ pub struct DavOptions {
     pub slash_redirects: bool,
     /// Set when a request came with an `Authorization` header.
     pub saw_auth: Arc<AtomicBool>,
+    /// How it falls short, if it does.
+    pub short: Option<Short>,
+    /// Gives no size for any file.
+    pub no_sizes: bool,
+}
+
+/// How a [`serve_dav_with`] server deals with part of a file only.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Short {
+    /// A GET sends the first half, and says that is all.
+    Gets,
+    /// A GET sends the first half of what it said it would, and closes the connection.
+    CutGets,
+    /// A PUT keeps the first half, and says all is well.
+    Puts,
 }
 
 /// Serves `root` as a small WebDAV server over plain HTTP on 127.0.0.1 (PROPFIND, GET with
@@ -91,6 +106,9 @@ fn connection(
             .unwrap_or(0);
         let mut body = vec![0; len];
         reader.read_exact(&mut body)?;
+        if options.short == Some(Short::Puts) && method == "PUT" {
+            body.truncate(len / 2);
+        }
         let expected = format!(
             "Basic {}",
             base64::engine::general_purpose::STANDARD.encode(format!("{USER}:{PASSWORD}"))
@@ -100,7 +118,7 @@ fn connection(
         }
         let signed_in = options.open || headers.get("authorization") == Some(&expected);
         let mut extra = String::new();
-        let (status, reply) = match &options.redirect_gets {
+        let (status, mut reply) = match &options.redirect_gets {
             Some(base) if signed_in && method == "GET" => {
                 extra = format!("Location: {base}{}\r\n", server_path(&target));
                 (302, Vec::new())
@@ -116,6 +134,14 @@ fn connection(
             _ if signed_in => handle(&method, &target, &headers, &body, root),
             _ => (401, Vec::new()),
         };
+        if options.no_sizes && method == "PROPFIND" {
+            let text = String::from_utf8_lossy(&reply);
+            reply = text.replace("getcontentlength", "nothing").into_bytes();
+        }
+        let half = reply.len() / 2;
+        if options.short == Some(Short::Gets) && method == "GET" {
+            reply.truncate(half);
+        }
         if status == 401 {
             extra.push_str("WWW-Authenticate: Basic realm=\"arke\"\r\n");
         }
@@ -124,6 +150,10 @@ fn connection(
             reply.len(),
         );
         out.write_all(head.as_bytes())?;
+        if options.short == Some(Short::CutGets) && method == "GET" {
+            out.write_all(&reply[..half])?;
+            return out.shutdown(std::net::Shutdown::Both);
+        }
         out.write_all(&reply)?;
         out.flush()?;
     }

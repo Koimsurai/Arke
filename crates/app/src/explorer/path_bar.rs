@@ -36,7 +36,7 @@ use arke_core::NavKind;
 use arke_core::archive_path::ArchivePath;
 use arke_core::entry::Entry;
 use arke_core::filetype::FileKind;
-use arke_core::path::{folder_of, shown_name, shown_text};
+use arke_core::path::{JoinName as _, folder_of, shown_name, shown_text};
 use gpui::{
     AnimationExt as _, AnyElement, App, Bounds, ClickEvent, Context, Entity, FocusHandle,
     KeyBinding, MouseDownEvent, Pixels, SharedString, Window, actions, anchored, canvas, deferred,
@@ -140,16 +140,10 @@ const RECENT_SHOWN: usize = 20;
 /// The locations the recent list shows: `recent` (newest first, as the settings keep it) with each
 /// place once, however it was spelled, and no more than [`RECENT_SHOWN`].
 fn recent_locations(recent: &[PathBuf]) -> Vec<PathBuf> {
-    let mut shown: Vec<PathBuf> = Vec::new();
-    for path in recent {
-        if shown.len() == RECENT_SHOWN {
-            break;
-        }
-        if !shown.iter().any(|p| arke_core::path::same(p, path)) {
-            shown.push(path.clone());
-        }
-    }
-    shown
+    crate::session_state::each_place_once(recent)
+        .take(RECENT_SHOWN)
+        .cloned()
+        .collect()
 }
 
 /// Columns of text a recent location gets in the menu before its middle is left out (a wide
@@ -442,9 +436,13 @@ fn split_input(base: &Path, text: &str) -> Option<(PathBuf, String)> {
     if text.is_empty() {
         return None;
     }
-    // Drive letter only: list the drive root.
-    if text.len() == 2 && text.ends_with(':') {
-        return Some((PathBuf::from(format!("{text}\\")), String::new()));
+    // A drive letter with or without the start of a name, and no `\` yet: list the drive's root.
+    if let [drive, b':', ..] = text.as_bytes()
+        && drive.is_ascii_alphabetic()
+        && !text.contains('\\')
+    {
+        let (drive, name) = text.split_at(2);
+        return Some((PathBuf::from(format!("{drive}\\")), name.to_owned()));
     }
     match text.rfind('\\') {
         Some(i) => {
@@ -662,8 +660,10 @@ impl Explorer {
         // In the order arranged in the sidebar (#1262).
         let settings = &crate::settings::SettingsStore::global(cx).read(cx).settings;
         for place in crate::layout::places::arranged(&self.places, settings) {
-            let PlaceKind::Drive { remote, space } = place.kind else {
-                continue;
+            let (remote, space) = match place.kind {
+                PlaceKind::Drive { remote, space } => (remote, space),
+                PlaceKind::Unmounted { .. } => (false, None),
+                _ => continue,
             };
             let detail = crate::drive_looks::state_text(&place.path).or_else(|| {
                 let (free, total) = space.filter(|&(_, total)| total > 0)?;
@@ -760,7 +760,7 @@ impl Explorer {
                 .filter(|e| !e.concealed(show_hidden))
                 .map(|e| {
                     let name = e.name.to_string();
-                    let path = dir.join(&name);
+                    let path = dir.join_name(&name);
                     PopupItem::folder(name, path)
                 })
                 .chain(popup.current.as_deref().and_then(PopupItem::archive))
@@ -784,7 +784,7 @@ impl Explorer {
         match target {
             Some(Go::Folder(target)) => self.open_from_path_bar(target, cx),
             Some(Go::Home) => cx.emit(super::ExplorerEvent::OpenHome),
-            // The same history "Clear history" in the bar's right-click menu forgets.
+            // The same ones "Clear recent folders" in the bar's right-click menu forgets.
             Some(Go::ClearHistory) => crate::session_state::clear_recent_folders(cx),
             None => {}
         }
@@ -873,12 +873,12 @@ impl Explorer {
                 let exact = folders
                     .iter()
                     .find(|e| e.name.to_lowercase() == lower)
-                    .map(|e| dir.join(&*e.name));
+                    .map(|e| dir.join_name(&*e.name));
                 self.path_bar.suggest.exact = exact;
                 self.path_bar.suggest.items = matching(names, &prefix)
                     .into_iter()
                     .map(|n| {
-                        let path = dir.join(&n);
+                        let path = dir.join_name(&n);
                         (n, path)
                     })
                     .collect();
@@ -1411,10 +1411,11 @@ impl Explorer {
             .into_any_element()
     }
 
-    /// The button at the bar's end: the recent locations (Alt+Down, F4), its arrow turned down
-    /// while the list is open.
+    /// The button at the bar's end: the recent folders (Alt+Down, F4), its arrow turned down while
+    /// the list is open.
     fn recent_button(open: bool, cx: &mut Context<Self>) -> AnyElement {
-        crate::components::IconButton::new("path-recent", Icon::ChevronRight, t!("path.history"))
+        let name = t!("sidebar.recent_folders");
+        crate::components::IconButton::new("path-recent", Icon::ChevronRight, name)
             .size(crate::components::IconButtonSize::Small)
             .icon_color(theme::text_subtle())
             .selected(open)
@@ -1422,7 +1423,7 @@ impl Explorer {
             .turn(std::f32::consts::FRAC_PI_2)
             .into_div()
             .debug_selector(|| "path-recent".to_owned())
-            .aria_keyshortcuts("Alt+Down")
+            .aria_keyshortcuts(crate::commands::localized("Alt+Down"))
             .a11y_on_expand(crumb_recent(cx.entity().downgrade()))
             .on_click(cx.listener(|this, e: &ClickEvent, window, cx| {
                 // Not a click on the bar, which would start editing the path.
@@ -1596,7 +1597,6 @@ impl Explorer {
     fn render_drag_levels(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let popup = self.path_bar.popup.as_ref()?;
         let bar = self.path_bar.bounds.get();
-        let target = cx.entity();
         let rows = popup
             .items
             .as_deref()?
@@ -1617,13 +1617,8 @@ impl Explorer {
                     .icon_element(icon)
                     .selector(format!("path-drop-row-{ix}"))
                     .into_div();
-                Some(super::columns::accept_drops(
-                    row,
-                    dest,
-                    super::drop_policy::Role::Levels,
-                    super::Look::Itself,
-                    &target,
-                ))
+                let place = DropPlace::folder(dest, Role::Levels, Self::drop_tab(cx)).above();
+                Some(row.drop_target(place))
             });
         Some(
             deferred(
@@ -1731,7 +1726,7 @@ impl Explorer {
         let panel = menu_panel("path-popup")
             .aria_label(match popup.menu {
                 Menu::Roots => t!("a11y.roots"),
-                Menu::Recent => t!("path.history"),
+                Menu::Recent => t!("sidebar.recent_folders"),
                 Menu::Levels | Menu::Tail => t!("a11y.subfolders"),
             })
             .w(if wide { roots_popup_w() } else { popup_w() })
@@ -2022,10 +2017,10 @@ fn crumb_piece(
             gpui::MouseButton::Middle,
             cx.listener(move |_, e: &MouseDownEvent, _, cx| {
                 cx.stop_propagation();
-                cx.emit(super::ExplorerEvent::OpenInNewTab {
-                    path: target.clone(),
-                    activate: e.modifiers.control,
-                });
+                if let Some(activate) = crate::instance::middle_clicked(&target, e.modifiers) {
+                    let path = target.clone();
+                    cx.emit(super::ExplorerEvent::OpenInNewTab { path, activate });
+                }
             }),
         )
         .into_any_element()
@@ -2291,6 +2286,10 @@ mod tests {
         assert_eq!(
             split_input(base, "D:"),
             Some((PathBuf::from(r"D:\"), String::new()))
+        );
+        assert_eq!(
+            split_input(base, "D:pro"),
+            Some((PathBuf::from(r"D:\"), "pro".to_owned()))
         );
         assert_eq!(
             split_input(base, "docs"),

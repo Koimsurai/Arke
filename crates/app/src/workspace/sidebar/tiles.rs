@@ -16,7 +16,7 @@ use gpui::{
 
 use super::pin_drag::start_pin_drag;
 use super::tree::row_look;
-use super::{DraggedPin, FileDropTarget as _, Sidebar, TileLook};
+use super::{DraggedPin, FileDropTarget as _, Sidebar, SidebarEvent, TileLook};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::Role;
@@ -24,7 +24,7 @@ use crate::explorer::{DraggedFiles, TakesDrops as _};
 use crate::settings::PinSlot;
 use crate::theme;
 use crate::workspace::pindrop::{self, PinArea, PinDrops as _};
-use crate::workspace::sidebar_keys::{Movable, NavRow, Part};
+use crate::workspace::sidebar_keys::{Movable, NavRow, Open, Part};
 use crate::workspace::{DraggedTab, Workspace};
 
 /// Where the places' top edge goes so it doesn't cut a row of favorite tiles in half, all in the
@@ -114,7 +114,7 @@ impl Sidebar {
             return;
         }
         let offset = scroll.offset();
-        scroll.set_offset(gpui::point(offset.x, (offset.y - px(grew)).min(px(0.))));
+        scroll.correct_offset(gpui::point(offset.x, (offset.y - px(grew)).min(px(0.))));
     }
 
     /// A tile's size in the grid.
@@ -125,10 +125,10 @@ impl Sidebar {
         gpui::size(px(width), tile_height(layout.large()))
     }
 
-    /// How many of `count` tiles a row (`split_tiles`), in the width the places list had last
-    /// frame (an estimate from the sidebar's width before the first).
-    pub(super) fn tile_layout(&self, count: usize) -> TileLayout {
-        split_tiles(self.places_width(), count)
+    /// How many tiles a row (`split_tiles`), in the width the places list had last frame (an
+    /// estimate from the sidebar's width before the first).
+    pub(super) fn tile_layout(&self) -> TileLayout {
+        split_tiles(self.places_width())
     }
 
     /// Right after the places scrolled to the current folder's row (the frame before): when
@@ -245,6 +245,7 @@ impl Sidebar {
                 .into_any_element(),
         };
         let workspace = self.workspace.clone();
+        let called = self.keys.name_of_row(&label);
         let dragged = DraggedPin {
             path: path.to_path_buf(),
             label: label.clone().into(),
@@ -300,8 +301,10 @@ impl Sidebar {
             .child(name)
             .with_file_drop(drops, cx)
             // Drag to reorder (live, see `tile_drag_shell`) or onto the list below.
-            .on_drag(dragged, move |dragged, grab, _, cx| {
-                start_pin_drag(&workspace, dragged, grab, cx)
+            .when(self.pick.is_none(), |d| {
+                d.on_drag(dragged, move |dragged, grab, _, cx| {
+                    start_pin_drag(&workspace, dragged, grab, cx)
+                })
             })
             // Only a list entry highlights its target; tiles make room instead.
             .drag_over::<DraggedPin>(|s, dragged, _, _| {
@@ -321,8 +324,11 @@ impl Sidebar {
                     this.place_pin(&dragged.path, slot, cx);
                 }
             }))
-            .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
-                this.open_clicked(open.clone(), e.modifiers(), window, cx);
+            .on_click(cx.listener(move |_, e: &ClickEvent, _, cx| {
+                cx.emit(SidebarEvent::Open {
+                    path: open.clone(),
+                    modifiers: e.modifiers(),
+                });
             }))
             .on_mouse_down(
                 MouseButton::Middle,
@@ -339,21 +345,23 @@ impl Sidebar {
             )
             // Not over its own rename box.
             .when(!renamed, |d| {
-                d.tooltip(crate::workspace::tooltip(
-                    t!("sidebar.tile_tooltip", path = path.display()).to_string(),
-                ))
+                // A picker has no tabs.
+                let tip = match self.pick {
+                    Some(_) => path.display().to_string(),
+                    None => t!("sidebar.tile_tooltip", path = path.display()).into_owned(),
+                };
+                d.tooltip(crate::workspace::tooltip(tip))
             });
-        let open = path.to_path_buf();
+        let open = Rc::from(path);
         self.nav_row(
             tile,
             SharedString::from(format!("tile-{}", path.display())),
             here,
             move || NavRow {
+                name: called,
                 depth: 1,
                 expanded: None,
-                open: Rc::new(move |this, window, cx| {
-                    this.open_clicked(open.clone(), gpui::Modifiers::default(), window, cx);
-                }),
+                open: Open::Folder(open),
                 expand: None,
                 menu: Some(Rc::new({
                     let path = row_menu.clone();
@@ -363,7 +371,6 @@ impl Sidebar {
                 pin: Some(Movable::Favorite(row_menu, PinSlot::Tile(ix))),
                 section: None,
             },
-            self.workspace.clone(),
         )
     }
 
@@ -613,34 +620,21 @@ impl TileLayout {
 /// four or five CJK characters), at 100%.
 const TILE_NAME_MIN: f32 = 56.;
 
-/// Lays out `count` favorite tiles in a places list `list` wide: never more a row than leave each
-/// tile room for a readable name, four at most, two at least (#371: eight favorites went four a
-/// row in the default sidebar, their names cut to "Des…"). Where both four and three fit, the one
-/// whose last row is fuller: six go three and three, eight four and four. Every favorite is a
-/// tile: where a folder goes (the tiles or the list below) is the user's choice, by dragging it or
-/// "Move to the list". A name too long for its tile is cut off, and the tile's tooltip shows the
-/// whole path. (Up to 0.8 such a favorite was drawn as a row instead, #174, which looked like the
-/// list but wasn't.)
-fn split_tiles(list: Pixels, count: usize) -> TileLayout {
+/// Lays out favorite tiles in a places list `list` wide: as many a row as leave each tile room for
+/// a readable name, four at most, two at least (#371: eight favorites went four a row in the
+/// default sidebar, their names cut to "Des…"). How many there are doesn't matter: one more goes
+/// on in the last row or starts another, and the others stay as large as they are (#3116). Every
+/// favorite is a tile: where a folder goes (the tiles or the list below) is the user's choice, by
+/// dragging it or "Move to the list". A name too long for its tile is cut off, and the tile's
+/// tooltip shows the whole path. (Up to 0.8 such a favorite was drawn as a row instead, #174,
+/// which looked like the list but wasn't.)
+fn split_tiles(list: Pixels) -> TileLayout {
     let min = theme::width_for_text(TILE_NAME_MIN);
-    let per_row = match [4, 3]
+    let per_row = [4, 3]
         .into_iter()
         .find(|&n| tile_text_width(list, n) >= min)
-    {
-        Some(4) if last_row_fill(count, 3) > last_row_fill(count, 4) => 3,
-        Some(n) => n,
-        None => 2,
-    };
+        .unwrap_or(2);
     TileLayout { per_row }
-}
-
-/// How full the last of the rows `count` tiles take `per_row` a row is, in twelfths (exact for
-/// three and four a row).
-const fn last_row_fill(count: usize, per_row: usize) -> usize {
-    match count % per_row {
-        0 => 12,
-        left => left * 12 / per_row,
-    }
 }
 
 /// Room for a tile's name when `per_row` tiles share a row `list` wide.
@@ -689,24 +683,17 @@ mod tests {
     }
 
     /// The sidebar's width caps how many tiles a row (#371): four where each still has room for a
-    /// readable name, else three, else two. Where four fit, three when that fills the last row
-    /// more.
+    /// readable name, else three, else two.
     #[test]
     fn the_width_decides_how_many_tiles_a_row() {
-        let per_row = |list: f32, count: usize| split_tiles(px(list), count).per_row();
+        let per_row = |list: f32| split_tiles(px(list)).per_row();
         // The default sidebar (a places list about 232 wide): three, not four cut to "Des…".
-        assert_eq!(per_row(232., 8), 3);
-        assert_eq!(per_row(232., 12), 3);
-        // Wide enough for four: whichever fills the last row more, four on a tie.
-        assert_eq!(per_row(284., 8), 4);
-        assert_eq!(per_row(284., 6), 3);
-        assert_eq!(per_row(364., 6), 3);
-        assert_eq!(per_row(364., 7), 4);
-        assert_eq!(per_row(364., 9), 3);
-        assert_eq!(per_row(364., 12), 4);
+        assert_eq!(per_row(232.), 3);
+        assert_eq!(per_row(284.), 4);
+        assert_eq!(per_row(400.), 4);
         // Dragged narrow: two.
-        assert_eq!(per_row(170., 8), 2);
-        assert!(split_tiles(px(284.), 6).large());
-        assert!(!split_tiles(px(284.), 8).large());
+        assert_eq!(per_row(170.), 2);
+        assert!(split_tiles(px(232.)).large());
+        assert!(!split_tiles(px(284.)).large());
     }
 }

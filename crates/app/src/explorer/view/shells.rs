@@ -11,12 +11,13 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Div, ElementId, IntoElement, Pixels, Stateful, UniformList,
-    UniformListScrollHandle, Window, div, prelude::*, uniform_list,
+    AnyElement, App, Div, ElementId, IntoElement, Pixels, Size, Stateful, UniformList,
+    UniformListScrollHandle, Window, div, prelude::*, size, uniform_list,
 };
 
 use super::super::checks::item_group;
 use super::super::layout;
+use crate::media::Thumbs;
 use crate::scrollbar::ScrollbarDrag;
 use crate::settings::Density;
 use crate::theme;
@@ -65,6 +66,45 @@ pub(crate) fn row_height(density: Density, split: bool) -> Pixels {
         Density::Standard => theme::h_row(),
         Density::Comfortable => theme::h_row_comfortable(),
     }
+}
+
+/// How much of a row's height its thumbnail takes: the rest keeps it clear of the next row's.
+const THUMBNAIL_SHARE: f32 = 0.85;
+/// The shape of a row's place for a thumbnail, width by height: a camera's and most screens', so
+/// the pictures there are the most of fill it.
+const THUMBNAIL_SHAPE: f32 = 4. / 3.;
+
+/// The place a row `row` high has for its icon: as big as the icon or, with `thumbnails` in the
+/// rows (#1376), as big as the row has room for. Every row has the same, so the names line up.
+pub(crate) fn icon_slot(row: Pixels, thumbnails: bool) -> Size<Pixels> {
+    if !thumbnails {
+        return size(theme::icon(), theme::icon());
+    }
+    let height = (row * THUMBNAIL_SHARE).round().max(theme::icon());
+    size((height * THUMBNAIL_SHAPE).round(), height)
+}
+
+/// The thumbnails for rows with such a `slot`, on a display scaled by `scale`.
+pub(crate) fn slot_thumbs(slot: Size<Pixels>, scale: f32) -> Thumbs {
+    Thumbs::rows(arke_core::thumbs::source_size(f32::from(slot.width), scale))
+}
+
+/// `icon`, which is no bigger than an icon, in the middle of its row's `slot`.
+pub(crate) fn in_icon_slot(slot: Size<Pixels>, icon: impl IntoElement) -> Div {
+    div()
+        .w(slot.width)
+        .flex_none()
+        .flex()
+        .justify_center()
+        .child(icon)
+}
+
+/// The items a page after the ones at `drawn` of a list of `len`, then those a page before,
+/// nearest first: their pictures are loaded next, so scrolling either way finds them.
+pub(crate) fn pages_beside(drawn: &Range<usize>, len: usize) -> impl Iterator<Item = usize> {
+    let ahead = drawn.end..(drawn.end + drawn.len()).min(len);
+    let back = drawn.start.saturating_sub(drawn.len())..drawn.start;
+    ahead.chain(back.rev())
 }
 
 /// Whether the item the cursor is on has its ring: not when it is all that is selected (`chosen`

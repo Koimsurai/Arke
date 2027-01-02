@@ -1666,6 +1666,7 @@ impl Window {
             display_id,
             window_background,
             app_id,
+            foreign_parent,
             window_min_size,
             window_decorations,
             #[cfg_attr(
@@ -1716,6 +1717,7 @@ impl Window {
                 show,
                 maximized: matches!(window_bounds, WindowBounds::Maximized(_)),
                 display_id,
+                foreign_parent,
                 window_min_size,
                 app_id: app_id.clone(),
                 icon,
@@ -2186,26 +2188,34 @@ impl Window {
             }
         }));
         platform_window.on_resize(Box::new({
-            let mut cx = cx.to_async();
+            let cx = cx.to_async();
             move |_, _| {
-                handle
-                    .update(&mut cx, |_, window, cx| window.bounds_changed(cx))
-                    .with_context(|| format!("handling resize for window {:?}", handle.window_id()))
-                    .log_err();
+                cx.update_when_free(move |cx| {
+                    handle
+                        .update(cx, |_, window, cx| window.bounds_changed(cx))
+                        .with_context(|| {
+                            format!("handling resize for window {:?}", handle.window_id())
+                        })
+                        .log_err();
+                });
             }
         }));
         platform_window.on_moved(Box::new({
-            let mut cx = cx.to_async();
+            let cx = cx.to_async();
             move || {
-                handle
-                    .update(&mut cx, |_, window, cx| window.bounds_changed(cx))
-                    .with_context(|| format!("handling move for window {:?}", handle.window_id()))
-                    .log_err();
+                cx.update_when_free(move |cx| {
+                    handle
+                        .update(cx, |_, window, cx| window.bounds_changed(cx))
+                        .with_context(|| {
+                            format!("handling move for window {:?}", handle.window_id())
+                        })
+                        .log_err();
+                });
             }
         }));
         platform_window.on_display_changed(Box::new({
             let cx = cx.to_async();
-            move || cx.update(|cx| Window::display_changed(handle, cx))
+            move || cx.update_when_free(move |cx| Window::display_changed(handle, cx))
         }));
         platform_window.on_appearance_changed(Box::new({
             let cx = cx.to_async();

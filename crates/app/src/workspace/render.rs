@@ -13,10 +13,10 @@ use gpui::{
 use super::sidebar::SidebarAction;
 use super::tooltips::{note_drop, note_menu_open};
 use super::{
-    ClearShelf, CompareFolders, DraggedTab, DuplicateTab, GoHome, OpenPalette, OpenSetupGuide,
-    OpenTerminal, OpenWorkspaces, SameFolderInOtherPane, SelectDifferences, ShelfCopyHere,
-    ShelfMoveHere, SwapPanes, ToggleSplit, ToggleSyncBrowsing, Workspace, drag_area, sidebar,
-    strip_drag_area, tabmove, tabstrip,
+    ClearShelf, CompareFolders, DraggedTab, DuplicateTab, FolderToFileDialog, GoHome, OpenPalette,
+    OpenSetupGuide, OpenTerminal, OpenWorkspaces, SameFolderInOtherPane, SelectDifferences,
+    ShelfCopyHere, ShelfMoveHere, SwapPanes, ToggleSplit, ToggleSyncBrowsing, Workspace, drag_area,
+    sidebar, strip_drag_area, tabmove, tabstrip,
 };
 use crate::a11y::A11yExt as _;
 use crate::settings::SettingsStore;
@@ -46,6 +46,7 @@ impl Render for Workspace {
         if self.squeeze_sidebar(window, cx) {
             cx.defer_in(window, Self::focus_active);
         }
+        self.note_used_tab();
         self.sync_window_title(window, cx);
         self.publish_api_state(window, cx);
         self.drop_stale_menu();
@@ -91,6 +92,8 @@ impl Render for Workspace {
         self.sync_history_pages(cx);
         self.whats_new_follow_navigation(cx);
         self.welcome_follow_navigation(cx);
+        // A tab closed or pinned since, or a page left: what Back and Forward lead to may differ.
+        self.sync_nav_buttons(cx);
         // Once the pages followed the navigation: what the tab shows now is settled.
         self.keys_follow_content(window, cx);
         self.run_kept_searches(cx);
@@ -165,6 +168,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &OpenTerminal, _, cx| {
                 let view = this.active_view().clone();
                 view.update(cx, |e, _| e.open_terminal(&[]));
+            }))
+            .on_action(cx.listener(|this, _: &FolderToFileDialog, _, cx| {
+                crate::open_request::show_in_file_dialog(this.folder_for_programs(cx));
             }))
             .on_action(cx.listener(Self::new_window))
             .on_action(cx.listener(Self::toggle_sidebar))
@@ -338,7 +344,7 @@ impl Render for Workspace {
             })
             .child(body)
             .child(Self::watch_pointer_exit(cx))
-            .children(self.render_split_drop_zone(cx))
+            .children(self.render_tab_drop_zones(cx))
             // Horizontal tabs: the pin zone floats under the start of the strip, where the pinned
             // tabs are, without moving the tabs.
             .when(horizontal, |d| {
@@ -657,14 +663,11 @@ impl Workspace {
             .tabs
             .clone()
             .map(|ix| {
-                // Pinned tabs are as wide as their title needs and don't shrink, like a
-                // browser's (#1513).
-                let pinned = self.tabs[ix].pinned;
-                let pinned_w = if pinned && !in_title {
-                    Some(self.pinned_tab_width(side, ix, window, cx))
-                } else {
-                    None
-                };
+                // Pinned tabs are as wide as their title needs, and in a row of their own they
+                // don't shrink, like a browser's (#1513).
+                let pinned_w = self.tabs[ix]
+                    .pinned
+                    .then(|| self.pinned_tab_width(side, ix, window, cx));
                 div()
                     // Both sides' tabs on one strip: a line where the right side's start.
                     .when(part.line_at == Some(ix), |d| {
@@ -679,10 +682,10 @@ impl Workspace {
                                 .bg(theme::line_strong()),
                         )
                     })
-                    .when_some(pinned_w, |d, w| d.w(w).flex_none())
+                    .when_some(pinned_w.filter(|_| !in_title), |d, w| d.w(w).flex_none())
                     // Down to a width that keeps the titles apart (#533); past that the strip
                     // scrolls.
-                    .when(!pinned && !in_title, |d| {
+                    .when(pinned_w.is_none() && !in_title, |d| {
                         d.w(self.unpinned_tab_width(side))
                             .min_w(crate::theme::scaled_px(tabstrip::TAB_MIN_W))
                             .flex_shrink(1.)
@@ -690,11 +693,7 @@ impl Workspace {
                     // In the title bar every tab gives way, down to its icon, before the "All
                     // tabs" list shows (U-2-4).
                     .when(in_title, |d| {
-                        d.w(if pinned {
-                            crate::theme::scaled_px(tabstrip::PINNED_TAB_W)
-                        } else {
-                            self.unpinned_tab_width(side)
-                        })
+                        d.w(pinned_w.unwrap_or_else(|| self.unpinned_tab_width(side)))
                             .min_w(crate::theme::scaled_px(tabstrip::TITLE_TAB_MIN_W))
                             .flex_shrink(1.)
                     })
@@ -724,7 +723,9 @@ impl Workspace {
         // Tabs cut off: scroll buttons at both ends of the tabs say so and step to them (#541).
         // In the title bar the "All tabs" list after them does instead (`title_bar.rs`).
         let edges = tabstrip::StripEdges::of(scroll);
-        let strip_w = in_title.then(|| self.title_strip_width(part)).flatten();
+        let strip_w = in_title
+            .then(|| self.title_strip_width(part, window, cx))
+            .flatten();
         let right = part.is_right();
         let two = part.two;
         let strip = div()

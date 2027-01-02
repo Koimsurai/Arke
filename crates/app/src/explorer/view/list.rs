@@ -13,13 +13,14 @@ use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
 use arke_core::archive_path::in_archive;
-use arke_core::filetype::{FileKind, file_kind, maybe_transport_stream};
+use arke_core::filetype::{FileKind, maybe_video};
 use arke_core::format::format_size;
-use arke_core::path::NameError;
+use arke_core::path::{JoinName as _, NameError};
 use arke_core::{Entry, NavKind, SearchHit};
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, KeyBinding, MouseButton,
-    MouseDownEvent, Overflow, Pixels, RenderImage, SharedString, Window, div, prelude::*, px, svg,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Overflow, Pixels, RenderImage, SharedString,
+    Stateful, Window, div, prelude::*, px, svg,
 };
 
 use super::super::checks::{in_row, item_group, on_tile};
@@ -30,24 +31,25 @@ use super::super::search_select::rel_entry;
 use super::super::similar::hit_at_row;
 use super::super::tagging::{TagDrag, carried, tag_over};
 use super::super::{
-    DragPreview, DraggedFiles, DropPlace, ErrorAction, Explorer, GoUp, HoverList as _, Look,
+    DraggedFiles, DragsFiles as _, DropPlace, ErrorAction, Explorer, GoUp, HoverList as _, Look,
     MarqueeList as _, PointList as _, TypedList as _, ViewMode, ZoomList as _, on_steps,
 };
 use super::accept_drops_into;
 use super::cells::{
-    KnownHere, NamePress, RenamePlace, copy_flash, date_cell, hit_location, kind_icon,
-    lists_shares, location_box, name_cell, names_in, rename_box_h, row_wash, size_cell,
-    video_badge,
+    KnownHere, NamePress, RenamePlace, Stripe, app_badge_side, copy_flash, date_cell, hit_location,
+    kind_icon, lists_shares, location_box, name_cell, names_in, rename_box_h, row_wash, size_cell,
+    thumbnail_mark_side, video_badge,
 };
-use super::decor::Decoration;
+use super::decor::{Decoration, Reads};
 use super::name_text::NameText;
 use super::shells::{
-    has_ring, item_list, row_shell, scrolled, tile_line, tile_name, tile_shell, tile_visual,
+    has_ring, item_list, pages_beside, row_shell, scrolled, tile_line, tile_name, tile_shell,
+    tile_visual,
 };
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::keynav::step_around;
-use crate::media::{ItemPicture, MediaKey};
+use crate::media::{ItemPicture, MediaKey, Thumbs};
 use crate::prefs::Col;
 use crate::press_guard::{is_double_click, once};
 use crate::shell::KnownFolder;
@@ -243,17 +245,33 @@ impl Explorer {
 }
 
 impl Explorer {
-    /// Screen reader name of an item of the folder shown.
-    pub(super) fn item_a11y_label(&self, entry: &Entry, decor: &Decoration) -> String {
+    /// Screen reader name of `entry`, item `ix` of the list.
+    pub(super) fn item_a11y_label(&self, ix: usize, entry: &Entry, decor: &Decoration) -> String {
         // As it is shown: a folder's localized name (#370), no extension while they are hidden
         // (#880).
-        self.row_a11y_label(&self.shown_name_of(entry), entry, decor, None)
+        let name = self.shown_name_of(entry);
+        let hit = if self.search.mode {
+            self.search_hit(Some(ix))
+        } else {
+            None
+        };
+        let Some(hit) = hit else {
+            return self.row_a11y_label(&name, entry, decor, None);
+        };
+        self.row_a11y_label(&name, entry, decor, Some((&hit, &self.hit_place(&hit))))
+    }
+
+    /// Where the search result `hit` is, as its Location column says.
+    fn hit_place(&self, hit: &SearchHit) -> String {
+        // "Search in this folder": locations start at that folder, below the folder shown.
+        hit_location(self.search_in_name().map(PathBuf::from).as_deref(), hit)
     }
 
     /// What a screen reader reads of an item, in every view (#1687): its name as shown, what
     /// version control says of it, its tags, then the columns the view has, in their order. The
     /// views without columns show no more than that, so it is all they read. `hit`: the item is
-    /// that search result, with the location shown.
+    /// that search result, with its location, which is read in every view: it tells results of the
+    /// same name apart.
     fn row_a11y_label(
         &self,
         name: &str,
@@ -265,8 +283,11 @@ impl Explorer {
         let found = hit
             .and_then(|(hit, _)| hit.snippet.as_deref())
             .map(|line| t!("search.content_match", line = line).into_owned());
-        let cells = self
-            .shown_columns()
+        let columns = self.shown_columns();
+        let place = hit
+            .filter(|_| columns.is_empty())
+            .map(|(_, location)| location.to_owned());
+        let cells = columns
             .into_iter()
             .map(|col| self.cell_a11y_text(col, entry, hit));
         // A hit is known by its path below the folder searched, which may be another one.
@@ -279,6 +300,7 @@ impl Explorer {
             .into_iter()
             .chain(version)
             .chain(decor.spoken_tags())
+            .chain(place)
             .chain(cells)
             .collect();
         crate::a11y::item_label(name, &parts)
@@ -342,6 +364,7 @@ impl Explorer {
         is_selected: bool,
         is_cursor: bool,
         focused: bool,
+        stripe: Stripe,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         // A program opens files dropped on it, and a shortcut to a folder takes them into that; it
@@ -368,6 +391,7 @@ impl Explorer {
             is_selected,
             is_cursor,
             focused,
+            stripe,
             drop_ok.as_ref().map(Rc::clone),
         )
         .group_drag_over::<TagDrag>(group, tag_over);
@@ -434,19 +458,11 @@ impl Explorer {
         let source = cx.entity().downgrade();
         // While a marquee drawn from this item is under way, it drags nothing. While the pointer
         // carries a tag, a press held down sticks it on what it is drawn over.
-        let drags = self.row_drags(ix) && carried(cx).is_none();
-        div()
+        let drags = self.picking.is_none() && self.row_drags(ix) && carried(cx).is_none();
+        let item = div()
             .id(ix)
             // Drag: the selected items (or just this one)
-            .when(drags, |d| {
-                d.on_drag(
-                    DraggedFiles::from_list(source, ix),
-                    |dragged, grab, _, cx| {
-                        let preview = DragPreview::start(dragged, grab, cx);
-                        cx.new(|_| preview)
-                    },
-                )
-            })
+            .when(drags, |d| d.drags_files(DraggedFiles::from_list(source, ix)))
             // Click without drag: in a multi-selection, select only this item (with Ctrl, take it
             // out).
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
@@ -482,40 +498,65 @@ impl Explorer {
             .on_mouse_down(
                 MouseButton::Middle,
                 cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                    this.on_row_middle_down(ix, event.modifiers.control, cx);
+                    this.on_row_middle_down(ix, event.modifiers, cx);
                 }),
-            )
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                    this.on_row_right_down(ix, event, window, cx);
-                }),
-            )
-            // The first moves of a right drag, before the window-wide listener exists.
-            .on_mouse_move(cx.listener(move |this, event: &gpui::MouseMoveEvent, window, cx| {
+            );
+        Self::pointed_at(item, Spot::List(ix), cx)
+    }
+
+    /// `item`, drawn for the item at `spot` of the list or of a column before the current one, with
+    /// what the pointer does there besides pressing the left button: the menu and the right drag,
+    /// the tip, and in the list picking what it rests on.
+    pub(in crate::explorer) fn pointed_at(
+        item: Stateful<Div>,
+        spot: Spot,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        item.on_mouse_down(
+            MouseButton::Right,
+            cx.listener(
+                move |this, event: &MouseDownEvent, window, cx| match spot {
+                    Spot::List(ix) => this.on_row_right_down(ix, event, window, cx),
+                    Spot::Level(level, ix) => {
+                        this.on_level_right_down((level, ix), event, window, cx);
+                    }
+                },
+            ),
+        )
+        // The first moves of a right drag, before the window-wide listener exists.
+        .on_mouse_move(
+            cx.listener(move |this, event: &MouseMoveEvent, window, cx| {
                 if this.right_press.is_some() {
                     this.right_press_moved(event, window, cx);
                 }
                 // Single-click mode: resting on the item selects it (#46).
-                this.on_row_pointer_move(ix, event, window, cx);
-                this.hover_info_moved(Spot::List(ix), event, window, cx);
-                this.stick_stroke(ix, event, cx);
-            }))
-            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                if !*hovered {
-                    this.on_row_pointer_left(ix);
-                    this.hover_info_left(Spot::List(ix), cx);
+                if let Spot::List(ix) = spot {
+                    this.on_row_pointer_move(ix, event, window, cx);
                 }
-            }))
-            // Released on the item before the window-wide listener exists (a quick tap).
-            .on_mouse_up(
-                MouseButton::Right,
-                cx.listener(move |this, event: &gpui::MouseUpEvent, window, cx| {
-                    if !cx.has_global::<super::super::RightDrag>() {
-                        this.right_press_released(event.position, window, cx);
-                    }
-                }),
-            )
+                this.hover_info_moved(spot, event, window, cx);
+                if let Spot::List(ix) = spot {
+                    this.stick_stroke(ix, event, cx);
+                }
+            }),
+        )
+        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+            if *hovered {
+                return;
+            }
+            if let Spot::List(ix) = spot {
+                this.on_row_pointer_left(ix);
+            }
+            this.hover_info_left(spot, cx);
+        }))
+        // Released on the item before the window-wide listener exists (a quick tap).
+        .on_mouse_up(
+            MouseButton::Right,
+            cx.listener(|this, event: &MouseUpEvent, window, cx| {
+                if !cx.has_global::<super::super::RightDrag>() {
+                    this.right_press_released(event.position, window, cx);
+                }
+            }),
+        )
     }
 
     /// The name and badges in a Details row's Name column. The compare badge and the cloud glyph
@@ -577,21 +618,28 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let started = Instant::now();
-        let Some(entries) = self.view() else {
+        let Some(entries) = self.list_rows() else {
             return Vec::new();
         };
-        let cursor = self.cursor;
-        let chosen = self.selection.len();
+        self.drew_items(&range, cx);
+        let cursor = self.current_cursor();
+        let chosen = self.selected_count();
         let visible = names_in(&entries, range.clone());
         let flash = self.copy_flash_flags(&visible, cx);
         let images = self.media_for(&entries, range.clone(), false, cx);
-        let marks = self.marks(&entries, &visible, range.clone(), images, theme::icon(), cx);
+        let sizes = (theme::icon(), theme::icon());
+        let marks = self.marks(&entries, &visible, range.clone(), images, sizes, cx);
         let renaming = self
             .list_renaming()
             .map(|r| (Arc::clone(&r.name), (r.input.clone(), r.problem)));
         let columns = self.columns_active();
         // The List view's rows are the name alone.
         let cells = !columns && !self.flow_active();
+        if cells {
+            self.watch_ages(entries.get(range.clone()).unwrap_or_default().iter(), cx);
+        }
+        let stripes = self.stripes(cells);
+        let slot = self.icon_slot();
         let rows = range
             .filter_map(|ix| entries.get(ix).map(|entry| (ix, entry)))
             .enumerate()
@@ -603,15 +651,15 @@ impl Explorer {
                     .as_ref()
                     .filter(|(name, _)| *name == entry.name)
                     .map(|(_, rename)| rename.clone());
-                let is_selected = self.selection.contains(&entry.name);
+                let is_selected = self.drawn_selected(ix, entry);
                 let is_cursor = has_ring(cursor == Some(ix), is_selected, chosen);
                 let check = self.check_of(ix, is_selected, cx).map(in_row);
                 // Where an input method's composition shows (`typing.rs`).
                 let ime_anchor =
                     (focused && cursor == Some(ix)).then(|| self.typing.cursor_probe());
-                self.row_shell(ix, is_selected, is_cursor, focused, cx)
+                self.row_shell(ix, is_selected, is_cursor, focused, stripes.at(ix), cx)
                     .a11y_item(ix, is_selected, cursor == Some(ix), || {
-                        self.item_a11y_label(entry, &decor)
+                        self.item_a11y_label(ix, entry, &decor)
                     })
                     .map(|row| self.tree_a11y(ix, entry, row, cx))
                     .map(|row| decor.dress(row))
@@ -623,12 +671,7 @@ impl Explorer {
                             .child(self.tree_lead(
                                 ix,
                                 entry,
-                                decor.visual(
-                                    entry,
-                                    theme::icon(),
-                                    theme::icon(),
-                                    self.measured.ui_scale,
-                                ),
+                                decor.in_row(entry, slot, self.measured.ui_scale),
                                 cx,
                             ))
                             .child(self.name_column(ix, entry, rename_input, &decor, cx)),
@@ -654,21 +697,38 @@ impl Explorer {
         thumbnails: bool,
         cx: &mut Context<Self>,
     ) -> Vec<Option<ItemPicture>> {
-        self.folder_sizes_shown(entries, range.clone(), cx);
-        self.cloud_items_shown(entries, range.clone(), cx);
-        self.marked_items_shown(entries, range.clone(), cx);
-        let Some(dir) = self.current_path().map(Path::to_path_buf) else {
+        if !self.search.mode {
+            self.folder_sizes_shown(entries, range.clone(), cx);
+            self.cloud_items_shown(entries, range.clone(), cx);
+            self.marked_items_shown(entries, range.clone(), cx);
+        }
+        let Some(dir) = self.list_root().map(Path::to_path_buf) else {
             return Vec::new();
         };
+        // The items drawn, and a page before and after them.
+        let wanted =
+            range.start.saturating_sub(range.len())..(range.end + range.len()).min(entries.len());
         // Elsewhere (network shares) only type icons: they read no file.
-        let allowed = self.media_ok(&dir, cx);
-        let thumb_px = (thumbnails && self.display.show_thumbnails).then(|| self.thumbnail_px());
+        let below = self.reads_below(&dir, cx);
+        let reads: Vec<Reads> = entries
+            .get(wanted.clone())
+            .unwrap_or_default()
+            .iter()
+            .map(|entry| self.reads_of(&dir, entry, below, cx))
+            .collect();
+        let first = wanted.start;
+        let reads = |ix: usize| ix.checked_sub(first).and_then(|k| reads.get(k));
+        let tiles = (thumbnails && self.display.show_thumbnails).then(|| self.thumbnail_px());
+        let thumbs = if thumbnails {
+            tiles.map(Thumbs::tiles)
+        } else {
+            self.row_thumbs()
+        };
         // A folder shows the pictures it holds (#324) in the icons view from medium icons up, with
         // thumbnails on, and only on local disks: it reads the folder, which a network share or a
         // cloud folder must not be made to do for every subfolder shown.
-        let folder_px = thumb_px
-            .filter(|_| self.icons.size >= crate::explorer::IconSize::MEDIUM)
-            .filter(|_| self.media_is_local(&dir, cx));
+        let folder_px =
+            tiles.filter(|_| self.shown_icon_size() >= crate::explorer::IconSize::MEDIUM);
         // Known folders (Desktop, Downloads...) show their own icon instead (#915). Those found by
         // their desktop.ini are marked folders, which show none anyway.
         let known = folder_px.map(|_| KnownHere::new(&dir, &self.known));
@@ -683,21 +743,24 @@ impl Explorer {
         let source_px =
             |side| crate::media::icon_source_px(f32::from(side), self.measured.ui_scale);
         let (icon_px, own_px) = (source_px(icon), source_px(own));
+        // The system's picture of a folder stands where its plain folder does, as sharp.
+        let folder_px = if crate::system_look::is_on() {
+            folder_px.map(|_| crate::system_look::side_for(icon_px))
+        } else {
+            folder_px
+        };
         // A shortcut to a picture shows the picture's thumbnail (#1660): only the shortcuts among
         // the items wanted are looked at, and the files read only where thumbnails are.
-        let wanted_span =
-            range.start.saturating_sub(range.len())..(range.end + range.len()).min(entries.len());
-        let shortcuts = if allowed {
-            self.shortcut_keys(&dir, entries, wanted_span.map(|ix| (ix, thumb_px)), cx)
-        } else {
-            std::collections::HashMap::new()
-        };
+        let readable = wanted.filter(|ix| reads(*ix).is_some_and(|reads| reads.pictures));
+        let shortcuts = self.shortcut_keys(&dir, entries, readable.map(|ix| (ix, thumbs)), cx);
         let key = |ix: usize| {
             entries.get(ix).and_then(|e| {
+                let thumb_px = thumbs.and_then(|thumbs| thumbs.of(e));
                 let key = if let Some(leads_to) = shortcuts.get(&ix) {
                     leads_to.clone()
-                } else if allowed {
+                } else if let Some(reads) = reads(ix).filter(|reads| reads.pictures) {
                     folder_px
+                        .filter(|_| reads.freely)
                         .filter(|_| known.as_ref().is_none_or(|here| here.of(e).is_none()))
                         .and_then(|px| MediaKey::folder_pictures(&dir, e, px))
                         .or_else(|| MediaKey::sized(&dir, e, thumb_px))
@@ -708,61 +771,49 @@ impl Explorer {
             })
         };
         let keys: Vec<Option<MediaKey>> = range.clone().map(key).collect();
-        // A page ahead, then a page back (scrolling back finds them still decoded).
-        let prefetch_end = (range.end + range.len()).min(entries.len());
-        let prefetch_start = range.start.saturating_sub(range.len());
-        let wanted: Vec<MediaKey> = keys
-            .iter()
-            .flatten()
-            .cloned()
-            .chain((range.end..prefetch_end).filter_map(key))
-            .chain((prefetch_start..range.start).rev().filter_map(key))
-            .collect();
+        let near = pages_beside(&range, entries.len()).filter_map(key);
         let view = cx.entity_id();
-        self.media.update(cx, |m, cx| m.want(view, wanted, cx));
-        let media = self.media.read(cx);
         // A thumbnail decoded for another icon size stands in until this size's arrives.
-        keys.iter()
-            .map(|k| k.as_ref().and_then(|k| media.picture(k)))
-            .collect()
+        self.media
+            .update(cx, |m, cx| m.pictures(view, &keys, near, cx))
     }
 
     /// What the shortcuts and symbolic links among the `wanted` items of `entries` show for what
     /// they lead to, by item: a shortcut its target's thumbnail instead of its icon (#1660), a link
     /// to a file its target's thumbnail or icon (#1854), `None` for one that shows Arke's icon for
-    /// its target's type. Each wanted is an item and the size of its thumbnail, if it shows one; for
-    /// folders whose files may be read. The media cache reads each once, in the background, and has
+    /// its target's type. Each wanted is an item and the thumbnails it may show one of; for folders
+    /// whose files may be read. The media cache reads each once, in the background, and has
     /// nothing until then. Only the wanted items' kinds and extensions are looked at.
     pub(super) fn shortcut_keys(
         &mut self,
         dir: &Path,
         entries: &[Entry],
-        wanted: impl Iterator<Item = (usize, Option<u32>)>,
+        wanted: impl Iterator<Item = (usize, Option<Thumbs>)>,
         cx: &mut Context<Self>,
     ) -> std::collections::HashMap<usize, Option<MediaKey>> {
         let mut keys = std::collections::HashMap::new();
-        for (ix, px) in wanted {
+        for (ix, thumbs) in wanted {
             let Some(entry) = entries.get(ix) else {
                 continue;
             };
             if crate::media::is_file_link(entry) {
-                let path = dir.join(&*entry.name);
+                let path = dir.join_name(&*entry.name);
                 let key = self
                     .media
-                    .update(cx, |media, cx| media.shown_key(path, entry, px, cx));
+                    .update(cx, |media, cx| media.shown_key(path, entry, thumbs, cx));
                 keys.insert(ix, key);
                 continue;
             }
-            let Some(px) = px else {
+            let Some(thumbs) = thumbs else {
                 continue;
             };
             if entry.extension() != "lnk" {
                 continue;
             }
-            let path = dir.join(&*entry.name);
+            let path = dir.join_name(&*entry.name);
             if let Some(key) = self
                 .media
-                .update(cx, |media, cx| media.shortcut_key(&path, entry, px, cx))
+                .update(cx, |media, cx| media.shortcut_key(&path, entry, thumbs, cx))
             {
                 keys.insert(ix, Some(key));
             }
@@ -788,14 +839,17 @@ impl Explorer {
         items
             .map(|ix| {
                 let entry = link(ix)?;
-                media.link_target(&dir.join(&*entry.name), entry).cloned()
+                media
+                    .link_target(&dir.join_name(&*entry.name), entry)
+                    .cloned()
             })
             .collect()
     }
 
-    /// The default app's icon each of the items `items` of `entries` wears on Arke's own type icon
-    /// (#280), once loaded: only for items drawn with that icon (`images`, the pictures of the
-    /// same items, has none for them), `icon` wide.
+    /// The default app's icon each of the items `items` of `entries` wears, once loaded: on Arke's
+    /// own type icon (#280), drawn where `images`, the pictures of the same items, has none, and
+    /// on a thumbnail (#1864), where Windows' rule leaves out ordinary pictures and a video has its
+    /// play mark. Thumbnails are `picture` wide, icons `icon`.
     /// One badge per type and size is asked of the media cache, from Windows' associations alone,
     /// so network shares get them too.
     pub(crate) fn badges_for(
@@ -803,20 +857,25 @@ impl Explorer {
         entries: &[Entry],
         items: impl Iterator<Item = usize>,
         images: &[Option<ItemPicture>],
-        icon: Pixels,
+        (picture, icon): (Pixels, Pixels),
         cx: &mut Context<Self>,
     ) -> Vec<Option<Arc<RenderImage>>> {
-        let Some(side) = super::cells::app_badge_side(icon) else {
+        let scale = self.measured.ui_scale;
+        let source = |side: Pixels| crate::media::icon_source_px(f32::from(side), scale);
+        let on_icon = app_badge_side(icon).map(source);
+        let on_picture = thumbnail_mark_side(picture).map(source);
+        if on_icon.is_none() && on_picture.is_none() {
             return Vec::new();
-        };
-        let px = crate::media::icon_source_px(f32::from(side), self.measured.ui_scale);
+        }
         let keys: Vec<Option<MediaKey>> = items
             .enumerate()
             .map(|(k, ix)| {
-                if images.get(k).is_some_and(Option::is_some) {
-                    return None;
+                let entry = entries.get(ix)?;
+                match images.get(k).and_then(Option::as_ref) {
+                    None => MediaKey::app_badge(entry, on_icon?),
+                    Some(image) if image.pictured => MediaKey::thumbnail_badge(entry, on_picture?),
+                    Some(_) => None,
                 }
-                entries.get(ix).and_then(|e| MediaKey::app_badge(e, px))
             })
             .collect();
         // Most items on screen share a few types: each is asked once.
@@ -870,7 +929,7 @@ impl Explorer {
                 if !(by_ini && marked) {
                     return None;
                 }
-                let path = dir.join(&*entry.name);
+                let path = dir.join_name(&*entry.name);
                 // The place a known folder left is an ordinary folder, whatever it says (#1820).
                 if self.known.is_vacated(&path) {
                     return None;
@@ -887,7 +946,7 @@ impl Explorer {
         focused: bool,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let len = self.view().map_or(0, |v| v.len());
+        let len = self.list_len();
         let cols = self.measured.grid_cols.max(1);
         let rows: Vec<Range<usize>> = rows
             .map(|r| (r * cols).min(len)..((r + 1) * cols).min(len))
@@ -976,14 +1035,12 @@ impl Explorer {
     fn play_mark(
         &self,
         entry: &Entry,
-        picture: Option<&Arc<RenderImage>>,
+        decor: &Decoration,
         tile: theme::Tile,
     ) -> Option<AnyElement> {
         // A `.ts` file has a frame only if it is a recording (D703).
-        let video = file_kind(entry) == FileKind::Video || maybe_transport_stream(entry);
-        picture
-            .filter(|_| video)
-            .and_then(|frame| video_badge(frame, tile.image, tile.icon, self.measured.ui_scale))
+        let frame = decor.picture().filter(|_| maybe_video(entry))?;
+        video_badge(frame, tile.image, tile.icon, self.measured.ui_scale)
     }
 
     /// Rows of grid tiles: each row is a contiguous run of items (when grouped, a group's last row
@@ -1015,7 +1072,7 @@ impl Explorer {
         focused: bool,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let Some(entries) = self.view() else {
+        let Some(entries) = self.list_rows() else {
             return Vec::new();
         };
         let start = rows.first().map_or(0, |r| r.start).min(entries.len());
@@ -1024,13 +1081,15 @@ impl Explorer {
             .map_or(0, |r| r.end)
             .min(entries.len())
             .max(start);
+        self.drew_items(&(start..end), cx);
         let names = names_in(&entries, start..end);
         let flash = self.copy_flash_flags(&names, cx);
         let images = self.media_for(&entries, start..end, true, cx);
         let tile = self.tile();
-        let marks = self.marks(&entries, &names, start..end, images, tile.icon, cx);
-        let cursor = self.cursor;
-        let chosen = self.selection.len();
+        let sizes = (tile.image, tile.icon);
+        let marks = self.marks(&entries, &names, start..end, images, sizes, cx);
+        let cursor = self.current_cursor();
+        let chosen = self.selected_count();
         let renaming = self
             .list_renaming()
             .map(|r| (Arc::clone(&r.name), (r.input.clone(), r.problem)));
@@ -1041,7 +1100,7 @@ impl Explorer {
                     .map(|ix| {
                         let entry = &entries[ix];
                         let k = ix - start;
-                        let is_selected = self.selection.contains(&entry.name);
+                        let is_selected = self.drawn_selected(ix, entry);
                         let is_cursor = has_ring(cursor == Some(ix), is_selected, chosen);
                         let rename_input = renaming
                             .as_ref()
@@ -1049,7 +1108,7 @@ impl Explorer {
                             .map(|(_, rename)| rename.clone());
                         let decor = self.decoration(k, entry, &marks);
                         let decor = self.hover_info.watch(Spot::List(ix), decor);
-                        let play = self.play_mark(entry, decor.picture(), tile);
+                        let play = self.play_mark(entry, &decor, tile);
                         let shown = decor.name_text();
                         let tag = Self::tile_tag(&decor, tile.image);
                         let label = Self::tile_label(ix, entry, rename_input, shown, tag, cx);
@@ -1063,7 +1122,7 @@ impl Explorer {
                         let look = (is_selected, is_cursor, focused);
                         self.item_shell(ix, (tile.w, row_h), look, drops, cx)
                             .a11y_item(ix, is_selected, cursor == Some(ix), || {
-                                self.item_a11y_label(entry, &decor)
+                                self.item_a11y_label(ix, entry, &decor)
                             })
                             .map(|tile| decor.dress(tile))
                             // Just copied: a flash under the tile's content.
@@ -1092,7 +1151,13 @@ impl Explorer {
             .collect()
     }
 
-    fn grid_list(&mut self, len: usize, focused: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn grid_list(
+        &mut self,
+        len: usize,
+        focused: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         // The list's width as it was laid out last (the preview pane and the paper's margin left
         // out; the pane's width less the margin before the first layout).
         let laid_out = self.list_bounds.get().size.width;
@@ -1107,10 +1172,12 @@ impl Explorer {
         self.measured.grid_left = left;
         self.measured.grid_gap = gap;
         if std::mem::take(&mut self.icons.recenter)
-            && let Some(ix) = self.cursor
+            && let Some(ix) = self.current_cursor()
         {
             self.scroll_to_index(ix, gpui::ScrollStrategy::Center);
         }
+        self.arrive(window);
+        self.arrived();
         // Grouped grid counts in cells (a header is one cell, a tile row several), see
         // explorer/groups.rs.
         let (count, item_h) = self.grid_groups().map_or_else(
@@ -1122,7 +1189,7 @@ impl Explorer {
         let list = item_list(
             "grid",
             items,
-            &self.scroll,
+            self.list_scroll(),
             cx.processor(
                 move |this, range: Range<usize>, _window, cx| match this.grid_groups() {
                     Some(groups) => this.render_grouped_grid(&groups, range, focused, cx),
@@ -1131,7 +1198,7 @@ impl Explorer {
             ),
         )
         .pt(theme::s_4());
-        self.with_scrollbar(list, &self.scroll)
+        self.with_scrollbar(list, self.list_scroll())
     }
 
     /// Details list (also the last column of the column view); when grouped, headers and items are
@@ -1565,6 +1632,7 @@ impl Explorer {
         let Some(results) = self.search.results.clone() else {
             return Vec::new();
         };
+        self.drew_items(&range, cx);
         // "Search in this folder": locations start at that folder, below the folder shown.
         let base = self.search_in_name().map(PathBuf::from);
         // "Similar results" (#396) is a row between hits, not a hit.
@@ -1577,7 +1645,8 @@ impl Explorer {
             .filter_map(|row| results.hits.get(hit_at_row(row, at)?))
             .map(|hit| rel_entry(hit))
             .collect();
-        let marks = self.hit_marks(&results.root, &entries, cx);
+        let images = self.hit_icons(&results.root, &entries, cx);
+        let marks = self.hit_marks(&results.root, &entries, images, cx);
         let mut drawn = entries.iter().enumerate();
         let mut rows = Vec::with_capacity(range.len());
         for row in range {
@@ -1620,10 +1689,11 @@ impl Explorer {
             .map(|renaming| (renaming.input.clone(), renaming.problem));
         let snippet = hit.snippet.clone().filter(|_| rename.is_none());
         let is_selected = self.hit_selected(ix, hit);
-        let chosen = self.search_selected_count();
+        let chosen = self.selected_count();
         let is_cursor = has_ring(cursor == Some(ix), is_selected, chosen);
         let check = self.check_of(ix, is_selected, cx).map(in_row);
-        self.row_shell(ix, is_selected, is_cursor, focused, cx)
+        let stripe = self.stripes(true).at(ix);
+        self.row_shell(ix, is_selected, is_cursor, focused, stripe, cx)
             .a11y_item(ix, is_selected, cursor == Some(ix), || {
                 self.row_a11y_label(&name, entry, decor, Some((hit, location.as_str())))
             })
@@ -1633,12 +1703,7 @@ impl Explorer {
             .child(
                 self.name_block()
                     .children(check)
-                    .child(decor.visual(
-                        entry,
-                        theme::icon(),
-                        theme::icon(),
-                        self.measured.ui_scale,
-                    ))
+                    .child(decor.in_row(entry, self.icon_slot(), self.measured.ui_scale))
                     .child(
                         div()
                             .flex_1()
@@ -1728,8 +1793,46 @@ impl Explorer {
             .child(location)
     }
 
+    /// The items of the folder, or a search's results, in the view they are shown in.
+    fn items_list(&mut self, focused: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let len = self.list_len();
+        match self.shown_view() {
+            ViewMode::Photos => {
+                let wall = self.photos_list(focused, window, cx);
+                self.with_similar_below(wall, focused, cx)
+            }
+            ViewMode::Icons => self.grid_list(len, focused, window, cx),
+            ViewMode::List => {
+                let list = self.flow_list(len, focused, window, cx);
+                self.with_similar_below(list, focused, cx)
+            }
+            ViewMode::Details if self.search.mode => self.search_details_list(focused, cx),
+            ViewMode::Details | ViewMode::Columns => {
+                self.arrive(window);
+                self.arrived();
+                self.details_list(len, focused, cx)
+            }
+        }
+    }
+
+    /// Search results in Details, with their own columns.
+    fn search_details_list(&mut self, focused: bool, cx: &mut Context<Self>) -> AnyElement {
+        let items = self.search_row_count();
+        self.measured.laid_items = items;
+        let list = item_list(
+            "search-results",
+            items,
+            &self.search.scroll,
+            cx.processor(move |this, range: Range<usize>, _window, cx| {
+                this.render_search_rows(range, focused, cx)
+            }),
+        )
+        .pl(theme::list_inset())
+        .pr(theme::s_8() + layout::list_gutter());
+        self.with_scrollbars(list, &self.search.scroll)
+    }
+
     /// List content: rows, tiles, search results, or the empty/loading state.
-    #[expect(clippy::too_many_lines, reason = "one match over every list state")]
     fn list_body(&mut self, focused: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let message = |text: SharedString| {
             div()
@@ -1770,21 +1873,7 @@ impl Explorer {
                     let missing = super::super::tagging::missing_info(r.missing);
                     self.no_match_state(t!("list.no_match").into_owned(), missing, cx)
                 }
-                Some(_) => {
-                    let items = self.search_row_count();
-                    self.measured.laid_items = items;
-                    let list = item_list(
-                        "search-results",
-                        items,
-                        &self.search.scroll,
-                        cx.processor(move |this, range: Range<usize>, _window, cx| {
-                            this.render_search_rows(range, focused, cx)
-                        }),
-                    )
-                    .pl(theme::list_inset())
-                    .pr(theme::s_8() + layout::list_gutter());
-                    self.with_scrollbars(list, &self.search.scroll)
-                }
+                Some(_) => self.items_list(focused, window, cx),
                 None => message(t!("list.searching").to_string().into()),
             }
         } else {
@@ -1827,21 +1916,10 @@ impl Explorer {
                 Some(model) if view_len == Some(0) && model.complete => Self::empty_state(
                     kind_icon(FileKind::Folder, theme::icon_empty()),
                     t!("list.empty").into_owned(),
-                    Some(super::super::facts::empty_hint(cx)),
+                    (self.picking.is_none()).then(|| super::super::facts::empty_hint(cx)),
                 ),
                 Some(_) if view_len == Some(0) => message(t!("info.loading").to_string().into()),
-                Some(_) if self.view_mode == ViewMode::Photos => {
-                    let wall = self.photos_list(focused, cx);
-                    self.with_similar_below(wall, focused, cx)
-                }
-                Some(_) if self.view_mode == ViewMode::Icons => {
-                    self.grid_list(view_len.unwrap_or(0), focused, cx)
-                }
-                Some(_) if self.view_mode == ViewMode::List => {
-                    let list = self.flow_list(view_len.unwrap_or(0), focused, window, cx);
-                    self.with_similar_below(list, focused, cx)
-                }
-                Some(_) => self.details_list(view_len.unwrap_or(0), focused, cx),
+                Some(_) => self.items_list(focused, window, cx),
                 None if self.failed.is_some() => match &self.failed {
                     Some(failed) => self.render_failed(failed, cx),
                     None => message(t!("list.cannot_show").to_string().into()),
@@ -1867,11 +1945,7 @@ impl Explorer {
         let focused = self.list_focus.is_focused(window);
         self.measured.ui_scale = window.scale_factor();
         let body = self.list_body(focused, window, cx);
-        let count = if self.search.mode {
-            self.search.results.as_ref().map_or(0, |r| r.hits.len())
-        } else {
-            self.view().map_or(0, |v| v.len())
-        };
+        let count = self.list_len();
         // A refresh just landed: the list fades back in from blank (#612), styled in place.
         self.refresh_flash
             .list(div(), window)
@@ -1929,13 +2003,13 @@ impl Explorer {
             .on_action(once(cx.listener(Self::show_properties)))
             .on_action(once(cx.listener(Self::open_location)))
             .on_action(cx.listener(|this, _: &super::super::LookZoomIn, window, cx| {
-                this.look_zoom_key(Some(1), window, cx);
+                this.preview_zoom_key(Some(1), window, cx);
             }))
             .on_action(cx.listener(|this, _: &super::super::LookZoomOut, window, cx| {
-                this.look_zoom_key(Some(-1), window, cx);
+                this.preview_zoom_key(Some(-1), window, cx);
             }))
             .on_action(cx.listener(|this, _: &super::super::LookZoomReset, window, cx| {
-                this.look_zoom_key(None, window, cx);
+                this.preview_zoom_key(None, window, cx);
             }))
             .on_action(cx.listener(|this, _: &super::super::LookOpenWith, _, cx| {
                 this.look_open_with_key(cx);
@@ -1945,7 +2019,7 @@ impl Explorer {
             // A drag resting near the top or bottom scrolls the list; near either side in the
             // List view, which scrolls sideways.
             .children(super::super::dnd::edge_scroller(
-                self.marquee_list().0.borrow().base_handle.clone(),
+                self.list_scroll().0.borrow().base_handle.clone(),
                 if self.flow_active() {
                     super::super::dnd::ScrollAxis::Horizontal
                 } else {

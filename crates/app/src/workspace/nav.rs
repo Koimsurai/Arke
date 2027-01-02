@@ -8,9 +8,9 @@
 //! the tab you came from. "Within the current tab" in settings turns it off: back and forward
 //! then only ever move the pane they act on.
 //!
-//! Alt+Left/Right, the mouse buttons and the panes' toolbar buttons all come through here when
-//! the timeline is on (caught before the panes see them). So does a two-finger swipe on a
-//! touchpad (#70).
+//! Alt+Left/Right and the mouse buttons come through here when the timeline is on (caught before
+//! the panes see them). So do a two-finger swipe on a touchpad (#70) and the Back and Forward
+//! buttons, in the sidebar and in the panes' bars (#2627).
 
 use std::time::{Duration, Instant};
 
@@ -19,6 +19,7 @@ use arke_core::timeline::{Step, Timeline};
 use gpui::{App, Context, EntityId, ScrollDelta, ScrollEvent, Window};
 
 use super::Workspace;
+use super::sides::Spot;
 use crate::explorer::{GoBack, GoForward};
 use crate::settings::{NavScope, SettingsStore};
 
@@ -71,6 +72,15 @@ const SWIPE_GAP: Duration = Duration::from_millis(250);
 const SWIPE_LINES: f32 = 6.;
 /// Pixels a touchpad's swipe counts as one wheel line: [`SWIPE_LINES`] is then 120 px.
 const SWIPE_LINE_PX: f32 = 20.;
+
+/// The pane `step` ends in, taken back (or forward).
+const fn leads_to(step: Step<EntityId>, back: bool) -> EntityId {
+    match step {
+        Step::Nav(id) => id,
+        Step::Switch { from, .. } if back => from,
+        Step::Switch { to, .. } => to,
+    }
+}
 
 impl Workspace {
     /// Whether back and forward follow the timeline across tabs (the default).
@@ -150,14 +160,30 @@ impl Workspace {
         }
     }
 
-    /// Back (or forward) one step on the timeline. Steps of closed panes, and navigations the
-    /// pane can no longer undo, are skipped.
+    /// Whether taking `step` back (or forward) changes what is shown. Steps of closed panes don't,
+    /// nor navigations the pane can no longer undo, nor a switch to the pane already in front
+    /// (the tab it was left for has been closed since).
+    fn step_moves(&self, step: Step<EntityId>, back: bool, cx: &App) -> bool {
+        let id = leads_to(step, back);
+        self.pane_of(id).is_some_and(|(t, p)| match step {
+            Step::Nav(_) => Self::pane_can(&self.tabs[t].panes[p].view, back, cx),
+            Step::Switch { .. } => self.active_view().entity_id() != id,
+        })
+    }
+
+    /// Back (or forward) one step on the timeline, skipping the ones that would change nothing
+    /// ([`Self::step_moves`]).
     pub(super) fn step_timeline(
         &mut self,
         back: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The rename page is no step of the timeline: back from it is its list.
+        let view = self.active_view().clone();
+        if back && view.update(cx, |e, cx| e.close_batch_rename(window, cx)) {
+            return;
+        }
         loop {
             let step = if back {
                 self.nav.timeline.back()
@@ -167,33 +193,24 @@ impl Workspace {
             let Some(step) = step else {
                 break;
             };
-            match step {
-                Step::Nav(id) => {
-                    let Some((t, p)) = self.pane_of(id) else {
-                        continue;
-                    };
-                    let view = self.tabs[t].panes[p].view.clone();
-                    if !Self::pane_can(&view, back, cx) {
-                        continue;
-                    }
-                    self.replay_activate(t, p, window, cx);
-                    view.update(cx, |e, cx| {
-                        if back {
-                            e.go_back(&GoBack, window, cx);
-                        } else {
-                            e.go_forward(&GoForward, window, cx);
-                        }
-                    });
-                    break;
-                }
-                Step::Switch { from, to } => {
-                    let Some((t, p)) = self.pane_of(if back { from } else { to }) else {
-                        continue;
-                    };
-                    self.replay_activate(t, p, window, cx);
-                    break;
-                }
+            if !self.step_moves(step, back, cx) {
+                continue;
             }
+            let Some((t, p)) = self.pane_of(leads_to(step, back)) else {
+                continue;
+            };
+            let view = self.tabs[t].panes[p].view.clone();
+            self.replay_activate(t, p, window, cx);
+            if matches!(step, Step::Nav(_)) {
+                view.update(cx, |e, cx| {
+                    if back {
+                        e.go_back(&GoBack, window, cx);
+                    } else {
+                        e.go_forward(&GoForward, window, cx);
+                    }
+                });
+            }
+            break;
         }
         self.sync_nav_buttons(cx);
     }
@@ -317,8 +334,8 @@ impl Workspace {
         log::info!("swipe: sideways {x:+.2} {unit}{whole}{down}{shift}");
     }
 
-    /// Back or forward from outside a pane (mouse buttons, swipes): follows the timeline or moves
-    /// the active pane.
+    /// Back or forward from outside a pane (swipes, the sidebar's buttons): follows the timeline
+    /// or moves the active pane.
     pub(crate) fn go_in_history(
         &mut self,
         back: bool,
@@ -339,19 +356,65 @@ impl Workspace {
         });
     }
 
+    /// Back or Forward in the bar of the pane `view` was clicked: the same step as the keys take
+    /// (#2627), except beside another folder, where each has buttons of its own
+    /// ([`Self::pane_steps_itself`]).
+    pub(super) fn step_from_pane(
+        &mut self,
+        view: &gpui::Entity<crate::explorer::Explorer>,
+        back: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((t, p)) = self.pane_of(view.entity_id()) else {
+            return;
+        };
+        let own = self.pane_steps_itself(view, back, cx);
+        if (t, p) != (self.active, self.tabs[t].active_pane) {
+            self.replay_activate(t, p, window, cx);
+        }
+        // As choosing the first folder of the button's menu, which keeps the timeline in line.
+        if own {
+            view.update(cx, |e, cx| e.go_to_history(back, 1, cx));
+        } else {
+            self.go_in_history(back, window, cx);
+        }
+    }
+
+    /// Whether the back (or forward) button in the bar of the pane `view` moves that pane whatever
+    /// happened last: across tabs, with another folder shown beside it, while its own history has
+    /// somewhere to go. The latest step may be the other folder's, which the button isn't over.
+    pub(super) fn pane_steps_itself(
+        &self,
+        view: &gpui::Entity<crate::explorer::Explorer>,
+        back: bool,
+        cx: &mut App,
+    ) -> bool {
+        let shown = view.read(cx);
+        shown.can_go(back)
+            && !(back && shown.renaming_many())
+            && self
+                .pane_of(view.entity_id())
+                .is_some_and(|(tab, pane)| self.beside(Spot { tab, pane }).is_some())
+            && Self::across_tabs(cx)
+    }
+
     /// The menu of a back or forward button: the folders of `view`'s history, nearest first.
     /// With back and forward across tabs, when the button would first go to another tab, that
-    /// comes first, so the top row is always what the button does. The rows that move the
-    /// navigation group end it (R-6).
+    /// comes first, so the top row is always what the button does (`own`: the button moves its
+    /// own pane, [`Self::pane_steps_itself`]). The rows that move the navigation group end it
+    /// (R-6).
     pub(super) fn open_history_menu(
         &mut self,
         view: &gpui::Entity<crate::explorer::Explorer>,
         back: bool,
+        own: bool,
         position: gpui::Point<gpui::Pixels>,
         cx: &mut Context<Self>,
     ) {
         let pane = view.entity_id();
-        let mut items: Vec<_> = self.timeline_entry(pane, back, cx).into_iter().collect();
+        let other = (!own).then(|| self.timeline_entry(pane, back, cx));
+        let mut items: Vec<_> = other.flatten().into_iter().collect();
         items.extend(
             view.read(cx)
                 .history_menu(back)
@@ -403,7 +466,9 @@ impl Workspace {
             cx,
         );
         let view = self.active_view();
-        if !view.read(cx).can_go(back) {
+        let shown = view.read(cx);
+        let (can_back, can_forward, _) = shown.nav_state();
+        if !(if back { can_back } else { can_forward }) || (back && shown.renaming_many()) {
             return plain;
         }
         let pane = view.entity_id();
@@ -463,16 +528,11 @@ impl Workspace {
 
     /// The step back (or forward) on the timeline would take, skipping the ones it skips.
     fn next_step(&self, back: bool, cx: &App) -> Option<Step<EntityId>> {
-        let usable = |step: &&Step<EntityId>| match **step {
-            Step::Nav(id) => self
-                .pane_of(id)
-                .is_some_and(|(t, p)| Self::pane_can(&self.tabs[t].panes[p].view, back, cx)),
-            Step::Switch { from, to } => self.pane_of(if back { from } else { to }).is_some(),
-        };
+        let moves = |step: &&Step<EntityId>| self.step_moves(**step, back, cx);
         if back {
-            self.nav.timeline.behind().find(usable).copied()
+            self.nav.timeline.behind().find(moves).copied()
         } else {
-            self.nav.timeline.ahead().find(usable).copied()
+            self.nav.timeline.ahead().find(moves).copied()
         }
     }
 
@@ -485,12 +545,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let goes_to = match self.next_step(back, cx) {
-            Some(Step::Nav(id)) => Some(id),
-            Some(Step::Switch { from, to }) => Some(if back { from } else { to }),
-            None => None,
-        };
-        if goes_to == Some(to) {
+        let step = self.next_step(back, cx);
+        if step.is_some_and(|step| leads_to(step, back) == to) {
             self.step_timeline(back, window, cx);
         }
     }

@@ -241,7 +241,7 @@ impl Boundary {
 
 #[cfg(not(unix))]
 impl Boundary {
-    fn of(_roots: &[PathBuf]) -> Self {
+    pub(crate) fn of(_roots: &[PathBuf]) -> Self {
         Self {}
     }
 
@@ -249,7 +249,7 @@ impl Boundary {
         clippy::unused_self,
         reason = "called as on Unix, where the roots decide"
     )]
-    fn stops(&self, _dir: &Path) -> bool {
+    pub(crate) fn stops(&self, _dir: &Path) -> bool {
         false
     }
 }
@@ -1069,10 +1069,12 @@ impl Index {
         // them as before: an older service doesn't list inside them, and a folder the cloud
         // hasn't filled in yet has nothing in the MFT.
         let mut childless: HashSet<u32> = HashSet::new();
-        let flush = |index: &mut Self,
-                     group: &mut Vec<Listed>,
-                     ids: &mut Vec<u32>,
-                     childless: &mut HashSet<u32>| {
+        // Folders whose contents the listing left out ([`BuildProgress::withheld`]).
+        let mut withheld: Vec<u32> = Vec::new();
+        let mut flush = |index: &mut Self,
+                         group: &mut Vec<Listed>,
+                         ids: &mut Vec<u32>,
+                         childless: &mut HashSet<u32>| {
             let Some(first) = group.first() else {
                 return;
             };
@@ -1101,9 +1103,15 @@ impl Index {
                 // The parent path is made by `add_entries` if a rule needs it.
                 let added =
                     index.add_entries(parent, None, &entries, rules, lists_into, |_, _| true);
-                for (entry, &id) in entries.iter().zip(&added) {
-                    if id != NO_PARENT && id & RULE_SKIPPED == 0 && entry.is_cloud_placeholder() {
+                for ((entry, item), &id) in entries.iter().zip(&*group).zip(&added) {
+                    if id == NO_PARENT || id & RULE_SKIPPED != 0 {
+                        continue;
+                    }
+                    if entry.is_cloud_placeholder() {
                         childless.insert(id);
+                    }
+                    if item.withheld {
+                        withheld.push(id);
                     }
                 }
                 for id in added {
@@ -1142,6 +1150,10 @@ impl Index {
         for id in childless {
             self.nodes.owned()[id as usize].add_flags(FLAG_PRUNED);
         }
+        progress
+            .withheld
+            .lock()
+            .extend(withheld.into_iter().map(|id| self.path_of(id)));
         Ok(self.nodes.len() - nodes_before)
     }
 

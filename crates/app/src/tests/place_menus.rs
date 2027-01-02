@@ -348,7 +348,9 @@ fn windows_items_join_every_menu_once(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     *shell.packaged_types.lock() = vec![(
         TERMINAL.into(),
-        vec![".txt".into(), r"Directory\Background".into()],
+        [".txt", "Directory", r"Directory\Background"]
+            .map(Into::into)
+            .into(),
     )];
     let windows_row = |id, key: &str, verb: &str| ShellMenuEntry::Item {
         access: None,
@@ -424,7 +426,7 @@ fn paste_is_offered_wherever_files_can_go(cx: &mut TestAppContext) {
         Place {
             label: "Pixel".into(),
             path: PathBuf::from("mtp://pixel-1"),
-            kind: PlaceKind::Phone,
+            kind: PlaceKind::Phone { space: None },
         },
     ]);
     shell.blank_discs.lock().push(PathBuf::from(r"E:\"));

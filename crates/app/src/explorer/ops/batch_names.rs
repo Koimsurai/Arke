@@ -25,6 +25,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::Fs;
+use arke_core::path::JoinName as _;
 use arke_core::site::off_disk;
 use arke_core::tree;
 
@@ -46,10 +47,45 @@ impl Item {
     }
 }
 
-/// A rename of several items to one name.
-pub(super) struct BatchRename {
-    /// The typed name, without an extension.
-    stem: String,
+/// What the items of a rename of several are to be called.
+enum Wanted {
+    /// All the typed name, without an extension.
+    Stem(String),
+    /// Each its own whole name, as the rename page worked them out, in the items' order.
+    Each(Vec<String>),
+}
+
+/// The names (lowercase) in each of the folders of a rename ([`BatchRename::folders`]), the items'
+/// own among them.
+pub(crate) struct TakenNames(Vec<HashSet<String>>);
+
+/// The names in a folder while its items are being named. The folder's own stay as they are: there
+/// may be a hundred thousand of them, and only the items' change.
+struct Naming<'a> {
+    there: &'a HashSet<String>,
+    /// Of those, the ones whose items get another.
+    left: HashSet<String>,
+    /// The ones items were given.
+    given: HashSet<String>,
+}
+
+impl<'a> Naming<'a> {
+    fn new(there: &'a HashSet<String>) -> Self {
+        Self {
+            there,
+            left: HashSet::new(),
+            given: HashSet::new(),
+        }
+    }
+
+    fn contains(&self, name: &str) -> bool {
+        self.given.contains(name) || (self.there.contains(name) && !self.left.contains(name))
+    }
+}
+
+/// A rename of several items: to one name, or each to its own.
+pub(crate) struct BatchRename {
+    wanted: Wanted,
     /// In the order shown.
     items: Vec<Item>,
     /// The folders the items are in: several when some are in folders expanded in the list.
@@ -64,12 +100,37 @@ impl BatchRename {
         stem: String,
         items: impl IntoIterator<Item = (Arc<str>, String, bool)>,
     ) -> Self {
+        Self::of(dir, Wanted::Stem(stem), items)
+    }
+
+    /// Renames items of the folder `dir` each to a name of its own: its name in the list, the
+    /// whole new name and whether it is a folder. Items whose names clash are numbered.
+    pub(crate) fn each(
+        dir: &Path,
+        items: impl IntoIterator<Item = (Arc<str>, String, bool)>,
+    ) -> Self {
+        let mut wanted = Vec::new();
+        let items: Vec<_> = items
+            .into_iter()
+            .map(|(row, name, is_dir)| {
+                wanted.push(name);
+                (row, String::new(), is_dir)
+            })
+            .collect();
+        Self::of(dir, Wanted::Each(wanted), items)
+    }
+
+    fn of(
+        dir: &Path,
+        wanted: Wanted,
+        items: impl IntoIterator<Item = (Arc<str>, String, bool)>,
+    ) -> Self {
         let mut folders: Vec<PathBuf> = Vec::new();
         let mut known: HashMap<String, usize> = HashMap::new();
         let items = items
             .into_iter()
             .map(|(row, ext, is_dir)| {
-                let path = dir.join(&*row);
+                let path = dir.join_name(&*row);
                 let parent = tree::parent(&row).unwrap_or_default();
                 let folder = known.get(parent).copied().unwrap_or_else(|| {
                     // The path's own: a search hit's row at the top of a drive says "C:" only.
@@ -87,14 +148,20 @@ impl BatchRename {
             })
             .collect();
         Self {
-            stem,
+            wanted,
             items,
             folders,
         }
     }
 
-    /// The items' names where `listed` (names in the list, as in [`Item::row`]) is all there is.
-    pub(super) fn names_among<'a>(&self, listed: impl Iterator<Item = &'a str>) -> Vec<String> {
+    /// The items' names where the folders hold what is `taken`.
+    pub(super) fn names_beside(&self, taken: TakenNames) -> Vec<String> {
+        self.names(taken.0)
+    }
+
+    /// The names the items' folders hold where `listed` (names in the list, as in [`Item::row`]) is
+    /// all there is.
+    pub(super) fn taken_among<'a>(&self, listed: impl Iterator<Item = &'a str>) -> TakenNames {
         let folder_of: HashMap<&str, usize> = self
             .items
             .iter()
@@ -106,7 +173,7 @@ impl BatchRename {
                 taken[folder].insert(tree::leaf(row).to_lowercase());
             }
         }
-        self.names(taken)
+        TakenNames(taken)
     }
 
     /// The items' names worked out from the folders themselves, when something the list doesn't
@@ -134,8 +201,7 @@ impl BatchRename {
             .collect();
         let clash = renames.iter().any(|(path, name)| {
             let folder = path.parent().unwrap_or_else(|| Path::new(""));
-            !own.contains(&(folder, name.to_lowercase()))
-                && fs.stat(&path.with_file_name(name)).is_ok()
+            !own.contains(&(folder, name.to_lowercase())) && fs.stat(&path.with_name(name)).is_ok()
         });
         if !clash {
             return None;
@@ -155,12 +221,72 @@ impl BatchRename {
 
     /// The items' names, in order, where each folder holds the names `taken` (lowercase), the
     /// items' own among them.
-    fn names(&self, mut taken: Vec<HashSet<String>>) -> Vec<String> {
+    fn names(&self, taken: Vec<HashSet<String>>) -> Vec<String> {
+        match &self.wanted {
+            Wanted::Stem(stem) => self.names_of_stem(stem, taken),
+            Wanted::Each(wanted) => self.names_of_each(wanted, &taken),
+        }
+    }
+
+    /// Of a rename of each to its own name: the names `wanted` now, in the items' order, and what
+    /// the items get where the folders hold what is `taken`. Reads neither the list nor the folders
+    /// again, so the rename page can ask with every key that is typed.
+    pub(crate) fn want(&mut self, wanted: Vec<String>, taken: &TakenNames) -> Vec<String> {
+        let names = self.names_of_each(&wanted, &taken.0);
+        self.wanted = Wanted::Each(wanted);
+        names
+    }
+
+    /// [`Self::names`] of items that each have a name `wanted`. They are renamed together
+    /// (`ops/in_order.rs`), so the name of an item that gets another is free from the start, and
+    /// one that keeps its own has it before anything else does. A name that is taken all the same
+    /// gets the first free number.
+    fn names_of_each(&self, wanted: &[String], taken: &[HashSet<String>]) -> Vec<String> {
+        let mut taken: Vec<Naming<'_>> = taken.iter().map(Naming::new).collect();
+        for (item, wanted) in self.items.iter().zip(wanted) {
+            if item.own_name() != wanted {
+                taken[item.folder]
+                    .left
+                    .insert(item.own_name().to_lowercase());
+            }
+        }
+        // The number each name goes on from, so that a thousand items of one name don't look at
+        // every number before theirs.
+        let mut next: HashMap<(usize, String), usize> = HashMap::new();
+        self.items
+            .iter()
+            .zip(wanted)
+            .map(|(item, wanted)| {
+                if item.own_name() == wanted {
+                    return wanted.clone();
+                }
+                let taken = &mut taken[item.folder];
+                let key = wanted.to_lowercase();
+                let name = if taken.contains(&key) {
+                    let next = next.entry((item.folder, key)).or_insert(2);
+                    loop {
+                        let name = with_number(wanted, item.is_dir, *next);
+                        *next += 1;
+                        if !taken.contains(&name.to_lowercase()) {
+                            break name;
+                        }
+                    }
+                } else {
+                    wanted.clone()
+                };
+                taken.given.insert(name.to_lowercase());
+                name
+            })
+            .collect()
+    }
+
+    /// [`Self::names`] of items all renamed to `stem`.
+    fn names_of_stem(&self, stem: &str, mut taken: Vec<HashSet<String>>) -> Vec<String> {
         let mut alike: HashMap<String, usize> = HashMap::new();
         for item in &self.items {
             *alike.entry(item.ext.to_lowercase()).or_default() += 1;
         }
-        let numbered = alike.values().any(|&count| count > 1);
+        let clash = alike.values().any(|&count| count > 1);
         // The number each extension goes on from: every one before it is given or taken, so none
         // is looked at twice.
         let mut next: HashMap<String, usize> = HashMap::new();
@@ -169,12 +295,12 @@ impl BatchRename {
             .map(|item| {
                 let taken = &mut taken[item.folder];
                 taken.remove(&item.own_name().to_lowercase());
-                let name = if numbered {
+                let name = if clash {
                     let next = next.entry(item.ext.to_lowercase()).or_insert(1);
-                    match self.number_of(item).filter(|own| *own < *next) {
-                        Some(own) => self.numbered(own, &item.ext),
+                    match number_of(stem, item).filter(|own| *own < *next) {
+                        Some(own) => numbered(stem, own, &item.ext),
                         None => loop {
-                            let name = self.numbered(*next, &item.ext);
+                            let name = numbered(stem, *next, &item.ext);
                             *next += 1;
                             if !taken.contains(&name.to_lowercase()) {
                                 break name;
@@ -182,7 +308,7 @@ impl BatchRename {
                         },
                     }
                 } else {
-                    let plain = format!("{}{}", self.stem, item.ext);
+                    let plain = format!("{stem}{}", item.ext);
                     crate::remote_shell::free_name(&plain, item.is_dir, taken)
                 };
                 taken.insert(name.to_lowercase());
@@ -191,26 +317,8 @@ impl BatchRename {
             .collect()
     }
 
-    fn numbered(&self, number: usize, ext: &str) -> String {
-        format!("{} ({number}){ext}", self.stem)
-    }
-
-    /// The number the item has now, if it is named as this rename numbers items.
-    fn number_of(&self, item: &Item) -> Option<usize> {
-        let own = item.own_name().to_lowercase();
-        let number: usize = own
-            .strip_prefix(&self.stem.to_lowercase())?
-            .strip_prefix(" (")?
-            .strip_suffix(&item.ext.to_lowercase())?
-            .strip_suffix(')')?
-            .parse()
-            .ok()?;
-        // "(01)" and "(+1)" read as 1 too.
-        (self.numbered(number, &item.ext).to_lowercase() == own).then_some(number)
-    }
-
     /// What to rename for the items to have `names`: not the ones that have theirs already.
-    pub(super) fn renames(&self, names: &[String]) -> Vec<(PathBuf, String)> {
+    pub(crate) fn renames(&self, names: &[String]) -> Vec<(PathBuf, String)> {
         self.items
             .iter()
             .zip(names)
@@ -220,7 +328,7 @@ impl BatchRename {
     }
 
     /// The items in the list once they have `names`: each stays in its folder.
-    pub(super) fn rows(&self, names: &[String]) -> Vec<Arc<str>> {
+    pub(crate) fn rows(&self, names: &[String]) -> Vec<Arc<str>> {
         self.items
             .iter()
             .zip(names)
@@ -229,11 +337,44 @@ impl BatchRename {
     }
 }
 
+/// `name` with a number, as [`crate::remote_shell::free_name`] numbers one that is taken.
+fn with_number(name: &str, is_dir: bool, number: usize) -> String {
+    match name.rsplit_once('.') {
+        Some((stem, ext)) if !is_dir && !stem.is_empty() => format!("{stem} ({number}).{ext}"),
+        _ => format!("{name} ({number})"),
+    }
+}
+
+fn numbered(stem: &str, number: usize, ext: &str) -> String {
+    format!("{stem} ({number}){ext}")
+}
+
+/// The number the item has now, if it is named as a rename to `stem` numbers items.
+fn number_of(stem: &str, item: &Item) -> Option<usize> {
+    let own = item.own_name().to_lowercase();
+    let number: usize = own
+        .strip_prefix(&stem.to_lowercase())?
+        .strip_prefix(" (")?
+        .strip_suffix(&item.ext.to_lowercase())?
+        .strip_suffix(')')?
+        .parse()
+        .ok()?;
+    // "(01)" and "(+1)" read as 1 too.
+    (numbered(stem, number, &item.ext).to_lowercase() == own).then_some(number)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use arke_core::fake::FakeFs;
     use arke_core::{Entry, EntryKind};
+
+    impl BatchRename {
+        /// The items' names where `listed` is all there is.
+        fn names_among<'a>(&self, listed: impl Iterator<Item = &'a str>) -> Vec<String> {
+            self.names_beside(self.taken_among(listed))
+        }
+    }
 
     /// `items` of one folder, by name: one ending in "/" is a folder.
     fn batch(stem: &str, items: &[&str]) -> BatchRename {
@@ -254,6 +395,58 @@ mod tests {
         let batch = batch(stem, items);
         let own = items.iter().map(|item| item.trim_end_matches('/'));
         batch.names_among(own.chain(others.iter().copied()))
+    }
+
+    /// The names items get that each have a name wanted for them, in a folder that also holds
+    /// `others`.
+    fn each(pairs: &[(&str, &str)], others: &[&str]) -> Vec<String> {
+        let items = pairs.iter().map(|(name, wanted)| {
+            let row = Arc::from(name.trim_end_matches('/'));
+            (row, (*wanted).to_owned(), name.ends_with('/'))
+        });
+        let batch = BatchRename::each(Path::new("folder"), items);
+        let own = pairs.iter().map(|(name, _)| name.trim_end_matches('/'));
+        batch.names_among(own.chain(others.iter().copied()))
+    }
+
+    #[test]
+    fn each_has_its_name_and_clashes_are_numbered() {
+        assert_eq!(
+            each(
+                &[("a.txt", "x.txt"), ("b.txt", "X.txt"), ("c.txt", "x.txt")],
+                &["x (2).txt"]
+            ),
+            ["x.txt", "X (3).txt", "x (4).txt"]
+        );
+        // Something else in the folder, a folder and a name without an extension.
+        assert_eq!(
+            each(
+                &[("a.txt", "New.txt"), ("v1.2/", "v2.0")],
+                &["new.txt", "V2.0"]
+            ),
+            ["New (2).txt", "v2.0 (2)"]
+        );
+        // The names move on by one: each is free, as the item that has it goes too.
+        assert_eq!(
+            each(&[("001", "002"), ("002", "003"), ("003", "004")], &[]),
+            ["002", "003", "004"]
+        );
+        // One that keeps its name has it, wherever it is in the list; only the case of another
+        // changes.
+        assert_eq!(
+            each(&[("a", "b"), ("b", "b"), ("C", "c")], &[]),
+            ["b (2)", "b", "c"]
+        );
+    }
+
+    /// A name wanted by thousands isn't looked for from the first number each time.
+    #[test]
+    fn many_of_one_name_are_numbered_in_order() {
+        let names: Vec<String> = (0..5_000).map(|ix| format!("{ix}.jpg")).collect();
+        let pairs: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "x.jpg")).collect();
+        let got = each(&pairs, &[]);
+        assert_eq!(got[0], "x.jpg");
+        assert_eq!(got[4_999], "x (5000).jpg");
     }
 
     /// Checked against File Explorer on Windows 11 (#1173): a.txt, b.docx and c.png renamed to

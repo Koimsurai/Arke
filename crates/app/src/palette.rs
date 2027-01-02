@@ -408,7 +408,9 @@ impl LocationPalette {
                 .flex()
                 .items_center()
                 .gap(theme::s_6())
-                .child(crate::components::Keycap::new(key))
+                .child(crate::components::Keycap::new(crate::commands::localized(
+                    key,
+                )))
                 .child(text)
         };
         div()

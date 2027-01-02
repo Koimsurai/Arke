@@ -141,9 +141,9 @@ sha256_of() {
     fi
 }
 
-# The newest stable release with this machine's tarball, or the newest RC with it while no stable
-# release has one: until Linux leaves preview, stable releases are for Windows alone
-# (packaging/linux/README.md). The API lists the releases newest first, on one line.
+# The newest stable release with this machine's tarball (the latest one can be without it: its
+# Windows files don't wait for Linux, packaging/linux/README.md), or the newest RC with it while no
+# stable release has one. The API lists the releases newest first, on one line.
 newest_linux_release() {
     fetch "https://api.github.com/repos/$repo/releases?per_page=100" "$work/releases.json"
     found=$(tr ',' '\n' <"$work/releases.json" |
@@ -153,7 +153,7 @@ newest_linux_release() {
     if [ -n "$stable" ]; then
         echo "$stable"
     elif [ -n "$rc" ]; then
-        echo "Linux is in preview: installing the release candidate $rc" >&2
+        echo "No stable release has Arke for Linux yet: installing the release candidate $rc" >&2
         echo "$rc"
     else
         return 1
@@ -238,7 +238,7 @@ install_package() {
             if grep -q '^stable v' "$work/state.txt"; then
                 channel=stable
             else
-                echo "Linux is in preview: using the release candidates' channel" >&2
+                echo "The stable channel has no Arke for Linux yet: using the release candidates' channel" >&2
                 channel=rc
             fi
             ;;
@@ -247,7 +247,7 @@ install_package() {
     esac
     if ! grep -q "^$channel v" "$work/state.txt"; then
         if [ "$channel" = stable ]; then
-            fail "the stable channel has no Arke for Linux yet (it is in preview): use ARKE_CHANNEL=rc"
+            fail "the stable channel has no Arke for Linux yet: use ARKE_CHANNEL=rc"
         fi
         fail "the package repositories have no Arke for Linux yet"
     fi
@@ -294,6 +294,11 @@ install_package() {
 }
 
 uninstall() {
+    # Folders and file dialogs go back to the desktop's own programs, while there is an Arke to
+    # do it. One that can't leaves it to the scripts that would have started it.
+    if [ -x "$app/bin/arke" ]; then
+        "$app/bin/arke" --restore-explorer >/dev/null 2>&1 || true
+    fi
     if [ -L "$bin_dir/arke" ] && [ "$(readlink "$bin_dir/arke")" = "$app/bin/arke" ]; then
         rm -f "$bin_dir/arke"
     fi

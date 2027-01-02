@@ -12,6 +12,8 @@
 //!   WebDAV or FTP server, saved to the sidebar.
 //! - **Remote sign-in**: an SFTP, WebDAV or FTP location that needs a password, a key passphrase
 //!   or a host key confirmation, or the user's word that an unencrypted connection is all right.
+//! - **Git sign-in**: the same for the server of a Git project (#268). It only takes what is typed;
+//!   the pane that asked tries it, by doing what it was about to do (`explorer/git.rs`).
 //!
 //! The password lives only in this dialog's input and the one call that submits it: never logged,
 //! never in settings, not copyable. With "Remember" checked it goes to Windows Credential Manager
@@ -29,6 +31,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use arke_core::remote::{RemoteUrl, Scheme};
+use arke_remote::hub::git::GitLogin;
 use arke_remote::{HostKey, RemoteError, Remotes};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable,
@@ -46,12 +49,17 @@ use crate::shell::{NetConnect, Shell};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 
-actions!(net_dialog, [NetDialogCancel]);
+actions!(net_dialog, [NetDialogCancel, NetDialogTrust]);
 
 const CONTEXT: &str = "NetDialog";
+/// While it only asks whether to trust a server: no box is there to take Enter for its button.
+const TRUST_CONTEXT: &str = "NetDialog NetDialogTrust";
 
 pub(crate) fn bind_keys(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("escape", NetDialogCancel, Some(CONTEXT))]);
+    cx.bind_keys([
+        KeyBinding::new("escape", NetDialogCancel, Some(CONTEXT)),
+        KeyBinding::new("enter", NetDialogTrust, Some("NetDialogTrust")),
+    ]);
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,10 +74,18 @@ pub(crate) enum NetDialogKind {
         url: PathBuf,
         key_file: Option<PathBuf>,
     },
+    /// Sign in to a Git server, over SSH or HTTPS (#268)
+    Git {
+        url: PathBuf,
+        key_file: Option<PathBuf>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum NetDialogEvent {
+    /// A Git server is to be tried with what was typed. The dialog stays up until it is known
+    /// whether the server took it ([`NetDialog::git_asks`]).
+    GitTry,
     /// Connected. `not_remembered`: "Remember my credentials" was ticked and Windows refused to
     /// save them (its error code).
     Connected { not_remembered: Option<u32> },
@@ -222,9 +238,12 @@ impl NetDialog {
         // connects to those (#1791).
         let mut protocol = Protocol::offered(shell.as_ref())[0];
         let mut use_key = false;
-        if let NetDialogKind::RemoteLogin { url, key_file: key } = &kind
+        if let NetDialogKind::RemoteLogin { url, key_file: key }
+        | NetDialogKind::Git { url, key_file: key } = &kind
             && let Some(url) = RemoteUrl::from_path(url)
         {
+            // Git servers hardly ever take a password over SSH.
+            use_key = matches!(kind, NetDialogKind::Git { .. }) && url.scheme == Scheme::Sftp;
             protocol = match url.scheme {
                 Scheme::Sftp => Protocol::Sftp,
                 Scheme::Ftp => Protocol::Ftp,
@@ -249,10 +268,17 @@ impl NetDialog {
             NetDialogKind::Login { .. } => user.focus_handle(cx),
             NetDialogKind::Map { .. } if protocol == Protocol::Smb => folder.focus_handle(cx),
             NetDialogKind::Map { .. } => host.focus_handle(cx),
-            NetDialogKind::RemoteLogin { .. } if user.read(cx).text().is_empty() => {
+            NetDialogKind::RemoteLogin { .. } | NetDialogKind::Git { .. }
+                if user.read(cx).text().is_empty() =>
+            {
                 user.focus_handle(cx)
             }
-            NetDialogKind::RemoteLogin { .. } => password.focus_handle(cx),
+            NetDialogKind::Git { .. } if use_key && key_file.read(cx).text().is_empty() => {
+                key_file.focus_handle(cx)
+            }
+            NetDialogKind::RemoteLogin { .. } | NetDialogKind::Git { .. } => {
+                password.focus_handle(cx)
+            }
         };
         window.focus(&first, cx);
         Self {
@@ -318,11 +344,16 @@ impl NetDialog {
         if self.leaving {
             return;
         }
+        self.leave(cx);
+        cx.emit(NetDialogEvent::Closed);
+    }
+
+    /// Fades out; the window keeps it a moment for that (`Workspace::on_net_dialog`).
+    pub(crate) fn leave(&mut self, cx: &mut Context<Self>) {
         self.clear_password(cx);
         self.letter_list = None;
-        // The window keeps it a moment to fade out (`Workspace::on_net_dialog`).
         self.leaving = true;
-        cx.emit(NetDialogEvent::Closed);
+        cx.notify();
     }
 
     /// An address with a password in it (`ftp://user:password@host:port/dir`, #2151), as the path
@@ -344,12 +375,151 @@ impl NetDialog {
         self.password.update(cx, |input, cx| input.set_text("", cx));
     }
 
+    /// Whether this is the sign-in to a Git server.
+    pub(crate) const fn is_git(&self) -> bool {
+        matches!(self.kind, NetDialogKind::Git { .. })
+    }
+
+    /// Whether only the server is in question, not who signs in: its key is new or another one.
+    const fn asks_trust_only(&self) -> bool {
+        self.is_git() && (self.pending_key.is_some() || self.pending_insecure.is_some())
+    }
+
+    /// Whether all it asks is whether to trust a server met for the first time.
+    fn meets_server(&self) -> bool {
+        self.asks_trust_only() && self.pending_key.as_ref().is_some_and(|key| !key.changed)
+    }
+
+    /// The Git server didn't go on, for the reason `why`: asks for what is missing.
+    pub(crate) fn git_asks(
+        &mut self,
+        why: RemoteError,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let before = self.asks_trust_only();
+        self.busy = false;
+        self.error = None;
+        self.pending_key = None;
+        self.pending_insecure = None;
+        match why {
+            RemoteError::HostKeyUnknown(key) => {
+                self.pending_key = Some(PendingKey {
+                    key,
+                    changed: false,
+                });
+            }
+            RemoteError::HostKeyChanged(key) => {
+                self.pending_key = Some(PendingKey { key, changed: true });
+            }
+            RemoteError::OldHostKey => {
+                self.pending_insecure = self.remote_url(cx).ok().map(|url| url.origin());
+            }
+            // Nothing was tried yet that could be wrong.
+            RemoteError::NeedsLogin | RemoteError::NoAgentKey => {}
+            why => self.error = Some(why.to_string().into()),
+        }
+        if self.asks_trust_only() {
+            // The fields are away; the first Tab goes to the buttons.
+            window.focus(&self.focus, cx);
+        } else if before {
+            let first = if self.use_key && self.key_file.read(cx).text().is_empty() {
+                &self.key_file
+            } else {
+                &self.password
+            };
+            window.focus(&first.focus_handle(cx), cx);
+        }
+        cx.notify();
+    }
+
+    /// Takes what was typed for a Git server and has it tried.
+    fn submit_git(&mut self, cx: &mut Context<Self>) {
+        let url = match self.remote_url(cx) {
+            Ok(url) => url,
+            Err(why) => {
+                self.error = Some(why.into());
+                cx.notify();
+                return;
+            }
+        };
+        // What it asks stays on view until the server has answered (`git_asks`).
+        if self.pending_insecure.is_some() {
+            self.remotes.set_insecure_allowed(&url, true);
+            let origin = url.origin();
+            crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+                s.update(|st| st.set_insecure_http(&origin, true), cx);
+            });
+        } else if self.pending_key.is_none() {
+            let key_file = match self.typed_key_file(&url, cx) {
+                Ok(key_file) => key_file,
+                Err(why) => {
+                    self.error = Some(why.into());
+                    cx.notify();
+                    return;
+                }
+            };
+            self.remotes.git_sign_in(
+                &url,
+                GitLogin {
+                    user: url.user.clone().unwrap_or_default(),
+                    secret: self.password.read(cx).text().to_owned(),
+                    key_file,
+                    remember: self.remember,
+                },
+            );
+        }
+        self.busy = true;
+        self.error = None;
+        cx.notify();
+        let Some(key) = self.pending_key.as_ref().map(|asked| asked.key.clone()) else {
+            cx.emit(NetDialogEvent::GitTry);
+            return;
+        };
+        let remotes = Arc::clone(&self.remotes);
+        let trusted = crate::ask::on_thread("git-trust", move || remotes.trust(&key));
+        cx.spawn(async move |this, cx| {
+            let trusted = trusted.await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(Err(err)) = trusted {
+                    this.busy = false;
+                    this.error = Some(RemoteError::Local(err).to_string().into());
+                    cx.notify();
+                } else if !this.leaving {
+                    cx.emit(NetDialogEvent::GitTry);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// The key file typed to sign in to `url` with, or the message to show when it is missing.
+    /// `None` when it isn't by key.
+    fn typed_key_file(&self, url: &RemoteUrl, cx: &App) -> Result<Option<PathBuf>, String> {
+        if !self.use_key || url.scheme != Scheme::Sftp {
+            return Ok(None);
+        }
+        let typed = self.key_file.read(cx).committed_text();
+        let typed = typed.trim().trim_matches('"');
+        if typed.is_empty() {
+            return Err(t!("net.need_key").into_owned());
+        }
+        Ok(Some(PathBuf::from(typed)))
+    }
+
     const fn is_remote(&self) -> bool {
-        matches!(self.kind, NetDialogKind::RemoteLogin { .. })
-            || matches!(
-                self.protocol,
-                Protocol::Sftp | Protocol::WebDav | Protocol::Ftp
-            )
+        matches!(
+            self.kind,
+            NetDialogKind::RemoteLogin { .. } | NetDialogKind::Git { .. }
+        ) || matches!(
+            self.protocol,
+            Protocol::Sftp | Protocol::WebDav | Protocol::Ftp
+        )
+    }
+
+    /// A server is to be added rather than a shared folder.
+    pub(crate) fn start_with_a_server(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_protocol(Protocol::Sftp, window, cx);
     }
 
     fn set_protocol(&mut self, protocol: Protocol, window: &mut Window, cx: &mut Context<Self>) {
@@ -383,7 +553,9 @@ impl NetDialog {
     fn target(&self, cx: &App) -> Option<PathBuf> {
         match &self.kind {
             NetDialogKind::Login { share } => Some(share.clone()),
-            NetDialogKind::Map { .. } | NetDialogKind::RemoteLogin { .. } => {
+            NetDialogKind::Map { .. }
+            | NetDialogKind::RemoteLogin { .. }
+            | NetDialogKind::Git { .. } => {
                 let text = self.folder.read(cx).committed_text();
                 let text = text.trim().trim_matches('"').trim().replace('/', "\\");
                 // Needs both a host and a share name.
@@ -423,12 +595,12 @@ impl NetDialog {
         if host.is_empty() {
             return Err(t!("net.need_host").into_owned());
         }
-        if self.protocol == Protocol::Sftp && user.is_empty() {
+        if (self.protocol == Protocol::Sftp || self.is_git()) && user.is_empty() {
             return Err(t!("net.need_user").into_owned());
         }
         let scheme = match &self.kind {
             // Signing in again keeps the location's own scheme (http on this computer).
-            NetDialogKind::RemoteLogin { url, .. } => {
+            NetDialogKind::RemoteLogin { url, .. } | NetDialogKind::Git { url, .. } => {
                 RemoteUrl::from_path(url).map_or("https", |u| u.scheme.as_str())
             }
             _ if self.protocol == Protocol::Sftp => "sftp",
@@ -461,6 +633,10 @@ impl NetDialog {
 
     fn submit(&mut self, cx: &mut Context<Self>) {
         if self.busy {
+            return;
+        }
+        if self.is_git() {
+            self.submit_git(cx);
             return;
         }
         if self.is_remote() {
@@ -550,22 +726,14 @@ impl NetDialog {
                 return;
             }
         };
-        let key_file = (self.use_key && url.scheme == Scheme::Sftp)
-            .then(|| {
-                self.key_file
-                    .read(cx)
-                    .committed_text()
-                    .trim()
-                    .trim_matches('"')
-                    .to_owned()
-            })
-            .filter(|k| !k.is_empty())
-            .map(PathBuf::from);
-        if self.use_key && url.scheme == Scheme::Sftp && key_file.is_none() {
-            self.error = Some(t!("net.need_key").into_owned().into());
-            cx.notify();
-            return;
-        }
+        let key_file = match self.typed_key_file(&url, cx) {
+            Ok(key_file) => key_file,
+            Err(why) => {
+                self.error = Some(why.into());
+                cx.notify();
+                return;
+            }
+        };
         let secret = Some(self.password.read(cx).text().to_owned()).filter(|s| !s.is_empty());
         let trust = self
             .pending_key
@@ -865,6 +1033,26 @@ impl NetDialog {
                 (
                     t!("net.remote_login_title").into_owned(),
                     t!("net.login_intro", name = name).into_owned(),
+                    t!("net.login_ok").into_owned(),
+                )
+            }
+            NetDialogKind::Git { url, .. } => {
+                let name = RemoteUrl::from_path(url)
+                    .map_or_else(|| url.display().to_string(), |u| u.host_port());
+                let (title, intro) = if self.meets_server() {
+                    (
+                        t!("net.first_connection", name = name),
+                        t!("net.key_new_body"),
+                    )
+                } else {
+                    (
+                        t!("net.remote_login_title"),
+                        t!("repo.sign_in", name = name),
+                    )
+                };
+                (
+                    title.into_owned(),
+                    intro.into_owned(),
                     t!("net.login_ok").into_owned(),
                 )
             }
@@ -1215,6 +1403,16 @@ impl NetDialog {
 
     /// SFTP's sign-in method: password or key file.
     fn render_sign_in_with(&self, use_key: bool, cx: &mut Context<Self>) -> gpui::Div {
+        // The box the keyboard was in may go: it stays with the choice, also when that wasn't
+        // clicked with the mouse but pressed by a screen reader.
+        let choose = |key: bool| {
+            cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.use_key = key;
+                window.focus(&this.chip_keys[1], cx);
+                cx.notify();
+            })
+        };
+        let (password, key_file) = (choose(false), choose(true));
         div()
             .flex()
             .items_center()
@@ -1239,25 +1437,19 @@ impl NetDialog {
                         t!("net.password").into_owned(),
                         !use_key,
                     )
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.use_key = false;
-                        cx.notify();
-                    })),
+                    .on_click(password),
                 )
                 .child(
-                    chip("net-auth-key", t!("net.key_file").into_owned(), use_key).on_click(
-                        cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.use_key = true;
-                            cx.notify();
-                        }),
-                    ),
+                    chip("net-auth-key", t!("net.key_file").into_owned(), use_key)
+                        .on_click(key_file),
                 ),
             )
     }
 
     fn render_remote_fields(&self, window: &Window, cx: &mut Context<Self>) -> gpui::Div {
         let sftp = self.protocol == Protocol::Sftp;
-        let login = matches!(self.kind, NetDialogKind::RemoteLogin { .. });
+        let git = self.is_git();
+        let login = git || matches!(self.kind, NetDialogKind::RemoteLogin { .. });
         let use_key = self.use_key && sftp;
         let from_url = self.url_in_host(cx);
         div()
@@ -1293,7 +1485,7 @@ impl NetDialog {
                 ))
             })
             .child(labeled(
-                if sftp {
+                if sftp || git {
                     t!("net.user").into_owned()
                 } else {
                     t!("net.user_dav").into_owned()
@@ -1323,6 +1515,8 @@ impl NetDialog {
             .child(labeled(
                 if use_key {
                     t!("net.passphrase").into_owned()
+                } else if git && !sftp {
+                    t!("repo.password_or_token").into_owned()
                 } else if sftp {
                     t!("net.password_or_agent").into_owned()
                 } else {
@@ -1382,19 +1576,22 @@ impl NetDialog {
         )
     }
 
-    /// First connection or changed key: the fingerprint to check.
+    /// First connection or changed key: the fingerprint to check. Alone where the dialog itself
+    /// says the rest ([`Self::meets_server`]).
     fn render_host_key(&self) -> Option<gpui::Div> {
         let pending = self.pending_key.as_ref()?;
-        let (title, body) = if pending.changed {
-            (
+        let said = if pending.changed {
+            Some((
                 t!("net.key_changed_title").into_owned(),
                 t!("net.key_changed_body", host = pending.key.host.as_str()).into_owned(),
-            )
+            ))
+        } else if self.meets_server() {
+            None
         } else {
-            (
+            Some((
                 t!("net.key_new_title").into_owned(),
                 t!("net.key_new_body").into_owned(),
-            )
+            ))
         };
         let fingerprint = format!("{} {}", pending.key.algorithm, pending.key.fingerprint);
         Some(
@@ -1406,8 +1603,10 @@ impl NetDialog {
                 .rounded(theme::r_8())
                 .when(pending.changed, |d| d.bg(theme::danger_surface()))
                 .when(!pending.changed, |d| d.bg(theme::wash()))
-                .child(warning("net-key-title", title, pending.changed))
-                .child(warning_body("net-key-body", body))
+                .when_some(said, |d, (title, body)| {
+                    d.child(warning("net-key-title", title, pending.changed))
+                        .child(warning_body("net-key-body", body))
+                })
                 .child(
                     theme::type_mono(div())
                         .id("net-key-fingerprint")
@@ -1418,6 +1617,20 @@ impl NetDialog {
                         .child(fingerprint),
                 ),
         )
+    }
+
+    /// The line under the title. A question about a server met for the first time is heard as it
+    /// appears.
+    fn render_intro(&self, title: &str, intro: String) -> gpui::AnyElement {
+        let heard = format!("{title}\n{intro}");
+        let line = div().text_color(theme::text_muted()).child(intro);
+        if self.meets_server() {
+            line.id("net-intro")
+                .a11y_live(gpui::Role::Alert, heard)
+                .into_any_element()
+        } else {
+            line.into_any_element()
+        }
     }
 }
 
@@ -1430,6 +1643,8 @@ impl Render for NetDialog {
         let (title, intro, ok) = self.texts();
         let is_map = matches!(self.kind, NetDialogKind::Map { .. });
         let remote = self.is_remote();
+        let trust_only = self.asks_trust_only();
+        let intro = self.render_intro(&title, intro);
         let (ok, ok_danger) = match &self.pending_key {
             Some(p) if p.changed => (t!("net.key_replace").into_owned(), true),
             Some(_) => (t!("net.key_trust").into_owned(), false),
@@ -1470,8 +1685,14 @@ impl Render for NetDialog {
         Dialog::new("net-dialog", title)
             .width(DialogWidth::Form)
             .leaving(self.leaving.then(|| "net-dialog-leave".into()))
-            .key_context(CONTEXT)
+            // What may be a trap takes going to its button.
+            .key_context(if trust_only && !ok_danger {
+                TRUST_CONTEXT
+            } else {
+                CONTEXT
+            })
             .focus_scope(&self.focus)
+            .on_action(cx.listener(|this, _: &NetDialogTrust, _, cx| this.submit(cx)))
             .on_action(cx.listener(|this, _: &NetDialogCancel, _, cx| {
                 // Esc closes the open list of drive letters first.
                 if !this.close_letters(cx) {
@@ -1480,26 +1701,30 @@ impl Render for NetDialog {
             }))
             .on_dismiss(cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| this.cancel(cx)))
             .when(is_map, |d| d.child(self.render_protocols(cx)))
-            .child(div().text_color(theme::text_muted()).child(intro))
+            .child(intro)
             .when(!remote, |d| d.child(self.render_smb_fields(window, cx)))
-            .when(remote, |d| d.child(self.render_remote_fields(window, cx)))
+            .when(remote && !trust_only, |d| {
+                d.child(self.render_remote_fields(window, cx))
+            })
             .when(crate::a11y::active(), |d| {
                 d.child(crate::a11y::end_label_scope())
             })
-            .child(
-                Checkbox::new(
-                    "net-remember",
-                    t!("net.remember").into_owned(),
-                    self.remember,
+            .when(!trust_only, |d| {
+                d.child(
+                    Checkbox::new(
+                        "net-remember",
+                        t!("net.remember").into_owned(),
+                        self.remember,
+                    )
+                    .key_stop()
+                    .on_toggle(move |want, _, cx| {
+                        let _ = this.update(cx, |this, cx| {
+                            this.remember = want;
+                            cx.notify();
+                        });
+                    }),
                 )
-                .key_stop()
-                .on_toggle(move |want, _, cx| {
-                    let _ = this.update(cx, |this, cx| {
-                        this.remember = want;
-                        cx.notify();
-                    });
-                }),
-            )
+            })
             .children(self.render_host_key())
             .children(self.render_insecure())
             .children(self.render_redirect())

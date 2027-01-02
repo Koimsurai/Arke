@@ -274,6 +274,7 @@ fn fixture(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContex
         vec![dir("sub"), file("a.txt", 5), file("b.txt", 1)],
     );
     fs.insert_dir(r"C:\w\sub", vec![file("a.txt", 4)]);
+    super::version_marks::add_repository(&fs);
     let shell = Arc::new(FakeShell::default());
     shell.extra_places.lock().push(crate::shell::Place {
         label: "Local Disk (C:)".to_owned(),
@@ -311,6 +312,13 @@ fn on_a_file(ws: &Entity<Workspace>, cx: &mut VisualTestContext) {
         window.focus(&list, cx);
     });
     cx.simulate_keystrokes("home down");
+    cx.run_until_parked();
+}
+
+/// The page everything in the folder is renamed on.
+fn open_rename_page(ws: &Entity<Workspace>, cx: &mut VisualTestContext) {
+    on_a_file(ws, cx);
+    cx.simulate_keystrokes("ctrl-a ctrl-m");
     cx.run_until_parked();
 }
 
@@ -540,6 +548,30 @@ const SURFACES: &[Surface] = &[
         sources: &["menu:explorer/menu/render.rs"],
     },
     Surface {
+        name: "Git menu",
+        kind: Kind::Menu,
+        open: |ws, cx| {
+            let view = view_of(ws, cx);
+            view.update(cx, |v, cx| {
+                v.navigate(PathBuf::from(r"C:\repo"), NavKind::New, cx);
+            });
+            wait_until(cx, &view, "the branch", Explorer::git_chip_shown);
+            on_a_file(ws, cx);
+            cx.update(|window, cx| view.update(cx, |v, cx| v.hold_git_menu(window, cx)));
+        },
+        sources: &["menu:explorer/git/menu.rs"],
+    },
+    Surface {
+        name: "what goes into a new name",
+        kind: Kind::Menu,
+        open: |ws, cx| {
+            open_rename_page(ws, cx);
+            cx.simulate_keystrokes("tab");
+            press(cx, "enter");
+        },
+        sources: &["menu:explorer/batch_rename/menus.rs"],
+    },
+    Surface {
         name: "Home menu",
         kind: Kind::Menu,
         open: |_, cx| {
@@ -647,6 +679,12 @@ const SURFACES: &[Surface] = &[
     },
     // Pages.
     Surface {
+        name: "rename page",
+        kind: Kind::Page,
+        open: open_rename_page,
+        sources: &["list:explorer/batch_rename/draw.rs"],
+    },
+    Surface {
         name: "folder page",
         kind: Kind::Page,
         open: on_a_file,
@@ -706,6 +744,10 @@ const NOT_SURFACES: &[(&str, &str)] = &[
         "the Properties window, a window of its own:          properties_window::a_screen_reader_is_in_the_properties_from_the_start",
     ),
     (
+        "dialog-role:picker/window.rs",
+        "the picker, a window of its own: picker::tab_goes_round_the_window",
+    ),
+    (
         "list:explorer/columns.rs",
         "the column view's folders above the current one: the pointer and screen readers go to \
          them, and Left goes up into each, where it is the current list",
@@ -735,7 +777,7 @@ const IN_THE_FULL_SIDEBAR: &[&str] = &["sidebar menu"];
 /// Pages that are nothing but their own controls (no search box, no path bar): with the sidebar
 /// collapsed they are the window's only area and F6 rightly stays put, so the changed settings
 /// keep the sidebar for them.
-const ONE_AREA_PAGES: &[&str] = &["highlights", "welcome page"];
+const ONE_AREA_PAGES: &[&str] = &["highlights", "rename page", "welcome page"];
 
 /// Opens `surface` in a fresh window set up as `setup` says and checks its kind's rules; the
 /// problems found.
@@ -1176,8 +1218,10 @@ fn check_menu(
             key.filter(|k| !k.is_empty()).map(str::to_owned)
         };
         // A menu with access keys (a Windows menu's underlined letters) has one on every item,
-        // but for one whose every letter another row has (`NO_KEY` in `explorer/menu/access.rs`).
-        let keyless = |n: &Node<'_>| n.label() == t!("tag.list");
+        // but for one whose every letter another row has (`NO_KEY` in `explorer/menu/access.rs`),
+        // and the two that have none in any language as they are so in most.
+        let without = [t!("tag.list"), t!("menu.copy_to"), t!("menu.move_to")];
+        let keyless = |n: &Node<'_>| without.iter().any(|label| n.label() == label);
         if all.iter().any(|n| access(n).is_some()) {
             for item in all.iter().filter(|n| access(n).is_none() && !keyless(n)) {
                 problems.push(format!("{} tells no access key", desc(item)));
@@ -1449,6 +1493,9 @@ keyboard_reach_tests! {
     recycle_sort_flyout_by_keyboard => "Recycle Bin sort flyout",
     view_options_by_keyboard => "view options flyout",
     file_menu_by_keyboard => "file menu",
+    #[cfg_attr(not(windows), ignore = "Git is only read on Windows")]
+    git_menu_by_keyboard => "Git menu",
+    rename_insert_menu_by_keyboard => "what goes into a new name",
     home_menu_by_keyboard => "Home menu",
     recycle_menu_by_keyboard => "Recycle Bin menu",
     #[cfg_attr(not(windows), ignore = "written with Windows paths")]
@@ -1460,6 +1507,7 @@ keyboard_reach_tests! {
     search_results_by_keyboard => "search results",
     home_cards_by_keyboard => "Home cards",
     settings_search_by_keyboard => "settings search results",
+    rename_page_by_keyboard => "rename page",
     folder_page_by_keyboard => "folder page",
     home_page_by_keyboard => "Home page",
     settings_page_by_keyboard => "Settings page",
@@ -1513,7 +1561,7 @@ fn sites_in_code() -> BTreeSet<String> {
             if line.contains("Role::Dialog") || line.contains("Role::AlertDialog") {
                 found.insert(format!("dialog-role:{name}"));
             }
-            if line.contains("Role::Menu)") {
+            if line.contains("Role::Menu)") || line.contains("Role::Menu,") {
                 found.insert(format!("menu:{name}"));
             }
             if line.contains("Role::ListBox)") || line.contains("Role::ListBox,") {

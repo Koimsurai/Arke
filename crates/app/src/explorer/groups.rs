@@ -32,11 +32,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use arke_core::time::days_from_civil;
 use arke_core::{Entry, SortColumn, SortSpec};
 use gpui::{AnyElement, ClickEvent, Context, SharedString, div, prelude::*, px, svg};
 
-use super::{Explorer, ViewMode};
+use super::{Explorer, Stripe, ViewMode};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::press_guard::is_double_click;
@@ -122,6 +121,8 @@ pub(crate) struct Groups {
     row_of: Vec<u32>,
     /// Items of the collapsed sections, in order.
     pub(crate) hidden: Vec<Range<usize>>,
+    /// Each section's first item, in order.
+    starts: Vec<usize>,
 }
 
 /// Cached layouts, queried on every render.
@@ -367,29 +368,46 @@ impl Groups {
     pub(crate) fn row_of(&self, ix: usize) -> usize {
         self.row_of.get(ix).map_or(ix, |r| *r as usize)
     }
+
+    /// Where the item is in its section.
+    fn place_of(&self, ix: usize) -> usize {
+        let after = self.starts.partition_point(|start| *start <= ix);
+        after.checked_sub(1).map_or(ix, |at| ix - self.starts[at])
+    }
 }
 
-/// "Today" for date sections: local day number and the local offset from UTC in seconds.
+/// How the rows of Details are shaded (#1395), looked up once for the rows drawn.
+pub(super) struct Stripes {
+    on: bool,
+    groups: Option<Rc<Groups>>,
+    /// The first item under "Similar results".
+    similar: Option<usize>,
+}
+
+impl Stripes {
+    /// Item `ix`'s part in it: counted from its section's first item, or from under "Similar
+    /// results".
+    pub(super) fn at(&self, ix: usize) -> Stripe {
+        let below = self.similar.and_then(|at| ix.checked_sub(at));
+        let place = below.unwrap_or_else(|| self.groups.as_ref().map_or(ix, |g| g.place_of(ix)));
+        Stripe::at(self.on, place)
+    }
+}
+
+/// "Today" for date sections: local day number and the local time zone.
 pub(crate) type Today = arke_core::DayBuckets;
 
-/// Today's day and the local offset, for date sections.
+/// Today's day and the local time zone, for date sections.
 pub(crate) fn day_buckets(shell: &dyn crate::shell::Shell) -> Today {
     let now = SystemTime::now();
     let utc = match now.duration_since(SystemTime::UNIX_EPOCH) {
         Ok(d) => i64::try_from(d.as_secs()).unwrap_or(i64::MAX),
         Err(_) => 0,
     };
-    let offset = shell.local_parts(now).map_or(0, |[y, m, d, h, mi, s]| {
-        let local = days_from_civil(i64::from(y), i64::from(m), i64::from(d)) * 86_400
-            + i64::from(h) * 3600
-            + i64::from(mi) * 60
-            + i64::from(s);
-        // Round to whole minutes.
-        ((local - utc) as f64 / 60.).round() as i64 * 60
-    });
+    let zone = shell.zone();
     Today {
-        day: (utc + offset).div_euclid(86_400),
-        offset,
+        day: zone.day_of(utc),
+        zone,
     }
 }
 
@@ -556,21 +574,21 @@ impl Explorer {
             && !self.columns_active()
     }
 
-    /// Grouped grid layout, or `None` when not grouping. Not grouped but with "Similar results" to
-    /// draw, the same layout without sections.
+    /// Grouped grid layout, or `None` when not grouping, as in search results. Not grouped but with
+    /// "Similar results" to draw, the same layout without sections.
     pub(crate) fn grid_groups(&self) -> Option<Rc<GridGroups>> {
         if !self.grid_active() {
             return None;
         }
         let similar = self.similar_row().map(|(at, _)| at);
-        let basis = if self.group_choice().on {
+        let basis = if self.group_choice().on && !self.search.mode {
             Some(self.section_basis()?)
         } else {
             // Nothing to lay out among the tiles.
             similar?;
             None
         };
-        let view = self.view()?;
+        let view = self.list_rows()?;
         let cols = self.measured.grid_cols.max(1);
         let sections = basis.map(|(column, today, apart)| (column, apart, today.day));
         let key = (sections, cols);
@@ -719,15 +737,30 @@ impl Explorer {
             &self.sections.collapsed,
         );
         let hidden = hidden_ranges(&rows);
+        let starts = rows.iter().filter_map(|row| match row {
+            Row::Header { start, .. } => Some(*start),
+            Row::Item(_) => None,
+        });
         let groups = Rc::new(Groups {
             list: ListOf::new(&view),
             key,
+            starts: starts.collect(),
             rows,
             row_of,
             hidden,
         });
         *self.sections.cache.0.borrow_mut() = Some(Rc::clone(&groups));
         Some(groups)
+    }
+
+    /// How the rows on screen are shaded, if Details shows them (`details`).
+    pub(super) fn stripes(&self, details: bool) -> Stripes {
+        let on = details && self.display.stripes;
+        Stripes {
+            on,
+            groups: on.then(|| self.groups()).flatten(),
+            similar: on.then(|| self.similar_row()).flatten().map(|(at, _)| at),
+        }
     }
 
     /// Rows the first `items` items take, headers included when grouping: all of them, or those
@@ -1191,7 +1224,7 @@ mod tests {
         rust_i18n::set_locale("en");
         let today = Today {
             day: 20_000,
-            offset: 0,
+            zone: Zone::fixed(0),
         };
         let mut entries = vec![Entry::new("docs", EntryKind::Dir, 0, None, 0)];
         for name in ["a1", "a2", "a3", "a4", "a5", "b1", "b2"] {
@@ -1228,10 +1261,11 @@ mod tests {
         assert_eq!(hit[0], 1..4);
     }
     use arke_core::EntryKind;
+    use arke_core::time::{Zone, days_from_civil};
     use std::time::Duration;
 
     fn at(today: Today, days_ago: i64) -> SystemTime {
-        let secs = today.day * 86_400 - today.offset + 12 * 3600 - days_ago * 86_400;
+        let secs = today.zone.start_of(today.day - days_ago) + 12 * 3600;
         SystemTime::UNIX_EPOCH + Duration::from_secs(u64::try_from(secs).unwrap())
     }
 
@@ -1241,7 +1275,7 @@ mod tests {
         // 2026-11-10 is a Tuesday.
         let today = Today {
             day: days_from_civil(2026, 11, 10),
-            offset: 8 * 3600,
+            zone: Zone::fixed(8 * 3600),
         };
         let g = |ago| date_group(Some(at(today, ago)), today);
         assert_eq!(g(0), t!("group.today"));
@@ -1258,7 +1292,7 @@ mod tests {
         rust_i18n::set_locale("en");
         let today = Today {
             day: 20_000,
-            offset: 0,
+            zone: Zone::fixed(0),
         };
         let entries = vec![
             Entry::new("docs", EntryKind::Dir, 0, None, 0),
@@ -1308,7 +1342,7 @@ mod tests {
         rust_i18n::set_locale("en");
         let today = Today {
             day: days_from_civil(2026, 11, 10),
-            offset: 0,
+            zone: Zone::fixed(0),
         };
         let spec = arke_core::SortSpec::by(SortColumn::Modified, false, true);
         let with_date = |name: &str, kind, ago| Entry::new(name, kind, 1, Some(at(today, ago)), 0);
@@ -1354,7 +1388,7 @@ mod tests {
         rust_i18n::set_locale("en");
         let today = Today {
             day: days_from_civil(2026, 11, 10),
-            offset: 0,
+            zone: Zone::fixed(0),
         };
         // Folders before, between and after the files in every column's order, and one file that
         // ties with them on size and extension.
@@ -1425,7 +1459,7 @@ mod tests {
         rust_i18n::set_locale("en");
         let today = Today {
             day: 20_000,
-            offset: 0,
+            zone: Zone::fixed(0),
         };
         let entries = vec![
             Entry::new("small-dir", EntryKind::Dir, 10, None, 0),
@@ -1461,7 +1495,7 @@ mod tests {
         rust_i18n::set_locale("en");
         let today = Today {
             day: 20_000,
-            offset: 0,
+            zone: Zone::fixed(0),
         };
         let entries = vec![
             Entry::new("docs", EntryKind::Dir, 0, None, 0),
@@ -1492,7 +1526,7 @@ mod tests {
         rust_i18n::set_locale("en");
         let today = Today {
             day: 20_000,
-            offset: 0,
+            zone: Zone::fixed(0),
         };
         let mut entries = vec![Entry::new("docs", EntryKind::Dir, 0, None, 0)];
         for name in ["a1", "a2", "a3", "b1"] {

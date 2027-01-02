@@ -22,6 +22,7 @@ use gpui::{
 };
 
 use super::{Explorer, ViewIcons, ViewIconsExtraLarge, ViewIconsMedium, ViewIconsSmall, ViewMode};
+use crate::folder_views::ListLook;
 use crate::settings::Density;
 use crate::theme;
 
@@ -371,31 +372,36 @@ pub(crate) fn zoom(view: ViewMode, size: IconSize, steps: i32, list: bool) -> Op
 impl Explorer {
     /// The grid's tile metrics at the current icon size.
     pub(crate) fn tile(&self) -> theme::Tile {
-        self.icons.size.tile_in(self.display.density)
+        self.shown_icon_size().tile_in(self.display.density)
     }
 
-    /// The user picked an icon size: show Icons at that size and remember it for this folder.
+    /// The user picked an icon size: show Icons at that size and remember it for this folder, or
+    /// for searches.
     pub(crate) fn pick_icon_size(&mut self, size: IconSize, cx: &mut Context<Self>) {
-        if self.view_mode == ViewMode::Icons && self.icons.size == size {
+        let look = ListLook {
+            view: ViewMode::Icons,
+            icons: size,
+        };
+        let shown = self.shown_view();
+        if shown == look.view && self.shown_icon_size() == size {
             return;
         }
         // Another layout brightens in; a size change within Icons (slider, Ctrl+wheel) is direct
         // manipulation and stays instant.
-        if self.view_mode != ViewMode::Icons {
+        if shown != look.view {
             self.view_cue.fire();
         }
-        self.set_icon_size(size);
-        self.set_view_mode(ViewMode::Icons, cx);
-        self.remember_folder_view(cx);
-        cx.notify();
+        self.pick_look(look, cx);
     }
 
-    /// Shows `size` without recording it anywhere.
+    /// Shows the folder's icons at `size` without recording it anywhere.
     pub(super) fn set_icon_size(&mut self, size: IconSize) {
         if self.icons.size != size {
             self.icons.size = size;
             // Column count changes with the tile width: keep the cursor in view once it's known.
-            self.icons.recenter = self.view_mode == ViewMode::Icons;
+            if !self.search.mode {
+                self.icons.recenter = self.view_mode == ViewMode::Icons;
+            }
         }
     }
 
@@ -430,9 +436,9 @@ impl Explorer {
         self.pick_icon_size(IconSize::SMALL, cx);
     }
 
-    /// The view switcher's Icons button: Icons at the size this folder last had.
+    /// The view switcher's Icons button: Icons at the size this list last had.
     pub(super) fn show_icons(&mut self, cx: &mut Context<Self>) {
-        self.pick_icon_size(self.icons.size, cx);
+        self.pick_icon_size(self.shown_icon_size(), cx);
     }
 
     /// Registers the view switching actions (Details, the icon sizes, Columns, the tree toggle).
@@ -544,23 +550,22 @@ impl ZoomList for Explorer {
     /// Quick Look covers the list and zooms its own preview. The column view doesn't zoom: the
     /// wheel scrolls it.
     fn zoom_carry(&mut self) -> Option<&mut f32> {
-        let scrolls =
-            self.quick_look.open || self.search.mode || self.view_mode == ViewMode::Columns;
+        let scrolls = self.quick_look.open || self.shown_view() == ViewMode::Columns;
         (!scrolls).then_some(&mut self.icons.wheel)
     }
 
     fn zoom_by(&mut self, steps: i32, cx: &mut Context<Self>) {
-        match zoom(self.view_mode, self.icons.size, steps, true) {
+        let icons = self.shown_icon_size();
+        match zoom(self.shown_view(), icons, steps, true) {
             Some(ZoomTarget::Icons(size)) => self.pick_icon_size(size, cx),
             Some(ZoomTarget::Photos(size)) => self.pick_photo_size(size, cx),
             Some(layout @ (ZoomTarget::Details | ZoomTarget::List)) => {
-                let mode = if layout == ZoomTarget::List {
+                let view = if layout == ZoomTarget::List {
                     ViewMode::List
                 } else {
                     ViewMode::Details
                 };
-                self.set_view_mode(mode, cx);
-                self.remember_folder_view(cx);
+                self.pick_look(ListLook { view, icons }, cx);
             }
             None => {}
         }

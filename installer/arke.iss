@@ -10,7 +10,8 @@
 ; Arke's own updater runs a newer setup with /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ; /NOREDIRECTIONGUARD, and /LAUNCH to start Arke again when it is done (with /BACKGROUND: in the
 ; background, no window). Without /LAUNCH (Arke was quit) nothing starts; the next start is the new
-; version.
+; version. /DIR=<its folder> and /CURRENTUSER or /ALLUSERS say which copy to update; for an Arke
+; that doesn't say (0.15.2 and older) see `InitializeSetup`.
 ;
 ; RedirectionGuard (#406): Inno Setup 6.7.0 and later turn on this Windows mitigation for Setup,
 ; and a process with it can't follow junctions a standard user made (Scoop's `current`: os error
@@ -124,6 +125,12 @@ SetupLogging=yes
 #define LangUk FileExists(CompilerPath + "Languages\Ukrainian.isl")
 #define LangSk FileExists(CompilerPath + "Languages\Slovak.isl")
 #define LangCs FileExists(CompilerPath + "Languages\Czech.isl")
+#define LangPtPt FileExists(CompilerPath + "Languages\Portuguese.isl")
+#define LangTr FileExists(CompilerPath + "Languages\Turkish.isl")
+#define LangHu FileExists(CompilerPath + "Languages\Hungarian.isl")
+#define LangDa FileExists(CompilerPath + "Languages\Danish.isl")
+#define LangEl FileExists(CompilerPath + "Languages\Greek.isl")
+#define LangSv FileExists(CompilerPath + "Languages\Swedish.isl")
 
 ; A release build sets ARKE_REQUIRE_ALL_LANGUAGES (the install-inno-setup action does), and then a
 ; language whose file is missing stops the build instead of being left out of the installer (#2301).
@@ -178,6 +185,24 @@ SetupLogging=yes
 #if !LangCs
 #error Languages\Czech.isl is missing from Inno Setup
 #endif
+#if !LangPtPt
+#error Languages\Portuguese.isl is missing from Inno Setup
+#endif
+#if !LangTr
+#error Languages\Turkish.isl is missing from Inno Setup
+#endif
+#if !LangHu
+#error Languages\Hungarian.isl is missing from Inno Setup
+#endif
+#if !LangDa
+#error Languages\Danish.isl is missing from Inno Setup
+#endif
+#if !LangEl
+#error Languages\Greek.isl is missing from Inno Setup
+#endif
+#if !LangSv
+#error Languages\Swedish.isl is missing from Inno Setup
+#endif
 #endif
 
 [Languages]
@@ -229,6 +254,24 @@ Name: "sk"; MessagesFile: "compiler:Languages\Slovak.isl"
 #endif
 #if LangCs
 Name: "cs"; MessagesFile: "compiler:Languages\Czech.isl"
+#endif
+#if LangPtPt
+Name: "ptpt"; MessagesFile: "compiler:Languages\Portuguese.isl"
+#endif
+#if LangTr
+Name: "tr"; MessagesFile: "compiler:Languages\Turkish.isl"
+#endif
+#if LangHu
+Name: "hu"; MessagesFile: "compiler:Languages\Hungarian.isl"
+#endif
+#if LangDa
+Name: "da"; MessagesFile: "compiler:Languages\Danish.isl"
+#endif
+#if LangEl
+Name: "el"; MessagesFile: "compiler:Languages\Greek.isl"
+#endif
+#if LangSv
+Name: "sv"; MessagesFile: "compiler:Languages\Swedish.isl"
 #endif
 
 [Messages]
@@ -286,6 +329,24 @@ sk.WindowsVersionNotSupported=Toto je verzia Arke pre ARM64, určená pre počí
 #if LangCs
 cs.WindowsVersionNotSupported=Toto je verze Arke pro ARM64, určená pro počítače s Windows a procesorem ARM. Tento počítač potřebuje druhou verzi: arke-setup.exe na stejné stránce ke stažení.
 #endif
+#if LangPtPt
+ptpt.WindowsVersionNotSupported=Esta é a versão ARM64 do Arke, para PC com Windows e processador ARM. Este PC precisa da outra: arke-setup.exe, na mesma página de transferências.
+#endif
+#if LangTr
+tr.WindowsVersionNotSupported=Bu, Arke'nin ARM işlemcili Windows bilgisayarlar için olan ARM64 sürümüdür. Bu bilgisayar için diğer sürüm gerekir: aynı indirme sayfasındaki arke-setup.exe.
+#endif
+#if LangHu
+hu.WindowsVersionNotSupported=Ez az Arke ARM64-es változata, ARM processzoros Windows-számítógépekhez. Ehhez a számítógéphez a másik kell: az arke-setup.exe, ugyanazon a letöltési oldalon.
+#endif
+#if LangDa
+da.WindowsVersionNotSupported=Dette er ARM64-versionen af Arke til Windows-pc'er med ARM-processor. Denne pc skal bruge den anden: arke-setup.exe på den samme downloadside.
+#endif
+#if LangEl
+el.WindowsVersionNotSupported=Αυτή είναι η έκδοση ARM64 του Arke, για υπολογιστές Windows με επεξεργαστή ARM. Αυτός ο υπολογιστής χρειάζεται την άλλη: arke-setup.exe, στην ίδια σελίδα λήψης.
+#endif
+#if LangSv
+sv.WindowsVersionNotSupported=Det här är ARM64-versionen av Arke, för Windows-datorer med ARM-processor. Den här datorn behöver den andra: arke-setup.exe på samma nedladdningssida.
+#endif
 #endif
 
 [CustomMessages]
@@ -337,6 +398,24 @@ sk.KeepSettings=Ponechať nastavenia Arke, pripnuté priečinky a pracovné prie
 #endif
 #if LangCs
 cs.KeepSettings=Ponechat nastavení Arke, připnuté složky a pracovní prostory pro příště?
+#endif
+#if LangPtPt
+ptpt.KeepSettings=Manter as definições do Arke, as pastas afixadas e as áreas de trabalho para a próxima vez?
+#endif
+#if LangTr
+tr.KeepSettings=Arke ayarlarınız, sabitlenmiş klasörleriniz ve çalışma alanlarınız bir sonraki sefer için saklansın mı?
+#endif
+#if LangHu
+hu.KeepSettings=Megtartja az Arke beállításait, a rögzített mappákat és a munkaterületeket a következő alkalomra?
+#endif
+#if LangDa
+da.KeepSettings=Vil du beholde dine Arke-indstillinger, fastgjorte mapper og arbejdsområder til næste gang?
+#endif
+#if LangEl
+el.KeepSettings=Να διατηρηθούν οι ρυθμίσεις του Arke, οι καρφιτσωμένοι φάκελοι και οι χώροι εργασίας για την επόμενη φορά;
+#endif
+#if LangSv
+sv.KeepSettings=Vill du behålla dina Arke-inställningar, fästa mappar och arbetsytor till nästa gång?
 #endif
 
 [Tasks]
@@ -398,10 +477,78 @@ var
   { An Arke of this install mode is there already (set before anything is installed: Setup writes
     its own entry at the end). }
   Updating: Boolean;
+  { What makes Setup update the copy that asked, when that isn't the one it would take. }
+  AnotherCopy: String;
 
 function HasParam(Name: String): Boolean;
 begin
   Result := Pos(Uppercase(Name), Uppercase(GetCmdTail)) > 0;
+end;
+
+{ The folder of the Arke that started this update: Arke's log says it just before (`setup_args` in
+  crates/app/src/update.rs). Empty when it doesn't. }
+function CopyThatAsked: String;
+var
+  Bytes: AnsiString;
+  Text: String;
+  At: Integer;
+begin
+  Result := '';
+  if not LoadStringFromLockedFile(ExpandConstant('{localappdata}\Arke\arke.log'), Bytes) then
+    Exit;
+  Text := UTF8Decode(Bytes);
+  repeat
+    At := Pos(' for the copy at ', Text);
+    if At = 0 then
+      Break;
+    Delete(Text, 1, At + Length(' for the copy at ') - 1);
+    Result := Copy(Text, 1, Pos(' (installed by', Text) - 1);
+  until False;
+  Result := ExtractFileDir(Result);
+end;
+
+{ Arke up to 0.15.2 doesn't pass the folder it is in. With an Arke listed for this user and one for
+  all users, or none listed, Setup then takes this user's usual folder, and the copy that asked
+  stays old. So Setup starts again for that copy (`HandOver`). As administrator it doesn't: there
+  the install it goes by is the only one listed. }
+function InitializeSetup: Boolean;
+var
+  Folder, Listed: String;
+begin
+  Result := True;
+  if not WizardSilent or IsAdminInstallMode or HasParam('/DIR=')
+    or (Pos('\arke\updates\', Lowercase(ExpandConstant('{srcexe}'))) = 0) then
+    Exit;
+  Folder := CopyThatAsked;
+  if (Folder = '') or not FileExists(AddBackslash(Folder) + 'unins000.exe') then
+    Exit;
+  if not RegQueryStringValue(HKCU, UninstallKey, 'Inno Setup: App Path', Listed) then
+    Listed := ExpandConstant('{autopf}\Arke');
+  if CompareText(Folder, Listed) = 0 then
+    Exit;
+  if RegQueryStringValue(HKLM, UninstallKey, 'Inno Setup: App Path', Listed)
+    and (CompareText(Folder, Listed) = 0) then
+    AnotherCopy := '/ALLUSERS'
+  else
+    AnotherCopy := '/CURRENTUSER "/DIR=' + Folder + '"';
+  Log(Format('The Arke that asked is in %s', [Folder]));
+end;
+
+{ Starts Setup again for the copy that asked, with the same parameters, and waits for it. Returns
+  whether it started. Setup can't start itself before the installation begins. }
+function HandOver: Boolean;
+var
+  Params: String;
+  I, Code: Integer;
+begin
+  Params := AnotherCopy;
+  for I := 1 to ParamCount do
+    { Setup's loader passes this one to Setup, for itself. }
+    if Pos('/SL5=', Uppercase(ParamStr(I))) <> 1 then
+      Params := Params + ' "' + ParamStr(I) + '"';
+  Log('Starting again with ' + Params);
+  Result := Exec(ExpandConstant('{srcexe}'), Params, '', SW_SHOWNORMAL, ewWaitUntilTerminated, Code);
+  Log(Format('Started: %d, code %d', [Ord(Result), Code]));
 end;
 
 { For [Icons]: a Check names a function. }
@@ -576,6 +723,8 @@ var
   Code: Integer;
 begin
   Result := '';
+  if AnotherCopy <> '' then
+    Exit;
   Exe := ExpandConstant('{app}\arke.exe');
   Kept := Exe + '.kept';
   Updating := RegKeyExists(HKA, UninstallKey);
@@ -589,6 +738,20 @@ begin
   else if FileExists(Kept) then
     { The last update left Arke running under this name (AfterFailure). }
     Exec(Kept, '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+{ Nothing is installed yet: this Setup ends here when another one has updated the copy that asked.
+  When that one can't start, this one goes on, as it would have without the copy. }
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  NeedsRestart: Boolean;
+begin
+  if (CurStep <> ssInstall) or (AnotherCopy = '') then
+    Exit;
+  if HandOver then
+    Abort;
+  AnotherCopy := '';
+  PrepareToInstall(NeedsRestart);
 end;
 
 { The new program file is there as arke.exe.new (before [Run]): it takes the place of the old one if

@@ -15,7 +15,7 @@
 use super::contents::{Each, Found, FoundKind};
 use super::{
     ArchiveError, ArchiveListing, ExtractOptions, ExtractProgress, ExtractSummary, Place, Places,
-    Written, cancelled, dates, shortlist,
+    Upto, Written, cancelled, dates, shortlist,
 };
 use sevenz_rust2::{Archive, ArchiveEntry, BlockDecoder, Password};
 use std::io::{BufReader, Read, Seek};
@@ -61,10 +61,10 @@ fn map_error(source: sevenz_rust2::Error, corrupt: bool, password: bool) -> Arch
 /// Lists a 7z from its header alone (no data is decoded, so this is fast even for solid archives).
 pub(super) fn list(
     reader: impl Read + Seek,
-    max: usize,
+    upto: Upto<'_>,
     decode_legacy: &dyn Fn(&[u8]) -> String,
 ) -> Result<ArchiveListing, ArchiveError> {
-    shortlist(max, true, decode_legacy, |each| scan(reader, None, each))
+    shortlist(upto, true, decode_legacy, |each| scan(reader, None, each))
 }
 
 /// Goes through the entries in the header.

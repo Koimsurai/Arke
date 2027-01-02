@@ -212,6 +212,7 @@ const KEYS_NOT_SPELLED_OUT: &[(&str, &str)] = &[
     ("query.dm.thisweek", "core's `date_word` builds it"),
     ("query.dm.thismonth", "core's `date_word` builds it"),
     ("query.dm.thisyear", "core's `date_word` builds it"),
+    ("cmd.file_dialog_folder", "only Windows has the command"),
 ];
 
 /// Every key of the locale files is in `named`, is put together from what is, or is listed.
@@ -258,10 +259,9 @@ fn assert_every_text_is_used<'a>(
 #[test]
 fn code_stays_in_its_layer() {
     // Declared under `#[cfg(windows)]` (or testing Windows behavior) and calling the Windows layer
-    // directly by nature: the uninstaller, the legacy tools, the conversion of the windows crate's
-    // error, and tests of the Windows code.
+    // directly by nature: the uninstaller, the conversion of the windows crate's error, and tests
+    // of the Windows code.
     const WINDOWS_ONLY: &[&str] = &[
-        "app/legacy_tools.rs",
         "app/uninstall.rs",
         "app/shell.rs",
         "app/tests/live_preview_save.rs",
@@ -342,6 +342,10 @@ const STAYS_LOCAL: &[&str] = &[
     // The open menu's rows as a screen reader is told them, never drawn: the menu draws its
     // rows with MenuRow in its own window.
     "workspace/sidebar/menu.rs told_menu_rows",
+    // The branch at the end of the status row: a tag with an icon, a name and two counts, as low as
+    // the row, that opens the menu above it. No Button is that low or holds more than one text.
+    "explorer/git/menu.rs render_git_chip",
+    "explorer/git/menu.rs render_git_branch_button",
     // The list's check boxes show only on hover or while something is checked, inside the
     // row's own hit area (the row takes the click); Checkbox draws a box that is always there.
     "explorer/checks.rs item_checkbox",
@@ -352,12 +356,13 @@ const STAYS_LOCAL: &[&str] = &[
     "explorer/compare.rs render_compare_chip",
     "explorer/view/context_bar.rs render_folder_buttons",
     // Shorthands for `compare::toggle`, `action_button` and `ghost_button`, which draw the
-    // Toggle and IconButton components: one per button of the pane bar the user arranges, "New
-    // folder", which is there with and without a selection, and "Extract", which is there in an
-    // archive.
+    // Toggle and IconButton components: one per button of the pane bar the user arranges, Paste and
+    // "New folder", which are there with and without a selection, and "Extract", which is there in
+    // an archive.
     "explorer/compare.rs render_sync_toggle",
     "explorer/compare.rs render_compare_toggle",
     "explorer/view/context_bar.rs selection_button",
+    "explorer/view/context_bar.rs paste_button",
     "explorer/view/context_bar.rs new_folder_button",
     "explorer/view/context_bar.rs extract_button",
     "explorer/bar_layout.rs edit_layout_button",
@@ -394,7 +399,6 @@ const STAYS_LOCAL: &[&str] = &[
     "explorer/path_bar.rs chevron_button",
     // A slide of a presentation, not a control.
     "explorer/preview/office.rs slide_card",
-    "explorer/preview/office.rs slide_card_at",
     // The video player's controls are drawn on the video, in its own colors (the video
     // tokens), whatever the theme.
     "explorer/preview/video.rs player_button",
@@ -431,6 +435,7 @@ const STAYS_LOCAL: &[&str] = &[
     "properties/cards.rs security_card",
     "properties/cards.rs space_card",
     "properties/cards.rs space_card_counting",
+    "properties/hash_card.rs hash_card",
     // Navigation rows at the sidebar's foot (Home, Settings): a sidebar row's look, with the
     // current place's selection.
     "workspace/home_page.rs render_home_button",
@@ -885,8 +890,14 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
     (
         "explorer/path_bar.rs",
         0,
-        2,
-        "the path bar: \"...\", and a folder in the bar or its menu",
+        3,
+        "the path bar: \"...\", a folder in the bar, and one in the menu a drag opens",
+    ),
+    (
+        "explorer/picking.rs",
+        0,
+        1,
+        "a picker, which goes to what is dropped",
     ),
     ("explorer/view.rs", 0, 1, "the list's background"),
     (
@@ -938,12 +949,6 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
         0,
         "the menu order page's menu, its row of icons and its box of hidden entries: rows reordered",
     ),
-    (
-        "workspace/panes.rs",
-        1,
-        0,
-        "a tab on the half of the window that splits",
-    ),
     ("workspace/pindrop.rs", 1, 0, "a tab on the favorites"),
     (
         "workspace/rail.rs",
@@ -983,6 +988,7 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
         0,
         "a tab after the last one",
     ),
+    ("workspace/sidebar/recent.rs", 0, 1, "a recent folder"),
     (
         "workspace/sidebar/tabs.rs",
         1,
@@ -991,6 +997,12 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
     ),
     ("workspace/sidebar/tiles.rs", 2, 0, "favorites reordered"),
     ("workspace/sidebar/tree.rs", 0, 1, "a folder in the tree"),
+    (
+        "workspace/tab_zones.rs",
+        2,
+        0,
+        "a tab on the side it splits to, and on the rest, where it gets a window of its own",
+    ),
     (
         "workspace/tabdrag.rs",
         2,
@@ -1076,6 +1088,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ),
     ("crashlog.rs LOG_PATH", "where the crash log goes; set once"),
     (
+        "platform/linux/shell.rs ASK_PASSWORD",
+        "how to ask for a disk's password; set once, never drawn",
+    ),
+    (
         "crashlog.rs QUEUE",
         "the crash log writer's queue; never drawn",
     ),
@@ -1114,6 +1130,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "where dropped files came from, for their transfer to wait for; never drawn",
     ),
     ("explorer/dnd/hold.rs NEXT", "id counter; never drawn"),
+    (
+        "explorer/git.rs WORKING",
+        "how many repositories something is being done to, for quitting to wait; never drawn",
+    ),
     ("explorer/menu/archive.rs NEXT", "id counter; never drawn"),
     (
         "explorer/menu/parts.rs ABSENT",
@@ -1162,9 +1182,9 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "whether the system's icons are drawn; a change redraws every window (WINDOW_REFRESHES)",
     ),
     (
-        "net_space.rs SLOW",
-        "network drives whose free-space read is still running, so it isn't started twice; \
-         never drawn (the spaces reach the sidebar through the pane's events)",
+        "net_space.rs ASKED",
+        "network drives and phones whose free-space read is still running, so it isn't started \
+         twice; never drawn (the spaces reach the sidebar through the pane's events)",
     ),
     (
         "layout/marks.rs MARKS",
@@ -1238,11 +1258,6 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "the longest wait logged so far; never drawn",
     ),
     (
-        "explorer/menu/side.rs KEPT",
-        "each distinct shortcut text kept once for the menu rows; it only grows, and a menu reads \
-         it as it is built",
-    ),
-    (
         "thumb_host.rs CLOUD_STATE",
         "the host process for online-only files; pictures reach the views through the media store",
     ),
@@ -1311,6 +1326,14 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "the size More options' icons are made at, read when they are made; never drawn",
     ),
     (
+        "picker.rs ON_THE_WAY",
+        "answers programs don't have yet, which quitting waits for; never drawn",
+    ),
+    (
+        "picker.rs COMING",
+        "windows about to open, which quitting asks about; never drawn",
+    ),
+    (
         "platform/linux/instance.rs ACTIVATION_TOKEN",
         "the token of the request being served, handed to GPUI; never drawn",
     ),
@@ -1375,6 +1398,11 @@ const SHARED_STATE: &[(&str, &str)] = &[
     (
         "platform/windows.rs UI_THREAD",
         "the UI thread's handle for the stall log's CPU reading; set once, never drawn",
+    ),
+    (
+        "platform/windows.rs ZONE_CHANGES",
+        "when the clocks change, read again after the PC's zone does; lists are grouped by it only \
+         when they are made",
     ),
     (
         "platform/windows/folder_com.rs LAST_CALL_MS",
@@ -1505,6 +1533,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "whether this process stays in the background; never drawn",
     ),
     (
+        "shell.rs PDF_TEXT",
+        "the PDF whose text is read in this process, kept parsed; what is read arrives as an event",
+    ),
+    (
         "shell_host.rs ASKED",
         "shell helper process: request watcher; never drawn",
     ),
@@ -1622,6 +1654,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
          the views through each tab's `program_marks`",
     ),
     (
+        "platform/windows/overlay_host.rs LOGGED",
+        "the last line logged about them, so it isn't logged again; never drawn",
+    ),
+    (
         "thumb_host.rs PDF_MISSING",
         "Windows has no PDF component, found out once; PDFs are asked of no host after that, and \
          the previews say it; never drawn",
@@ -1633,6 +1669,14 @@ const SHARED_STATE: &[(&str, &str)] = &[
     (
         "thumb_host.rs PDF_STATES",
         "thumbnail helper process handles; never drawn",
+    ),
+    (
+        "thumb_host/pages.rs HOSTS",
+        "the processes that draw PDFs' pages; the pages reach the views as events",
+    ),
+    (
+        "thumb_host/pages.rs SHOWN",
+        "how many previews show a PDF, which keeps those processes up; never drawn",
     ),
     (
         "thumb_host.rs STATE",
@@ -1708,6 +1752,11 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "video_host.rs UNAVAILABLE",
         "a video host found GStreamer missing; never drawn (Quick Look asks when it opens a \
          video)",
+    ),
+    (
+        "workspace/pages.rs FULL_PATHS",
+        "how File Explorer titles its windows; read when a window is activated, which draws it \
+         again",
     ),
     (
         "workspace/requests.rs EARLY_MARKS",
@@ -1868,6 +1917,10 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "the drives as last read, to see whether one came or went; never drawn",
     ),
     (
+        "workspace/left_drive.rs Ejecting",
+        "the drives Arke is ejecting, whose tabs wait for the end of it; nothing draws from it",
+    ),
+    (
         "quick_access.rs DefaultFolders",
         "set as the places are read and read by the Favorites heading's menu as it opens",
     ),
@@ -1924,6 +1977,10 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "explorer/dnd.rs Landing",
         "what a drop puts in the icon it was let go on; GPUI refreshes the window on a drop, and \
          the sidebar asks for each frame while it goes in",
+    ),
+    (
+        "explorer/batch_rename/used.rs GlobalUsed",
+        "holds the UsedRenames entity, which the rename page follows while it is open",
     ),
     (
         "explorer/dnd.rs EdgeScrolling",
@@ -2360,10 +2417,10 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ("app/explorer/photos.rs photo_moves_for_test", MOTION),
     ("app/explorer/preview.rs divider_drag_for_test", INSIDE),
     ("app/explorer/preview.rs preview_landed_for_test", OUTSIDE),
+    ("app/explorer/preview/document.rs pictures_for_test", INSIDE),
+    ("app/explorer/preview/document.rs rows_for_test", INSIDE),
+    ("app/explorer/preview/document.rs text_for_test", INSIDE),
     ("app/explorer/preview/load.rs show_loading_for_test", INSIDE),
-    ("app/explorer/preview/markdown.rs pictures_for_test", INSIDE),
-    ("app/explorer/preview/markdown.rs rows_for_test", INSIDE),
-    ("app/explorer/preview/markdown.rs text_for_test", INSIDE),
     (
         "app/explorer/preview/pdf_pane.rs pane_pdf_pages_for_test",
         DRAWN,
@@ -2612,7 +2669,7 @@ const ASKS_FOR_A_SERVER: &[(&str, usize, &str)] = &[
     ),
     (
         "app/net_dialog.rs",
-        5,
+        6,
         "the dialog a server is added and signed in with",
     ),
     (
@@ -2729,15 +2786,128 @@ fn only_what_is_about_servers_asks_for_one() {
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
 }
 
+/// The code that may join an item's name with `join` or `with_file_name`: how its files begin, on
+/// how many lines (`None`: on any), and why nothing can lead out of the folder there.
+const JOINS_NAMES_ITSELF: &[(&str, Option<usize>, &str)] = &[
+    (
+        "app/platform/",
+        None,
+        "files the system lists on this device",
+    ),
+    (
+        "app/remote_shell.rs",
+        Some(12),
+        "RemoteUrl::join and ArchivePath::join, which stay on the server and in the archive",
+    ),
+    (
+        "core/archive",
+        None,
+        "a place in an archive, and what is unpacked to the disk under the names \
+         safe_relative_path lets through",
+    ),
+    ("core/index", None, "the drives of this PC"),
+    ("core/link.rs", None, "where a link on the disk leads"),
+    ("core/mounts.rs", None, "where a drive is mounted"),
+    ("core/path.rs", None, "JoinName itself"),
+    ("core/takeover.rs", None, "programs on the disk"),
+    ("core/vcs", None, "working copies on the disk"),
+    ("core/verify.rs", None, "a copy on the disk"),
+    ("core/winfs", None, "what the disk itself lists"),
+    ("genfiles/", None, "a tool, for files on the disk"),
+    ("genicon/", None, "a tool, for files on the disk"),
+    ("indexd/", None, "the drives of this PC"),
+    ("platform/linux/", None, "files the system lists"),
+    ("platform/paths.rs", None, "Arke's own files"),
+    ("platform/windows/", None, "files the system lists"),
+    ("remote/hub.rs", Some(1), "RemoteUrl::join"),
+    ("xtask/", None, "a tool, for files on the disk"),
+];
+
+/// Whether `code` joins what is called like an item's name, or the path of one below a folder,
+/// with `join` or `with_file_name`.
+fn joins_a_name(code: &str) -> bool {
+    const NAMES: &[&str] = &[
+        "below",
+        "exe_name",
+        "file_name",
+        "n",
+        "name",
+        "new_name",
+        "rel",
+        "rest",
+    ];
+    [".join(", ".with_file_name("].into_iter().any(|call| {
+        code.match_indices(call).any(|(at, _)| {
+            let given = code[at + call.len()..].trim_start_matches(['&', '*']);
+            let end = given
+                .find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.'))
+                .unwrap_or(given.len());
+            given[..end]
+                .rsplit('.')
+                .next()
+                .is_some_and(|last| NAMES.contains(&last))
+        })
+    })
+}
+
+/// A server can list a folder called `D:`, and `Path::join` makes this PC's own drive D: of it: what
+/// was done there was done to the user's files. So names are joined with
+/// `arke_core::path::JoinName`, whose paths stay in the folder; code that only ever sees the disk,
+/// or joins with a type of its own, is listed in [`JOINS_NAMES_ITSELF`].
+#[test]
+fn names_are_joined_so_they_stay_in_the_folder() {
+    assert!(joins_a_name("let path = dir.join(&*entry.name);"));
+    assert!(joins_a_name("to: path.with_file_name(new_name),"));
+    assert!(joins_a_name("to.join(entry.file_name())"));
+    assert!(!joins_a_name("let path = dir.join_name(&*entry.name);"));
+    assert!(!joins_a_name("dir.join(local_name(&entry.name))"));
+    assert!(!joins_a_name("names.join(\", \")"));
+    let mut problems = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for (name, path) in workspace_sources() {
+        if name == "app/tests.rs" || name.starts_with("app/tests/") || name.ends_with("/tests.rs") {
+            continue;
+        }
+        let source = std::fs::read_to_string(&path).unwrap();
+        let found: Vec<String> = non_test_lines(&source)
+            .into_iter()
+            .filter(|(_, code, _)| joins_a_name(code))
+            .map(|(no, code, _)| format!("    {}: {}", no + 1, code.trim()))
+            .collect();
+        if found.is_empty() {
+            continue;
+        }
+        let listed = JOINS_NAMES_ITSELF
+            .iter()
+            .find(|(start, _, _)| name.starts_with(*start));
+        if let Some((start, _, _)) = listed {
+            seen.insert(*start);
+        }
+        let most = listed.map_or(Some(0), |(_, count, _)| *count);
+        if most.is_some_and(|count| count != found.len()) {
+            problems.push(format!(
+                "{name}: an item's name joined with join or with_file_name, which lead out of the \
+                 folder when it reads as a drive or a root. Use join_name or with_name \
+                 (arke_core::path::JoinName)\n{}",
+                found.join("\n")
+            ));
+        }
+    }
+    for (start, _, _) in JOINS_NAMES_ITSELF {
+        if !seen.contains(start) {
+            problems.push(format!(
+                "{start}: listed in JOINS_NAMES_ITSELF, but nothing there joins a name"
+            ));
+        }
+    }
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}
+
 /// The functions of `RemoteShell` that take a path and hand it on without asking where it is.
 const HANDED_ON_UNASKED: &[(&str, &str)] = &[
     (
         "device_thumbnail",
         "only a phone's items have one: any other has none, and the system isn't asked",
-    ),
-    (
-        "disk_spaces",
-        "the drives and shares the system itself listed",
     ),
     (
         "eject_drive",
@@ -3094,7 +3264,7 @@ const KEY_IN_CODE_ALLOWED: &[(&str, &str, &str)] = &[
 /// (#1778): such a string is exactly a key as the commands spell it ("Ctrl+Shift+N").
 #[test]
 fn code_doesnt_write_keys_the_user_can_change() {
-    let forms = default_key_forms();
+    let forms: std::collections::HashMap<String, &str> = default_key_forms().into_iter().collect();
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut problems = Vec::new();
     for (name, path) in rust_sources(&dir) {
@@ -3103,18 +3273,20 @@ fn code_doesnt_write_keys_the_user_can_change() {
         }
         let source = std::fs::read_to_string(&path).unwrap();
         for (no, code, _) in non_test_lines(&source) {
-            for (form, id) in &forms {
-                let literal = format!("\"{form}\"");
-                if !code.contains(&literal)
-                    || KEY_IN_CODE_ALLOWED
-                        .iter()
-                        .any(|(file, key, _)| *file == name && *key == form.as_str())
+            // Whatever is between two quotes: looked up, as there are many forms and lines.
+            for written in code.split('"').skip(1) {
+                let Some(id) = forms.get(written) else {
+                    continue;
+                };
+                if KEY_IN_CODE_ALLOWED
+                    .iter()
+                    .any(|(file, key, _)| *file == name && *key == written)
                 {
                     continue;
                 }
                 problems.push(format!(
-                    "app/{name}:{} writes {literal}, which command {id} has by default and the \
-                     user can change: take it from commands::key_now (or key_static, with_key)",
+                    "app/{name}:{} writes \"{written}\", which command {id} has by default and \
+                     the user can change: take it from commands::key_now (or key_static, with_key)",
                     no + 1
                 ));
             }

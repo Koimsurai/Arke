@@ -4,31 +4,31 @@
 
 //! What a screen reader is told of long file operations.
 //!
-//! The progress toast changes several times a second, too often to be read out, and a copy that is
-//! done says so nowhere but in the list of operations. So a job that takes a while is read out once
-//! under way, then at every tenth of its work (short ones not at each), and when it is done. The
-//! end of a copy or move from the shelf is read out however short it was (#2203): its items come
-//! from several folders, so the count is how one knows that all of them arrived. The line is
-//! drawn, invisibly, beside the operation center's button (`explorer/op_view.rs`).
+//! A copy that is done says so nowhere but in the list of operations. So a job that takes a while
+//! is read out once under way and once when it is done. How far it got in between is on its
+//! progress bars, which a screen reader tells as its own settings say: read out here too, one
+//! heard it twice. The end of a copy or move from the shelf is read out however short it was
+//! (#2203): its items come from several folders, so the count is how one knows that all of them
+//! arrived. Nothing is read out while another program is in front: that a job ended is a
+//! notification then (`OpCenter::notify_ended`). The line is drawn, invisibly, beside the
+//! operation center's button (`explorer/op_view.rs`).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
-use crate::op_center::{Job, JobState};
+use crate::op_center::{Job, JobState, MAKE_ROOM};
 
 /// A job shorter than this isn't read out: its files show up in the list by then.
 const LONG: Duration = Duration::from_secs(5);
-/// Read out again after this much more of the work, in percent...
-const STEP: u32 = 10;
-/// ...and not sooner than this after the last time.
-const GAP: Duration = Duration::from_secs(10);
 /// A line older than this is no longer drawn: a pane shown later would have it read out late.
 const FRESH: Duration = Duration::from_secs(10);
 
 #[derive(Default)]
 pub(crate) struct OpNews {
-    /// The running jobs read out so far, with the step they were at and when.
-    told: HashMap<u64, (u32, Instant)>,
+    /// Another program is in front.
+    away: bool,
+    /// The running jobs that were news already, read out or not.
+    told: HashSet<u64>,
     /// The running jobs whose end is read out in any case.
     expected: HashSet<u64>,
     /// How many lines there were; the same text again is a new line.
@@ -37,18 +37,17 @@ pub(crate) struct OpNews {
 }
 
 impl OpNews {
-    /// From each poll of the jobs: reads out those that got further.
+    /// Whether another program is in front from now on.
+    pub(crate) const fn set_away(&mut self, away: bool) {
+        self.away = away;
+    }
+
+    /// From each poll of the jobs: reads out those that take a while, once.
     pub(crate) fn progress(&mut self, jobs: &[Job], now: Instant) {
         self.told
-            .retain(|id, _| jobs.iter().any(|job| job.id == *id && job.running()));
+            .retain(|id| jobs.iter().any(|job| job.id == *id && job.running()));
         for job in jobs.iter().filter(|job| job.moving()) {
-            let step = job.fraction().map_or(0, Job::percent) / STEP;
-            let due = match self.told.get(&job.id) {
-                None => now.duration_since(job.started) >= LONG,
-                Some((told, at)) => step > *told && now.duration_since(*at) >= GAP,
-            };
-            if due {
-                self.told.insert(job.id, (step, now));
+            if now.duration_since(job.started) >= LONG && self.told.insert(job.id) {
                 self.say(job, &job.spoken_progress(), now);
             }
         }
@@ -60,18 +59,23 @@ impl OpNews {
     }
 
     /// `job` ended. Reads out that a long one, or one that is waited for, is done; a failure and a
-    /// delete have a toast that is read out, and whoever cancelled knows.
+    /// delete have a toast that is read out, whoever cancelled knows, and nobody waits for room in
+    /// the Recycle Bin.
     pub(crate) fn finished(&mut self, job: &Job, now: Instant) {
-        let told = self.told.remove(&job.id).is_some() | self.expected.remove(&job.id);
+        let told = self.told.remove(&job.id) | self.expected.remove(&job.id);
         let JobState::Done { took } = job.state else {
             return;
         };
-        if (told || took >= LONG) && job.verb != "op.recycle" {
+        let quiet = matches!(job.verb, "op.recycle" | MAKE_ROOM);
+        if (told || took >= LONG) && !quiet {
             self.say(job, &job.detail(), now);
         }
     }
 
     fn say(&mut self, job: &Job, what: &str, now: Instant) {
+        if self.away {
+            return;
+        }
         let line = t!(
             "toast.op_detail",
             op = job.title_parts().text(),

@@ -940,8 +940,8 @@ fn copies_to_the_other_pane_select_what_arrived(cx: &mut TestAppContext) {
     assert_eq!(left.update(cx, |e, _| selected_names(e)), ["b.txt"]);
 }
 
-/// The item menu offers "Copy to/Move to other pane" (Alt+C / Alt+M) only in a split tab, and
-/// they copy like the shortcuts do.
+/// The item menu offers the other pane in "Copy to" and "Move to" only in a split tab, and its
+/// rows copy like the shortcuts do (what else they list: `put_in.rs`).
 #[gpui::test]
 fn item_menu_copies_to_the_other_pane_only_when_split(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -967,26 +967,19 @@ fn item_menu_copies_to_the_other_pane_only_when_split(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\l");
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "load", loaded(r"C:\l"));
-    let copy = t!("menu.copy_to_other_pane").into_owned();
-    let mv = t!("menu.move_to_other_pane").into_owned();
+    let other = t!("menu.other_pane").into_owned();
+    let listed = |view: &Entity<Explorer>, cx: &mut VisualTestContext| {
+        right_click(view, cx, Some(1));
+        super::menu_customize::highlight(cx, &t!("menu.copy_to"));
+        cx.simulate_keystrokes("right");
+        super::menu_customize::labels_at(view, cx, 1)
+    };
 
-    right_click(&first, cx, Some(1));
-    let labels = menu_labels(&first, cx).expect("a menu opens");
-    assert!(
-        !labels.contains(&copy) && !labels.contains(&mv),
-        "one pane: nothing to copy to, {labels:?}"
-    );
+    let labels = listed(&first, cx);
+    assert!(!labels.is_empty() && !labels.contains(&other), "{labels:?}");
 
     let (left, right) = split_to(&ws, cx, r"C:\r");
-    right_click(&left, cx, Some(1));
-    let labels = menu_labels(&left, cx).expect("a menu opens");
-    let at = labels.iter().position(|l| *l == copy).expect("copy item");
-    assert_eq!(labels.get(at + 1), Some(&mv), "move right under copy");
-    let shortcuts = left.update(cx, |e, _| {
-        let menu = e.context_menu.open.as_ref().expect("still open");
-        [menu.shortcut_of(&copy), menu.shortcut_of(&mv)]
-    });
-    assert_eq!(shortcuts, [Some("Alt+C"), Some("Alt+M")]);
+    assert_eq!(listed(&left, cx).first(), Some(&other));
 
     run_command(&left, cx, MenuCommand::CopyToPeer);
     wait_until(cx, &right, "the copy is selected on the right", |e| {
@@ -2105,7 +2098,7 @@ fn back_stops_at_home_where_the_tab_starts(cx: &mut TestAppContext) {
 }
 
 /// Tab A goes a → b; a new tab B opens at c and goes to d. Returns the two list views.
-fn two_tabs_with_history(
+pub(super) fn two_tabs_with_history(
     ws: &Entity<Workspace>,
     cx: &mut VisualTestContext,
 ) -> (Entity<Explorer>, Entity<Explorer>) {
@@ -2452,10 +2445,10 @@ fn ctrl_b_collapses_the_sidebar(cx: &mut TestAppContext) {
 fn ctrl_b_slides_the_sidebar(cx: &mut TestAppContext) {
     crate::motion::force_for_test(true);
     let fs = FakeFs::new();
-    fs.insert_many(r"C:", 1);
-    let (ws, cx) = setup_workspace(cx, fs, r"C:");
+    fs.insert_many(r"C:\", 1);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
-    wait_until(cx, &view, "load", loaded(r"C:"));
+    wait_until(cx, &view, "load", loaded(r"C:\"));
     let width = |cx: &mut VisualTestContext| cx.debug_bounds("sidebar-column").unwrap().size.width;
     let expanded =
         |cx: &mut VisualTestContext| ws.update(cx, |ws, cx| ws.sidebar().read(cx).expand_serial());
@@ -3529,6 +3522,45 @@ fn window_title_follows_the_active_tab(cx: &mut TestAppContext) {
     assert_eq!(cx.window_title().as_deref(), Some("alpha - Arke"));
 }
 
+/// With File Explorer's "Display the full path in the title bar" on, the window is named after the
+/// folder's whole path, as its windows are (#2202). The tab keeps the folder's name, and pages and
+/// search results are called what they are.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_window_title_has_the_whole_path_where_explorers_has(cx: &mut TestAppContext) {
+    use arke_core::takeover::Target;
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\docs\alpha", 1);
+    fs.insert_many(r"C:\", 1);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\docs\alpha");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "alpha", loaded(r"C:\docs\alpha"));
+    let title = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        cx.window_title().unwrap_or_default()
+    };
+    assert_eq!(title(cx), "alpha - Arke");
+    crate::workspace::set_full_path_titles(true);
+    assert_eq!(title(cx), r"C:\docs\alpha - Arke");
+    assert_eq!(view.update(cx, |v, _| v.tab_title()), "alpha");
+
+    cx.simulate_keystrokes("ctrl-shift-f");
+    cx.simulate_input("file");
+    assert_eq!(
+        title(cx),
+        format!("{} - Arke", t!("search.results_in", place = "alpha"))
+    );
+    view.update(cx, |v, cx| v.navigate(p(r"C:\"), NavKind::New, cx));
+    wait_until(cx, &view, "the drive", loaded(r"C:\"));
+    assert_eq!(title(cx), r"C:\ - Arke");
+    ws.update_in(cx, |ws, window, cx| {
+        ws.open_external(Target::RecycleBin, Vec::new(), window, cx);
+    });
+    assert_eq!(title(cx), format!("{} - Arke", t!("recycle.title")));
+    crate::workspace::set_full_path_titles(false);
+}
+
 /// In a split tab the title follows the pane in use; a page names the window after the page.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
@@ -4462,9 +4494,7 @@ fn back_and_forward_tooltips_name_the_destination(cx: &mut TestAppContext) {
             "Forward (Alt+Right)".to_owned()
         )
     );
-    view.update_in(cx, |e, window, cx| {
-        e.go_back(&crate::explorer::GoBack, window, cx);
-    });
+    click_nav_button(cx, true);
     wait_until(cx, &view, "back", loaded(r"C:\b"));
     assert_eq!(
         tips(cx),
@@ -5398,6 +5428,15 @@ fn a_double_click_closes_a_tab_when_set_to(cx: &mut TestAppContext) {
     ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
     double_click(cx, "tab-title-0");
     assert_eq!(tab_count(&ws, cx), 2, "a pinned tab stays");
+
+    // The same on the tabs' icons in the collapsed sidebar (#3382).
+    change(cx, |s| s.sidebar_collapsed = true);
+    double_click(cx, "rail a");
+    assert_eq!(tab_count(&ws, cx), 2, "a pinned tab stays there too");
+    double_click(cx, "rail c");
+    ws.update(cx, |ws, cx| {
+        assert_eq!(all_pane_paths(ws, cx), [vec![p(r"C:\a")]]);
+    });
 }
 
 /// A tab on a folder with a custom icon (#274) shows it, as the folder's favorite does (#1176):

@@ -1,0 +1,498 @@
+_version: 2
+# UI text: the window in which another program has files chosen (`picker.rs`). See `browse.yml` for
+# how these files work.
+
+# The window's title when the program gives none.
+picker.title_open:
+  en: "Open file"
+  zh-TW: "開啟檔案"
+  zh-CN: "打开文件"
+  de: "Datei öffnen"
+  es: "Abrir archivo"
+  pt-BR: "Abrir arquivo"
+  ja: "ファイルを開く"
+  ru: "Открыть файл"
+  fr: "Ouvrir un fichier"
+  ko: "파일 열기"
+  th: "เปิดไฟล์"
+  vi: "Mở tệp"
+  it: "Apri file"
+  pl: "Otwórz plik"
+  uk: "Відкрити файл"
+  sk: "Otvoriť súbor"
+  cs: "Otevřít soubor"
+  pt-PT: Abrir ficheiro
+  tr: Dosya aç
+  hu: Fájl megnyitása
+  da: Åbn fil
+  el: Άνοιγμα αρχείου
+  sv: Öppna fil
+picker.title_save:
+  en: "Save as"
+  zh-TW: "另存新檔"
+  zh-CN: "另存为"
+  de: "Speichern unter"
+  es: "Guardar como"
+  pt-BR: "Salvar como"
+  ja: "名前を付けて保存"
+  ru: "Сохранить как"
+  fr: "Enregistrer sous"
+  ko: "다른 이름으로 저장"
+  th: "บันทึกเป็น"
+  vi: "Lưu thành"
+  it: "Salva con nome"
+  pl: "Zapisz jako"
+  uk: "Зберегти як"
+  sk: "Uložiť ako"
+  cs: "Uložit jako"
+  pt-PT: Guardar como
+  tr: Farklı kaydet
+  hu: Mentés másként
+  da: Gem som
+  el: Αποθήκευση ως
+  sv: Spara som
+picker.title_folder:
+  en: "Choose a folder"
+  zh-TW: "選擇資料夾"
+  zh-CN: "选择文件夹"
+  de: "Ordner auswählen"
+  es: "Elegir una carpeta"
+  pt-BR: "Escolher uma pasta"
+  ja: "フォルダーを選択"
+  ru: "Выбор папки"
+  fr: "Choisir un dossier"
+  ko: "폴더 선택"
+  th: "เลือกโฟลเดอร์"
+  vi: "Chọn thư mục"
+  it: "Scegli una cartella"
+  pl: "Wybierz folder"
+  uk: "Вибір папки"
+  sk: "Vybrať priečinok"
+  cs: "Vybrat složku"
+  pt-PT: Escolher uma pasta
+  tr: Klasör seç
+  hu: Mappa kiválasztása
+  da: Vælg en mappe
+  el: Επιλογή φακέλου
+  sv: Välj en mapp
+# The buttons that answer.
+picker.open:
+  en: "Open"
+  zh-TW: "開啟"
+  zh-CN: "打开"
+  de: "Öffnen"
+  es: "Abrir"
+  pt-BR: "Abrir"
+  ja: "開く"
+  ru: "Открыть"
+  fr: "Ouvrir"
+  ko: "열기"
+  th: "เปิด"
+  vi: "Mở"
+  it: "Apri"
+  pl: "Otwórz"
+  uk: "Відкрити"
+  sk: "Otvoriť"
+  cs: "Otevřít"
+  pt-PT: Abrir
+  tr: Aç
+  hu: Megnyitás
+  da: Åbn
+  el: Άνοιγμα
+  sv: Öppna
+picker.save:
+  en: "Save"
+  zh-TW: "儲存"
+  zh-CN: "保存"
+  de: "Speichern"
+  es: "Guardar"
+  pt-BR: "Salvar"
+  ja: "保存"
+  ru: "Сохранить"
+  fr: "Enregistrer"
+  ko: "저장"
+  th: "บันทึก"
+  vi: "Lưu"
+  it: "Salva"
+  pl: "Zapisz"
+  uk: "Зберегти"
+  sk: "Uložiť"
+  cs: "Uložit"
+  pt-PT: Guardar
+  tr: Kaydet
+  hu: Mentés
+  da: Gem
+  el: Αποθήκευση
+  sv: Spara
+picker.choose:
+  en: "Choose"
+  zh-TW: "選擇"
+  zh-CN: "选择"
+  de: "Auswählen"
+  es: "Elegir"
+  pt-BR: "Escolher"
+  ja: "選択"
+  ru: "Выбрать"
+  fr: "Choisir"
+  ko: "선택"
+  th: "เลือก"
+  vi: "Chọn"
+  it: "Scegli"
+  pl: "Wybierz"
+  uk: "Вибрати"
+  sk: "Vybrať"
+  cs: "Vybrat"
+  pt-PT: Escolher
+  tr: Seç
+  hu: Kiválasztás
+  da: Vælg
+  el: Επιλογή
+  sv: Välj
+# Leaves the question about a name that is taken.
+picker.back:
+  en: "Back"
+  zh-TW: "返回"
+  zh-CN: "返回"
+  de: "Zurück"
+  es: "Volver"
+  pt-BR: "Voltar"
+  ja: "戻る"
+  ru: "Назад"
+  fr: "Retour"
+  ko: "뒤로"
+  th: "ย้อนกลับ"
+  vi: "Quay lại"
+  it: "Indietro"
+  pl: "Wróć"
+  uk: "Назад"
+  sk: "Späť"
+  cs: "Zpět"
+  pt-PT: Voltar
+  tr: Geri
+  hu: Vissza
+  da: Tilbage
+  el: Πίσω
+  sv: Tillbaka
+# Over the sidebar's list of the folders open in Arke's windows.
+picker.open_in_arke:
+  en: "Open in Arke"
+  zh-TW: "Arke 開著的"
+  zh-CN: "在 Arke 中打开的"
+  de: "In Arke geöffnet"
+  es: "Abiertas en Arke"
+  pt-BR: "Abertas no Arke"
+  ja: "Arke で開いている"
+  ru: "Открыты в Arke"
+  fr: "Ouverts dans Arke"
+  ko: "Arke에서 열려 있음"
+  th: "เปิดอยู่ใน Arke"
+  vi: "Đang mở trong Arke"
+  it: "Aperte in Arke"
+  pl: "Otwarte w Arke"
+  uk: "Відкриті в Arke"
+  sk: "Otvorené v Arke"
+  cs: "Otevřené v Arke"
+  pt-PT: Abertas no Arke
+  tr: "Arke'de açık"
+  hu: Megnyitva az Arke programban
+  da: Åbne i Arke
+  el: Ανοιχτοί στο Arke
+  sv: Öppna i Arke
+# Over the folders something was last chosen from.
+picker.recent:
+  en: "Recently chosen"
+  zh-TW: "最近選過的"
+  zh-CN: "最近选过的"
+  de: "Zuletzt gewählt"
+  es: "Elegidas recientemente"
+  pt-BR: "Escolhidas recentemente"
+  ja: "最近選んだ場所"
+  ru: "Недавно выбранные"
+  fr: "Choisis récemment"
+  ko: "최근 선택"
+  th: "เลือกล่าสุด"
+  vi: "Đã chọn gần đây"
+  it: "Scelte di recente"
+  pl: "Ostatnio wybrane"
+  uk: "Нещодавно вибрані"
+  sk: "Nedávno vybrané"
+  cs: "Nedávno vybrané"
+  pt-PT: Escolhidas recentemente
+  tr: Son seçilenler
+  hu: Legutóbb kiválasztott
+  da: Valgt for nylig
+  el: Πρόσφατες επιλογές
+  sv: Nyligen valda
+# At the pointer while a file is dragged onto the window: letting go selects it there.
+picker.choose_this:
+  en: "Choose this"
+  zh-TW: "選擇這個"
+  zh-CN: "选择此项"
+  de: "Dies auswählen"
+  es: "Elegir esto"
+  pt-BR: "Escolher este item"
+  ja: "これを選択"
+  ru: "Выбрать это"
+  fr: "Choisir cet élément"
+  ko: "이 항목 선택"
+  th: "เลือกรายการนี้"
+  vi: "Chọn mục này"
+  it: "Scegli questo"
+  pl: "Wybierz to"
+  uk: "Вибрати це"
+  sk: "Vybrať toto"
+  cs: "Vybrat toto"
+  pt-PT: Escolher este item
+  tr: Bunu seç
+  hu: Ennek kiválasztása
+  da: Vælg dette
+  el: Επιλογή αυτού
+  sv: Välj detta
+# Under the list while nothing is chosen.
+picker.choose_file:
+  en: "Choose a file"
+  zh-TW: "選一個檔案"
+  zh-CN: "选一个文件"
+  de: "Wählen Sie eine Datei"
+  es: "Elige un archivo"
+  pt-BR: "Escolha um arquivo"
+  ja: "ファイルを選んでください"
+  ru: "Выберите файл"
+  fr: "Choisissez un fichier"
+  ko: "파일을 선택하세요"
+  th: "เลือกไฟล์"
+  vi: "Chọn một tệp"
+  it: "Scegli un file"
+  pl: "Wybierz plik"
+  uk: "Виберіть файл"
+  sk: "Vyberte súbor"
+  cs: "Vyberte soubor"
+  pt-PT: Escolha um ficheiro
+  tr: Bir dosya seçin
+  hu: Válasszon egy fájlt
+  da: Vælg en fil
+  el: Επιλέξτε ένα αρχείο
+  sv: Välj en fil
+picker.choose_files:
+  en: "Choose files"
+  zh-TW: "選擇檔案"
+  zh-CN: "选择文件"
+  de: "Wählen Sie Dateien"
+  es: "Elige archivos"
+  pt-BR: "Escolha arquivos"
+  ja: "ファイルを選んでください（複数可）"
+  ru: "Выберите файлы"
+  fr: "Choisissez des fichiers"
+  ko: "파일을 선택하세요(여러 개 가능)"
+  th: "เลือกไฟล์ได้หลายไฟล์"
+  vi: "Chọn các tệp"
+  it: "Scegli dei file"
+  pl: "Wybierz pliki"
+  uk: "Виберіть файли"
+  sk: "Vyberte súbory"
+  cs: "Vyberte soubory"
+  pt-PT: Escolha ficheiros
+  tr: Dosya seçin
+  hu: Válasszon fájlokat
+  da: Vælg filer
+  el: Επιλέξτε αρχεία
+  sv: Välj filer
+picker.choose_folder:
+  en: "Choose a folder"
+  zh-TW: "選一個資料夾"
+  zh-CN: "选一个文件夹"
+  de: "Wählen Sie einen Ordner"
+  es: "Elige una carpeta"
+  pt-BR: "Escolha uma pasta"
+  ja: "フォルダーを選んでください"
+  ru: "Выберите папку"
+  fr: "Choisissez un dossier"
+  ko: "폴더를 선택하세요"
+  th: "เลือกโฟลเดอร์"
+  vi: "Chọn một thư mục"
+  it: "Scegli una cartella"
+  pl: "Wybierz folder"
+  uk: "Виберіть папку"
+  sk: "Vyberte priečinok"
+  cs: "Vyberte složku"
+  pt-PT: Escolha uma pasta
+  tr: Bir klasör seçin
+  hu: Válasszon egy mappát
+  da: Vælg en mappe
+  el: Επιλέξτε έναν φάκελο
+  sv: Välj en mapp
+# What the button gives the program: this folder.
+picker.will_choose:
+  en: "%{name} will be chosen"
+  zh-TW: "會選擇%{name}"
+  zh-CN: "将选择%{name}"
+  de: "%{name} wird ausgewählt"
+  es: "Se elegirá %{name}"
+  pt-BR: "%{name} será escolhida"
+  ja: "%{name}を選択します"
+  ru: "Будет выбрана папка %{name}"
+  fr: "%{name} sera choisi"
+  ko: "%{name} 폴더를 선택합니다"
+  th: "จะเลือก %{name}"
+  vi: "Sẽ chọn %{name}"
+  it: "Verrà scelta %{name}"
+  pl: "Zostanie wybrany folder %{name}"
+  uk: "Буде вибрано папку %{name}"
+  sk: "Vyberie sa %{name}"
+  cs: "Vybere se %{name}"
+  pt-PT: "%{name} será a escolha"
+  tr: "Seçilecek: %{name}"
+  hu: "Kiválasztandó: %{name}"
+  da: "%{name} bliver valgt"
+  el: "Θα επιλεγεί: %{name}"
+  sv: "%{name} väljs"
+# The folder the file will be saved in.
+picker.save_in:
+  en: "Save in %{name}"
+  zh-TW: "存到%{name}"
+  zh-CN: "保存到%{name}"
+  de: "In %{name} speichern"
+  es: "Guardar en %{name}"
+  pt-BR: "Salvar em %{name}"
+  ja: "%{name}に保存"
+  ru: "Сохранить в %{name}"
+  fr: "Enregistrer dans %{name}"
+  ko: "%{name}에 저장"
+  th: "บันทึกใน %{name}"
+  vi: "Lưu vào %{name}"
+  it: "Salva in %{name}"
+  pl: "Zapisz w %{name}"
+  uk: "Зберегти в %{name}"
+  sk: "Uložiť do %{name}"
+  cs: "Uložit do %{name}"
+  pt-PT: Guardar em %{name}
+  tr: "Kayıt yeri: %{name}"
+  hu: "Mentés helye: %{name}"
+  da: Gem i %{name}
+  el: "Αποθήκευση σε: %{name}"
+  sv: Spara i %{name}
+# Before the box with the file's name.
+picker.name:
+  en: "Name"
+  zh-TW: "檔名"
+  zh-CN: "文件名"
+  de: "Name"
+  es: "Nombre"
+  pt-BR: "Nome"
+  ja: "ファイル名"
+  ru: "Имя"
+  fr: "Nom"
+  ko: "이름"
+  th: "ชื่อ"
+  vi: "Tên"
+  it: "Nome"
+  pl: "Nazwa"
+  uk: "Ім'я"
+  sk: "Názov"
+  cs: "Název"
+  pt-PT: Nome
+  tr: Ad
+  hu: Név
+  da: Navn
+  el: Όνομα
+  sv: Namn
+# The list of file types, for screen readers.
+picker.type:
+  en: "File type"
+  zh-TW: "檔案類型"
+  zh-CN: "文件类型"
+  de: "Dateityp"
+  es: "Tipo de archivo"
+  pt-BR: "Tipo de arquivo"
+  ja: "ファイルの種類"
+  ru: "Тип файлов"
+  fr: "Type de fichier"
+  ko: "파일 형식"
+  th: "ชนิดไฟล์"
+  vi: "Loại tệp"
+  it: "Tipo di file"
+  pl: "Typ pliku"
+  uk: "Тип файлів"
+  sk: "Typ súboru"
+  cs: "Typ souboru"
+  pt-PT: Tipo de ficheiro
+  tr: Dosya türü
+  hu: Fájltípus
+  da: Filtype
+  el: Τύπος αρχείου
+  sv: Filtyp
+# Puts the name the program gave back in the box.
+picker.restore_name:
+  en: "Back to “%{name}”"
+  zh-TW: "換回「%{name}」"
+  zh-CN: "换回“%{name}”"
+  de: "Zurück zu „%{name}“"
+  es: "Volver a «%{name}»"
+  pt-BR: "Voltar para “%{name}”"
+  ja: "「%{name}」に戻す"
+  ru: "Вернуть «%{name}»"
+  fr: "Revenir à « %{name} »"
+  ko: "“%{name}”(으)로 되돌리기"
+  th: "กลับเป็น “%{name}”"
+  vi: "Trở lại “%{name}”"
+  it: "Torna a “%{name}”"
+  pl: "Przywróć „%{name}”"
+  uk: "Повернути «%{name}»"
+  sk: "Späť na „%{name}“"
+  cs: "Zpět na „%{name}“"
+  pt-PT: Voltar a “%{name}”
+  tr: "“%{name}” adına dön"
+  hu: "Vissza erre: „%{name}”"
+  da: "Tilbage til \"%{name}\""
+  el: Επιστροφή στο «%{name}»
+  sv: Tillbaka till ”%{name}”
+# Asked before a name that is taken is given to the program.
+picker.exists:
+  en: "“%{name}” already exists"
+  zh-TW: "「%{name}」已經存在"
+  zh-CN: "“%{name}”已存在"
+  de: "„%{name}“ ist bereits vorhanden"
+  es: "«%{name}» ya existe"
+  pt-BR: "“%{name}” já existe"
+  ja: "「%{name}」は既に存在します"
+  ru: "«%{name}» уже существует"
+  fr: "« %{name} » existe déjà"
+  ko: "“%{name}”이(가) 이미 있습니다"
+  th: "มี “%{name}” อยู่แล้ว"
+  vi: "“%{name}” đã tồn tại"
+  it: "“%{name}” esiste già"
+  pl: "„%{name}” już istnieje"
+  uk: "«%{name}» уже існує"
+  sk: "„%{name}“ už existuje"
+  cs: "„%{name}“ už existuje"
+  pt-PT: "“%{name}” já existe"
+  tr: "“%{name}” zaten var"
+  hu: "„%{name}” már létezik"
+  da: "\"%{name}\" findes allerede"
+  el: Το «%{name}» υπάρχει ήδη
+  sv: "”%{name}” finns redan"
+# A path written in the name's box leads nowhere.
+picker.not_found:
+  en: "“%{path}” can't be found"
+  zh-TW: "找不到「%{path}」"
+  zh-CN: "找不到“%{path}”"
+  de: "„%{path}“ wurde nicht gefunden"
+  es: "No se encuentra «%{path}»"
+  pt-BR: "“%{path}” não foi encontrado"
+  ja: "「%{path}」が見つかりません"
+  ru: "Не удалось найти «%{path}»"
+  fr: "« %{path} » est introuvable"
+  ko: "“%{path}”을(를) 찾을 수 없습니다"
+  th: "ไม่พบ “%{path}”"
+  vi: "Không tìm thấy “%{path}”"
+  it: "Impossibile trovare “%{path}”"
+  pl: "Nie znaleziono „%{path}”"
+  uk: "Не вдалося знайти «%{path}»"
+  sk: "„%{path}“ sa nenašlo"
+  cs: "„%{path}“ nebylo nalezeno"
+  pt-PT: Não foi possível encontrar “%{path}”
+  tr: "“%{path}” bulunamıyor"
+  hu: "„%{path}” nem található"
+  da: "\"%{path}\" blev ikke fundet"
+  el: Δεν βρέθηκε το «%{path}»
+  sv: Det gick inte att hitta ”%{path}”

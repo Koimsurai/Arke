@@ -693,6 +693,8 @@ fn the_shelf_works_from_the_keyboard(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\one");
     super::screen::connect(cx);
+    // What is done is only said while Arke is in front.
+    cx.update(|window, _| window.activate_window());
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\one"));
     let notice = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.notice.text.clone());
@@ -927,7 +929,7 @@ fn dragging_the_preview_edge_resizes_and_saves_it(cx: &mut TestAppContext) {
 /// Slide on screen and slide count in Quick Look.
 fn slide(v: &Explorer, cx: &App) -> Option<(usize, usize)> {
     match v.preview.read(cx).shown().map(|p| &p.body) {
-        Some(PreviewBody::Slides(view)) => Some((view.page, view.deck.slides.len())),
+        Some(PreviewBody::Slides(view)) => Some((view.page, view.text.rows())),
         _ => None,
     }
 }
@@ -1073,7 +1075,7 @@ fn quick_look_previews_office_files(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes("down");
     let sheet = |v: &Explorer, cx: &App| match v.preview.read(cx).shown().map(|p| &p.body) {
-        Some(PreviewBody::Workbook(w)) => Some((w.book.index, w.book.sheet.rows.len())),
+        Some(PreviewBody::Workbook(w)) => Some((w.book().index, w.book().sheet.rows.len())),
         _ => None,
     };
     wait_until_app(cx, &view, "first sheet", |v, cx| {
@@ -1089,10 +1091,7 @@ fn quick_look_previews_office_files(cx: &mut TestAppContext) {
     wait_until_app(cx, &view, "document", |v, cx| {
         matches!(
             v.preview.read(cx).shown().map(|p| &p.body),
-            Some(PreviewBody::Document(doc)) if matches!(
-                doc.blocks.first(),
-                Some(arke_core::office::Block::Heading { level: 1, .. })
-            )
+            Some(PreviewBody::Document(doc)) if doc.text_for_test() == "Hi"
         )
     });
     cx.simulate_keystrokes("down");

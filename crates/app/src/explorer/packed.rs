@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use arke_core::archive_path::{ArchivePath, in_archive};
-use arke_core::site::off_disk;
+use arke_core::site::{Site, site_of};
 use gpui::{App, Context};
 
 use super::enter::{EnterIn, as_folder, opens_here};
@@ -28,18 +28,19 @@ impl Explorer {
     /// Opens the files `paths`, which are in archives, with their programs. Arke goes into the
     /// archives among them as it does outside of one (`enter.rs`).
     pub(super) fn open_packed(&self, paths: Vec<PathBuf>, cx: &mut App) {
+        let owner = self.owner;
         self.with_copies(
             paths,
             true,
-            |shell, copies| {
+            move |shell, copies| {
                 // As for any file: what opens with Arke itself isn't handed over (#913).
                 if copies.iter().any(|copy| shell.opens_with_arke(copy)) {
                     return Err(ShellError::OpensWithArke);
                 }
                 match copies {
-                    [copy] => shell.open(copy, None),
+                    [copy] => shell.open(copy, None, owner),
                     copies => {
-                        let failed = shell.open_many(copies, None).into_iter().next();
+                        let failed = shell.open_many(copies, None, owner).into_iter().next();
                         failed.map_or(Ok(()), |(_, error)| Err(error))
                     }
                 }
@@ -198,14 +199,15 @@ pub(super) fn folder_on_disk(folder: &Path) -> PathBuf {
 }
 
 /// Says, the first time in a run that a file in an archive is opened and the first time one on a
-/// server or a phone is (#2920), that it is a copy: changes to it don't end up where `path` is.
-/// Nothing for a file on the disk.
+/// phone is (#2920), that it is a copy: changes to it don't end up where `path` is. Nothing for a
+/// file on the disk, or on a server, where they do (`save_back.rs`).
 pub(super) fn say_copies_stay_copies(path: &Path, tx: &flume::Sender<AppEvent>) {
     static SAID: [AtomicBool; 2] = [const { AtomicBool::new(false) }; 2];
-    if !off_disk(path) {
-        return;
-    }
-    let packed = in_archive(path);
+    let packed = match site_of(path) {
+        Site::Archive(_) => true,
+        Site::Server(url) if url.scheme.is_mtp() => false,
+        Site::Server(_) | Site::Disk | Site::Unknown => return,
+    };
     if SAID[usize::from(packed)].swap(true, Ordering::Relaxed) {
         return;
     }
@@ -214,5 +216,5 @@ pub(super) fn say_copies_stay_copies(path: &Path, tx: &flume::Sender<AppEvent>) 
     } else {
         t!("remote.opened_copy")
     };
-    let _ = tx.send(AppEvent::Notice(Ok(text.into_owned())));
+    let _ = tx.send(AppEvent::Explain(text.into_owned()));
 }

@@ -260,6 +260,50 @@ fn the_pictures_wrap_with_the_width(cx: &mut TestAppContext) {
     assert!(first.right() <= gpui::px(360.), "{first:?}");
 }
 
+/// As many highlights as a version can have, too many for one row: two even rows of pictures, and
+/// each has its name at the bottom of the pages.
+#[gpui::test]
+fn six_pictures_make_two_even_rows(cx: &mut TestAppContext) {
+    const NAMES: [&str; 6] = ["git", "rename", "results", "pdf", "server", "dialogs"];
+    assert_eq!(NAMES.len(), usize::from(arke_notes::MAX_HIGHLIGHTS));
+    let (ws, cx) = before_update(cx, &PICTURES);
+    let lines: Vec<String> = NAMES
+        .iter()
+        .map(|name| format!("- **{name}**: About it <!-- media: six-{name} --> <!-- step: Do | So. --> <!-- step: See | It. -->"))
+        .collect();
+    let changelog = format!(
+        "# Changelog\n\n## 0.5.0 (2026-12-20)\n\n### Highlights\n\n{}\n\n### Features\n\n- One\n",
+        lines.join("\n")
+    );
+    crate::whats_new::set_changelog_for_test(Some(&changelog));
+    for name in NAMES {
+        for step in 1..=2 {
+            let name: &'static str = Box::leak(format!("six-{name}-{step}").into_boxed_str());
+            crate::whats_new::set_media_for_test(name, picture(), picture());
+        }
+    }
+    restart_as(&ws, cx, "0.5.0", Some(Channel::Stable), false);
+    let drawn = |cx: &mut VisualTestContext, kind: &str| {
+        [0, 1, 2, 3, 4, 5].map(|n| {
+            let id: &'static str = Box::leak(format!("{kind}-{n}").into_boxed_str());
+            cx.debug_bounds(id).expect("drawn")
+        })
+    };
+    let names = drawn(cx, "highlights-name");
+    let next = cx.debug_bounds("highlights-rest").expect("drawn");
+    assert!(names.windows(2).all(|two| two[1].left() >= two[0].right()));
+    assert!(names[5].right() <= next.left(), "{names:?} {next:?}");
+
+    press_as(cx, "Button", &t!("whats_new.rest"));
+    let tiles = drawn(cx, "whats-new-highlight");
+    for row in [&tiles[..3], &tiles[3..]] {
+        assert!(row.iter().all(|tile| tile.top() == row[0].top()));
+        assert!(row.windows(2).all(|two| two[1].left() > two[0].right()));
+    }
+    assert!(tiles[3].top() >= tiles[0].bottom());
+    assert_eq!(tiles[3].left(), tiles[0].left());
+}
+
 /// Without every picture of the steps it is the tab, with the cards' text.
 #[gpui::test]
 fn a_build_without_the_pictures_opens_the_tab(cx: &mut TestAppContext) {
@@ -325,6 +369,74 @@ fn try_it_shows_the_thing(cx: &mut TestAppContext) {
     assert_eq!(shown(cx), None);
     assert_eq!(shown_page(cx), Some(t!("settings.title").into_owned()));
     assert!(tab_names(cx).contains(&t!("whats_new.title").into_owned()));
+}
+
+/// Try it for files on a server asks for the server, not for a shared folder.
+#[gpui::test]
+fn try_it_asks_for_a_server(cx: &mut TestAppContext) {
+    let (ws, cx) = before_update(cx, &PICTURES);
+    crate::whats_new::set_changelog_for_test(Some(&STEPS.replace("media: tags", "media: server")));
+    for name in ["server-1", "server-2"] {
+        crate::whats_new::set_media_for_test(name, picture(), picture());
+    }
+    restart_as(&ws, cx, "0.5.0", Some(Channel::Stable), false);
+    press_as(cx, "Button", &t!("whats_new.try"));
+    assert!(ws.read_with(cx, |ws, _| ws.net_dialog_for_test().is_some()));
+    screen::connect(cx);
+    let fields: Vec<String> = screen::Screen::read(cx)
+        .with_role("TextInput")
+        .map(|n| n.label().to_owned())
+        .collect();
+    let (host, folder) = (t!("net.host"), t!("net.folder"));
+    assert!(fields.iter().any(|f| *f == host), "{fields:?}");
+    assert!(!fields.iter().any(|f| *f == folder), "{fields:?}");
+}
+
+/// Try it for the search, and for the shortcut that reaches other programs' windows: the search
+/// box has the keyboard, and the shortcut is the only one listed.
+#[cfg(windows)]
+#[gpui::test]
+fn try_it_leads_to_the_search_and_to_a_shortcut(cx: &mut TestAppContext) {
+    let (ws, cx) = before_update(cx, &PICTURES);
+    let steps = STEPS
+        .replace("media: tags", "media: results")
+        .replace("media: own-menu", "media: dialogs");
+    crate::whats_new::set_changelog_for_test(Some(&steps));
+    for name in [
+        "results-1",
+        "results-2",
+        "dialogs-1",
+        "dialogs-2",
+        "dialogs-3",
+    ] {
+        crate::whats_new::set_media_for_test(name, picture(), picture());
+    }
+    restart_as(&ws, cx, "0.5.0", Some(Channel::Stable), false);
+    press_as(cx, "Button", &t!("whats_new.try"));
+    let view = ws.read_with(cx, |ws, _| ws.active_view().clone());
+    assert_eq!(
+        view.read_with(cx, |e, _| e.scope()),
+        crate::explorer::scope::Scope::Subfolders
+    );
+    cx.simulate_input("a");
+    cx.run_until_parked();
+    assert_eq!(view.read_with(cx, |e, _| e.query.clone()), "a");
+
+    press_as(cx, "Tab", &t!("whats_new.title"));
+    click(cx, "highlights-name-1");
+    press_as(cx, "Button", &t!("whats_new.try"));
+    screen::connect(cx);
+    let commands: Vec<String> = screen::Screen::read(cx)
+        .with_role("ListItem")
+        .map(|n| n.label().to_owned())
+        .collect();
+    let wanted = t!("cmd.file_dialog_folder").into_owned();
+    assert!(
+        commands.iter().any(|name| name.starts_with(&wanted)),
+        "{commands:?}"
+    );
+    let other = t!("cmd.close_tab").into_owned();
+    assert!(!commands.iter().any(|name| name.starts_with(&other)));
 }
 
 /// In a narrow window the picture goes under the text, all of it in the page's width, and the

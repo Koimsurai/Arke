@@ -322,6 +322,26 @@ fn search_results_select_like_every_list(cx: &mut TestAppContext) {
     selects_like_every_list(&list, cx);
 }
 
+/// The results and the folder under them each keep their own selection.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_folder_has_its_selection_again_after_a_search(cx: &mut TestAppContext) {
+    let (view, cx) = open_folder(cx, &Arc::default());
+    let list = list_of("the folder, then its results", &view, px(0.), cx);
+    let picked = |cx: &mut VisualTestContext| view.update(cx, |v, _| selected_names(v));
+    cx.simulate_click(list.on(1), Modifiers::none());
+    cx.simulate_click(list.on(3), Modifiers::control());
+    cx.dispatch_action(FocusSearch);
+    cx.simulate_input("'_x");
+    wait_until(cx, &view, "search results", |v| final_hits(v).len() == 5);
+    cx.run_until_parked();
+    cx.simulate_click(list.on(2), Modifiers::none());
+    list.expect(cx, &[2], "a click among the results");
+    cx.simulate_keystrokes("escape");
+    assert!(!view.update(cx, |v, _| v.search.mode));
+    assert_eq!(picked(cx), [NAMES[1], NAMES[3]]);
+}
+
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_recycle_bin_selects_like_every_list(cx: &mut TestAppContext) {

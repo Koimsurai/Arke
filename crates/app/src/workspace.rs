@@ -12,6 +12,7 @@
 //!
 //! Ctrl+T opens the location palette (`palette.rs`): Enter opens a new tab, Shift+Enter opens a split.
 
+use std::cmp::Reverse;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -42,6 +43,7 @@ mod grain;
 mod highlights_page;
 mod home_page;
 mod kept_search;
+mod left_drive;
 mod look;
 mod menu_editor;
 pub(crate) mod menuprefs;
@@ -70,6 +72,7 @@ pub(crate) mod sidebar_keys;
 mod sides;
 mod status_read;
 mod tab_rename;
+mod tab_zones;
 mod tabdrag;
 mod tabghost;
 mod tabmove;
@@ -87,17 +90,23 @@ mod workspace_card;
 pub(crate) use follow_rename::{
     Renames, folder_gone_everywhere, follow_own_renames, follow_rename_everywhere,
 };
-pub(crate) use home_page::home_on;
+pub(crate) use home_page::{home_on, sidebar_favorites};
+pub(crate) use left_drive::{
+    drive_gone_everywhere, drive_stays_everywhere, leave_drive_everywhere,
+};
 pub(crate) use look::{apply_theme, chosen_accent};
+#[cfg(any(windows, test))]
+pub(crate) use pages::set_full_path_titles;
 pub(crate) use report_page::{ReportDraft, ReportNote};
 // Tests read the Settings page's own state.
 #[cfg(test)]
 pub(crate) use settings_panel::SettingsPanel;
 pub(crate) use settings_panel::{OpenSettings, flyout_switch};
 pub(crate) use sidebar::{
-    DraggedPin, leave_drive_everywhere, place_icon, reload_places_everywhere,
+    DraggedPin, favorite_folders, folder_of, place_icon, recent_label, reload_places_everywhere,
     reload_remote_everywhere, root_icon,
 };
+pub(crate) use sidebar::{PickPlace, Sidebar};
 pub(crate) use tabmove::MovedTab;
 pub(crate) use tooltips::{
     Tooltip, TooltipBelowExt, below_pointer, heard, tooltip, tooltip_card, tooltip_text,
@@ -120,6 +129,9 @@ actions!(
         /// A terminal in the current folder, as the menu's "Open in Terminal" with nothing
         /// selected (#632).
         OpenTerminal,
+        /// Shows this folder in another program's Open or Save window (#1740; no key by default,
+        /// and one given to it works in every program).
+        FolderToFileDialog,
         /// Ctrl+N: another Arke window, on the folder of this tab.
         NewWindow,
         OpenPalette,
@@ -410,6 +422,8 @@ pub(crate) struct Workspace {
     services: Services,
     tabs: Vec<Tab>,
     pub(crate) active: usize,
+    /// The tabs shown so far, by id, the last one last ([`Self::open_folders`]).
+    used: Vec<u64>,
     /// Tabs on top, the window split: its two sides, each with tabs of its own (`sides.rs`).
     sides: Option<sides::Sides>,
     /// The split tabs taken apart when the tabs moved to the top (`sides.rs`).
@@ -439,6 +453,8 @@ pub(crate) struct Workspace {
     /// A tab that flashes once (its id, and a serial so each flash animates anew): the folder a
     /// middle click asked for is already open there.
     tab_flash: Option<(u64, u32)>,
+    /// The pinned tab Ctrl+W was just pressed on, whose pin shakes.
+    pin_shake: Option<tabs::PinShake>,
     /// Tabs opened in the background from the active tab's content, as a browser's "opener" run:
     /// the tab they were opened from and the last of them, so the next goes right after it. Cleared
     /// when another tab is shown.
@@ -535,6 +551,37 @@ impl Workspace {
         crate::explorer::reload_places_of(self.places_targets(cx));
     }
 
+    /// The folders of this window's panes, the ones in use first, pages left out: what is open in
+    /// Arke, for a picker.
+    pub(crate) fn open_folders(&self, cx: &App) -> Vec<PathBuf> {
+        let folder = |pane: &Pane| {
+            let view = pane.view.read(cx);
+            let path = view.current_path().filter(|_| view.page().is_none())?;
+            Some(path.to_path_buf())
+        };
+        let mut tabs: Vec<_> = self.tabs.iter().collect();
+        // Tabs not shown since the window opened come after the others.
+        tabs.sort_by_key(|tab| Reverse(self.used.iter().position(|id| *id == tab.id)));
+        tabs.into_iter()
+            .flat_map(|tab| {
+                let active = tab.panes.get(tab.active_pane);
+                active.into_iter().chain(&tab.panes).filter_map(folder)
+            })
+            .collect()
+    }
+
+    /// Notes the tab shown as the one used last.
+    fn note_used_tab(&mut self) {
+        let Some(id) = self.tabs.get(self.active).map(|tab| tab.id) else {
+            return;
+        };
+        if self.used.last() != Some(&id) {
+            self.used
+                .retain(|used| *used != id && self.tabs.iter().any(|tab| tab.id == *used));
+            self.used.push(id);
+        }
+    }
+
     /// Where each pane of this window takes a list of places.
     pub(crate) fn places_targets(&self, cx: &App) -> Vec<crate::explorer::PlacesTarget> {
         self.tabs
@@ -608,7 +655,9 @@ impl Workspace {
                     cx.stop_propagation();
                     return;
                 }
-                if own_key && this.menu_has_keys(window, cx) {
+                if (own_key && this.menu_has_keys(window, cx))
+                    || this.menu_box_takes(&event.keystroke, window)
+                {
                     return;
                 }
                 if this.menu.take().is_some() {
@@ -649,6 +698,7 @@ impl Workspace {
             }
             crate::session::activated(window.window_handle(), cx);
             crate::platform::sys::sync_ui_settings(cx);
+            crate::prefs::follow_region(cx);
             // A package manager may have upgraded Arke while it ran in the background (#1920).
             crate::update::landed_while_resident(cx);
             // "Follow Windows" accent: the system color may have just changed.
@@ -657,6 +707,7 @@ impl Workspace {
             // Windows' recent files and Quick Access's pins are read again only when they changed
             // since they were (`recent_watch.rs`), not at every activation.
             crate::recent_watch::start(&this.services, cx);
+            crate::save_back::start(&this.services, cx);
             this.home_refresh(cx);
             // A drive may have come or gone without a notice (#1782).
             crate::drive_check::check(&this.services.shell, cx);
@@ -684,8 +735,10 @@ impl Workspace {
             this.sync_look(window, cx);
             this.start_from_settings(&store, window, cx);
             this.sync_nav_buttons(cx);
-            this.tree_rehide(cx);
-            this.check_pinned_leaves(cx);
+            this.sidebar.update(cx, |sidebar, cx| {
+                sidebar.tree_rehide(cx);
+                sidebar.check_pinned_leaves(cx);
+            });
             cx.notify();
         });
         let redraw = crate::redraw::follow(
@@ -707,12 +760,13 @@ impl Workspace {
         });
         // The sidebar's state is its own; what it asks of the window comes as events.
         let this_ws = cx.entity().downgrade();
-        let sidebar = cx.new(|cx| sidebar::Sidebar::new(this_ws, cx));
+        let sidebar = cx.new(|cx| sidebar::Sidebar::new(this_ws, services.clone(), cx));
         let sidebar_events = cx.subscribe_in(&sidebar, window, Self::on_sidebar_event);
         let mut this = Self {
             closed: Vec::new(),
             services,
             tabs: Vec::new(),
+            used: Vec::new(),
             active: 0,
             sides: None,
             parted: None,
@@ -724,6 +778,7 @@ impl Workspace {
             split_cue: (None, crate::motion::Cue::default()),
             dropdown_window: Rc::default(),
             tab_flash: None,
+            pin_shake: None,
             opener_run: None,
             palette: PaletteOverlay::default(),
             dialogs: dialogs::Dialogs::default(),
@@ -781,7 +836,10 @@ impl Workspace {
         }
         // The folders pinned to the sidebar's list are checked for subfolders (#1585), once the
         // settings are there.
-        cx.defer_in(window, |this, _, cx| this.check_pinned_leaves(cx));
+        cx.defer_in(window, |this, _, cx| {
+            this.sidebar
+                .update(cx, sidebar::Sidebar::check_pinned_leaves);
+        });
         // The first switch to another tab is a step back to this one.
         this.note_active(cx);
         this

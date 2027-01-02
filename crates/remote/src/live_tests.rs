@@ -88,7 +88,50 @@ fn a_server_with_only_an_rsa_host_key_is_signed_in_to() {
     assert_eq!(hub.list(&url).unwrap().len(), 1);
 }
 
-/// ... and one that signs with it in SHA-1 only is connected to once the user allowed that for the
+/// #1169: a server without Curve25519, as those written in Java are on a phone, is connected to
+/// with the NIST curves it has, as OpenSSH does. Left with a group exchange it gave a prime of
+/// 1024 bits, which is refused: "Key exchange init failed".
+#[test]
+fn a_server_with_the_nist_curves_alone_is_connected_to() {
+    use russh::kex;
+    for (small, kex) in [
+        (
+            true,
+            &[
+                kex::ECDH_SHA2_NISTP521,
+                kex::ECDH_SHA2_NISTP384,
+                kex::ECDH_SHA2_NISTP256,
+                kex::DH_GEX_SHA256,
+            ][..],
+        ),
+        (true, &[kex::ECDH_SHA2_NISTP384]),
+        // The least OpenSSH takes too, and no weaker than `DH_G14_SHA256`.
+        (false, &[kex::DH_GEX_SHA256]),
+    ] {
+        let (root, _root) = temp_dir("kex-root");
+        let (cache, _cache) = temp_dir("kex-cache");
+        let port = crate::testing::serve_sftp_kex(root, kex, small);
+        let url =
+            RemoteUrl::from_path(Path::new(&format!("sftp://{USER}@127.0.0.1:{port}/"))).unwrap();
+        let first = remotes(&cache).list(&url);
+        assert!(
+            matches!(first, Err(RemoteError::HostKeyUnknown(_))),
+            "{kex:?}: {first:?}"
+        );
+    }
+    // A prime that small is still refused.
+    let (root, _root) = temp_dir("kex-root");
+    let (cache, _cache) = temp_dir("kex-cache");
+    let port = crate::testing::serve_sftp_kex(root, &[kex::DH_GEX_SHA256], true);
+    let url = RemoteUrl::from_path(Path::new(&format!("sftp://{USER}@127.0.0.1:{port}/"))).unwrap();
+    let refused = remotes(&cache).list(&url);
+    assert!(
+        matches!(refused, Err(RemoteError::Server(_))),
+        "{refused:?}"
+    );
+}
+
+/// A server that signs with its RSA key in SHA-1 only is connected to once the user allowed that for the
 /// location, and not again after they took it back.
 #[test]
 fn a_sha1_signature_is_taken_only_where_the_user_allowed_it() {
@@ -493,6 +536,104 @@ fn folders_work_on_a_server_that_redirects_to_the_slash_over_winhttp() {
     assert!(!root.join("folder").exists());
     hub.delete(&url.join("moved"), &NoProgress).unwrap();
     assert!(!root.join("moved").exists());
+}
+
+/// What a move downloads and uploads is made sure of on a WebDAV server through the real WinHTTP
+/// transport, one that gives no sizes included; a connection that ends early is told from a file
+/// that does for a copy, too.
+#[cfg(windows)]
+#[test]
+fn a_file_that_comes_short_over_webdav_is_noticed_over_winhttp() {
+    use crate::testing_dav::{DavOptions, Short, serve_dav_with};
+    let transport = Arc::new(crate::http::WinHttp::new().unwrap());
+    let ways = [
+        None,
+        Some(Short::Gets),
+        Some(Short::CutGets),
+        Some(Short::Puts),
+    ];
+    for (short, no_sizes) in ways.into_iter().flat_map(|way| [(way, false), (way, true)]) {
+        let (root, _root) = temp_dir("dav-short");
+        let (cache, _cache) = temp_dir("dav-short-cache");
+        std::fs::write(root.join("a.txt"), b"0123456789").unwrap();
+        let options = DavOptions {
+            short,
+            no_sizes,
+            ..DavOptions::default()
+        };
+        let port = serve_dav_with(root.clone(), options);
+        let hub = Remotes::new(RemotesConfig {
+            known_hosts: None,
+            cache_dir: cache.clone(),
+            secrets: Arc::new(crate::creds::NoSecrets),
+            transport: Arc::clone(&transport) as Arc<dyn crate::dav::Transport>,
+            portable: Arc::new(crate::mtp::NoDevices),
+        });
+        let url =
+            RemoteUrl::from_path(Path::new(&format!("http://{USER}@127.0.0.1:{port}/"))).unwrap();
+        hub.sign_in(&url, Some(PASSWORD.into()), false).unwrap();
+        let file = url.join("a.txt");
+        let entry = hub.stat(&file).unwrap();
+        assert_eq!(entry.size, if no_sizes { 0 } else { 10 });
+        let here = cache.join("here.txt");
+        let moved = hub.download_whole(&file, &here, None, &entry, &NoProgress);
+        let copied = hub.download_file(&file, &cache.join("copy.txt"), None, &NoProgress);
+        match short {
+            Some(Short::CutGets) => {
+                assert!(matches!(moved, Err(RemoteError::Lost)), "{moved:?}");
+                assert!(matches!(copied, Err(RemoteError::Lost)), "{copied:?}");
+            }
+            Some(Short::Gets) if !no_sizes => {
+                assert!(matches!(moved, Err(RemoteError::Incomplete)), "{moved:?}");
+            }
+            _ => assert!(moved.is_ok(), "{moved:?}"),
+        }
+        assert_eq!(here.exists(), moved.is_ok());
+
+        let up = url.join("up.txt");
+        let mut data: &[u8] = b"0123456789";
+        let sent = hub.upload_whole(Path::new(""), &up, &mut data, 10, &NoProgress);
+        if short == Some(Short::Puts) && !no_sizes {
+            assert!(matches!(sent, Err(RemoteError::Incomplete)), "{sent:?}");
+            assert!(!root.join("up.txt").exists());
+        } else {
+            assert!(sent.is_ok(), "{sent:?}");
+        }
+    }
+}
+
+/// A listing can be older than the file, and has no size for a link: the server is asked again
+/// before a download is taken for short.
+#[test]
+fn a_download_is_whole_by_what_the_server_says_now() {
+    let (root, _root) = temp_dir("whole-root");
+    let (cache, _cache) = temp_dir("whole-cache");
+    let ends_at = Arc::new(AtomicU64::new(u64::MAX));
+    let port = crate::testing::serve_sftp_ending(root.clone(), Arc::clone(&ends_at));
+    let hub = remotes(&cache);
+    let url = RemoteUrl::from_path(Path::new(&format!("sftp://{USER}@127.0.0.1:{port}/"))).unwrap();
+    if let Err(RemoteError::HostKeyUnknown(key)) = hub.list(&url) {
+        hub.trust(&key).unwrap();
+    }
+    hub.sign_in(&url, Some(PASSWORD.into()), false).unwrap();
+    let file = url.join("a.txt");
+    let here = cache.join("here.txt");
+    std::fs::write(root.join("a.txt"), "0123456789").unwrap();
+    let listed = hub.stat(&file).unwrap();
+    let link = arke_core::Entry::new("a.txt", EntryKind::Link { is_dir: false }, 0, None, 0);
+    for now in ["0123456789", "012", "0123456789abc"] {
+        std::fs::write(root.join("a.txt"), now).unwrap();
+        for entry in [&listed, &link] {
+            let get = || hub.download_whole(&file, &here, None, entry, &NoProgress);
+            get().unwrap();
+            assert_eq!(std::fs::read_to_string(&here).unwrap(), now);
+            ends_at.store(2, Ordering::SeqCst);
+            let short = get();
+            assert!(matches!(short, Err(RemoteError::Incomplete)), "{short:?}");
+            assert_eq!(std::fs::read_to_string(&here).unwrap(), now, "it stays");
+            ends_at.store(u64::MAX, Ordering::SeqCst);
+        }
+    }
 }
 
 fn ftp_url(port: u16, user: Option<&str>) -> RemoteUrl {

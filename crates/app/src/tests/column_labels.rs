@@ -117,7 +117,11 @@ fn the_labels_show_the_order_a_dragged_header_saved(cx: &mut TestAppContext) {
         header_read(cx),
         header_names(&[Col::Name, Col::Size, Col::Modified, Col::Type])
     );
-    assert_eq!(saved_order(cx)[..2], [Col::Size, Col::Modified]);
+    assert_eq!(
+        saved_order(cx)[..3],
+        [Col::Age, Col::Size, Col::Modified],
+        "a hidden column keeps its place"
+    );
 
     open_browsing(cx);
     assert_eq!(label_order(cx), saved_order(cx));
@@ -135,7 +139,7 @@ fn dragging_a_label_reorders_the_header(cx: &mut TestAppContext) {
     let near = point(modified.left() + px(4.), modified.center().y);
     drag(cx, size.center(), near);
     let order = saved_order(cx);
-    assert_eq!(order[..2], [Col::Size, Col::Modified], "before Modified");
+    assert_eq!(order[1..3], [Col::Size, Col::Modified], "before Modified");
     assert_eq!(label_order(cx), order);
     assert_eq!(crate::prefs::order(), order, "the header's order");
     assert!(settings(cx).show_size, "a drag doesn't show or hide it");
@@ -145,7 +149,7 @@ fn dragging_a_label_reorders_the_header(cx: &mut TestAppContext) {
     drag(cx, created.center(), far);
     let order = saved_order(cx);
     assert_eq!(
-        order[..4],
+        order[1..5],
         [Col::Size, Col::Modified, Col::Type, Col::Created],
         "after Type"
     );
@@ -226,7 +230,7 @@ fn a_label_moves_with_the_keyboard(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes("alt-right");
     redraw(cx);
-    assert_eq!(saved_order(cx)[..2], [Col::Modified, Col::Size]);
+    assert_eq!(saved_order(cx)[..2], [Col::Age, Col::Size]);
     assert!(told(cx, &crate::key_reorder::position_text(1, count)));
 
     cx.simulate_keystrokes("alt-end");

@@ -362,3 +362,32 @@ fn the_tabs_heading_lists_the_first_workspaces(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
 }
+
+/// #3393: with a workspace saved, a click on the tabs' heading lists the workspaces; one on a
+/// button in it does what the button does, and nothing else.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_button_in_the_tabs_heading_does_not_list_the_workspaces(cx: &mut TestAppContext) {
+    use crate::settings::TabLayout;
+    let (ws, cx) = window(cx, folders(&[r"C:\w"]), r"C:\w");
+    super::kit::change(cx, |st| st.tab_layout = TabLayout::Vertical);
+    cx.run_until_parked();
+    save_workspace(cx, "Work");
+
+    click_drawn(cx, "tabs-header");
+    let listed = side_menus::labels(cx).expect("the heading lists them");
+    assert!(listed.contains(&"Work".to_owned()), "{listed:?}");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+
+    click_drawn(cx, "new-tab");
+    assert!(ws.update(cx, |ws, _| ws.palette.open.is_some()));
+    assert_eq!(side_menus::labels(cx), None, "New tab only");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+
+    click_drawn(cx, "toggle-tab-layout");
+    let layout = cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.tab_layout);
+    assert_eq!(layout, TabLayout::Horizontal);
+    assert_eq!(side_menus::labels(cx), None, "the tabs moved, nothing else");
+}

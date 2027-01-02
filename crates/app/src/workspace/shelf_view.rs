@@ -24,10 +24,10 @@ use gpui::{
 
 use super::Workspace;
 use super::sidebar::{Sidebar, SidebarAction, section_menu};
-use super::sidebar_keys::NavRow;
+use super::sidebar_keys::{Expand, NavRow, Open};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
-use crate::explorer::{DragPreview, DraggedFiles, ShelfDrag, TakesDrops as _};
+use crate::explorer::{DraggedFiles, DragsFiles as _, ShelfDrag, TakesDrops as _};
 use crate::settings::SidebarSection;
 use crate::shelf::{ShelfItem, ShelfStore};
 use crate::theme;
@@ -123,29 +123,33 @@ impl Workspace {
     pub(super) fn shelf_command(&mut self, action: &SidebarAction, cx: &mut Context<Self>) {
         let store = ShelfStore::global(cx);
         if store.read(cx).shelf().is_empty() {
-            self.say(t!("shelf.nothing_held").into_owned(), cx);
+            self.say(t!("shelf.nothing_held").into_owned(), false, cx);
             return;
         }
         if let SidebarAction::ShelfToHere { is_move } = *action {
             if self.shelf_destination(cx).is_none() {
-                self.say(t!("shelf.no_folder").into_owned(), cx);
+                self.say(t!("shelf.no_folder").into_owned(), false, cx);
                 return;
             }
             self.shelf_to_folder(is_move, cx);
         } else {
             store.update(cx, ShelfStore::clear);
-            self.say(t!("shelf.cleared").into_owned(), cx);
+            self.say(t!("shelf.cleared").into_owned(), true, cx);
         }
     }
 
-    /// Says `text` on the active tab, or over the page that covers it, which has no place for it
-    /// but a screen reader's.
-    pub(super) fn say(&mut self, text: String, cx: &mut Context<Self>) {
+    /// Says `text` (that it was `done`, or why not) on the active tab, or over the page that covers
+    /// it, which has no place for it but a screen reader's.
+    pub(super) fn say(&mut self, text: String, done: bool, cx: &mut Context<Self>) {
         if self.page_title(self.active_view().entity_id()).is_some() {
             self.status_said.say(text);
         } else {
             self.active_view().update(cx, |view, cx| {
-                view.notice.text = Some(text);
+                if done {
+                    view.notice.text = Some(text);
+                } else {
+                    view.notice.explain(text);
+                }
                 cx.notify();
             });
         }
@@ -328,10 +332,7 @@ impl Sidebar {
                     kind,
                 },
             );
-            header = header.on_drag(dragged, |dragged, grab, _, cx| {
-                let preview = DragPreview::start(dragged, grab, cx);
-                cx.new(|_| preview)
-            });
+            header = header.drags_files(dragged);
         }
         let mut out = vec![header.into_any_element()];
         if !self.shelf_open {
@@ -453,25 +454,20 @@ impl Sidebar {
                 "shelf-row",
                 self.workspace.clone(),
             ));
-        self.nav_row(
-            header,
-            SHELF_ROW.into(),
-            false,
-            || NavRow {
-                depth: 0,
-                expanded: Some(open),
-                open: Rc::new(|this, _, cx| this.toggle_shelf(cx)),
-                expand: Some(Rc::new(move |this, want, cx| {
-                    if want != open {
-                        this.toggle_shelf(cx);
-                    }
-                })),
-                menu: Some(Rc::new(|this, cx| this.shelf_menu(cx))),
-                pin: None,
-                section: Some(crate::layout::Item::Shelf),
-            },
-            self.workspace.clone(),
-        )
+        self.nav_row(header, SHELF_ROW.into(), false, || NavRow {
+            name: Some(t!("shelf.title").into_owned().into()),
+            depth: 0,
+            expanded: Some(open),
+            open: Open::window(|this, _, cx| this.toggle_shelf(cx)),
+            expand: Some(Expand::window(move |this, want, cx| {
+                if want != open {
+                    this.toggle_shelf(cx);
+                }
+            })),
+            menu: Some(Rc::new(|this, cx| this.shelf_menu(cx))),
+            pin: None,
+            section: Some(crate::layout::Item::Shelf),
+        })
     }
 
     /// The row's name, with the chevron following it, as on a heading: seen on hover, and always

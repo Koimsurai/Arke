@@ -61,16 +61,16 @@ pub fn purge_recycled(
     let started = std::time::Instant::now();
     let result = purge::purge_bin(&entries, progress);
     super::perform::summarize(items.len(), started, progress, &result);
-    let mut bins: Vec<&Path> = entries.iter().filter_map(|e| e.data.parent()).collect();
-    bins.sort_unstable();
-    bins.dedup();
-    fast_recycle::notify_bins(&bins);
+    tell_bins(entries.iter().filter_map(|e| e.data.parent()).collect());
     result
 }
 
 /// After items leave the Recycle Bin, removes the matching `$I...` metadata files (paired
 /// with `$R...`) so the bin doesn't keep empty entries. Touches only those `$I` files.
+/// Afterwards Explorer and the desktop's bin icon are told the bins changed: what told them when
+/// the items left still counted the metadata, so the icon stayed full (#3207).
 pub(super) fn forget_recycled<'a>(places: impl Iterator<Item = &'a str>) {
+    let mut bins: Vec<&Path> = Vec::new();
     for now in places {
         let now = Path::new(now);
         if !in_recycle_bin(now) {
@@ -78,11 +78,13 @@ pub(super) fn forget_recycled<'a>(places: impl Iterator<Item = &'a str>) {
         }
         // `\\?\`: a name with a trailing period or space only exists that way, and must not
         // look gone when it is still there.
+        let bin = now.parent();
         let now = arke_core::path::verbatim(now);
         // Keep the metadata for items still in the bin (move or delete failed).
         if std::fs::symlink_metadata(&now).is_ok() {
             continue;
         }
+        bins.extend(bin);
         let Some(name) = now.file_name().and_then(|n| n.to_str()) else {
             continue;
         };
@@ -90,6 +92,16 @@ pub(super) fn forget_recycled<'a>(places: impl Iterator<Item = &'a str>) {
         if info.is_file() {
             let _ = std::fs::remove_file(info);
         }
+    }
+    tell_bins(bins);
+}
+
+/// Tells Explorer and the desktop's bin icon that `bins` changed, each once.
+fn tell_bins(mut bins: Vec<&Path>) {
+    bins.sort_unstable();
+    bins.dedup();
+    if !bins.is_empty() {
+        fast_recycle::notify_bins(&bins);
     }
 }
 

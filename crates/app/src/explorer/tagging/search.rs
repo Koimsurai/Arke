@@ -18,13 +18,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use arke_core::content::{ContentReader, Outcome, worth_reading};
+use arke_core::content::{ContentReader, LegacyText, Outcome, worth_reading};
 use arke_core::filter::{NameHits, filter_by_query};
 use arke_core::index_query::Query;
-use arke_core::search::MAX_HITS;
+use arke_core::path::JoinName as _;
+use arke_core::search::Listing;
 use arke_core::tags::{TagId, TagItems, named, row_key};
 use arke_core::{Entry, EntryKind, Fs, Gen, SearchHit, SearchResults};
-use gpui::{App, Context, ScrollStrategy, Task, Window};
+use gpui::{App, Context, Task};
 
 use super::super::scope::Scope;
 use super::super::search_select::Fresh;
@@ -123,6 +124,7 @@ impl Drop for TagSearch {
 /// What the thread that looks at the items is given.
 struct Looking {
     fs: Arc<dyn Fs>,
+    legacy: LegacyText,
     listed: Listed,
     query: Query,
     similar: bool,
@@ -139,7 +141,8 @@ impl Looking {
             .paths
             .iter()
             .partition(|path| arke_core::fs::is_network_path(path));
-        let reader = self.query.content_needle().and_then(ContentReader::new);
+        let text = self.query.content_needle();
+        let reader = text.and_then(|text| ContentReader::new(text, &self.legacy));
         let unread = || reader.as_ref().map_or(0, ContentReader::unread);
         let mut found: Vec<(&Path, Entry, Option<Arc<str>>)> = Vec::new();
         let mut silent: HashSet<Option<&std::ffi::OsStr>> = HashSet::new();
@@ -258,20 +261,14 @@ impl Looking {
             }
         }
         let depth = self.listed.root.components().count();
-        // The shelf's list is the place to look through many of its items.
-        let most = if self.listed.in_order {
-            usize::MAX
-        } else {
-            MAX_HITS
-        };
         let hits: Vec<Arc<SearchHit>> = names
             .entries
             .iter()
             .filter_map(|entry| found.get(*of.get(&place(entry))?))
-            .take(most)
             .map(|(path, entry, line)| {
                 // The root may be written another way than where the item was tagged.
-                let rel: PathBuf = path.components().skip(depth).collect();
+                let below = path.components().skip(depth);
+                let rel = below.fold(PathBuf::new(), |rel, name| rel.join_name(name));
                 Arc::new(SearchHit {
                     rel: Arc::from(rel.to_string_lossy()),
                     entry: entry.clone(),
@@ -282,6 +279,12 @@ impl Looking {
         SearchResults {
             generation: self.generation,
             root: self.listed.root.clone(),
+            // They are few enough to have a tag each, or to be on the shelf: all of them.
+            listing: Listing {
+                upto: usize::MAX,
+                sort: None,
+            },
+            more: false,
             matched: u32::try_from(names.entries.len()).unwrap_or(u32::MAX),
             similar: names.similar.min(hits.len()),
             hits: Arc::new(hits),
@@ -415,6 +418,7 @@ impl Explorer {
         let cancel = Arc::new(AtomicBool::new(false));
         let looking = Looking {
             fs: Arc::clone(&self.services.fs),
+            legacy: crate::shell::legacy_text(&self.services.shell),
             listed,
             query,
             similar: self.similar_opened(),
@@ -444,20 +448,14 @@ impl Explorer {
             _task: task,
         });
         if why == Fresh::Query {
-            self.search.scroll.scroll_to_item(0, ScrollStrategy::Top);
+            self.scroll_to_top();
             self.search.cursor = None;
             self.similar.unfocus();
         }
     }
 
-    /// Searches this PC for `query`, as chosen elsewhere than in the box: it says so, and the
-    /// keyboard is on the results.
-    pub(super) fn search_everywhere(
-        &mut self,
-        query: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// Searches this PC for `query`, as chosen elsewhere than in the box: it says so.
+    pub(super) fn search_everywhere(&mut self, query: String, cx: &mut Context<Self>) {
         let (terms, rest) = arke_core::index_query::take_conditions(&query, false);
         self.filter_terms = terms;
         self.filter_input
@@ -467,7 +465,6 @@ impl Explorer {
         self.panel.menu = None;
         self.on_query_changed(cx);
         self.set_scope(Scope::Computer, cx);
-        window.focus(&self.list_focus, cx);
         cx.notify();
     }
 

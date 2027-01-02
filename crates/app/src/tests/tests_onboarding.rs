@@ -14,7 +14,9 @@ use super::kit::{change, press};
 use super::*;
 use crate::build_info::Channel;
 use crate::onboarding::Source;
-use crate::settings::{DarkShade, FileIcons, Settings, SettingsStore, TabLayout, ThemeMode};
+use crate::settings::{
+    Accent, DarkShade, FileIcons, Settings, SettingsStore, TabLayout, ThemeMode,
+};
 
 fn start(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext) {
     start_with(cx, Arc::new(FakeShell::default()))
@@ -427,6 +429,66 @@ fn the_look_applies_as_it_is_picked(cx: &mut TestAppContext) {
     let s = settings(cx);
     assert_eq!(s.tab_layout, TabLayout::Vertical, "picked here");
     assert!(s.full_dates, "the rest of File Explorer's preset");
+}
+
+/// The accent is picked in the look too, from a row of swatches with their names: a click and the
+/// arrows apply it at once, as in Settings, and one picked there that isn't in the row is added to
+/// it, so what is in use always shows as picked.
+#[gpui::test]
+fn the_accent_is_picked_with_the_look(cx: &mut TestAppContext) {
+    let (_ws, cx) = start(cx);
+    first_run(cx);
+    click(cx, "welcome-next");
+    let preset = |name: &str| {
+        let (_, color) = (crate::theme::ACCENT_PRESETS.iter())
+            .find(|(preset, _)| *preset == name)
+            .expect("a preset");
+        Accent::Color(*color)
+    };
+    let picked = |cx: &mut VisualTestContext| {
+        screen::connect(cx);
+        cx.run_until_parked();
+        let screen = screen::Screen::read(cx);
+        let ours = [
+            t!("accent.arke"),
+            t!("accent.teal"),
+            t!("accent.graphite"),
+            t!("accent.red"),
+        ];
+        screen
+            .with_role("RadioButton")
+            .filter(|n| n.toggled() == Some("True") && ours.iter().any(|name| name == n.label()))
+            .map(|n| n.label().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(settings(cx).accent, Accent::Arke);
+    assert_eq!(picked(cx), [t!("accent.arke")]);
+
+    // Windows' own is between Arke's and the presets where there is one. They are on one line,
+    // in a window of the usual width too.
+    let first = usize::from(crate::platform::sys::system_accent().is_some()) + 1;
+    cx.simulate_resize(gpui::size(gpui::px(1180.), gpui::px(1000.)));
+    cx.run_until_parked();
+    let end: &'static str = format!("welcome-accent-{}", first + 5).leak();
+    assert_eq!(
+        super::kit::bounds(cx, end).top(),
+        super::kit::bounds(cx, "welcome-accent-0").top()
+    );
+    let teal: &'static str = format!("welcome-accent-{}", first + 4).leak();
+    click(cx, teal);
+    assert_eq!(settings(cx).accent, preset("teal"));
+    assert_eq!(picked(cx), [t!("accent.teal")]);
+    cx.simulate_keystrokes("right");
+    cx.run_until_parked();
+    assert_eq!(settings(cx).accent, preset("graphite"), "the arrows too");
+    assert_eq!(picked(cx), [t!("accent.graphite")]);
+
+    let last = format!("welcome-accent-{}", first + 6);
+    assert!(!super::kit::drawn(cx, &last), "eight at the most");
+    change(cx, |s| s.accent = preset("red"));
+    super::kit::refresh(cx);
+    assert!(super::kit::drawn(cx, &last));
+    assert_eq!(picked(cx), [t!("accent.red")]);
 }
 
 /// Folder handling, the Start menu shortcut and starting with Windows are only written by Get

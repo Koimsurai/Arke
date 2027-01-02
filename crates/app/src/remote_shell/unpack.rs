@@ -27,6 +27,7 @@ use arke_core::archive::{ArchiveError, ExtractProgress};
 use arke_core::archive_path::{ArchivePath, in_archive};
 use arke_core::archive_service::{ArchiveConfig, Archives, Job, Question, TakeError};
 use arke_core::failure::FailReason;
+use arke_core::path::JoinName as _;
 use arke_core::site::{Site, off_disk, site_of};
 use arke_remote::hub::local_name;
 use arke_remote::{RemoteError, Remotes};
@@ -44,8 +45,13 @@ use crate::shell::{
 const KEEP_TREES: Duration = Duration::from_mins(10);
 
 /// The archives open as folders, for the app: their files taken out go where downloads go, and
-/// passwords are asked for in the window used last.
+/// passwords are asked for in the window used last. So are those of `shell`'s encrypted disks.
 pub(crate) fn start(shell: Arc<dyn Shell>, remotes: &Remotes, cx: &gpui::App) -> Arc<Archives> {
+    let (ask, questions) = flume::unbounded::<PasswordQuestion>();
+    let of_disks = ask.clone();
+    shell.ask_passwords_with(Box::new(move |name, wrong, gone| {
+        wait_for_password(&of_disks, name, wrong, gone)
+    }));
     let ansi = Arc::clone(&shell);
     let archives = Archives::new(ArchiveConfig {
         cache_dir: remotes.cache_dir().to_path_buf(),
@@ -53,9 +59,15 @@ pub(crate) fn start(shell: Arc<dyn Shell>, remotes: &Remotes, cx: &gpui::App) ->
         local_time: Box::new(move |time| shell.local_parts(time)),
         keep_for: KEEP_TREES,
     });
-    let (ask, questions) = flume::unbounded::<PasswordQuestion>();
     archives.set_ask(Box::new(move |question: &Question<'_>| {
-        wait_for_password(&ask, question)
+        let name = place_of(question.archive).map_or_else(
+            || {
+                let name = question.archive.file_name();
+                name.map_or_default(|name| name.to_string_lossy().into_owned())
+            },
+            |place| place.name(),
+        );
+        wait_for_password(&ask, name, question.wrong, question.gone)
     }));
     cx.spawn(async move |cx| {
         while let Ok(question) = questions.recv_async().await {
@@ -74,26 +86,22 @@ pub(crate) fn start(shell: Arc<dyn Shell>, remotes: &Remotes, cx: &gpui::App) ->
     archives
 }
 
-/// Hands `question` to the window and waits for the answer, until it isn't wanted any more.
+/// Asks the window for the password of `name` and waits for the answer, until it isn't wanted any
+/// more.
 fn wait_for_password(
     ask: &flume::Sender<PasswordQuestion>,
-    question: &Question<'_>,
+    name: String,
+    wrong: bool,
+    gone: &dyn Fn() -> bool,
 ) -> Option<String> {
     /// How often a question nobody answers looks whether it is still wanted.
     const LOOK: Duration = Duration::from_millis(100);
     let (reply, answer) = flume::bounded(1);
     // Dropped with this function: the dialog goes then.
     let (_here, waiting) = flume::bounded::<()>(1);
-    let name = place_of(question.archive).map_or_else(
-        || {
-            let name = question.archive.file_name();
-            name.map_or_default(|name| name.to_string_lossy().into_owned())
-        },
-        |place| place.name(),
-    );
     ask.send(PasswordQuestion {
         name,
-        wrong: question.wrong,
+        wrong,
         reply,
         waiting,
     })
@@ -101,7 +109,7 @@ fn wait_for_password(
     loop {
         match answer.recv_timeout(LOOK) {
             Ok(password) => return password,
-            Err(flume::RecvTimeoutError::Timeout) if !(question.gone)() => {}
+            Err(flume::RecvTimeoutError::Timeout) if !gone() => {}
             Err(_) => return None,
         }
     }
@@ -279,7 +287,7 @@ impl RemoteShell {
             // As Windows can have it.
             let name = super::free_name(&local_name(&place.name()), false, &taken);
             taken.insert(name.to_lowercase());
-            let to = folder.join(name);
+            let to = folder.join_name(name);
             out.push(to.clone());
             wanted.push((place, to));
         }
@@ -417,7 +425,7 @@ impl RemoteShell {
                     failure.path = if rest.as_os_str().is_empty() {
                         source.clone()
                     } else {
-                        source.join(rest)
+                        source.join_name(rest)
                     };
                 }
             }
@@ -501,7 +509,7 @@ impl RemoteShell {
                 Landing::Renamed(name) => name.clone(),
                 Landing::Free | Landing::Replaces | Landing::Duplicate => local_name(&place.name()),
             };
-            let target = item.folder.join(name);
+            let target = item.folder.join_name(name);
             let found = self.found_at(&target);
             let agreed = item.landing == Landing::Replaces;
             let replaced: &[Seen] = if agreed { &op.replaced } else { &[] };
@@ -544,7 +552,7 @@ fn got_there(items: &[Placed], copies: &[Placed], failed: &[ItemFailure]) -> Vec
             Landing::Free | Landing::Replaces | Landing::Duplicate => copy.source.file_name(),
         };
         name.is_some_and(|name| {
-            let target = copy.folder.join(name);
+            let target = copy.folder.join_name(name);
             let refused =
                 |f: &ItemFailure| f.path.starts_with(&item.source) || f.path.starts_with(&target);
             !failed.iter().any(refused) && is_at(&copy.source, &target)
@@ -571,7 +579,7 @@ fn is_at(from: &Path, to: &Path) -> bool {
         there.is_dir()
             && std::fs::read_dir(from).is_ok_and(|mut items| {
                 items.all(|item| {
-                    item.is_ok_and(|item| is_at(&item.path(), &to.join(item.file_name())))
+                    item.is_ok_and(|item| is_at(&item.path(), &to.join_name(item.file_name())))
                 })
             })
     } else {

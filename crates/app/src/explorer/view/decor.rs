@@ -18,7 +18,7 @@
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::ops::Range;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -27,11 +27,12 @@ use arke_core::entry::CloudStatus;
 use arke_core::filetype::FileKind;
 use arke_core::index_query::{Clock, Query};
 use arke_core::name_words::NameWords;
+use arke_core::path::JoinName as _;
 use arke_core::tags::Tag;
 use arke_core::vcs::VcsStatus;
 use gpui::{
-    AnyElement, App, Context, Div, ObjectFit, Pixels, RenderImage, SharedString, Stateful, div,
-    img, prelude::*, svg,
+    AnyElement, App, Context, Div, ObjectFit, Pixels, RenderImage, SharedString, Size, Stateful,
+    div, img, prelude::*, size, svg,
 };
 
 use super::super::Explorer;
@@ -42,10 +43,12 @@ use super::super::program_marks::ProgramMark;
 use super::super::tagging::ItemTags;
 use super::super::version_marks::Statuses;
 use super::cells::{
-    entry_icon, file_icon, folder_with_pictures, kind_icon, known_folder_icon, known_glyph,
-    lists_shares, own_visual, with_app_badge,
+    app_badge, bands, entry_icon, file_icon, folder_with_pictures, kind_icon, known_folder_icon,
+    known_glyph, lists_shares, own_visual, own_visual_side, row_thumbnail, with_app_badge,
+    with_thumbnail_badge,
 };
 use super::name_text::NameText;
+use super::shells::in_icon_slot;
 use crate::assets::Icon;
 use crate::media::{ItemPicture, MediaKey};
 use crate::shell::{KnownFolder, SystemIcon};
@@ -70,6 +73,8 @@ pub(crate) struct Marks {
     pub(in crate::explorer) known: Vec<Option<KnownFolder>>,
     /// Which of them are cut and not pasted yet.
     pub(in crate::explorer) cut: Vec<bool>,
+    /// The files among them can't be chosen (a picker of folders).
+    pub(in crate::explorer) no_files: bool,
     pub(in crate::explorer) cloud: CloudMarks,
     /// What Git or Subversion says of the items of the folder shown (`version_marks.rs`).
     pub(in crate::explorer) versions: Statuses,
@@ -126,6 +131,26 @@ impl CloudMarks {
     }
 }
 
+/// What a file may be read for.
+#[derive(Clone, Copy)]
+pub(in crate::explorer) struct Reads {
+    /// Its thumbnail and its own icon ([`Explorer::media_ok`]).
+    pub(in crate::explorer) pictures: bool,
+    /// What takes many reads: the pictures a folder holds, every picture's header
+    /// ([`Explorer::media_is_local`]).
+    pub(in crate::explorer) freely: bool,
+    /// It will never be read, so nothing is to be waited for ([`Explorer::network_unread`]).
+    pub(in crate::explorer) never: bool,
+}
+
+impl Reads {
+    const NONE: Self = Self {
+        pictures: false,
+        freely: false,
+        never: true,
+    };
+}
+
 /// Whether `entry` is named by its path: it is in a folder below the one listed or searched.
 fn is_nested(entry: &Entry) -> bool {
     arke_core::tree::parent(&entry.name).is_some()
@@ -175,24 +200,35 @@ pub(crate) struct Decoration {
     locked: bool,
     hidden: bool,
     cut: bool,
+    /// Can't be chosen ([`Marks::no_files`]).
+    greyed: bool,
     tags: ItemTags,
     /// Told whether the name was drawn whole ([`NameText::telling`]).
     whole: Option<Rc<Cell<bool>>>,
 }
 
 impl Explorer {
-    /// What the items `items` of the folder shown (indexes into `entries`, named `names`) are
-    /// decorated by; `images` are their pictures, and their icons are drawn `icon` wide.
+    /// What the items `items` of the list shown (indexes into `entries`, named `names`) are
+    /// decorated by; `images` are their pictures. Their thumbnails and their icons are drawn as
+    /// wide as `sizes` says, in that order.
     pub(super) fn marks(
         &mut self,
         entries: &[Entry],
         names: &[Arc<str>],
         items: impl Iterator<Item = usize> + Clone,
         images: Vec<Option<ItemPicture>>,
-        icon: Pixels,
+        sizes: (Pixels, Pixels),
         cx: &mut Context<Self>,
     ) -> Marks {
-        let apps = self.badges_for(entries, items.clone(), &images, icon, cx);
+        let apps = self.badges_for(entries, items.clone(), &images, sizes, cx);
+        if self.search.mode {
+            let root = self.list_root().map_or_default(Path::to_path_buf);
+            let hits: Vec<Entry> = items.filter_map(|ix| entries.get(ix).cloned()).collect();
+            return Marks {
+                apps,
+                ..self.hit_marks(&root, &hits, images, cx)
+            };
+        }
         let here = self.current_path();
         Marks {
             shares: lists_shares(here),
@@ -206,6 +242,7 @@ impl Explorer {
             known: self.known_folders(here, entries, items, cx),
             programs: self.program_marks_of(names),
             cut: self.cut_flags(names, cx),
+            no_files: self.greys_files(),
             cloud: CloudMarks::Listed(
                 here.is_some_and(|p| self.in_cloud(p)),
                 self.cloud.snapshot(),
@@ -216,15 +253,21 @@ impl Explorer {
         }
     }
 
-    /// How many states `entry` of the folder shown has after its name
-    /// ([`Decoration::state_badges`]), `in_cloud` when the folder is in a sync root.
+    /// How many states `entry` of the list shown has after its name
+    /// ([`Decoration::state_badges`]), `in_cloud` when the folder shown is in a sync root.
     pub(super) fn states_of(&self, entry: &Entry, in_cloud: bool) -> usize {
-        let clouded = entry.cloud_status(in_cloud, None).is_some() || self.is_locked(&entry.name);
-        usize::from(clouded)
+        if self.search.mode {
+            // What [`Self::hit_marks`] gives them.
+            let here = self.list_root() == self.current_path();
+            let scanned = here && in_cloud && !is_nested(entry);
+            let version = here && self.version_marks.of(&entry.name).is_some();
+            return usize::from(entry.cloud_status(scanned, None).is_some()) + usize::from(version);
+        }
+        let clouded = entry.cloud_status(in_cloud, None).is_some();
+        let ours = self.version_marks.marks(&entry.name);
+        usize::from(clouded || self.is_locked(&entry.name))
             + usize::from(self.version_marks.of(&entry.name).is_some())
-            + self
-                .program_marks
-                .count(&entry.name, self.version_marks.marks(&entry.name))
+            + self.program_marks.count(&entry.name, ours, clouded)
     }
 
     /// What [`Self::states_of`] an item comes from, besides the listing: another number once an
@@ -246,11 +289,13 @@ impl Explorer {
         searched_words(&self.query)
     }
 
-    /// What the search hits `hits`, named by their path below `root`, are decorated by.
+    /// What the search hits `hits`, named by their path below `root`, are decorated by; `images`
+    /// are their pictures.
     pub(super) fn hit_marks(
         &mut self,
         root: &Path,
         hits: &[Entry],
+        images: Vec<Option<ItemPicture>>,
         cx: &mut Context<Self>,
     ) -> Marks {
         // "Search in this folder" looks in another folder than the one shown, and a search of the
@@ -261,10 +306,11 @@ impl Explorer {
             self.cloud_rows_shown(&listed, 0..listed.len(), cx);
         }
         Marks {
-            images: self.hit_icons(root, hits, cx),
+            images,
             targets: self.link_targets(Some(root), hits, 0..hits.len(), cx),
             known: self.known_folders(Some(root), hits, 0..hits.len(), cx),
             cut: self.hits_cut(root, hits, cx),
+            no_files: self.greys_files(),
             cloud: CloudMarks::Found(here && self.in_cloud(root), self.cloud.snapshot()),
             versions: if here {
                 self.version_marks.snapshot()
@@ -273,47 +319,95 @@ impl Explorer {
             },
             words: self.searched_words(),
             tags: self.tag_marks(root, hits.iter(), cx),
-            // The icons are too small for an app's badge, as in the other rows.
             ..Marks::default()
         }
     }
 
+    /// What the files of the list below `root` may be read for, as far as their place says for all
+    /// of them: nothing yet for a search of the whole PC (no root), whose hits are on any drive.
+    pub(in crate::explorer) fn reads_below(
+        &self,
+        root: &Path,
+        cx: &mut Context<Self>,
+    ) -> Option<Reads> {
+        (!root.as_os_str().is_empty()).then(|| self.reads_at(root, cx))
+    }
+
+    fn reads_at(&self, path: &Path, cx: &mut Context<Self>) -> Reads {
+        Reads {
+            pictures: self.media_ok(path, cx),
+            freely: self.media_is_local(path, cx),
+            never: self.network_unread(path, cx),
+        }
+    }
+
+    /// What `entry`'s file may be read for; `below` is what [`Self::reads_below`] says.
+    pub(in crate::explorer) fn reads_of(
+        &self,
+        root: &Path,
+        entry: &Entry,
+        below: Option<Reads>,
+        cx: &mut Context<Self>,
+    ) -> Reads {
+        if self.search.mode {
+            let path = root.join_name(&*entry.name);
+            // The index may be behind on which files are only in the cloud, and reading one for
+            // its picture would download it: there only the folder shown is sure.
+            if is_nested(entry) && self.in_cloud(&path) {
+                return Reads::NONE;
+            }
+            return below.unwrap_or_else(|| self.reads_at(&path, cx));
+        }
+        below.unwrap_or(Reads::NONE)
+    }
+
     /// The icons of their own that search hits show once loaded (a program's, the one the user
     /// gave a folder, Windows' for a type), as the rows of their folders do.
-    fn hit_icons(
+    pub(super) fn hit_icons(
         &mut self,
         root: &Path,
         hits: &[Entry],
         cx: &mut Context<Self>,
     ) -> Vec<Option<ItemPicture>> {
-        let icon_px =
-            crate::media::icon_source_px(f32::from(theme::icon()), self.measured.ui_scale);
-        // Hits of a search of the whole PC (no root) are on any drive, the others on one.
-        let allowed = (!root.as_os_str().is_empty()).then(|| self.media_ok(root, cx));
+        let below = self.reads_below(root, cx);
         let keys: Vec<Option<MediaKey>> = hits
             .iter()
             .map(|hit| {
-                let path = root.join(&*hit.name);
-                // The index may be behind on which files are only in the cloud, and reading one
-                // for its icon would download it: there only the folder shown is sure.
-                let sure = !is_nested(hit) || !self.in_cloud(&path);
-                let read = sure && allowed.unwrap_or_else(|| self.media_ok(&path, cx));
-                let key = if read {
-                    self.media
-                        .update(cx, |media, cx| media.shown_key(path, hit, None, cx))
-                } else {
-                    MediaKey::unread(root, hit, false)
-                };
-                key.map(|key| key.with_icon_px(icon_px))
+                let read = self.reads_of(root, hit, below, cx).pictures;
+                self.row_icon(root, root.join_name(&*hit.name), hit, read, cx)
             })
             .collect();
-        let wanted: Vec<MediaKey> = keys.iter().flatten().cloned().collect();
         let view = cx.entity_id();
-        self.media.update(cx, |m, cx| m.want(view, wanted, cx));
-        let media = self.media.read(cx);
-        keys.iter()
-            .map(|key| key.as_ref().and_then(|key| media.picture(key)))
-            .collect()
+        self.media
+            .update(cx, |m, cx| m.pictures(view, &keys, None, cx))
+    }
+
+    /// The icon of its own, or the thumbnail where rows have them, that the row of `entry`, at
+    /// `path` in or below `root`, shows once it is loaded. Only if the file may be `read` for it,
+    /// otherwise its type's, which reads no file.
+    pub(in crate::explorer) fn row_icon(
+        &self,
+        root: &Path,
+        path: PathBuf,
+        entry: &Entry,
+        read: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<MediaKey> {
+        let thumbs = self.row_thumbs();
+        let key = if read {
+            self.media.update(cx, |media, cx| {
+                // A shortcut to a picture shows the picture (#1660).
+                let leads_to =
+                    thumbs.and_then(|thumbs| media.shortcut_key(&path, entry, thumbs, cx));
+                leads_to.or_else(|| media.shown_key(path, entry, thumbs, cx))
+            })
+        } else {
+            let shows = thumbs.is_some_and(|thumbs| thumbs.of(entry).is_some());
+            MediaKey::unread(root, entry, shows)
+        };
+        let side = f32::from(theme::icon());
+        let px = crate::media::icon_source_px(side, self.measured.ui_scale);
+        key.map(|key| key.with_icon_px(px))
     }
 
     /// Which of the search hits are cut and not pasted yet: each is asked with its own folder,
@@ -325,7 +419,7 @@ impl Explorer {
         hits.iter()
             .map(|hit| {
                 let name: Arc<str> = Arc::from(arke_core::tree::leaf(&hit.name));
-                root.join(&*hit.name)
+                root.join_name(&*hit.name)
                     .parent()
                     .is_some_and(|dir| self.cut_flags_in(dir, &[name], cx) == [true])
             })
@@ -390,6 +484,9 @@ impl Decoration {
             .words
             .as_ref()
             .map_or_default(|words| found_in(words, entry, &name));
+        let cloud = marks.cloud.of(entry);
+        let programs = marks.programs.get(k).into_iter().flatten();
+        let programs = programs.filter(|mark| !(mark.of_cloud && cloud.is_some()));
         Self {
             #[cfg(test)]
             item: Arc::clone(&entry.name),
@@ -399,12 +496,13 @@ impl Decoration {
             link: entry.is_link(),
             shortcut: entry.extension() == "lnk",
             app: marks.apps.get(k).cloned().flatten(),
-            cloud: marks.cloud.of(entry),
+            cloud,
             version: marks.versions.get(&entry.name).copied(),
-            programs: marks.programs.get(k).cloned().unwrap_or_default(),
+            programs: programs.cloned().collect(),
             locked: marks.locked.get(k).copied().unwrap_or(false),
             hidden: entry.dimmed(),
             cut: marks.cut.get(k).copied().unwrap_or(false),
+            greyed: marks.no_files && !entry.is_dir_like(),
             whole: None,
             tags,
         }
@@ -474,7 +572,7 @@ impl Decoration {
     }
 
     /// `el`, the item's row or tile, in a hidden item's color if it is one, translucent while it
-    /// is cut, and faded while tags it doesn't have are lit.
+    /// is cut or can't be chosen, and faded while tags it doesn't have are lit.
     pub(crate) fn dress<E: Styled>(&self, el: E) -> E {
         #[cfg(test)]
         {
@@ -483,6 +581,9 @@ impl Decoration {
             }
             if self.cut {
                 self.drew("cut");
+            }
+            if self.greyed {
+                self.drew("greyed");
             }
             if self.tags.shows.is_some() {
                 self.drew("faded for tags");
@@ -493,7 +594,7 @@ impl Decoration {
         } else {
             theme::text()
         });
-        let cut = self.cut.then_some(FADED);
+        let cut = (self.cut || self.greyed).then_some(FADED);
         match (cut, self.tags.shows) {
             (None, None) => el,
             (Some(shows), None) | (None, Some(shows)) => el.opacity(shows),
@@ -505,7 +606,7 @@ impl Decoration {
     /// only shows under the pointer there, so its color says nothing. One that is cut too is faded
     /// with its whole tile already.
     pub(super) fn fade_hidden<E: Styled>(&self, picture: E) -> E {
-        if !self.hidden || self.cut {
+        if !self.hidden || self.cut || self.greyed {
             return picture;
         }
         #[cfg(test)]
@@ -526,6 +627,14 @@ impl Decoration {
                 .bottom(theme::s_6())
                 .child(link_arrow(icon))
         })
+    }
+
+    /// The icon of the app that opens it, `side` wide, over a picture that fills its tile (#1864).
+    pub(super) fn app_on_picture(&self, side: Pixels) -> Option<Div> {
+        let app = self.app.clone()?;
+        #[cfg(test)]
+        self.drew("app badge");
+        Some(app_badge(app, side))
     }
 
     /// Whether it shows the icon in the file itself ([`ItemIcon::OwnIcon`]).
@@ -549,7 +658,7 @@ impl Decoration {
 
     /// The item's icon, `icon` wide, or its thumbnail, `image` wide, on a display scaled by
     /// `scale`: with the shortcut arrow of a symlink or junction, and the icon of the app that
-    /// opens it on one of Arke's own type icons (#280).
+    /// opens it on one of Arke's own type icons (#280) or on the thumbnail (#1864).
     pub(crate) fn visual(
         &self,
         entry: &Entry,
@@ -569,17 +678,57 @@ impl Decoration {
             ItemIcon::Share => crate::assets::tinted(Icon::NetDrive, icon, theme::text_muted()),
             ItemIcon::Pictures(pictures) => folder_with_pictures(Arc::clone(pictures), icon),
             ItemIcon::Known(kind) => known_visual(entry, *kind, icon),
-            ItemIcon::Own(own) => own_visual(Arc::clone(own), image, icon, scale),
+            ItemIcon::Own(own) => {
+                own_visual(Arc::clone(own), own_visual_side(own, image, icon, scale))
+            }
             ItemIcon::OwnIcon(own) => file_icon(Arc::clone(own), image),
             ItemIcon::Target(target) => entry_icon(target, icon),
             ItemIcon::Type => entry_icon(entry, icon),
         };
+        let own = match &self.icon {
+            ItemIcon::Own(own) => Some((own, own_visual_side(own, image, icon, scale))),
+            _ => None,
+        };
         let visual = if arrow {
-            with_link_badge(visual, side)
+            let blank = own.map_or_default(|(own, side)| bands(own, size(side, side)));
+            with_link_badge(visual, side, blank)
         } else {
             visual
         };
-        with_app_badge(visual, self.app.clone(), icon)
+        let app = self.app.clone();
+        match own {
+            // A type's own icon from the system shows the app already: it is given none.
+            Some((own, side)) => with_thumbnail_badge(visual, app, own, side),
+            None => with_app_badge(visual, app, icon),
+        }
+    }
+
+    /// What a row shows in its `slot` ([`super::shells::icon_slot`]): the item's thumbnail, as big
+    /// as fits there, with the arrow a link's or shortcut's has (#1376), or its icon as in
+    /// [`Self::visual`].
+    pub(crate) fn in_row(&self, entry: &Entry, slot: Size<Pixels>, scale: f32) -> AnyElement {
+        let icon = theme::icon();
+        let wide = slot.width > icon;
+        let thumbnail = self
+            .picture()
+            .filter(|own| wide && own_visual_side(own, slot.width, icon, scale) > icon);
+        let Some(thumbnail) = thumbnail else {
+            let visual = self.visual(entry, icon, icon, scale);
+            return if wide {
+                in_icon_slot(slot, visual).into_any_element()
+            } else {
+                visual
+            };
+        };
+        let arrow = self.link || self.shows_target();
+        #[cfg(test)]
+        self.drew_icon(icon, arrow);
+        let picture = row_thumbnail(Arc::clone(thumbnail), slot);
+        if arrow {
+            with_link_badge(picture, icon, bands(thumbnail, slot))
+        } else {
+            picture
+        }
     }
 
     /// Whether the item is a shortcut that shows its target's thumbnail (#1660) rather than its own
@@ -623,7 +772,7 @@ impl Decoration {
             match status {
                 S::OnlineOnly => (Icon::Cloud, theme::text_subtle(), t!("cloud.online_only")),
                 S::Local => (Icon::CloudLocal, theme::synced(), t!("cloud.local")),
-                S::Pinned => (Icon::CloudPinned, theme::synced(), t!("cloud.pinned")),
+                S::Pinned => (Icon::CheckFill, theme::synced(), t!("cloud.pinned")),
                 S::Syncing => (Icon::CloudSyncing, theme::syncing(), t!("cloud.syncing")),
                 S::NotSynced => (Icon::CloudError, theme::danger(), t!("cloud.not_synced")),
             }

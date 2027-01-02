@@ -20,7 +20,7 @@ use parking_lot::Mutex;
 use super::folder_view::opening_options;
 use super::{Explorer, Services, spawn_thread};
 use crate::folder_views::{self, FolderViewStore};
-use crate::settings::{self, Settings, SettingsStore};
+use crate::settings::{self, SettingsStore};
 
 /// The listing started for the window being opened, until its pane takes it.
 struct OpeningList(Option<ListAhead>);
@@ -32,12 +32,6 @@ fn on_this_pc(path: &Path) -> bool {
     !arke_core::site::off_disk(path)
         && !arke_core::path::is_unc(path)
         && !arke_core::fs::old_listing()
-}
-
-/// Dotfiles and protected system files are hidden as `settings` say. A pane sets this when the
-/// settings change, so the first listing of a start went by the defaults.
-fn apply_hidden_rules(settings: &Settings) {
-    arke_core::entry::set_hidden_rules(settings.hide_dotfiles, settings.show_protected);
 }
 
 /// A window is about to open on `path`: starts listing it, unless that is under way already.
@@ -52,7 +46,6 @@ pub(crate) fn begin(path: &Path, services: &Services, cx: &mut App) {
     let resolved = FolderViewStore::global(cx).update(cx, |views, _| views.resolve(path));
     let store = SettingsStore::global(cx);
     let settings = &store.read(cx).settings;
-    apply_hidden_rules(settings);
     let opts = opening_options(settings, resolved, services.shell.as_ref());
     let ahead = ListAhead::start(
         Arc::clone(&services.fs),
@@ -126,8 +119,9 @@ impl ColdStart {
             if slot.closed {
                 return;
             }
-            // Before the app has a pane, which would list its folder again once they changed.
-            apply_hidden_rules(&settings);
+            // The app applies the same once it has read them; listed under others, the folder would
+            // be listed again.
+            settings.apply_hidden_rules();
             slot.ahead = Some(ListAhead::start(
                 Arc::new(RealFs),
                 Some(Arc::new(probe)),

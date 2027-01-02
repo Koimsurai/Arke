@@ -142,7 +142,7 @@ impl Workspace {
         let renamed = view.update(cx, |view, cx| {
             let renamed = view.rename_folder(&rename.path, &typed, cx);
             if let Err(problem) = &renamed {
-                view.notice.text = Some(problem.to_string());
+                view.notice.explain(problem.to_string());
                 cx.notify();
             }
             renamed

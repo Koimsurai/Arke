@@ -9,4 +9,6 @@
 # with the welcome page's 12 clips (2.1 MB). From the release commit on, this build has what's new's
 # clips too, of which 0.8 MB aren't also the welcome page's: 76,843,008. 0.15.1 is about 4 MB less:
 # one channel in the program instead of one for each type of message (arke-channel).
-73300000
+# 0.16 before its own clips is 77,773,824 (exe-size-budget says what of). From its release commit on
+# it has those (4.1 MB) in place of 0.15's: about 81.1 million, worked out and not yet built.
+81900000

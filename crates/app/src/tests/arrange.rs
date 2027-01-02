@@ -230,6 +230,7 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
             "favorites",
             "recycle_bin",
             "shelf",
+            "recent_folders",
             "network",
             "tabs"
         ]
@@ -258,6 +259,7 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
             "favorites",
             "recycle_bin",
             "shelf",
+            "recent_folders",
             "this_pc",
             "tabs",
             "network"

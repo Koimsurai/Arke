@@ -22,6 +22,14 @@ pub trait SecretStore: Send + Sync + 'static {
     /// `places` they can only be for ([`owners_of_host_passwords`]). Touches the store: background
     /// thread.
     fn adopt_host_passwords(&self, _places: &[RemoteUrl]) {}
+    /// The user name and secret saved under exactly this name, by whichever program: where Git
+    /// for Windows keeps its sign-ins too.
+    fn login(&self, _name: &str) -> Option<(String, String)> {
+        None
+    }
+    /// Saves (replaces) a user name and secret under this name, one of Arke's
+    /// ([`is_arke_target`]); failures are only logged.
+    fn save_login(&self, _name: &str, _user: &str, _secret: &str) {}
 }
 
 /// Remembers nothing (tests, benchmarks).
@@ -270,12 +278,21 @@ impl SecretStore for CredentialManager {
     }
 
     fn save(&self, url: &RemoteUrl, secret: &str) {
+        if let Some(user) = &url.user {
+            self.save_login(&target_name(url), user, secret);
+        }
+    }
+
+    fn login(&self, name: &str) -> Option<(String, String)> {
+        Self::read(name)
+    }
+
+    fn save_login(&self, name: &str, user: &str, secret: &str) {
         use windows::Win32::Security::Credentials::{
             CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredWriteW,
         };
         use windows::core::PWSTR;
-        let Some(user) = &url.user else { return };
-        let mut target = wide(target_name(url));
+        let mut target = wide(name);
         let mut name = wide(user);
         let mut blob: Vec<u8> = secret.encode_utf16().flat_map(u16::to_le_bytes).collect();
         let credential = CREDENTIALW {
@@ -289,10 +306,8 @@ impl SecretStore for CredentialManager {
         };
         // SAFETY: the buffers credential points to are valid for the call.
         if let Err(err) = unsafe { CredWriteW(&raw const credential, 0) } {
-            log::warn!(
-                "Credential Manager did not save credentials for {}: {err}",
-                url.host
-            );
+            // Without the name: it has the user's in it.
+            log::warn!("Credential Manager did not save credentials: {err}");
         }
         blob.fill(0);
     }

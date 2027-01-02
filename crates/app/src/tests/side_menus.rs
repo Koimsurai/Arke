@@ -138,6 +138,21 @@ pub(super) fn labels(cx: &mut VisualTestContext) -> Option<Vec<String>> {
     Some(labels)
 }
 
+/// What a screen reader is told of the row the keys are on, in a menu with a box that finds its
+/// rows (`menu_find.rs`).
+pub(super) fn find_box_says(cx: &mut VisualTestContext) -> Vec<String> {
+    screen::connect(cx);
+    super::kit::settle(cx);
+    let screen = Screen::read(cx);
+    screen
+        .nodes()
+        .filter(|node| node.made_as("menu-find"))
+        .flat_map(|node| node.children())
+        .filter(|node| node.role() == "Status")
+        .map(|node| node.label().to_owned())
+        .collect()
+}
+
 /// Chooses the row labelled `label` in the open menu, as a click on it does.
 pub(super) fn pick(cx: &mut VisualTestContext, label: &str) {
     let mut menu = menu_window(cx).unwrap_or_else(|| panic!("no menu open to pick {label:?}"));

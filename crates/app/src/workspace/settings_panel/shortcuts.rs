@@ -9,6 +9,8 @@
 //! its keys. The list is one Tab stop (the row the keyboard was last on): Up, Down, Home, End, Page
 //! Up and Page Down move between the rows, Enter or Space on a row records its first key, Delete
 //! takes all its keys away, and Tab goes on to the row's own buttons and then out of the list.
+//! A command that works in every program can also have Ctrl pressed twice (#799): it is recorded by
+//! doing that.
 //! A key another command has is shown with a choice: swap the two, or move it here.
 //! A command whose keys were changed has the "modified" bar and "↺" every changed setting has; when
 //! another command was given one of its default keys since, "↺" asks the same way (#2415).
@@ -19,6 +21,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::Instant;
 
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, KeyDownEvent, Keystroke, Role,
@@ -30,7 +33,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::commands::{self, Command, Overrides};
 use crate::keynav::KeyStop as _;
-use crate::platform::hotkey::HotkeyError;
+use crate::platform::hotkey::{DOUBLE_CTRL, HotkeyError};
 use crate::settings::SettingsStore;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
@@ -77,8 +80,44 @@ struct Recording {
     /// The keys it would get that others have, each with the command that has it: the one just
     /// pressed, or the default ones. A choice is waited for once there are any.
     taken: Vec<(String, &'static str)>,
+    /// When Ctrl was last pressed and let go alone: a second time makes it a key
+    /// ([`DOUBLE_CTRL`]).
+    ctrl: Option<Instant>,
     /// Takes the key presses while recording (it is dropped when recording ends).
     _keys: Subscription,
+}
+
+impl Recording {
+    /// The key `pressed` makes for `command`, as it is stored; `None` for one it can't have, and
+    /// for the first press of Ctrl where pressing it twice is a key.
+    fn key_for(&mut self, command: &Command, pressed: &Keystroke, cx: &App) -> Option<String> {
+        let before = self.ctrl.take();
+        // A modifier pressed and let go alone arrives as a key of its own.
+        if pressed.key == "control" && commands::takes_double_ctrl(command) {
+            let now = cx.background_executor().now();
+            let gap = crate::platform::sys::double_click_time();
+            if before.is_some_and(|at| now.saturating_duration_since(at) <= gap) {
+                return Some(DOUBLE_CTRL.to_owned());
+            }
+            self.ctrl = Some(now);
+        }
+        commands::assignable_to(command, pressed)
+            .then(|| commands::chord_of(pressed))
+            .flatten()
+    }
+}
+
+/// What the place of a key says while one is waited for.
+fn press_text(command: &Command) -> String {
+    if commands::takes_double_ctrl(command) {
+        t!(
+            "shortcuts.press_or_twice",
+            key = commands::localized("Ctrl")
+        )
+        .into_owned()
+    } else {
+        t!("shortcuts.press").into_owned()
+    }
 }
 
 impl Page {
@@ -137,6 +176,7 @@ impl SettingsPanel {
             id,
             slot,
             taken,
+            ctrl: None,
             _keys: keys,
         });
         cx.notify();
@@ -172,11 +212,8 @@ impl SettingsPanel {
         if moves && !recording.taken.is_empty() {
             return false;
         }
-        if !commands::find(id).is_some_and(|c| commands::assignable_to(c, key)) {
+        let Some(chord) = commands::find(id).and_then(|c| recording.key_for(c, key, cx)) else {
             return recording.taken.is_empty();
-        }
-        let Some(chord) = commands::chord_of(key) else {
-            return true;
         };
         let overrides = &SettingsStore::global(cx).read(cx).settings.shortcuts;
         if let Some(other) = commands::holder(&chord, id, overrides) {
@@ -461,7 +498,7 @@ impl Row<'_> {
         self.key_button(part, slot, None, cx)
             .border_color(theme::signal_line())
             .bg(theme::signal_wash())
-            .child(t!("shortcuts.press").to_string())
+            .child(press_text(self.command))
             .into_any_element()
     }
 
@@ -640,7 +677,7 @@ fn spoken(
             said.extend_from_slice(notes);
         }
         if waited.slot != Slot::Defaults {
-            said.push(t!("shortcuts.press").into_owned());
+            said.push(press_text(command));
         }
     } else if keys.is_empty() {
         said.push(t!("shortcuts.none").into_owned());

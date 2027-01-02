@@ -288,16 +288,34 @@ fn programs() -> &'static [Program] {
     })
 }
 
-/// The programs on this PC with marks of their own. Background thread: reads the registry the
-/// first time.
+/// The programs on this PC with marks of their own. Background thread: reads the registry, once
+/// for the programs and each time for the folders they keep in the cloud, which come and go.
 pub(crate) fn sources() -> Vec<MarkSource> {
-    programs()
+    static LOGGED: Mutex<String> = Mutex::new(String::new());
+    let programs = programs();
+    if programs.is_empty() {
+        return Vec::new();
+    }
+    let components: Vec<&Component> = programs.iter().map(|program| &program.component).collect();
+    let synced = overlays::synced_by(&components, &overlays::sync_roots());
+    let sources: Vec<MarkSource> = programs
         .iter()
-        .map(|program| MarkSource {
+        .zip(synced)
+        .map(|(program, synced)| MarkSource {
             name: program.name.clone().into(),
             versions: program.component.marks_versions(),
+            synced,
         })
-        .collect()
+        .collect();
+    let told: Vec<_> = sources.iter().map(|s| (&s.name, &s.synced)).collect();
+    let told = format!("marks left to Arke in the cloud: {told:?}");
+    let mut logged = LOGGED.lock();
+    if *logged != told {
+        log::info!("{told}");
+        *logged = told;
+    }
+    drop(logged);
+    sources
 }
 
 /// The marks the program at `source` in [`sources`] has for `items` (with their attributes), each

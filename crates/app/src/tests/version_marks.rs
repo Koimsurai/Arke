@@ -40,6 +40,12 @@ fn index(files: &[(&str, u32)]) -> Vec<u8> {
 /// A repository without a commit yet: `new.txt` wasn't added, the others were.
 pub(super) fn repository() -> Arc<FakeFs> {
     let fs = FakeFs::new();
+    add_repository(&fs);
+    fs
+}
+
+/// Adds it to `fs`.
+pub(super) fn add_repository(fs: &FakeFs) {
     let file = |name: &str, size| Entry::new(name, EntryKind::File, size, None, 0);
     let folder = |name: &str| Entry::new(name, EntryKind::Dir, 0, None, 0);
     fs.insert_dir(
@@ -61,7 +67,6 @@ pub(super) fn repository() -> Arc<FakeFs> {
         r"C:\repo\.git\index",
         index(&[("changed.txt", 4), ("src/deep.txt", 4)]),
     );
-    fs
 }
 
 fn dated(name: &str, kind: EntryKind, size: u64, seconds: u64) -> Entry {
@@ -104,8 +109,9 @@ fn committed(fs: &FakeFs, dir: &str, changed: bool) {
             &[format!("{kind} {}\0", content.len()).as_bytes(), &content].concat(),
         )
         .unwrap();
-        let at = git.join("objects").join(id.repeat(2)).join(id.repeat(38));
-        fs.set_content(at, packed.finish().unwrap());
+        let (folder, name) = (git.join("objects").join(id.repeat(2)), id.repeat(38));
+        fs.insert_dir(&folder, vec![file(&name, 1)]);
+        fs.set_content(folder.join(name), packed.finish().unwrap());
     }
 }
 

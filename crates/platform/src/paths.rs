@@ -11,8 +11,11 @@
 //! - **Local**: what belongs to this PC: the log, recycle bin usage records.
 //!   `%LOCALAPPDATA%\Arke` on Windows, `$XDG_STATE_HOME/arke` (`~/.local/state/arke`) elsewhere.
 //! - **Cache**: what Arke rebuilds: the search index, thumbnails, menu pictures, downloaded
-//!   updates. The local folder on Windows, `$XDG_CACHE_HOME/arke` (`~/.cache/arke`) elsewhere.
-//! - **Temp** (`%TEMP%\Arke`, `$TMPDIR/arke`): downloads from remote places.
+//!   updates, elsewhere than on Windows downloads from remote places. The local folder on Windows,
+//!   `$XDG_CACHE_HOME/arke` (`~/.cache/arke`) elsewhere.
+//! - **Temp**: files for other programs, and on Windows downloads from remote places
+//!   (`%TEMP%\Arke`). On Linux, where every user has the same temp folder, in a folder there that
+//!   only this one may enter (`/tmp/arke-<uid>`).
 //!
 //! The variables are read on every call, never cached, so a process started with them pointing at
 //! a temp profile (the live checks and the crash log test do this) keeps all of its files there.
@@ -278,10 +281,73 @@ pub(crate) fn bin_usage_dir() -> Option<PathBuf> {
     local_file("bin-usage")
 }
 
-/// `remote` in Arke's temp folder: where remote files are downloaded to. Always has a value (the
-/// temp folder falls back to the Windows folder, or to `/tmp`).
+/// `opened` in the local folder: the copies of files opened from servers. What is saved in them
+/// may not be on the server yet, so they aren't in a folder that others clean up.
+pub fn opened_dir() -> Option<PathBuf> {
+    local_file("opened")
+}
+
+/// `remote`, where remote files are downloaded to: in Arke's temp folder on Windows, in the cache
+/// folder elsewhere. Always has a value (the temp folder falls back to the Windows folder; without
+/// a home folder it is in [`own_temp_path`]).
 pub fn remote_cache_dir() -> PathBuf {
-    std::env::temp_dir().join(APP_DIR).join("remote")
+    #[cfg(windows)]
+    {
+        std::env::temp_dir().join(APP_DIR).join("remote")
+    }
+    #[cfg(not(windows))]
+    {
+        cache_file("remote").unwrap_or_else(|| own_temp_path().join("remote"))
+    }
+}
+
+/// Makes `dir`, a folder of Arke's in the user's own folders, one that other users can't look
+/// into, also when it was there. On Windows, whose user folders are closed to others, it does
+/// nothing.
+///
+/// # Errors
+/// When it can't be made or closed.
+pub fn close_to_others(dir: &Path) -> std::io::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        if dir.starts_with(own_temp_path()) {
+            own_temp_dir()?;
+        }
+        std::fs::create_dir_all(dir)?;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = dir;
+        Ok(())
+    }
+}
+
+/// Where [`own_temp_dir`] is. Not looked at: only for telling whether something is in it.
+pub fn own_temp_path() -> PathBuf {
+    let temp = std::env::temp_dir();
+    #[cfg(target_os = "linux")]
+    {
+        crate::linux::instance::own_temp_in(&temp)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        temp
+    }
+}
+
+/// The folder for temporary files Arke makes for other programs: the temp folder, which is the
+/// user's own on Windows. On Linux all users share it, so a folder in it that only this one may
+/// enter, made and checked on each call (the system may have cleared it away since).
+///
+/// # Errors
+/// On Linux, when it can't be made or is someone else's.
+pub fn own_temp_dir() -> std::io::Result<PathBuf> {
+    let dir = own_temp_path();
+    #[cfg(target_os = "linux")]
+    crate::linux::instance::make_own_dir(&dir)?;
+    Ok(dir)
 }
 
 #[cfg(test)]
@@ -304,6 +370,7 @@ mod tests {
         if let Some(dir) = local_dir() {
             assert_eq!(log_file(), Some(dir.join("arke.log")));
             assert_eq!(bin_usage_dir(), Some(dir.join("bin-usage")));
+            assert_eq!(opened_dir(), Some(dir.join("opened")));
         } else {
             assert_eq!(log_file(), None);
         }
@@ -362,8 +429,35 @@ mod tests {
     }
 
     #[test]
-    fn remote_downloads_go_to_the_temp_folder() {
-        assert!(remote_cache_dir().ends_with(Path::new(APP_DIR).join("remote")));
+    fn remote_downloads_go_to_a_folder_of_the_users_own() {
+        let dir = remote_cache_dir();
+        if cfg!(windows) {
+            assert_eq!(dir, std::env::temp_dir().join(APP_DIR).join("remote"));
+        } else {
+            assert!(!dir.starts_with(std::env::temp_dir().join(APP_DIR)));
+            assert_eq!(dir.file_name().and_then(|n| n.to_str()), Some("remote"));
+        }
+    }
+
+    /// What Arke leaves for other programs is out of other users' reach.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn other_users_cant_look_into_arkes_folders() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = |dir: &Path| std::fs::metadata(dir).unwrap().permissions().mode() & 0o777;
+        let temp = own_temp_dir().unwrap();
+        assert_eq!(temp, own_temp_path());
+        assert_ne!(temp, std::env::temp_dir());
+        assert_eq!(mode(&temp), 0o700);
+
+        let home = tempfile::tempdir().unwrap();
+        let cache = home.path().join("cache/remote");
+        close_to_others(&cache).unwrap();
+        assert_eq!(mode(&cache), 0o700);
+        // Also one that was open.
+        std::fs::set_permissions(&cache, std::fs::Permissions::from_mode(0o755)).unwrap();
+        close_to_others(&cache).unwrap();
+        assert_eq!(mode(&cache), 0o700);
     }
 
     /// An XDG variable wins when it is an absolute path; otherwise the folder is in the home

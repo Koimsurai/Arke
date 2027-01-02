@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use arke_core::Entry;
+use arke_core::path::JoinName as _;
 use arke_core::photo_meta::PhotoMeta;
 
 use super::super::{AppEvent, spawn_thread};
@@ -102,14 +103,15 @@ impl Headers {
     }
 
     /// The wall shows `list` of `dir`, from item `first` on screen: reads the headers it doesn't
-    /// know yet, nearest first. `allowed`: pictures in this folder may be read at all (the
-    /// thumbnails' rule: local disks, network ones only when asked).
+    /// know yet, nearest first. `allowed`: whether this picture may be read at all (the
+    /// thumbnails' rule: local disks, network ones only when asked), asked once per list; `None`:
+    /// none of them may.
     pub(crate) fn want(
         &mut self,
         dir: &std::path::Path,
         list: &Arc<Vec<Entry>>,
         first: usize,
-        allowed: bool,
+        allowed: Option<&mut dyn FnMut(&Entry) -> bool>,
         (fs, tx): (&Arc<dyn arke_core::Fs>, &flume::Sender<AppEvent>),
     ) {
         if self.dir.as_deref() != Some(dir) {
@@ -118,11 +120,13 @@ impl Headers {
         if let Some(job) = &self.job {
             job.focus.store(first, Ordering::Relaxed);
         }
-        if !allowed
-            || self
-                .checked
-                .as_ref()
-                .is_some_and(|checked| Arc::ptr_eq(checked, list))
+        let Some(allowed) = allowed else {
+            return;
+        };
+        if self
+            .checked
+            .as_ref()
+            .is_some_and(|checked| Arc::ptr_eq(checked, list))
         {
             return;
         }
@@ -130,7 +134,9 @@ impl Headers {
         let missing: Vec<(usize, Arc<str>, Option<SystemTime>, u64)> = list
             .iter()
             .enumerate()
-            .filter(|(_, e)| arke_core::filetype::can_read_photo_header(e) && self.get(e).is_none())
+            .filter(|(_, e)| {
+                arke_core::filetype::can_read_photo_header(e) && self.get(e).is_none() && allowed(e)
+            })
             .map(|(ix, e)| (ix, Arc::clone(&e.name), e.modified, e.size))
             .collect();
         if missing.is_empty() {
@@ -217,7 +223,8 @@ fn read_all(
         left -= 1;
         cursor = k + 1;
         let (_, name, modified, size) = &items[k];
-        let meta = arke_core::photo_meta::load(cache, fs, &dir.join(&**name), *modified, *size);
+        let meta =
+            arke_core::photo_meta::load(cache, fs, &dir.join_name(&**name), *modified, *size);
         batch.push((Arc::clone(name), *modified, *size, meta));
         if batch.len() >= BATCH_MAX || last_batch.elapsed() >= BATCH_EVERY {
             if !send(std::mem::take(&mut batch)) {

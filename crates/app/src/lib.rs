@@ -74,6 +74,7 @@ use arke_ui::{
     splitter, text_input, theme,
 };
 
+mod ago;
 mod api;
 mod api_host;
 mod app_windows;
@@ -123,13 +124,12 @@ mod json_store;
 mod key_reorder;
 mod known_places;
 mod layout;
-#[cfg(windows)]
-mod legacy_tools;
 mod localized;
 mod low_memory;
 mod media;
 mod media_budget;
 mod menu_entries;
+mod menu_find;
 mod menu_layout;
 mod menu_names;
 mod menu_order;
@@ -149,6 +149,11 @@ mod phone_host;
 // Where Arke keeps its files; part of the platform layer (`platform/src/paths.rs`)
 use platform::paths;
 mod pick_file;
+#[cfg_attr(
+    not(any(test, target_os = "linux")),
+    expect(dead_code, reason = "only Linux lets programs ask for files yet")
+)]
+mod picker;
 mod place_names;
 mod platform;
 mod prefs;
@@ -162,6 +167,7 @@ mod remote_shell;
 mod resident;
 mod resident_service;
 mod resource_growth;
+mod save_back;
 mod saved_workspaces;
 mod search_history;
 mod session;
@@ -231,7 +237,8 @@ use crate::follow_settings::{
 };
 use crate::instance::{OpenRequest, Page, Request};
 use crate::open_request::{
-    bring_forward_to_search, note_launch, open_target, search_computer, shell_window, unix_ms_now,
+    bring_forward_to_search, note_launch, open_target, search_computer, shell_window,
+    show_last_folder_in_file_dialog, unix_ms_now,
 };
 use crate::platform::SystemShell;
 use crate::resident_service::{HandOff, hand_off, quit_with_last_window, start_resident_service};
@@ -617,6 +624,7 @@ fn app_main(mut args: Args) {
         }
         start_type_names(cx);
         platform::sys::sync_ui_settings(cx);
+        prefs::follow_region(cx);
         // Dialogs follow Windows' "move the pointer to the default button" setting.
         components::set_snap_to_default(
             cx,
@@ -653,6 +661,15 @@ fn app_main(mut args: Args) {
                 None
             } else {
                 search_history::default_path()
+            },
+            cx,
+        );
+        // How several items were renamed before
+        explorer::used_renames::UsedRenames::init(
+            if bench.is_some() {
+                None
+            } else {
+                explorer::used_renames::default_path()
             },
             cx,
         );
@@ -706,13 +723,16 @@ fn app_main(mut args: Args) {
             follow_takeover_setting(&store, &services, cx);
             follow_win_e_hook(&store, &services, cx);
         }
-        // The key that brings Arke forward from any program (#293); none is set by default.
+        // The keys that work in any program (#293, #1740); none is set by default.
         if bench.is_none() {
             let services = services.clone();
             global_hotkey::follow(
                 &store,
                 std::rc::Rc::new(global_hotkey::SystemBackend),
-                move |cx| bring_forward_to_search(cx, &services),
+                move |command, cx| match command {
+                    global_hotkey::FILE_DIALOG => show_last_folder_in_file_dialog(cx),
+                    _ => bring_forward_to_search(cx, &services),
+                },
                 cx,
             );
         }
@@ -760,6 +780,7 @@ fn app_main(mut args: Args) {
                 platform::takeover::give_back_on_quit(update_quiet::quit_reason(), cx);
                 update_quiet::on_quit(cx);
                 platform::sys::before_quit();
+                picker::let_answers_out(Duration::from_millis(500));
                 // The process ends right after: the last lines (why it quit) go in the file first.
                 crashlog::flush(Duration::from_millis(200));
                 async {}

@@ -96,6 +96,9 @@ enum What {
         device: String,
         path: String,
     },
+    Space {
+        device: String,
+    },
     CreateFolder {
         device: String,
         path: String,
@@ -144,6 +147,7 @@ impl What {
             | Self::Stat { device, .. }
             | Self::Thumbnail { device, .. }
             | Self::Access { device, .. }
+            | Self::Space { device }
             | Self::CreateFolder { device, .. }
             | Self::Delete { device, .. }
             | Self::Rename { device, .. }
@@ -160,7 +164,8 @@ impl What {
             Self::List { .. }
             | Self::Stat { .. }
             | Self::Thumbnail { .. }
-            | Self::Access { .. } => Errand::Look,
+            | Self::Access { .. }
+            | Self::Space { .. } => Errand::Look,
             _ => Errand::Work,
         }
     }
@@ -180,6 +185,8 @@ enum Answer {
     /// A thumbnail, as hex.
     Picture(Option<String>),
     Access(Allows),
+    /// Free and total bytes.
+    Space(Option<(u64, u64)>),
     Done,
     /// The file was read (its pieces came in frames): this many bytes.
     Read(u64),
@@ -650,6 +657,7 @@ fn answer(
         What::Access { device, path } => devices
             .access(&device, &path)
             .map_or_else(failed, |a| Answer::Access(a.into())),
+        What::Space { device } => devices.space(&device).map_or_else(failed, Answer::Space),
         What::CreateFolder { device, path } => done(devices.create_folder(&device, &path)),
         What::Delete { device, path } => done(devices.delete(&device, &path)),
         What::Rename { device, path, name } => done(devices.rename(&device, &path, &name)),
@@ -1185,6 +1193,16 @@ impl Portable for PhoneHost {
         }
     }
 
+    fn space(&self, device: &str) -> RemoteResult<Option<(u64, u64)>> {
+        let what = || What::Space {
+            device: device.to_owned(),
+        };
+        match self.ask(Errand::Look, &what)? {
+            Answer::Space(space) => Ok(space),
+            other => Err(unexpected(other)),
+        }
+    }
+
     fn create_folder(&self, device: &str, path: &str) -> RemoteResult<()> {
         let what = || What::CreateFolder {
             device: device.to_owned(),
@@ -1418,6 +1436,9 @@ pub(crate) mod tests {
             sink: &dyn TransferSink,
         ) -> RemoteResult<u64> {
             self.devices.read(device, path, out, max, sink)
+        }
+        fn space(&self, device: &str) -> RemoteResult<Option<(u64, u64)>> {
+            self.devices.space(device)
         }
         fn access(&self, device: &str, path: &str) -> RemoteResult<Access> {
             self.devices.access(device, path)

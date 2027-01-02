@@ -335,10 +335,23 @@ pub(crate) fn highlighted(release: &Release) -> bool {
         .any(|b| matches!(b, Block::Heading(h) if notes::is_highlights_heading(h)))
 }
 
+/// Highlights only Windows has, by their picture's name: other systems leave them out.
+const ON_WINDOWS_ONLY: &[&str] = &["git", "dialogs"];
+
 /// A version's notes for the page: its highlights and the blocks the list shows (without the
 /// highlights' section; under the cards, without what they already say either).
 pub(crate) fn split(blocks: &[Block]) -> (Vec<Highlight>, Vec<Block>) {
-    notes::split_highlights(blocks)
+    let (highlights, rest) = notes::split_highlights(blocks);
+    if cfg!(windows) {
+        return (highlights, rest);
+    }
+    let (elsewhere, here): (Vec<_>, Vec<_>) = highlights.into_iter().partition(|h| {
+        h.media
+            .as_deref()
+            .is_some_and(|name| ON_WINDOWS_ONLY.contains(&name))
+    });
+    let rest = notes::without_highlighted(&rest, &elsewhere);
+    (here, rest)
 }
 
 /// `rest` without what `highlights` already say (see [`split`]).
@@ -611,6 +624,24 @@ mod tests {
         let (highlights, _) = split(&r.blocks);
         assert_eq!(highlights[0].title, "Cards");
         assert_eq!(highlights[0].media.as_deref(), Some("cards"));
+    }
+
+    /// What only Windows has is left out elsewhere, from the cards and from the list.
+    #[test]
+    fn highlights_of_windows_alone_are_left_out_elsewhere() {
+        let pending = "---\ndefault: minor\nhighlight: 1\nmedia: git\n---\n\n# Git\nShows the branch\n\u{0a}\u{1e}\n---\ndefault: minor\nhighlight: 2\nmedia: cards\n---\n\n# Cards\nCards on the page\n";
+        let r = pending_release(pending, "0.12.0-rc.1", "en").unwrap();
+        let (highlights, rest) = split(&r.blocks);
+        let titles: Vec<_> = highlights.iter().map(|h| h.title.as_str()).collect();
+        let listed = rest
+            .iter()
+            .any(|b| matches!(b, Block::Item(item) if item.contains("Shows the branch")));
+        if cfg!(windows) {
+            assert_eq!(titles, ["Git", "Cards"]);
+        } else {
+            assert_eq!(titles, ["Cards"]);
+        }
+        assert_eq!(listed, cfg!(windows), "{rest:?}");
     }
 
     #[test]

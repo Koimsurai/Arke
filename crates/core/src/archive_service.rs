@@ -800,6 +800,7 @@ impl Archives {
             all.dirs += summary.dirs;
             all.skipped_existing += summary.skipped_existing;
             all.skipped_unsafe += summary.skipped_unsafe;
+            all.skipped_nameless += summary.skipped_nameless;
             if summary.cancelled {
                 return Err(TakeError::Cancelled);
             }

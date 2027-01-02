@@ -1,0 +1,107 @@
+Arke: a new size, place or display that the system tells of while the app is in use is taken in once the app is free (`AsyncApp::update_when_free`), where it was lost or panicked.
+
+diff --git a/src/app/async_context.rs b/src/app/async_context.rs
+index 24aeff467b744a04aa5e766745f3d5cfd335c4aa..98c999fb9a17c8547025a895ebc36a29957b04cd 100644
+--- a/src/app/async_context.rs
++++ b/src/app/async_context.rs
+@@ -179,6 +179,25 @@ impl AsyncApp {
+         lock.update(f)
+     }
+ 
++    /// Arke: [`Self::update`] now, or once the app is free when it is in use. For what the system
++    /// says about a window: a call into the system can let such a message through while the app is
++    /// borrowed, and what it said was lost. Nothing once the app is gone or quitting.
++    pub(crate) fn update_when_free(&self, f: impl FnOnce(&mut App) + 'static) {
++        let Some(app) = self.app.upgrade() else {
++            return;
++        };
++        if let Ok(mut lock) = app.try_borrow_mut() {
++            if !lock.quitting {
++                lock.update(f);
++            }
++            return;
++        }
++        let cx = self.clone();
++        self.foreground_executor
++            .spawn(async move { cx.update_when_free(f) })
++            .detach();
++    }
++
+     /// Arrange for the given callback to be invoked whenever the given entity emits an event of a given type.
+     /// The callback is provided a handle to the emitting entity and a reference to the emitted event.
+     pub fn subscribe<T, Event>(
+diff --git a/src/app/test_context.rs b/src/app/test_context.rs
+index f4c1b38df5cb7c299c38231fe11a38367e2cf233..5bf52ffcd073974ebcd208019ccd10800baa796b 100644
+--- a/src/app/test_context.rs
++++ b/src/app/test_context.rs
+@@ -491,6 +491,20 @@ impl TestAppContext {
+         self.test_window(window_handle).simulate_resize(size);
+     }
+ 
++    /// Arke: the window is resized and moved to another display while the app is in use, as by a
++    /// message that a call into the system lets through.
++    pub fn change_window_while_in_use(
++        &self,
++        window_handle: AnyWindowHandle,
++        size: Size<Pixels>,
++        display: DisplayId,
++    ) {
++        let mut window = self.test_window(window_handle);
++        let _in_use = self.app.borrow_mut();
++        window.simulate_resize(size);
++        window.simulate_move_to_display(display);
++    }
++
+     /// How many times the window asked the platform to start moving it.
+     pub fn window_moves(&self, window_handle: AnyWindowHandle) -> usize {
+         self.test_window(window_handle).window_moves()
+diff --git a/src/window.rs b/src/window.rs
+index cf60404ad451a0bb92eec1731a97c7333c13a240..6d5b0e2040d80c3f842a1dd976d9b1641226bd5a 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -2186,26 +2186,34 @@ impl Window {
+             }
+         }));
+         platform_window.on_resize(Box::new({
+-            let mut cx = cx.to_async();
++            let cx = cx.to_async();
+             move |_, _| {
+-                handle
+-                    .update(&mut cx, |_, window, cx| window.bounds_changed(cx))
+-                    .with_context(|| format!("handling resize for window {:?}", handle.window_id()))
+-                    .log_err();
++                cx.update_when_free(move |cx| {
++                    handle
++                        .update(cx, |_, window, cx| window.bounds_changed(cx))
++                        .with_context(|| {
++                            format!("handling resize for window {:?}", handle.window_id())
++                        })
++                        .log_err();
++                });
+             }
+         }));
+         platform_window.on_moved(Box::new({
+-            let mut cx = cx.to_async();
++            let cx = cx.to_async();
+             move || {
+-                handle
+-                    .update(&mut cx, |_, window, cx| window.bounds_changed(cx))
+-                    .with_context(|| format!("handling move for window {:?}", handle.window_id()))
+-                    .log_err();
++                cx.update_when_free(move |cx| {
++                    handle
++                        .update(cx, |_, window, cx| window.bounds_changed(cx))
++                        .with_context(|| {
++                            format!("handling move for window {:?}", handle.window_id())
++                        })
++                        .log_err();
++                });
+             }
+         }));
+         platform_window.on_display_changed(Box::new({
+             let cx = cx.to_async();
+-            move || cx.update(|cx| Window::display_changed(handle, cx))
++            move || cx.update_when_free(move |cx| Window::display_changed(handle, cx))
+         }));
+         platform_window.on_appearance_changed(Box::new({
+             let cx = cx.to_async();

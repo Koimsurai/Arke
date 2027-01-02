@@ -1820,9 +1820,57 @@ fn texts(tree: &Value) -> Vec<&str> {
         .collect()
 }
 
-/// On every settings page, the row of each switch, dropdown and slider is text a screen reader
-/// reaches, and so is what an open card holds: exporting and importing the settings, whose path
-/// box reads its placeholder too (#2190).
+/// The switches, dropdowns, sliders and text boxes of the settings page shown whose names are not
+/// text a reader reaches as well.
+fn unread_controls(t: &Value) -> Vec<String> {
+    let texts = texts(t);
+    let page = nodes(t)
+        .find(|n| role(n) == "Group" && label(n) == "Settings")
+        .expect("the settings page");
+    let mut unread = Vec::new();
+    let mut stack = vec![page];
+    while let Some(node) = stack.pop() {
+        if matches!(role(node), "Switch" | "ComboBox" | "Slider" | "TextInput")
+            && !texts.iter().any(|x| x.lines().next() == Some(label(node)))
+        {
+            unread.push(format!("{} {}", role(node), label(node)));
+        }
+        if let Some(children) = node["children"].as_array() {
+            stack.extend(children.iter().map(|id| &t["nodes"][id.as_str().unwrap()]));
+        }
+    }
+    unread
+}
+
+/// What the form of an own command asks, over each of its controls, is text a reader reaches, and
+/// so are the rows that add a command and a program (#2190).
+#[gpui::test]
+fn the_form_of_a_command_is_text_a_reader_reaches(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(6000.)));
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    settings_category(cx, &t!("settings.context_menu"));
+    let t = tree(cx);
+    let add = format!("{}\n{}", t!("owncmd.add"), t!("owncmd.add_desc"));
+    for text in [&*add, &*t!("openwith.add")] {
+        assert!(texts(&t).contains(&text), "{text} isn't read");
+    }
+    click_drawn_with(cx, "owncmd-add", gpui::Modifiers::none());
+    let t = tree(cx);
+    for text in [
+        "owncmd.name",
+        "owncmd.run",
+        "owncmd.shown_on",
+        "owncmd.types",
+    ] {
+        assert!(texts(&t).contains(&&*t!(text)), "{text} isn't read");
+    }
+    assert_eq!(unread_controls(&t), Vec::<String>::new());
+}
+
+/// On every settings page, the row of each switch, dropdown, slider and text box is text a screen
+/// reader reaches, and so is what an open card holds: exporting and importing the settings, whose
+/// path box reads its placeholder too (#2190).
 #[gpui::test]
 fn every_settings_page_is_text_a_reader_reaches(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
@@ -1841,22 +1889,8 @@ fn every_settings_page_is_text_a_reader_reaches(cx: &mut TestAppContext) {
         "settings.page_integration",
     ] {
         settings_category(cx, &t!(page));
-        let t = tree(cx);
-        let texts = texts(&t);
-        let page_node = nodes(&t)
-            .find(|n| role(n) == "Group" && label(n) == "Settings")
-            .expect("the settings page");
-        let mut stack = vec![page_node];
-        while let Some(node) = stack.pop() {
-            if matches!(role(node), "Switch" | "ComboBox" | "Slider")
-                && !texts.iter().any(|x| x.lines().next() == Some(label(node)))
-            {
-                unread.push(format!("{page}: {} {}", role(node), label(node)));
-            }
-            if let Some(children) = node["children"].as_array() {
-                stack.extend(children.iter().map(|id| &t["nodes"][id.as_str().unwrap()]));
-            }
-        }
+        let missing = unread_controls(&tree(cx));
+        unread.extend(missing.iter().map(|control| format!("{page}: {control}")));
     }
     assert!(unread.is_empty(), "\n{}", unread.join("\n"));
 

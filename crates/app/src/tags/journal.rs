@@ -37,7 +37,7 @@ pub(super) struct Loaded {
 pub(super) fn load(path: &Path, given_up: impl Fn() -> bool) -> Option<Loaded> {
     let mut failing = None;
     loop {
-        match std::fs::read(path) {
+        match crate::json_store::contents(path) {
             Ok(bytes) => {
                 let read = TagItems::read(&String::from_utf8_lossy(&bytes));
                 let lost = read.unread > 0;

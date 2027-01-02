@@ -123,7 +123,11 @@ impl Workspace {
         // The recent folders and the Network list change in memory only, written at the next
         // moment that saves the session (`session_state.rs`); no setting changes.
         SettingsStore::global(cx).update(cx, |s, cx| {
-            s.state.remember(path, s.settings.remember_folders);
+            let visited = s.state.remember(path, s.settings.remember_folders);
+            // Every window's sidebar lists the recent folders, once they are shown there (#1779).
+            if visited && s.settings.sidebar_recent {
+                cx.notify();
+            }
             s.remember_share(path, cx);
         });
         self.pane_navigated(tab_ix, pane_ix, path, cx);
@@ -225,10 +229,15 @@ impl Workspace {
             ExplorerEvent::ConflictAsked if tab_ix != self.active => {
                 self.activate_pane(tab_ix, pane_ix, window, cx);
             }
-            ExplorerEvent::ConflictAsked => {}
+            // The last two only a picker's pane says, and it is in no tab.
+            ExplorerEvent::ConflictAsked
+            | ExplorerEvent::PickAccept
+            | ExplorerEvent::PickCancel => {}
             ExplorerEvent::NetLogin(path) if arke_core::remote::is_remote(path) => {
                 self.remote_login(path, source, window, cx);
             }
+            ExplorerEvent::GitSignIn => self.git_sign_in(source, window, cx),
+            ExplorerEvent::GitSignInOver => self.git_sign_in_over(source, window, cx),
             ExplorerEvent::ArchivePassword(ask) => self.ask_password(source, ask, window, cx),
             ExplorerEvent::NetLogin(path) => {
                 // The pane that asked (`locate` found it at tab_ix, pane_ix) reopens the path.
@@ -298,8 +307,12 @@ impl Workspace {
                 position,
                 by_key,
             } => self.open_pane_bar_menu(*item, shown, *position, *by_key, cx),
+            ExplorerEvent::HistoryStep { back } => {
+                self.step_from_pane(source, *back, window, cx);
+            }
             ExplorerEvent::HistoryMenu { back, position } => {
-                self.open_history_menu(source, *back, *position, cx);
+                let own = self.pane_steps_itself(source, *back, cx);
+                self.open_history_menu(source, *back, own, *position, cx);
             }
             ExplorerEvent::SideMenu(row) => self.run_side_menu_row(source, *row, window, cx),
             ExplorerEvent::ImportSettings(path) => {

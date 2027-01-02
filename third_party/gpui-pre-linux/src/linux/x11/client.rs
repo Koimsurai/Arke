@@ -2709,7 +2709,7 @@ fn make_scroll_wheel_event(
         delta: ScrollDelta::Lines(delta),
         modifiers,
         touch_phase: TouchPhase::default(),
-        source: gpui::ScrollSource::Pointer,
+        source: gpui::ScrollSource::of_notches(delta.x / SCROLL_LINES, delta.y / SCROLL_LINES),
     }
 }
 

@@ -172,6 +172,31 @@ fn home_shows_as_its_own_kind(cx: &mut TestAppContext) {
     assert_eq!(pane["selection"], json!([]));
 }
 
+/// #1740: the folder another program's Open or Save window is taken to is the one the pane in use
+/// shows, or searches; Home is no folder.
+#[gpui::test]
+fn the_folder_for_other_programs_is_the_active_panes(cx: &mut TestAppContext) {
+    let (ws, cx) = start(cx);
+    let folder = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        ws.read_with(cx, Workspace::folder_for_programs)
+    };
+    assert_eq!(folder(cx), Some(PathBuf::from(r"C:\work")));
+    cx.simulate_keystrokes("ctrl-shift-f");
+    cx.simulate_input("deep");
+    assert_eq!(folder(cx), Some(PathBuf::from(r"C:\work")), "searched");
+    cx.simulate_keystrokes("escape escape");
+
+    ws.update_in(cx, |ws, window, cx| {
+        ws.open_folder_tab(PathBuf::from(r"C:\other"), 1, true, window, cx);
+    });
+    let other = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &other, "other", loaded(r"C:\other"));
+    assert_eq!(folder(cx), Some(PathBuf::from(r"C:\other")));
+    open_home(cx, false);
+    assert_eq!(folder(cx), None);
+}
+
 /// What a window publishes is what the API answers with, and it follows changes.
 #[gpui::test]
 fn the_published_state_follows_the_window(cx: &mut TestAppContext) {
@@ -427,6 +452,7 @@ fn run_dispatches_allowed_commands_and_refuses_the_others(cx: &mut TestAppContex
 
     for blocked in [
         "paste",
+        "paste_into",
         "delete",
         "delete_permanently",
         "new_folder",

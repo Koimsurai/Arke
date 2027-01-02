@@ -238,7 +238,8 @@ mod access_tests {
 
     /// No key for these: every letter of their words was taken by something they share a menu
     /// with.
-    const NO_KEY: [(&str, &str); 18] = [
+    const NO_KEY: [(&str, &str); 19] = [
+        ("it", "group_by"),
         ("en", "tags"),
         ("de", "tags"),
         ("ru", "tags"),
@@ -261,7 +262,8 @@ mod access_tests {
 
     /// The own items each menu can show at once, by their `access.*` key. An item that never shows
     /// with another (a folder's "Add to favorites" and "Remove from favorites") is in its own
-    /// copy of the menu. "Open with <app>", the pane items and the PC search ones have no key.
+    /// copy of the menu. "Open with <app>", the pane items and the PC search ones have no key, nor
+    /// have "Copy to" and "Move to": in most languages the other rows have every letter of them.
     const BUTTONS: &[&str] = &["cut", "copy", "rename", "delete"];
 
     const MENUS: &[(&str, &str)] = &[
@@ -289,8 +291,13 @@ mod access_tests {
         ),
         (
             "files_archives",
-            "open compress move_new tags shelf copy_path reveal props more cut copy rename delete \
-         extract_each extract_here copy_rel keep free",
+            "open compress move_new batch_rename tags shelf copy_path reveal props more cut copy \
+         rename delete extract_each extract_here copy_rel keep free",
+        ),
+        (
+            "folders",
+            "open open_tab compress move_new batch_rename new_window tags shelf copy_path reveal \
+         props more cut copy rename delete copy_rel keep free",
         ),
         (
             "file_image",
@@ -314,13 +321,13 @@ mod access_tests {
         ),
         (
             "background",
-            "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_add \
-         props more undo paste_shortcut",
+            "new paste redo_op view sort_by group_by refresh copy_path open_explorer terminal \
+         fav_add props more undo paste_shortcut",
         ),
         (
             "background_rm",
-            "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_remove \
-         props more undo paste_shortcut",
+            "new paste redo_op view sort_by group_by refresh copy_path open_explorer terminal \
+         fav_remove props more undo paste_shortcut",
         ),
         (
             "view_sub",
@@ -338,19 +345,28 @@ mod access_tests {
             "copy_address copy_as_path edit_address clear_history",
         ),
         ("drop", "drop_move drop_copy drop_shortcut drop_cancel"),
+        // Of archives.
+        (
+            "drop_archive",
+            "drop_move drop_copy drop_shortcut extract_to extract_here drop_cancel",
+        ),
+        (
+            "drop_archives",
+            "drop_move drop_copy drop_shortcut extract_each extract_here drop_cancel",
+        ),
         ("header", "fit_col fit_cols reset_cols"),
         // The status row's, with tags on and off.
         ("status", "tags_off"),
         ("status_off", "tags_on"),
         (
             "background_op",
-            "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_add \
-         props more undo_op",
+            "new paste redo_op view sort_by group_by refresh copy_path open_explorer terminal \
+         fav_add props more undo_op",
         ),
         (
             "background_rm_op",
-            "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_remove \
-         props more undo_op",
+            "new paste redo_op view sort_by group_by refresh copy_path open_explorer terminal \
+         fav_remove props more undo_op",
         ),
         // The sidebar's, Home's and the tab strip's menus (#795). A drive or network place has its
         // own rows; a folder in it has "Copy" instead (D#774).
@@ -363,6 +379,17 @@ mod access_tests {
             "side_folder_rm",
             "open_tab fav_remove move_list move_tiles move_group rename change_icon reset_icon disconnect \
          eject format cleanup search_net forget secure terminal open_explorer copy_path props",
+        ),
+        // A drive that stays in the computer, on Linux.
+        (
+            "side_unmount",
+            "open_tab fav_add move_list move_tiles rename unmount terminal open_explorer copy_path \
+         props",
+        ),
+        (
+            "side_unmount_rm",
+            "open_tab fav_remove move_list move_tiles move_group rename change_icon reset_icon \
+         unmount terminal open_explorer copy_path props",
         ),
         (
             "side_subfolder",
@@ -443,6 +470,7 @@ mod access_tests {
          tags=tag.list tags_off=tag.turn_off tags_on=tag.turn_on more=menu.more_options \
          copy_item=menu.copy undo_op=menu.undo_op redo_op=menu.redo_op \
          open_explorer=menu.open_in_explorer view=menu.view sort_by=settings.sort_by \
+         group_by=menu.group_by \
          asc=settings.ascending desc=settings.descending copy_address=menu.copy_address \
          copy_as_path=menu.copy_as_path edit_address=menu.edit_address \
          clear_history=menu.clear_history reset_cols=menu.reset_column_order \
@@ -452,8 +480,8 @@ mod access_tests {
          move_list=sidebar.move_to_list move_tiles=sidebar.move_to_tiles \
          move_group=sidebar.move_to_group \
          change_icon=sidebar.change_icon reset_icon=sidebar.reset_icon \
-         disconnect=sidebar.disconnect_drive eject=sidebar.eject format=menu.format_drive \
-         cleanup=menu.disk_cleanup search_net=sidebar.search_network \
+         disconnect=sidebar.disconnect_drive eject=sidebar.eject unmount=sidebar.unmount \
+         format=menu.format_drive cleanup=menu.disk_cleanup search_net=sidebar.search_network \
          forget=sidebar.forget_share secure=sidebar.require_secure pin_tab=sidebar.pin_tab \
          dup_tab=sidebar.duplicate_tab close_tab=sidebar.close_tab \
          close_others=sidebar.close_other_tabs close_all=sidebar.close_all_tabs \
@@ -469,9 +497,10 @@ mod access_tests {
     /// The pane row's "⋯" adds to a menu (#474): "Sort by" to the selection's, and in a split
     /// tab synchronized browsing and compare to it or to the folder's.
     fn more_menus() -> Vec<(String, String)> {
-        const SELECTION: [&str; 7] = [
+        const SELECTION: [&str; 8] = [
             "folder",
             "folder_rm",
+            "folders",
             "file_archive",
             "files_archives",
             "file_image",
@@ -484,8 +513,8 @@ mod access_tests {
                 let added = if menu.starts_with("background") {
                     "sync compare"
                 } else if SELECTION.contains(menu) {
-                    // "Sort by" comes too, but keeps its key only where no row has it
-                    // (`add_rows`): beside Open, every language's is taken.
+                    // "Sort by" and "Group by" come too, but keep their keys only where no row has
+                    // them (`add_rows`).
                     "sync compare"
                 } else {
                     return None;

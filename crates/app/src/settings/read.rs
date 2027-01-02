@@ -206,7 +206,7 @@ macro_rules! settings {
 
 settings! {
     plain:
-        recycle_pinned one_tab_per_folder
+        recycle_pinned sidebar_recent one_tab_per_folder
         double_click_closes_tab preview_pane
         external_preview external_preview_switch global_search search_skip_build_dirs
         search_history remember_folders remember_commands home_recent_files
@@ -215,17 +215,17 @@ settings! {
         sidebar_peek sidebar_peek_edge sidebar_follow
         layout_tip_seen font font_weight text_size background_image background_opacity ui_scale sidebar_width
         sidebar_split show_hidden show_extensions show_thumbnails network_thumbnails status_marks
-        tags_on tag_names
-        sort_descending default_icon_size remember_folder_views keep_running open_folders_in_arke
-        win_e_opens_arke single_window swipe_nav fast_recycle fast_copy confirm_recycle
+        list_thumbnails tags_on tag_names
+        sort_descending default_icon_size remember_folder_views media_icons keep_running
+        open_folders_in_arke choose_files_in_arke win_e_opens_arke single_window swipe_nav fast_recycle fast_copy confirm_recycle
         warn_extension_change queue_same_drive verify_copies external_copy double_click_up
         folder_sizes hide_dotfiles show_protected single_click point_to_select archives_as_folders show_checkboxes
-        status_chip group_rows group_folders_own details_tree full_dates show_modified show_created column_widths
+        status_chip group_rows group_folders_own details_tree stripe_rows full_dates show_modified show_created column_widths
         preview_width preview_room preview_split preview_info_hidden look_width look_height video_volume
         video_muted column_view_widths
-        show_type show_size show_extension show_attributes show_link_target show_dimensions
-        show_length show_bitrate decimal_sizes kb_sizes tray_icon
-        menu_pin_owners menu_pin_verbs
+        show_type show_size show_age show_extension show_attributes show_link_target show_dimensions
+        show_length show_bitrate decimal_sizes kib_sizes kb_sizes tray_icon
+        menu_pin_owners menu_pin_verbs menu_pin_names
         menu_pin_types menu_pin_seen pin_hint_seen expand_more_options more_options_rows mft_list
         shortcuts update_auto update_checked update_dismissed update_route
         redirection_guard_by_policy taskbar_pins_id whats_new_auto whats_new_seen

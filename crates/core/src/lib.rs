@@ -98,13 +98,16 @@ pub(crate) mod alloc_peak {
 }
 // File formats live in arke-formats; they keep their paths here (`arke_core::office`, ...).
 pub use arke_formats::{
-    design, epub, exif, highlight, markdown, office, photo_header, raw, text, text_lines,
+    can_hold, design, epub, exif, highlight, markdown, office, photo_header, raw, text, text_lines,
 };
 
 pub mod archive;
 pub mod archive_fs;
 pub mod archive_path;
 pub mod archive_service;
+#[cfg(windows)]
+pub mod at;
+pub mod checksum;
 pub mod collate;
 pub mod compare;
 pub mod content;
@@ -130,6 +133,7 @@ pub mod index;
 pub mod index_query;
 pub mod index_service;
 pub mod journal;
+mod library;
 pub mod link;
 pub mod loader;
 pub mod media_info;
@@ -148,6 +152,7 @@ mod pinyin;
 pub mod rank;
 pub mod recent;
 pub mod remote;
+pub mod rename_order;
 pub mod scrub;
 pub mod search;
 pub mod selection;
@@ -178,7 +183,7 @@ mod winfs;
 
 pub use entry::{Entry, EntryKind};
 pub use fs::{Fs, RealFs};
-pub use history::{History, Location, NavKind, NavPage};
+pub use history::{History, LeftAt, Location, NavKind, NavPage, ScrollAnchor};
 pub use model::{Delta, DeltaOutcome, DirModel};
 pub use search::{RootListing, SearchHit, SearchResults, SearchService};
 pub use selection::Selection;

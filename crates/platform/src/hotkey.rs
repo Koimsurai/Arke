@@ -2,8 +2,34 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! A key that works in every program (Windows: `windows/hotkey.rs`): the key as the neutral
-//! [`Chord`] and why registering it can fail.
+//! A key that works in every program (Windows: `windows/hotkey.rs`, and `windows/double_ctrl.rs`
+//! for Ctrl pressed twice): the key as the neutral [`GlobalKey`] and why registering it can fail.
+
+/// How [`GlobalKey::DoubleCtrl`] is stored. No keystroke is written so.
+pub const DOUBLE_CTRL: &str = "ctrl ctrl";
+
+/// A key that works in every program.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GlobalKey {
+    /// A key with others held.
+    Chord(Chord),
+    /// Ctrl pressed twice, quickly and alone (#799).
+    DoubleCtrl,
+}
+
+impl GlobalKey {
+    /// Reads the stored spelling. `None` for what can't be such a key ([`Chord::parse`],
+    /// [`Chord::has_command_modifier`]).
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        if text == DOUBLE_CTRL {
+            return Some(Self::DoubleCtrl);
+        }
+        Chord::parse(text)
+            .filter(Chord::has_command_modifier)
+            .map(Self::Chord)
+    }
+}
 
 /// A key with its modifiers, in the spelling the app stores shortcuts in (`ctrl-alt-f`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -204,6 +230,18 @@ mod tests {
         }
         let plain = Chord::parse("alt-.");
         assert!(plain.is_some_and(|c| !c.shift && c.key == "."));
+    }
+
+    #[test]
+    fn a_global_key_is_a_chord_or_ctrl_twice() {
+        assert_eq!(GlobalKey::parse(DOUBLE_CTRL), Some(GlobalKey::DoubleCtrl));
+        assert!(matches!(
+            GlobalKey::parse("ctrl-alt-f"),
+            Some(GlobalKey::Chord(_))
+        ));
+        for no in ["", "ctrl", "ctrl ctrl ctrl", "shift-f", "f9", "alt alt"] {
+            assert_eq!(GlobalKey::parse(no), None, "{no}");
+        }
     }
 
     #[test]

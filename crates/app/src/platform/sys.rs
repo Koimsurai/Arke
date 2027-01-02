@@ -68,7 +68,7 @@ pub(crate) use arke_remote::creds::CredentialManager as SystemSecrets;
 #[cfg(windows)]
 pub(crate) use super::windows::text::{
     decode as decode_code_page, encode as encode_code_page,
-    resolve_indirect as resolve_indirect_string,
+    resolve_indirect_in as resolve_indirect_string,
 };
 
 // The encoding of the system's language, for bytes that say none (`None`: UTF-8, or not known)
@@ -82,8 +82,13 @@ pub(crate) use super::windows::text::ansi_encoding;
 pub(crate) use super::port::sys::{
     system_display_locale, text_locale, ui_locale, user_locale_name,
 };
+// How the regional settings write numbers (Windows only so far)
+#[cfg(not(windows))]
+pub(crate) use super::unported::sys::number_style;
 #[cfg(windows)]
-pub(crate) use super::windows::{system_display_locale, text_locale, ui_locale, user_locale_name};
+pub(crate) use super::windows::{
+    number_style, system_display_locale, text_locale, ui_locale, user_locale_name,
+};
 
 // System UI preferences
 #[cfg(not(windows))]
@@ -143,6 +148,11 @@ pub(crate) use super::windows::taskbar_progress::set as set_taskbar_progress;
 pub(crate) use super::unported::sys::owns_foreground;
 #[cfg(windows)]
 pub(crate) use super::windows::process::owns_foreground;
+// Another program's Open or Save window, the one in use, to take it to a folder (#1740)
+#[cfg(not(windows))]
+pub(crate) use super::unported::sys::file_dialog_in_use;
+#[cfg(windows)]
+pub(crate) use arke_platform::windows::file_dialog::in_use as file_dialog_in_use;
 // Arke's identity on the taskbar: the process takes it before its first window, and each window
 // as it opens, so that a pin starts a plain Arke (#589)
 #[cfg(not(windows))]
@@ -176,6 +186,12 @@ pub(crate) use super::windows::{
 #[cfg(windows)]
 pub(crate) use super::windows::{connection_metered, shutting_down};
 
+// The folders Windows has Arke listed as installed in, for an update
+#[cfg(not(windows))]
+pub(crate) use super::unported::sys::setup_folders;
+#[cfg(windows)]
+pub(crate) use super::windows::setup_entry::setup_folders;
+
 // Drives
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::{dos_device, fixed_drive_roots, network_drive_roots};
@@ -195,11 +211,12 @@ pub(crate) use super::port::sys::{mount_point_of, mount_points};
 pub(crate) use super::windows::disk_seeks::seeks as drive_seeks;
 #[cfg(windows)]
 pub(crate) use super::windows::{dos_device, fixed_drive_roots, network_drive_roots};
-// Whether a path is on the network (a UNC path or a mapped drive), without network access
+// Whether a path is on the network (a UNC path or a mapped drive), and whether a file a folder
+// names is read to show it, without network access
 #[cfg(not(windows))]
-pub(crate) use super::port::sys::is_network_path;
+pub(crate) use super::port::sys::{is_network_path, is_within_reach};
 #[cfg(windows)]
-pub(crate) use super::windows::is_network_path;
+pub(crate) use super::windows::{is_network_path, is_within_reach};
 
 // Network: where a mapped drive points, whether a server answers
 #[cfg(not(windows))]
@@ -399,7 +416,7 @@ pub(crate) use super::windows::run_helper;
 // passed on) starts again through the desktop shell; `RELAUNCHED_ARG` marks that copy.
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::{
-    ElevationPlan, desktop_user_light_theme, elevation_plan, start_unelevated,
+    ElevationPlan, desktop_user_light_theme, elevation_plan, is_elevated, start_unelevated,
 };
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::{
@@ -408,7 +425,8 @@ pub(crate) use super::port::sys::{
 };
 #[cfg(windows)]
 pub(crate) use super::windows::elevation::{
-    Plan as ElevationPlan, desktop_user_light_theme, plan as elevation_plan, start_unelevated,
+    Plan as ElevationPlan, desktop_user_light_theme, is_elevated, plan as elevation_plan,
+    start_unelevated,
 };
 #[cfg(windows)]
 pub(crate) use super::windows::redirection_guard::{
@@ -461,7 +479,9 @@ pub(crate) use super::windows::icons::video_thumbnail_why as make_video_thumbnai
 #[cfg(all(windows, not(test)))]
 pub(crate) use super::windows::icons::cloud_thumbnail as make_cloud_thumbnail;
 #[cfg(all(windows, not(test)))]
-pub(crate) use super::windows::pdf::render_page as render_pdf_page;
+pub(crate) use super::windows::pdf::{
+    render_page as render_pdf_page, stay_ready as stay_ready_for_pdfs,
+};
 // A video's or audio file's details (frame size, length, bitrate) from the system's property
 // handlers, which `thumb_host.rs` also keeps out of Arke's process.
 #[cfg(all(windows, not(test)))]
@@ -496,7 +516,7 @@ pub(crate) use super::windows::pipe::{
 // handled so the window it opens may take the focus (Wayland; Windows passes foreground rights
 // from the sender instead)
 #[cfg(target_os = "linux")]
-pub(crate) use super::port::sys::apply_activation_token;
+pub(crate) use super::port::sys::{apply_activation_token, take_activation_token};
 
 // OS strings as the system's 16-bit units, exactly (protocols, the command line), and the
 // command line as the system passed it

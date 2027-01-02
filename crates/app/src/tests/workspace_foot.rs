@@ -12,6 +12,7 @@ use std::sync::Arc;
 use gpui::{Bounds, ExternalPaths, FileDropEvent, Modifiers, Pixels, point, px, size};
 
 use super::kit::{bounds, drawn, p, settle as refresh};
+use super::side_menus::find_box_says as said;
 use super::tabs::{save_workspace_as, workspace_card_shown, workspaces_error};
 use super::*;
 use crate::saved_workspaces::{SavedWorkspace, WorkspaceStore};
@@ -203,6 +204,63 @@ fn an_older_workspace_stays_as_it_was_saved(cx: &mut TestAppContext) {
     side_menus::right_click(cx, &icon("Old"));
     let labels = side_menus::labels(cx).expect("its menu");
     assert!(!labels.contains(&update), "it keeps up itself: {labels:?}");
+}
+
+/// Leaving a workspace that stays as it was saved closes the tabs opened beside its own, which is
+/// said, with Undo: back to the workspace, with every tab there was, a pinned one too, which isn't
+/// kept as an unsaved one then. Without tabs that are lost nothing is said.
+#[gpui::test]
+fn tabs_closed_on_leaving_a_workspace_are_told_and_come_back(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx, TabLayout::Vertical);
+    save_as(cx, "Old");
+    stop_following(cx, "Old");
+    save_as(cx, "New");
+    click(cx, &icon("Old"));
+    assert!(!drawn(cx, "toast-notice-action-0"), "New keeps its tabs");
+    open(&ws, cx, r"C:\y");
+    open(&ws, cx, r"C:\x");
+    open(&ws, cx, r"C:\z");
+    ws.update_in(cx, |ws, window, cx| {
+        ws.toggle_pin(3, cx);
+        ws.activate(2, window, cx);
+    });
+    refresh(cx);
+    let before = (tabs(&ws, cx), ws.update(cx, |ws, _| ws.active));
+    assert_eq!(before.0.len(), 4);
+
+    click(cx, &icon("New"));
+    assert_eq!(tabs(&ws, cx), paths(&[r"C:\w"]));
+    let notice = ws.update(cx, |ws, cx| ws.active_view().read(cx).notice.text.clone());
+    let said = tn!("workspaces.closed_beside", 2, name = "Old").into_owned();
+    assert_eq!(
+        notice.as_deref(),
+        Some(said.as_str()),
+        "the pinned one is kept"
+    );
+    assert!(drawn(cx, "foot-unsaved"));
+
+    undo(cx);
+    assert_eq!(
+        (tabs(&ws, cx), ws.update(cx, |ws, _| ws.active)),
+        before,
+        "as it was"
+    );
+    assert!(!drawn(cx, "foot-unsaved"), "the pinned one is open again");
+    assert_eq!(saved_folders(cx, "Old"), paths(&[r"C:\w"]), "as saved");
+    assert_eq!(
+        saved_folders(cx, "New"),
+        paths(&[r"C:\w"]),
+        "nor in this one"
+    );
+    cx.simulate_keystrokes("ctrl-shift-t");
+    refresh(cx);
+    assert_eq!(tabs(&ws, cx), before.0, "nothing is closed any more");
+
+    // Left again with only the tabs it was saved with and a pinned one.
+    close(&ws, cx, 2);
+    close(&ws, cx, 2);
+    click(cx, &icon("New"));
+    assert!(!drawn(cx, "toast-notice-action-0"));
 }
 
 /// Tabs that are in no workspace are kept on the way to one, without a question, under an icon of
@@ -551,6 +609,83 @@ fn the_command_lists_the_workspaces(cx: &mut TestAppContext) {
     refresh(cx);
     let listed = side_menus::labels(cx).expect("the list");
     assert_eq!(listed[0], "Work", "{listed:?}");
+}
+
+/// Typing in the list finds a workspace by a part of its name, and Enter opens it; the arrow keys
+/// go to the others found (#1065). Esc takes away what is typed, then closes the list, and the
+/// keyboard is back where it was. What can't be found has no row, "Save tabs as workspace…" among
+/// it, and a line says so when nothing is left.
+#[gpui::test]
+fn typing_in_the_list_finds_a_workspace(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx, TabLayout::Horizontal);
+    save_as(cx, "Work");
+    cx.dispatch_action(OpenWorkspaces);
+    refresh(cx);
+    let mut menu = menu_window(&ws, cx);
+    assert!(
+        menu.debug_bounds("sidebar-menu-find").is_none(),
+        "one workspace is nothing to find"
+    );
+    cx.simulate_keystrokes("escape");
+    refresh(cx);
+    save_as(cx, "Homework");
+    save_as(cx, "Photos");
+    let before = cx.update(|window, cx| window.focused(cx));
+    cx.dispatch_action(OpenWorkspaces);
+    refresh(cx);
+    let mut menu = menu_window(&ws, cx);
+    // By its button, under the rows, where it stays as they get fewer.
+    let mut box_under = |row: &'static str| {
+        menu.run_until_parked();
+        let find = menu.debug_bounds("sidebar-menu-find").expect("the box");
+        let last = menu.debug_bounds(row).expect("the last row");
+        assert!(find.top() >= last.bottom(), "{find:?} / {last:?}");
+        find.bottom()
+    };
+    let find = box_under("sidebar-menu-item-3");
+    let all = side_menus::labels(cx).expect("the list");
+    assert_eq!(all.len(), 4, "{all:?}");
+
+    let listed = |cx: &mut VisualTestContext| side_menus::labels(cx).expect("still open");
+    cx.simulate_input("WORK");
+    refresh(cx);
+    assert_eq!(box_under("sidebar-menu-item-1"), find);
+    assert_eq!(listed(cx), ["Work", "Homework"]);
+    assert_eq!(said(cx), ["Work"], "a screen reader is told the row");
+    cx.simulate_keystrokes("down");
+    refresh(cx);
+    assert_eq!(said(cx), ["Homework"]);
+    cx.simulate_keystrokes("backspace space");
+    refresh(cx);
+    assert_eq!(listed(cx), ["Work", "Homework"], "every key edits the text");
+    cx.simulate_input("x");
+    refresh(cx);
+    assert_eq!(listed(cx), [""; 0], "nothing of that name");
+    assert_eq!(said(cx), [t!("list.no_match").into_owned()]);
+    cx.simulate_keystrokes("enter");
+    refresh(cx);
+    assert_eq!(listed(cx), [""; 0], "and nothing to open");
+    cx.simulate_keystrokes("escape");
+    refresh(cx);
+    assert_eq!(listed(cx), all, "all of them again");
+    cx.simulate_keystrokes("escape");
+    refresh(cx);
+    assert_eq!(side_menus::labels(cx), None, "closed");
+    assert_eq!(cx.update(|window, cx| window.focused(cx)), before);
+
+    cx.dispatch_action(OpenWorkspaces);
+    refresh(cx);
+    cx.simulate_input("home");
+    cx.simulate_keystrokes("enter");
+    refresh(cx);
+    let shown = ws.update(cx, |ws, cx| ws.shown_workspace_name(cx));
+    assert_eq!(shown.as_deref(), Some("Homework"));
+}
+
+/// The window of the open menu.
+fn menu_window(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> VisualTestContext {
+    let window = ws.update(cx, |ws, _| ws.menu_window()).expect("a menu");
+    VisualTestContext::from_window(window, cx)
 }
 
 /// A picture let go on a workspace's icon becomes it: the file stays where it is, and Undo brings

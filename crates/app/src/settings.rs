@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use arke_core::format::SizeUnits;
 use arke_core::sort::{SortColumn, SortSpec};
 use gpui::{App, AppContext, Context, Entity, Global, Subscription, Task};
 use serde::{Deserialize, Serialize};
@@ -72,6 +73,7 @@ pub(crate) struct KnownPins {
     verbs: std::collections::BTreeMap<String, String>,
     types: std::collections::BTreeMap<String, Vec<String>>,
     seen: std::collections::BTreeMap<String, Vec<String>>,
+    names: std::collections::BTreeMap<String, String>,
 }
 
 /// Drop target for a dragged pin: an index in the tiles, among the listed favorites that are in no
@@ -121,6 +123,9 @@ pub(crate) enum SidebarSection {
     /// The Recycle Bin's row, a section of its own since 0.13 (#1026): hidden while it isn't
     /// pinned (`Settings::recycle_pinned`), never stored in `hidden_sections`.
     RecycleBin,
+    /// The folders visited last (#1779), hidden until the user shows it
+    /// (`Settings::sidebar_recent`), never stored in `hidden_sections`.
+    RecentFolders,
 }
 
 /// A part of the Home page that can be hidden on its own (#1551), in the order Home draws them.
@@ -196,13 +201,10 @@ const BACKDROP_ACRYLIC: &str = "acrylic";
 /// for Acrylic, and a kept one would bring Acrylic back after it was turned off (or be written
 /// twice); the old switches the migrations read are dropped on the next save, as before; the
 /// export marker belongs in backups only.
-const HANDLED_KEYS: [&str; 6] = [
+const HANDLED_KEYS: [&str; 4] = [
     BACKDROP_KEY,
     OLD_TAB_SWITCH,
     OLD_THIS_PC_COLLAPSED,
-    // Read by `legacy_tools::migrate` (Windows only).
-    "use_teracopy",
-    "space_quicklook",
     EXPORT_MARK,
 ];
 
@@ -1066,6 +1068,8 @@ pub(crate) struct Settings {
     pub(crate) quick_access_seen: Option<Vec<PathBuf>>,
     /// Recycle Bin row at the end of the pinned list.
     pub(crate) recycle_pinned: bool,
+    /// The recent folders are a section of the sidebar (#1779).
+    pub(crate) sidebar_recent: bool,
     pub(crate) tab_layout: TabLayout,
     /// Where the tab strip is drawn with the tabs on top (layout edit mode).
     pub(crate) tab_strip_place: TabStripPlace,
@@ -1083,8 +1087,7 @@ pub(crate) struct Settings {
     /// Preview pane on the right.
     pub(crate) preview_pane: bool,
     /// External preview program: Space hands the item to this command line instead of opening
-    /// Arke's Quick Look (`external.rs`). Empty: off. Before 0.10 `space_quicklook` (see
-    /// `legacy_tools::migrate`).
+    /// Arke's Quick Look (`external.rs`). Empty: off.
     pub(crate) external_preview: String,
     /// What the external preview program is sent when the selection moves to another item while
     /// its preview is open: a line for the pipe of `external_preview`, with `{file}` and `{sid}`
@@ -1236,6 +1239,9 @@ pub(crate) struct Settings {
     pub(crate) show_extensions: bool,
     /// Thumbnails for images in grid view; type icons when off.
     pub(crate) show_thumbnails: bool,
+    /// Small thumbnails in the rows of Details, List and Columns too, while
+    /// [`show_thumbnails`](Self::show_thumbnails) is on (#1376).
+    pub(crate) list_thumbnails: bool,
     /// Thumbnails on network locations too (shares and mapped drives; never SFTP, WebDAV, FTP or
     /// phones). Reads the files from the server, through the network lane (`media.rs`). On by
     /// default since settings version 4 ([`Settings::migrate_to_4`] switched it on once for older
@@ -1263,11 +1269,17 @@ pub(crate) struct Settings {
     /// Remember the view and sort for each folder (`folder_views.rs`), like Windows File Explorer.
     /// Off: every tab keeps its own view and sort, following the defaults until changed.
     pub(crate) remember_folder_views: bool,
+    /// A folder that is mostly pictures and videos opens in Icons, when nothing is remembered for
+    /// it (#1608). Does nothing without [`Settings::media_icons_can_work`].
+    pub(crate) media_icons: bool,
     /// Keep running in the background after the last window closes, for faster reopening.
     pub(crate) keep_running: bool,
     /// Show folders opened from anywhere in Arke instead of File Explorer (`platform/src/windows/takeover.rs`).
     /// Only while Arke runs in the background; needs `keep_running`.
     pub(crate) open_folders_in_arke: bool,
+    /// Show the file dialogs of programs that ask the desktop for them (Linux:
+    /// `platform/linux/file_dialogs.rs`). Needs no `keep_running`: the desktop starts Arke.
+    pub(crate) choose_files_in_arke: bool,
     /// With `open_folders_in_arke`, Win+E and File Explorer started from the taskbar or Start
     /// (the same verb) open Arke too. Off: File Explorer started on purpose stays File Explorer.
     pub(crate) win_e_opens_arke: bool,
@@ -1299,8 +1311,7 @@ pub(crate) struct Settings {
     /// Read copies back and compare them with their sources.
     pub(crate) verify_copies: bool,
     /// External copy program: copies and moves go to this command line instead of Arke's engine
-    /// (`external.rs`). Empty: off. Before 0.10 `use_teracopy` (see
-    /// `legacy_tools::migrate`).
+    /// (`external.rs`). Empty: off.
     pub(crate) external_copy: String,
     /// Double click on empty list space goes up one level.
     pub(crate) double_click_up: bool,
@@ -1336,6 +1347,8 @@ pub(crate) struct Settings {
     pub(crate) group_folders_own: bool,
     /// Details view: folders get an expand arrow and list their contents indented below them.
     pub(crate) details_tree: bool,
+    /// Details view: every other row has a light background (#1395).
+    pub(crate) stripe_rows: bool,
     /// Full date and time for modified dates instead of the short form ("Today 07:49").
     pub(crate) full_dates: bool,
     /// Visible columns in details view.
@@ -1367,8 +1380,9 @@ pub(crate) struct Settings {
     pub(crate) column_view_widths: ColumnViewWidths,
     pub(crate) show_type: bool,
     pub(crate) show_size: bool,
-    /// Extension, Attributes (R/H/S/A), Link target, Dimensions, Length and Bitrate columns,
+    /// Age, Extension,Attributes (R/H/S/A), Link target, Dimensions, Length and Bitrate columns,
     /// hidden by default.
+    pub(crate) show_age: bool,
     pub(crate) show_extension: bool,
     pub(crate) show_attributes: bool,
     pub(crate) show_link_target: bool,
@@ -1379,14 +1393,19 @@ pub(crate) struct Settings {
     /// Unknown keys are ignored and missing columns keep their default place, so files from
     /// other versions still load.
     pub(crate) column_order: Vec<String>,
-    /// Sizes in base 1000 instead of 1024 (the Windows default).
+    /// Sizes in base 1000 instead of 1024 (the Windows default). Read and set with `kib_sizes`,
+    /// as [`Self::size_units`].
     pub(crate) decimal_sizes: bool,
+    /// Base 1024 is written KiB, MiB (#2506). Beside `decimal_sizes`, so that a version without it
+    /// still knows the base.
+    pub(crate) kib_sizes: bool,
     /// The Size column shows every size in KB, like File Explorer (#1049).
     pub(crate) kb_sizes: bool,
     /// Notification area icon while running in the background.
     pub(crate) tray_icon: bool,
     /// Arke context menu entries turned off (keys from `menu_layout::ENTRIES`), and other programs'
-    /// items left out of the main menu (`menu_layout::hidden_item`). What isn't known is kept.
+    /// items left out of the main menu (`menu_layout::hidden_item`). What isn't known is kept. A
+    /// few are off from the start (`menu_layout::hidden_at_first`).
     pub(crate) menu_hidden: Vec<String>,
     /// Arke context menu entries in the order Arke 0.13 and earlier let them be dragged to (keys
     /// from `menu_order::DEFAULT`), empty for the built-in order (#263). Read only to make
@@ -1410,6 +1429,9 @@ pub(crate) struct Settings {
     /// Pinned commands, by pin key: the canonical verb of the row that was pinned. Two programs
     /// may name a command alike; this tells them apart when the menu's order changes (#2445).
     pub(crate) menu_pin_verbs: std::collections::BTreeMap<String, String>,
+    /// What pinned registry commands are called for other items than the one they were pinned on
+    /// (`explorer/menu/pin_names.rs`): the pin key, by the other name (#3410).
+    pub(crate) menu_pin_names: std::collections::BTreeMap<String, String>,
     /// Packaged apps' pinned commands (`command:{CLSID}` owners): the item kinds they are for,
     /// from the app's manifest and the menus they were seen in (`item_kind` in
     /// `platform/src/windows/menu_parts.rs`).
@@ -1504,6 +1526,7 @@ impl Default for Settings {
             favorites: None,
             quick_access_seen: None,
             recycle_pinned: true,
+            sidebar_recent: false,
             tab_layout: TabLayout::default(),
             tab_strip_place: TabStripPlace::default(),
             one_tab_per_folder: true,
@@ -1586,8 +1609,10 @@ impl Default for Settings {
             default_view: ViewMode::default(),
             default_icon_size: IconSize::default(),
             remember_folder_views: true,
+            media_icons: true,
             keep_running: true,
             open_folders_in_arke: false,
+            choose_files_in_arke: false,
             win_e_opens_arke: false,
             single_window: true,
             nav_scope: NavScope::AcrossTabs,
@@ -1624,6 +1649,7 @@ impl Default for Settings {
             column_view_widths: ColumnViewWidths::default(),
             show_type: Col::Type.shown_by_default(),
             show_size: Col::Size.shown_by_default(),
+            show_age: Col::Age.shown_by_default(),
             show_extension: Col::Extension.shown_by_default(),
             show_attributes: Col::Attributes.shown_by_default(),
             show_link_target: Col::LinkTarget.shown_by_default(),
@@ -1632,15 +1658,17 @@ impl Default for Settings {
             show_bitrate: Col::Bitrate.shown_by_default(),
             column_order: Vec::new(),
             decimal_sizes: false,
+            kib_sizes: false,
             kb_sizes: false,
             tray_icon: true,
-            menu_hidden: Vec::new(),
+            menu_hidden: crate::menu_layout::hidden_at_first(),
             menu_order: Vec::new(),
             menu_layout: Vec::new(),
             menu_pinned: Vec::new(),
             commands: Vec::new(),
             menu_pin_owners: std::collections::BTreeMap::new(),
             menu_pin_verbs: std::collections::BTreeMap::new(),
+            menu_pin_names: std::collections::BTreeMap::new(),
             menu_pin_types: std::collections::BTreeMap::new(),
             menu_pin_seen: std::collections::BTreeMap::new(),
             pin_hint_seen: false,
@@ -1667,6 +1695,8 @@ impl Default for Settings {
             group_by: None,
             group_folders_own: false,
             details_tree: false,
+            stripe_rows: false,
+            list_thumbnails: false,
             autostart: false,
             start_menu: false,
             start_menu_offered: false,
@@ -1678,12 +1708,24 @@ impl Default for Settings {
     }
 }
 
-/// Max entries in the sidebar Network section.
-pub(crate) const NET_PLACES_MAX: usize = 6;
 /// Most removed shares remembered; the oldest removal is forgotten first.
 const NET_PLACES_REMOVED_MAX: usize = 100;
 
 impl Settings {
+    /// The units sizes are shown in.
+    pub(crate) const fn size_units(&self) -> SizeUnits {
+        match (self.decimal_sizes, self.kib_sizes) {
+            (true, _) => SizeUnits::Kb1000,
+            (false, true) => SizeUnits::Kib,
+            (false, false) => SizeUnits::Kb1024,
+        }
+    }
+
+    pub(crate) const fn set_size_units(&mut self, units: SizeUnits) {
+        self.decimal_sizes = matches!(units, SizeUnits::Kb1000);
+        self.kib_sizes = matches!(units, SizeUnits::Kib);
+    }
+
     /// Default sort from settings.
     pub(crate) fn default_sort(&self) -> SortSpec {
         SortSpec::by(
@@ -1694,6 +1736,18 @@ impl Settings {
         .with_always_first(self.folders == FolderOrder::AlwaysFirst)
     }
 
+    /// Dotfiles and protected system files are hidden as these settings say, in every list. Set
+    /// as the settings are read and changed, not by a pane: Arke may start with none, or with one
+    /// on Home, which hears of no change (#3250).
+    pub(crate) fn apply_hidden_rules(&self) {
+        arke_core::entry::set_hidden_rules(self.hide_dotfiles, self.show_protected);
+    }
+
+    /// Whether the rows of a list show thumbnails ([`Settings::list_thumbnails`]).
+    pub(crate) const fn row_thumbnails(&self) -> bool {
+        self.show_thumbnails && self.list_thumbnails
+    }
+
     /// The grouping of a folder that has none of its own (#1748, #1749). Off, the column is
     /// left out: it only counts while grouped.
     pub(crate) fn default_grouping(&self) -> Grouping {
@@ -1702,6 +1756,17 @@ impl Settings {
             by: self.group_rows.then_some(self.group_by).flatten(),
             folders_own: self.group_folders_own,
         }
+    }
+
+    /// Whether [`Settings::media_icons`] has a say: a folder is only shown its own way while
+    /// folders remember their views, and icons say no more than Details without thumbnails.
+    pub(crate) const fn media_icons_can_work(&self) -> bool {
+        self.remember_folder_views && self.show_thumbnails
+    }
+
+    /// Whether folders of pictures and videos open in Icons.
+    pub(crate) const fn media_icons_now(&self) -> bool {
+        self.media_icons && self.media_icons_can_work()
     }
 
     /// A share typed in the path bar: no longer removed, so opening it lists it again. Only
@@ -1790,6 +1855,7 @@ impl Settings {
             verbs: self.menu_pin_verbs.clone(),
             types: self.menu_pin_types.clone(),
             seen: self.menu_pin_seen.clone(),
+            names: self.menu_pin_names.clone(),
         }
     }
 
@@ -1798,12 +1864,14 @@ impl Settings {
         self.menu_pin_verbs = known.verbs;
         self.menu_pin_types = known.types;
         self.menu_pin_seen = known.seen;
+        self.menu_pin_names = known.names;
     }
 
     /// Forgets what was learned of the command `key`, unpinned from the menu.
     pub(crate) fn forget_pin(&mut self, key: &str) {
         self.menu_pin_seen.remove(key);
         self.menu_pin_verbs.remove(key);
+        self.menu_pin_names.retain(|_, of| of != key);
         if let Some(owner) = self.menu_pin_owners.remove(key)
             && !self.menu_pin_owners.values().any(|o| *o == owner)
         {
@@ -1972,6 +2040,7 @@ impl SettingsStore {
             crate::platform::sys::remembered_redirection_policy(loaded.redirection_guard_by_policy);
         let merged = loaded != file;
         self.settings = loaded;
+        self.settings.apply_hidden_rules();
         cx.notify();
         if merged {
             self.schedule_save(cx);
@@ -1988,6 +2057,7 @@ impl SettingsStore {
     pub(crate) fn mark_loaded(&mut self, cx: &mut Context<Self>) {
         self.loaded = true;
         self.state.mark_loaded();
+        self.settings.apply_hidden_rules();
         cx.notify();
     }
 
@@ -2001,6 +2071,7 @@ impl SettingsStore {
         if self.settings == before {
             return;
         }
+        self.settings.apply_hidden_rules();
         cx.notify();
         if self.loaded {
             self.schedule_save(cx);
@@ -2100,6 +2171,9 @@ impl Settings {
     pub(crate) fn is_hidden(&self, section: SidebarSection) -> bool {
         if section == SidebarSection::RecycleBin {
             return !self.recycle_pinned;
+        }
+        if section == SidebarSection::RecentFolders {
+            return !self.sidebar_recent;
         }
         if section == SidebarSection::Home {
             return !self.home_on();
@@ -2246,6 +2320,10 @@ impl Settings {
     pub(crate) fn set_hidden(&mut self, section: SidebarSection, hidden: bool) {
         if section == SidebarSection::RecycleBin {
             self.recycle_pinned = !hidden;
+            return;
+        }
+        if section == SidebarSection::RecentFolders {
+            self.sidebar_recent = !hidden;
             return;
         }
         let at = self.hidden_sections.iter().position(|s| *s == section);
@@ -3875,6 +3953,7 @@ mod tests {
         assert_eq!(
             keys("/column_widths"),
             [
+                "age",
                 "attributes",
                 "bitrate",
                 "created",
@@ -4053,7 +4132,6 @@ mod tests {
             br#"{
                 "material": "mica", "backdrop": "acrylic",
                 "open_external_in_tab": false, "this_pc_collapsed": true,
-                "use_teracopy": false, "space_quicklook": false,
                 "arke_settings_export": 1, "future_switch": true
             }"#,
         )
@@ -4283,9 +4361,30 @@ mod tests {
         assert_eq!(new.menu_layout, ["open"]);
         // "Compress" turned off took the extract rows with it; now they are two.
         let old = read(br#"{"version": 2, "menu_hidden": ["archive"]}"#);
-        assert_eq!(old.menu_hidden, ["archive", "extract"]);
+        assert_eq!(old.menu_hidden, ["archive", "extract", "hash"]);
         let new = read(br#"{"version": 3, "menu_hidden": ["archive"]}"#);
-        assert_eq!(new.menu_hidden, ["archive"]);
+        assert_eq!(new.menu_hidden, ["archive", "hash"]);
+    }
+
+    /// A menu entry that is off until it is turned on is off in an older version's file too, and
+    /// one turned on since stays on.
+    #[test]
+    fn entries_off_at_first_are_off_in_older_files() {
+        let read =
+            |json: &str| parse_settings(json.as_bytes(), Path::new("settings.json")).unwrap();
+        assert_eq!(Settings::default().menu_hidden, ["hash"]);
+        for old in [
+            r#"{"version": 4, "menu_hidden": []}"#,
+            r#"{"version": 4, "menu_hidden": ["hash"]}"#,
+            r#"{"version": 4}"#,
+        ] {
+            assert_eq!(read(old).menu_hidden, ["hash"], "{old}");
+        }
+        assert!(
+            read(r#"{"version": 5, "menu_hidden": []}"#)
+                .menu_hidden
+                .is_empty()
+        );
     }
 
     /// Thumbnails on network locations are on by default, and a file written while they were off

@@ -9,8 +9,8 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use arke_platform::linux::apps::{self, DesktopEntry};
@@ -21,6 +21,7 @@ use arke_platform::linux::mime::{self, MimeDb};
 use arke_platform::linux::mounts::{self, Mount};
 use arke_platform::linux::terminal::Terminal;
 use arke_platform::linux::time::{LocalTime, local_time};
+use arke_platform::linux::udisks::{self, Volume};
 use arke_platform::linux::user_dirs::{UserDir, user_dir};
 use parking_lot::Mutex;
 
@@ -147,7 +148,7 @@ fn drive_places(all: &[Mount], home: &Path) -> Vec<Place> {
             } else if remote {
                 mount.source.clone()
             } else {
-                mounts::device_label(&mount.source).unwrap_or_else(|| {
+                mount.name().unwrap_or_else(|| {
                     mount.point.file_name().map_or_else(
                         || t!("drive.local").into_owned(),
                         |n| n.to_string_lossy().into_owned(),
@@ -163,6 +164,53 @@ fn drive_places(all: &[Mount], home: &Path) -> Vec<Place> {
             }
         })
         .collect()
+}
+
+/// The disks that aren't mounted, those in `mounted` left out: one mounted just now may not be off
+/// the list yet.
+fn volume_places(volumes: Vec<Volume>, mounted: &[Mount]) -> Vec<Place> {
+    volumes
+        .into_iter()
+        .filter(|v| !mounted.iter().any(|m| Path::new(&m.source) == v.device))
+        .map(|volume| Place {
+            label: volume_name(&volume),
+            path: volume.device,
+            kind: PlaceKind::Unmounted {
+                size: volume.size,
+                locked: volume.locked,
+            },
+        })
+        .collect()
+}
+
+/// What `volume` is called: two without a name are told apart by their size.
+fn volume_name(volume: &Volume) -> String {
+    volume.name.clone().unwrap_or_else(|| {
+        let size = arke_core::format::format_size(volume.size);
+        format!("{} ({size})", t!("drive.local"))
+    })
+}
+
+/// How to ask for the password of an encrypted disk (`Shell::ask_passwords_with`).
+static ASK_PASSWORD: OnceLock<crate::archive_password::AskPassword> = OnceLock::new();
+
+/// Mounts disks for the panes that open them. Shares are folders of gvfs here, with nothing to
+/// probe.
+struct Volumes;
+
+impl arke_core::net::NetProbe for Volumes {
+    fn unc(&self, _path: &Path) -> Option<PathBuf> {
+        None
+    }
+    fn reach(&self, _server: &str) -> arke_core::net::Reach {
+        arke_core::net::Reach::Unknown
+    }
+    fn mount(&self, path: &Path, gone: &dyn Fn() -> bool) -> Option<std::io::Result<PathBuf>> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        udisks::mount(path, &|volume, wrong| {
+            ASK_PASSWORD.get()?(volume_name(volume), wrong, gone)
+        })
+    }
 }
 
 /// The shares gvfs has mounted in `gvfs`, as network drives named as Windows' network locations
@@ -186,10 +234,14 @@ fn share_places(gvfs: &Path) -> Vec<Place> {
         .collect()
 }
 
-/// The type of file `path` is, and the app it opens with.
+/// The app the file at `path` opens with; `None` too for a program, which runs.
 fn default_entry(path: &Path) -> Option<DesktopEntry> {
     let db = MimeDb::system();
-    apps::default_for(db, &db.type_of(path))
+    let mime = db.type_of(path);
+    if apps::runs(db, path, &mime) {
+        return None;
+    }
+    apps::default_for(db, &mime)
 }
 
 fn no_app() -> ShellError {
@@ -264,28 +316,40 @@ pub(crate) fn open_in_other_file_manager(uri: &str) -> bool {
 /// in Recent items: GTK's file dialogs, the desktop's and Arke's Recent show them. Background
 /// thread.
 fn note_opened(entry: &DesktopEntry, files: &[PathBuf]) {
+    note_recent(&entry.exec, files);
+}
+
+/// The desktop entry of the program that calls itself `app`: a window's or a portal's app id,
+/// which is the entry's name without its ending.
+fn entry_of(app: &str) -> Option<DesktopEntry> {
+    let id = app.strip_suffix(".desktop").unwrap_or(app);
+    apps::find(&format!("{id}.desktop"))
+}
+
+/// Puts `files` on the desktop's recent files as opened with the program `exec` (its entry's
+/// command line). Background thread.
+fn note_recent(exec: &str, files: &[PathBuf]) {
     let db = MimeDb::system();
-    for path in files
-        .iter()
-        .filter(|p| records_as_recent(p, &std::env::temp_dir()))
-    {
-        if let Err(err) = arke_platform::linux::recent::add(path, &db.type_of(path), &entry.exec) {
+    let mut own = vec![
+        crate::paths::own_temp_path(),
+        crate::paths::remote_cache_dir(),
+    ];
+    own.extend(crate::paths::opened_dir());
+    for path in files.iter().filter(|p| records_as_recent(p, &own)) {
+        if let Err(err) = arke_platform::linux::recent::add(path, &db.type_of(path), exec) {
             log::debug!("recent files: {} not added: {err}", path.display());
         }
     }
 }
 
 /// Whether opening `path` puts it on the recent files: not a folder, a launcher (`.desktop`, as
-/// Windows leaves out shortcuts), or one of Arke's own temporary files in `temp` (downloaded remote
-/// files, drops).
-fn records_as_recent(path: &Path, temp: &Path) -> bool {
+/// Windows leaves out shortcuts), or one of Arke's own temporary files, which are in the folders
+/// `own` (downloaded remote files, drops).
+fn records_as_recent(path: &Path, own: &[PathBuf]) -> bool {
     let launcher = path
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("desktop"));
-    let in_arke_temp = [crate::paths::APP_DIR, "Arke drops"]
-        .iter()
-        .any(|name| path.starts_with(temp.join(name)));
-    !launcher && !in_arke_temp && !path.is_dir()
+    !launcher && !own.iter().any(|dir| path.starts_with(dir)) && !path.is_dir()
 }
 
 /// Starts the program `line` names with the rest as its arguments, in `dir`, with `env` added,
@@ -461,17 +525,32 @@ fn shell_entries(
         .collect()
 }
 
+impl SystemShell {
+    /// Runs the program at `path`, which was opened, unless the user is asked first.
+    fn run_opened(&self, path: &Path) -> Result<(), ShellError> {
+        if apps::asks_to_run(path) {
+            return Err(ShellError::AsksToRun);
+        }
+        log::info!("opened {}: it is a program", path.display());
+        self.run_with_files(path, &[], None)
+    }
+}
+
 impl Shell for SystemShell {
     fn font_weights(&self, family: &str, _locale: &str) -> Vec<(u16, String)> {
         debug_assert!(!arke_core::fs::is_ui_thread());
         arke_platform::linux::desktop::font_weights(family)
     }
 
+    fn net_probe(&self) -> Option<Arc<dyn arke_core::net::NetProbe>> {
+        Some(Arc::new(Volumes))
+    }
+
     // Shared folders: gvfs mounts them (`gio mount`), as a desktop's "Connect to Server" does
     // (#1791, #2214).
     fn connects_smb(&self) -> bool {
         // Asked as the dialog and the path bar draw: `$PATH` is looked through once.
-        static GIO: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        static GIO: OnceLock<bool> = OnceLock::new();
         *GIO.get_or_init(arke_platform::linux::smb::can_mount)
     }
 
@@ -499,7 +578,18 @@ impl Shell for SystemShell {
             .as_ref()
             .map(|(user, password)| (user.as_str(), password.as_str()));
         let root = arke_platform::linux::gvfs_devices::gvfs_root();
-        arke_platform::linux::smb::mount(&root, &server, &share, credentials)?;
+        arke_platform::linux::smb::mount(&root, &server, &share, credentials).map_err(|err| {
+            use arke_core::net::{CONNECT_TIMEOUT, RESOLVE_BUDGET, describe_reach, tcp_reach};
+            log::info!("{} not mounted: {err}", request.share.display());
+            if err.kind() == std::io::ErrorKind::PermissionDenied {
+                return ShellError::from(crate::shell::NetError::BadLogin);
+            }
+            // gvfs has the same "Invalid argument" for a server that isn't there (#2936).
+            let reach = tcp_reach(&server, RESOLVE_BUDGET, CONNECT_TIMEOUT);
+            describe_reach(reach, &server)
+                .map_or(err, std::io::Error::other)
+                .into()
+        })?;
         // gvfs keeps no password unless the keyring is asked to; nothing to report.
         Ok(None)
     }
@@ -538,6 +628,10 @@ impl Shell for SystemShell {
         ])
     }
 
+    fn zone(&self) -> arke_core::time::Zone {
+        super::sys::clock().zone
+    }
+
     fn load_places(&self) -> Vec<Place> {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),
@@ -547,7 +641,9 @@ impl Shell for SystemShell {
         read_actions_soon();
         let home = arke_platform::paths::home();
         let mut places = folder_places(&home);
-        places.extend(drive_places(&mounts::mounts(), &home));
+        let mounted = mounts::mounts();
+        places.extend(drive_places(&mounted, &home));
+        places.extend(volume_places(udisks::volumes(), &mounted));
         places.extend(share_places(
             &arke_platform::linux::gvfs_devices::gvfs_root(),
         ));
@@ -571,7 +667,12 @@ impl Shell for SystemShell {
         mounts::mount_of(&all, &real).is_some_and(|m| !m.is_network())
     }
 
-    fn open(&self, path: &Path, _sort: Option<arke_core::SortSpec>) -> Result<(), ShellError> {
+    fn open(
+        &self,
+        path: &Path,
+        _sort: Option<arke_core::SortSpec>,
+        _owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),
             "open must not run on the UI thread"
@@ -579,7 +680,12 @@ impl Shell for SystemShell {
         // How long each step took, for the log line below, as on Windows: an open slow in one
         // folder only (#1059) shows whether it waited for the type and its program or the start.
         let started = std::time::Instant::now();
-        let entry = default_entry(path).ok_or_else(no_app)?;
+        let db = MimeDb::system();
+        let mime = db.type_of(path);
+        if apps::runs(db, path, &mime) {
+            return self.run_opened(path);
+        }
+        let entry = apps::default_for(db, &mime).ok_or_else(no_app)?;
         let found = started.elapsed();
         let files = [path.to_path_buf()];
         let opened = open_with(&entry, &files);
@@ -609,24 +715,35 @@ impl Shell for SystemShell {
         &self,
         paths: &[PathBuf],
         _sort: Option<arke_core::SortSpec>,
+        _owner: Option<WindowRef>,
     ) -> Vec<(PathBuf, ShellError)> {
         let db = MimeDb::system();
+        let mut failed = Vec::new();
         let mut by_type: HashMap<String, Option<DesktopEntry>> = HashMap::new();
-        let mut entry_of = |path: &Path| {
+        let (mut files, mut entries) = (Vec::new(), Vec::new());
+        for path in paths {
             let mime = db.type_of(path);
-            by_type
+            // Programs run each on its own.
+            if apps::runs(db, path, &mime) {
+                if let Err(err) = self.run_opened(path) {
+                    failed.push((path.clone(), err));
+                }
+                continue;
+            }
+            let entry = by_type
                 .entry(mime)
                 .or_insert_with_key(|mime| apps::default_for(db, mime))
-                .clone()
-        };
-        let entries: Vec<Option<DesktopEntry>> = paths.iter().map(|p| entry_of(p)).collect();
+                .clone();
+            files.push(path.clone());
+            entries.push(entry);
+        }
+        let paths = files.as_slice();
         let entry_at = |path: &Path| {
             paths
                 .iter()
                 .position(|p| p == path)
                 .and_then(|i| entries[i].clone())
         };
-        let mut failed = Vec::new();
         // One call per program and folder, as before. (On Windows one program gets the files of
         // several folders in one call, #1979.)
         let key = |p: &Path| entry_at(p).map(|e| (p.parent().map(Path::to_path_buf), e.id));
@@ -650,6 +767,27 @@ impl Shell for SystemShell {
             }
         }
         failed
+    }
+
+    fn type_globs(&self, mime: &str) -> Vec<String> {
+        MimeDb::system().globs_of(mime)
+    }
+
+    fn program_look(&self, app: &str, icon_px: u32) -> Option<crate::shell::ProgramLook> {
+        let entry = entry_of(app)?;
+        let icon = (entry.icon.as_deref()).and_then(|i| super::icons::program_icon(i, icon_px));
+        Some(crate::shell::ProgramLook {
+            name: entry.name,
+            icon,
+        })
+    }
+
+    fn note_picked(&self, app: &str, files: &[PathBuf]) {
+        let entry = entry_of(app);
+        let exec = entry.map_or_else(|| app.to_owned(), |entry| entry.exec);
+        if !exec.is_empty() {
+            note_recent(&exec, files);
+        }
     }
 
     fn default_app(&self, path: &Path) -> Option<String> {
@@ -676,6 +814,7 @@ impl Shell for SystemShell {
         path: &Path,
         id: &str,
         _sort: Option<arke_core::SortSpec>,
+        _owner: Option<WindowRef>,
     ) -> Result<bool, ShellError> {
         let Some(entry) = apps::find(id) else {
             return Ok(false);
@@ -692,7 +831,12 @@ impl Shell for SystemShell {
         Ok(())
     }
 
-    fn run_with_files(&self, program: &Path, files: &[PathBuf]) -> Result<(), ShellError> {
+    fn run_with_files(
+        &self,
+        program: &Path,
+        files: &[PathBuf],
+        _owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
         // A desktop entry dropped on: its app opens them.
         if program.extension().is_some_and(|e| e == "desktop") {
             let text = std::fs::read_to_string(program)?;
@@ -934,6 +1078,7 @@ impl Shell for SystemShell {
         path: &Path,
         page: u32,
         max: (u32, u32),
+        _: &crate::shell::PdfWanted,
     ) -> Result<crate::shell::PdfRender, ShellError> {
         debug_assert!(!arke_core::fs::is_ui_thread());
         arke_platform::linux::pdf::render_page(path, page, max).map_err(ShellError::from)
@@ -1117,7 +1262,12 @@ impl Shell for SystemShell {
 
     /// In the user's terminal, in `dir`: the path bar's `htop`, `bash`, `code .`. A GUI program
     /// started this way gets a terminal around it that closes with it.
-    fn run_in(&self, command_line: &str, dir: &Path) -> Result<(), ShellError> {
+    fn run_in(
+        &self,
+        command_line: &str,
+        dir: &Path,
+        _owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),
             "run_in must not run on the UI thread"
@@ -1160,6 +1310,7 @@ impl Shell for SystemShell {
         program: &Path,
         args: &std::ffi::OsStr,
         dir: &Path,
+        _owner: Option<WindowRef>,
     ) -> Result<(), ShellError> {
         let name = program.to_string_lossy();
         let found = apps::find_program(&name).ok_or_else(|| {
@@ -1259,6 +1410,14 @@ impl Shell for SystemShell {
         arke_platform::linux::udisks::disc_media(root)
     }
 
+    fn is_unmountable(&self, root: &Path) -> bool {
+        udisks::is_unmountable(root)
+    }
+
+    fn ask_passwords_with(&self, ask: crate::archive_password::AskPassword) {
+        let _ = ASK_PASSWORD.set(ask);
+    }
+
     fn eject_drive(&self, root: &Path) -> Result<(), ShellError> {
         Ok(arke_platform::linux::udisks::eject(root)?)
     }
@@ -1331,11 +1490,12 @@ mod tests {
         let temp = dir.path();
         let file = temp.join("notes.txt");
         std::fs::write(&file, "x").unwrap();
-        assert!(records_as_recent(&file, temp));
-        assert!(!records_as_recent(temp, temp), "a folder");
-        assert!(!records_as_recent(Path::new("/home/me/app.desktop"), temp));
-        let remote = temp.join(crate::paths::APP_DIR).join("remote/host/a.txt");
-        assert!(!records_as_recent(&remote, temp));
-        assert!(!records_as_recent(&temp.join("Arke drops/1/a.txt"), temp));
+        let own = [temp.join("arke-1000"), temp.join("cache/remote")];
+        assert!(records_as_recent(&file, &own));
+        assert!(!records_as_recent(temp, &own), "a folder");
+        assert!(!records_as_recent(Path::new("/home/me/app.desktop"), &own));
+        for made in ["cache/remote/host/a.txt", "arke-1000/Arke drops/1/a.txt"] {
+            assert!(!records_as_recent(&temp.join(made), &own), "{made}");
+        }
     }
 }

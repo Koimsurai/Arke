@@ -81,6 +81,9 @@ mod os_code_tests {
 pub enum DriveEvent {
     /// The drive is being removed or dismounted: tabs showing it should move away.
     Leaving(std::path::PathBuf),
+    /// The drive told of as [`Self::Leaving`] stays: its removal was refused or cancelled. The
+    /// tabs that moved away for it go back.
+    Stays(std::path::PathBuf),
     /// A drive letter came or went (a USB drive plugged in or pulled out): the sidebar's drive
     /// list is read again (#330).
     Changed,

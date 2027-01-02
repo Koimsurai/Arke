@@ -27,3 +27,19 @@ updates:
         update-types: [minor, patch]
     ignore:
       - dependency-name: "gpui-pre*"
+      # Kept at the version others in the build use, so there is one copy (see Cargo.toml): resvg is
+      # gpui's, hashbrown accesskit's, base64 usvg's. They move when those do.
+      - dependency-name: resvg
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: hashbrown
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: base64
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # These versions bring a second copy of something, or a C library: ureq aws-lc next to ring,
+      # env_logger jiff 1 next to 0.2, zip a second lzma-rust2 (sevenz-rust2 has 0.25).
+      - dependency-name: ureq
+        versions: [">=3.6.0"]
+      - dependency-name: env_logger
+        versions: [">=0.11.13"]
+      - dependency-name: zip
+        versions: [">=9.10.0"]

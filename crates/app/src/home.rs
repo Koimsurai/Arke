@@ -51,7 +51,7 @@ use crate::layout::places::arranged;
 use crate::page_filter::{FilterPage, FilterTarget, SearchBox, SearchBoxEvent};
 use crate::press_guard::is_double_click;
 use crate::settings::{HomePart, SettingsStore};
-use crate::shell::{Place, PlaceKind, Shell};
+use crate::shell::{Place, PlaceKind, Shell, WindowRef};
 use crate::text_input::TextInput;
 use crate::theme;
 
@@ -139,14 +139,16 @@ impl Shape {
 }
 
 /// What a spot's menu is of.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum MenuOf {
     /// A favorite: the same menu as its tile in the sidebar.
-    Favorite,
+    Favorite(PathBuf),
     /// A drive or a network place, as in the sidebar.
-    Place,
+    Place(PathBuf),
     /// A recent file.
-    File,
+    File(PathBuf),
+    /// The Recycle Bin: what its row in the sidebar does with it (#2824).
+    RecycleBin,
 }
 
 /// A spot drawn this frame.
@@ -155,7 +157,7 @@ struct KeySpot {
     /// The part of the page it is in.
     section: HomePart,
     open: Open,
-    menu: Option<(MenuOf, PathBuf)>,
+    menu: Option<MenuOf>,
     /// Where it was drawn (set while prepainting).
     at: Rc<Cell<Option<Bounds<Pixels>>>>,
 }
@@ -176,7 +178,7 @@ impl KeySpot {
         }
     }
 
-    fn new(spot: Spot, section: HomePart, open: Open, menu: Option<(MenuOf, PathBuf)>) -> Self {
+    fn new(spot: Spot, section: HomePart, open: Open, menu: Option<MenuOf>) -> Self {
         Self {
             spot,
             section,
@@ -376,9 +378,10 @@ type Space = Option<(u64, u64)>;
 fn drive_card_space(place: &Place, network_hidden: bool) -> Option<Space> {
     match place.kind {
         PlaceKind::Drive { remote, space } if !remote || network_hidden => Some(space),
-        // Phones are listed among the drives as This PC lists them (#1713); a device reports no
-        // free space to the list.
-        PlaceKind::Phone => Some(None),
+        // Phones are listed among the drives as This PC lists them (#1713).
+        PlaceKind::Phone { space } => Some(space),
+        // A disk that isn't mounted can't tell.
+        PlaceKind::Unmounted { .. } => Some(None),
         _ => None,
     }
 }
@@ -416,7 +419,6 @@ pub(crate) enum HomeEvent {
     /// its menu.
     Menu {
         of: MenuOf,
-        path: PathBuf,
         position: gpui::Point<gpui::Pixels>,
         by_key: bool,
     },
@@ -519,6 +521,8 @@ fn card_label(label: CardName) -> AnyElement {
 )]
 pub(crate) struct HomePage {
     shell: Arc<dyn Shell>,
+    /// The window the page is in: a file opened here opens on its screen (#3453).
+    owner: Option<WindowRef>,
     /// `None` while loading
     recent: Option<Vec<RecentFile>>,
     /// How many changes of Windows' recent files the watch had seen when they were last read
@@ -545,6 +549,8 @@ pub(crate) struct HomePage {
     /// The recent file the last click launched: a later click of the same quick run on it must
     /// not launch it again (single-click mode, where every click opens).
     launched_recent: Option<PathBuf>,
+    /// The page is a picker's ([`Self::set_picks`]).
+    picks: bool,
     /// The card (favorite, drive, network location) picked with one click, by its id.
     selected_card: Option<String>,
     focus: FocusHandle,
@@ -609,39 +615,6 @@ impl FilterPage for HomePage {
 impl Focusable for HomePage {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
-    }
-}
-
-/// How long ago something was used, for the recent list.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Ago {
-    JustNow,
-    Minutes(usize),
-    Hours(usize),
-    Yesterday,
-    Days(usize),
-    /// A week or more (or in the future, clock skew): show the date.
-    Date,
-}
-
-/// `then` relative to `now`. "Yesterday" means 24 to 48 hours, not the calendar day, so it needs no
-/// time zone.
-pub(crate) fn ago(now: SystemTime, then: SystemTime) -> Ago {
-    const MINUTE: u64 = 60;
-    const HOUR: u64 = 60 * MINUTE;
-    const DAY: u64 = 24 * HOUR;
-    let Ok(age) = now.duration_since(then) else {
-        return Ago::Date;
-    };
-    let secs = age.as_secs();
-    let count = |unit: u64| usize::try_from(secs / unit).unwrap_or(usize::MAX);
-    match secs {
-        s if s < MINUTE => Ago::JustNow,
-        s if s < HOUR => Ago::Minutes(count(MINUTE)),
-        s if s < DAY => Ago::Hours(count(HOUR)),
-        s if s < 2 * DAY => Ago::Yesterday,
-        s if s < 7 * DAY => Ago::Days(count(DAY)),
-        _ => Ago::Date,
     }
 }
 
@@ -710,6 +683,7 @@ impl HomePage {
         let searched = cx.subscribe_in(&search, window, Self::on_search);
         let mut this = Self {
             shell,
+            owner: crate::shell::window_ref(window),
             recent: None,
             recent_seen: None,
             show_recent: true,
@@ -721,6 +695,7 @@ impl HomePage {
             rename: None,
             selected_recent: None,
             launched_recent: None,
+            picks: false,
             selected_card: None,
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
@@ -760,6 +735,11 @@ impl HomePage {
         self.favorites.insert(to, card);
         cx.emit(HomeEvent::MoveFavorite { path, to });
         cx.notify();
+    }
+
+    /// The page is a picker's: a file opened is chosen there, not opened in its program.
+    pub(crate) const fn set_picks(&mut self) {
+        self.picks = true;
     }
 
     /// The tab the page covers: files dropped on a favorite card are moved or copied by its
@@ -836,9 +816,9 @@ impl HomePage {
         .detach();
     }
 
-    /// "Remove from recent files" (#696): the row goes at once, and its shortcut in the Recent
-    /// folder in the background; the list is read again after, to bring in the next file.
-    pub(crate) fn remove_recent(&mut self, path: &Path, cx: &mut Context<Self>) {
+    /// Takes the row of `path` off the recent files: it is being removed from Windows' list
+    /// (`remove_recent_on_home`).
+    pub(crate) fn forget_recent(&mut self, path: &Path, cx: &mut Context<Self>) {
         if let Some(recent) = &mut self.recent {
             recent.retain(|r| r.path != path);
         }
@@ -846,22 +826,6 @@ impl HomePage {
             self.selected_recent = None;
         }
         cx.notify();
-        let shell = Arc::clone(&self.shell);
-        let path = path.to_path_buf();
-        let removed = crate::ask::on_thread("home-recent-remove", move || {
-            if let Err(err) = shell.remove_recent_file(&path) {
-                log::info!(
-                    "cannot remove {} from the recent files: {err}",
-                    path.display()
-                );
-            }
-        });
-        cx.spawn(async move |this, cx| {
-            if removed.await.is_some() {
-                let _ = this.update(cx, Self::reload);
-            }
-        })
-        .detach();
     }
 
     /// Drives or network locations changed (plugged, connected): swap in the new list.
@@ -946,6 +910,10 @@ impl HomePage {
 
     /// Opens a recent file in its program, or as a folder when it is an archive Arke goes into.
     fn open_file(&self, path: PathBuf, cx: &mut Context<Self>) {
+        if self.picks {
+            cx.emit(HomeEvent::Reveal(path));
+            return;
+        }
         crate::search_history::SearchHistory::record(&path, false, cx);
         let shell = Arc::clone(&self.shell);
         let archive = as_folder(&path);
@@ -959,6 +927,7 @@ impl HomePage {
             })
             .detach();
         }
+        let owner = self.owner;
         spawn_thread("home-open", move || {
             if let Some(folder) = archive
                 && opens_here(&*shell, &path)
@@ -966,7 +935,7 @@ impl HomePage {
                 let _ = tx.send(folder);
                 return;
             }
-            if let Err(err) = shell.open(&path, None) {
+            if let Err(err) = shell.open(&path, None, owner) {
                 log::info!("home cannot open {}: {err}", path.display());
             }
         });
@@ -1117,14 +1086,9 @@ impl HomePage {
     }
 
     fn time_label(&self, used: SystemTime) -> String {
-        match ago(SystemTime::now(), used) {
-            Ago::JustNow => t!("home.just_now").into_owned(),
-            Ago::Minutes(n) => tn!("home.minutes_ago", n).into_owned(),
-            Ago::Hours(n) => tn!("home.hours_ago", n).into_owned(),
-            Ago::Yesterday => t!("home.yesterday").into_owned(),
-            Ago::Days(n) => tn!("home.days_ago", n).into_owned(),
-            Ago::Date => self.shell.format_time_short(used),
-        }
+        crate::ago::ago(SystemTime::now(), used)
+            .text()
+            .unwrap_or_else(|| self.shell.format_time_short(used))
     }
 
     /// Recent files: icon, name over a short folder, how long ago, and a reveal button on hover.
@@ -1247,11 +1211,11 @@ impl HomePage {
                 .on_mouse_down(
                     MouseButton::Middle,
                     cx.listener(move |_, e: &MouseDownEvent, _, cx| {
-                        if let Some(parent) = parent.clone() {
-                            cx.emit(HomeEvent::OpenInNewTab {
-                                path: parent,
-                                activate: e.modifiers.control,
-                            });
+                        if let Some(path) = parent.clone()
+                            && let Some(activate) =
+                                crate::instance::middle_clicked(&path, e.modifiers)
+                        {
+                            cx.emit(HomeEvent::OpenInNewTab { path, activate });
                         }
                     }),
                 )
@@ -1259,8 +1223,7 @@ impl HomePage {
                     MouseButton::Right,
                     cx.listener(move |_, e: &MouseDownEvent, _, cx| {
                         cx.emit(HomeEvent::Menu {
-                            of: MenuOf::File,
-                            path: menu_path.clone(),
+                            of: MenuOf::File(menu_path.clone()),
                             position: e.position,
                             by_key: false,
                         });
@@ -1273,7 +1236,7 @@ impl HomePage {
                         Spot::Recent(file.path.clone()),
                         HomePart::Recent,
                         Open::File(file.path.clone()),
-                        Some((MenuOf::File, file.path.clone())),
+                        Some(MenuOf::File(file.path.clone())),
                     )
                 },
                 cx,
@@ -1324,10 +1287,10 @@ impl HomePage {
             el.on_mouse_down(
                 MouseButton::Middle,
                 cx.listener(move |_, e: &MouseDownEvent, _, cx| {
-                    cx.emit(HomeEvent::OpenInNewTab {
-                        path: path.clone(),
-                        activate: e.modifiers.control,
-                    });
+                    if let Some(activate) = crate::instance::middle_clicked(&path, e.modifiers) {
+                        let path = path.clone();
+                        cx.emit(HomeEvent::OpenInNewTab { path, activate });
+                    }
                 }),
             )
         })
@@ -1443,8 +1406,7 @@ impl HomePage {
             MouseButton::Right,
             cx.listener(move |_, e: &MouseDownEvent, _, cx| {
                 cx.emit(HomeEvent::Menu {
-                    of: MenuOf::Favorite,
-                    path: menu_path.clone(),
+                    of: MenuOf::Favorite(menu_path.clone()),
                     position: e.position,
                     by_key: false,
                 });
@@ -1457,7 +1419,7 @@ impl HomePage {
                     Spot::Card(card_id),
                     HomePart::Favorites,
                     Open::Event(HomeEvent::OpenFolder(path.to_path_buf())),
-                    Some((MenuOf::Favorite, path.to_path_buf())),
+                    Some(MenuOf::Favorite(path.to_path_buf())),
                 )
             },
             cx,
@@ -1533,8 +1495,10 @@ impl HomePage {
             HomeEvent::OpenFolder(path) => Some(path.clone()),
             _ => None,
         };
-        let new_tab = match &event {
-            HomeEvent::OpenFolder(path) => Some(path.clone()),
+        let new_tab = menu_path.clone();
+        let menu = match &event {
+            HomeEvent::OpenFolder(path) => Some(MenuOf::Place(path.clone())),
+            HomeEvent::OpenRecycle => Some(MenuOf::RecycleBin),
             _ => None,
         };
         // A mapped drive that isn't connected says so in place of its space (#1972).
@@ -1607,22 +1571,18 @@ impl HomePage {
                             .child(d)
                     })),
             );
-        Self::card_actions(card, card_key(id), event, new_tab, cx).when_some(
-            menu_path,
-            |el, path| {
-                el.on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(move |_, e: &MouseDownEvent, _, cx| {
-                        cx.emit(HomeEvent::Menu {
-                            of: MenuOf::Place,
-                            path: path.clone(),
-                            position: e.position,
-                            by_key: false,
-                        });
-                    }),
-                )
-            },
-        )
+        Self::card_actions(card, card_key(id), event, new_tab, cx).when_some(menu, |el, of| {
+            el.on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |_, e: &MouseDownEvent, _, cx| {
+                    cx.emit(HomeEvent::Menu {
+                        of: of.clone(),
+                        position: e.position,
+                        by_key: false,
+                    });
+                }),
+            )
+        })
     }
 }
 
@@ -1786,7 +1746,7 @@ impl HomePage {
             return;
         };
         let Some((spot, path)) = self.spots.borrow().get(ix).and_then(|s| match &s.menu {
-            Some((MenuOf::Favorite, path)) => Some((s.spot.clone(), path.clone())),
+            Some(MenuOf::Favorite(path)) => Some((s.spot.clone(), path.clone())),
             _ => None,
         }) else {
             return;
@@ -1806,7 +1766,7 @@ impl HomePage {
                 let shapes: Vec<Shape> = self.spots.borrow().iter().map(KeySpot::shape).collect();
                 let onto = step_to(&shapes, ix, step).and_then(|to| {
                     match &self.spots.borrow().get(to)?.menu {
-                        Some((MenuOf::Favorite, onto)) => Some(onto.clone()),
+                        Some(MenuOf::Favorite(onto)) => Some(onto.clone()),
                         _ => None,
                     }
                 });
@@ -1978,7 +1938,7 @@ impl HomePage {
         }
     }
 
-    /// Shift+F10: the card's menu, where the card is (the Recycle Bin has none).
+    /// Shift+F10: the card's menu, where the card is.
     fn home_menu(&mut self, _: &HomeMenu, _: &mut Window, cx: &mut Context<Self>) {
         let Some(ix) = self.acting_ix() else {
             self.move_cursor(Move::First, cx);
@@ -2006,14 +1966,13 @@ impl HomePage {
             });
             return;
         }
-        let Some((of, path)) = menu else {
+        let Some(of) = menu else {
             return;
         };
         self.pick(&spot);
         cx.notify();
         cx.emit(HomeEvent::Menu {
             of,
-            path,
             position: at.center(),
             by_key: true,
         });
@@ -2026,7 +1985,7 @@ impl HomePage {
             return;
         };
         let menu = self.spots.borrow().get(ix).and_then(|s| s.menu.clone());
-        if let Some((MenuOf::Favorite, path)) = menu {
+        if let Some(MenuOf::Favorite(path)) = menu {
             cx.emit(HomeEvent::RenameFavorite(path));
         }
     }
@@ -2136,7 +2095,7 @@ impl Render for HomePage {
                             Spot::Card(card_key(id)),
                             HomePart::Drives,
                             Open::Event(HomeEvent::OpenFolder(path.clone())),
-                            Some((MenuOf::Place, path)),
+                            Some(MenuOf::Place(path)),
                         )
                     },
                     cx,
@@ -2163,7 +2122,7 @@ impl Render for HomePage {
                         Spot::Card(card_key(id)),
                         HomePart::Drives,
                         Open::Event(HomeEvent::OpenRecycle),
-                        None,
+                        Some(MenuOf::RecycleBin),
                     )
                 },
                 cx,
@@ -2225,7 +2184,7 @@ impl Render for HomePage {
                             Spot::Card(card_key(id)),
                             HomePart::Network,
                             Open::Event(HomeEvent::OpenFolder(path.clone())),
-                            Some((MenuOf::Place, path)),
+                            Some(MenuOf::Place(path)),
                         )
                     },
                     cx,
@@ -2338,8 +2297,6 @@ impl Render for HomePage {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use super::*;
     use crate::shell::KnownFolder;
 
@@ -2456,20 +2413,6 @@ mod tests {
         assert!(!recent_click_opens(false, 3));
         assert!(recent_click_opens(false, 4));
         assert!(recent_click_opens(true, 1));
-    }
-
-    #[test]
-    fn recent_times_read_as_how_long_ago() {
-        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
-        let before = |secs: u64| now - Duration::from_secs(secs);
-        assert_eq!(ago(now, before(5)), Ago::JustNow);
-        assert_eq!(ago(now, before(5 * 60 + 30)), Ago::Minutes(5));
-        assert_eq!(ago(now, before(3 * 3600)), Ago::Hours(3));
-        assert_eq!(ago(now, before(30 * 3600)), Ago::Yesterday);
-        assert_eq!(ago(now, before(3 * 86_400)), Ago::Days(3));
-        assert_eq!(ago(now, before(8 * 86_400)), Ago::Date);
-        // Clock skew: a time in the future shows the date instead of "just now".
-        assert_eq!(ago(now, now + Duration::from_secs(60)), Ago::Date);
     }
 
     #[test]

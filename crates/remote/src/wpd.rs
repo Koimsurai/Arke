@@ -480,6 +480,11 @@ impl Portable for Wpd {
         self.run(move |state| state.on(&device, |open| open.access(&path)))
     }
 
+    fn space(&self, device: &str) -> RemoteResult<Option<(u64, u64)>> {
+        let device = device.to_owned();
+        self.run(move |state| state.on(&device, Open::space))
+    }
+
     fn create_folder(&self, device: &str, path: &str) -> RemoteResult<()> {
         let (device, path) = (device.to_owned(), path.to_owned());
         self.run(move |state| state.on(&device, |open| open.create_folder(&path)))

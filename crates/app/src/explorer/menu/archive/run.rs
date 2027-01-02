@@ -14,6 +14,7 @@ use arke_core::archive::{
     self, ArchiveError, ArchiveKind, CompressSummary, ExtractOptions, ExtractSummary, NodeId,
     TreeOptions,
 };
+use arke_core::path::JoinName as _;
 use parking_lot::Mutex;
 
 use super::admin::{Admin, Bench, Placed, contents, refused};
@@ -206,7 +207,7 @@ impl ExtractRun {
                     .components()
                     .map(|part| part.as_os_str().to_string_lossy().into_owned())
                     .collect();
-                Some((tree.find(&names.join("/"))?, bench.folder().join(rel)))
+                Some((tree.find(&names.join("/"))?, bench.folder().join_name(rel)))
             })
             .collect();
         let unknown = taken.len() - items.len();
@@ -292,21 +293,21 @@ impl CompressRun {
         AppEvent::CompressDone {
             job: self.job,
             result,
-            dest: self.parent.join(&self.name),
+            dest: self.parent.join_name(&self.name),
             name: self.name,
             placed,
         }
     }
 
     fn make(&self, on: On<'_>) -> Result<(CompressSummary, Placed), ArchiveError> {
-        let there = self.parent.join(&self.name);
+        let there = self.parent.join_name(&self.name);
         if self.admin.is_none()
             && let Some(e) = refused(on.shell, &self.parent, &there, true, false)
         {
             return Err(e);
         }
         let bench = Bench::new(&self.parent, self.admin.is_some())?;
-        let dest = bench.folder().join(&self.name);
+        let dest = bench.folder().join_name(&self.name);
         let mut summary = self.compress_to(&dest, on).map_err(|e| bench.told(e))?;
         if summary.cancelled || self.admin.is_none() {
             return Ok((summary, Placed::There));

@@ -251,6 +251,8 @@ impl Shared {
                 })
                 .collect()
         };
+        // Of the service that gave them, and lists next.
+        let sight = self.journal_sight();
         let init = Arc::clone(&self.opts.thread_init);
         // Roots with the background service: have it read the NTFS MFT directly (seconds); walk
         // otherwise.
@@ -291,6 +293,7 @@ impl Shared {
         let base = self.refresh_base(current.as_ref(), reason);
         self.progress.reused.store(0, Ordering::Relaxed);
         self.progress.failed_roots.lock().clear();
+        self.progress.withheld.lock().clear();
         // Nothing to search yet: the walk shares what it has so far.
         self.progress
             .want_partial
@@ -381,6 +384,8 @@ impl Shared {
             if let Some(cache) = &self.opts.cache {
                 let _ = std::fs::write(walked_path(cache), now.to_string());
             }
+            let withheld = std::mem::take(&mut *self.progress.withheld.lock());
+            self.note_seen(sight, withheld);
         }
         // Built with these rules: its file and the log say so from now on (nothing is saved for
         // the index there is while a build runs).
@@ -398,6 +403,7 @@ impl Shared {
             );
         }
         self.save_left_out();
+        self.save_withheld();
         // What the new index has of a root that is away is as old as before: the changes recorded
         // there since still count, recorded again into its delta.
         let away = self.away_roots();
@@ -631,8 +637,8 @@ impl Shared {
         &self,
         plan: &mut crate::index::MergePlan<'_>,
     ) -> Option<(Index, Option<PathBuf>)> {
-        if let Some(bytes) = self.rules_extension() {
-            plan.set_extension(crate::index::extension_tags::RULES, bytes);
+        for (tag, bytes) in self.extensions() {
+            plan.set_extension(tag, bytes);
         }
         let items = plan.len();
         self.write_and_map(|w| plan.write_to(w, &self.stopped), items)
@@ -690,7 +696,7 @@ impl Shared {
         cursors: Option<&[Option<Cursor>]>,
         split: &super::Split,
     ) -> bool {
-        let rules_extension = self.rules_extension();
+        let extensions = self.extensions();
         for (r, root) in index.roots().iter().enumerate() {
             let Some(mut plan) =
                 index.merge_plan_of_root(Some(delta), Some(gone), rules, &self.stopped, r)
@@ -703,14 +709,18 @@ impl Shared {
             {
                 plan.set_cursors(vec![cursor]);
             }
-            if let Some(bytes) = &rules_extension {
-                plan.set_extension(crate::index::extension_tags::RULES, bytes.clone());
+            for (tag, bytes) in &extensions {
+                plan.set_extension(*tag, bytes.clone());
             }
             let file = (split.file_of)(root.as_path());
             if let Err(err) = super::cache::save_with(&file, |w| plan.write_to(w, &self.stopped)) {
                 log::warn!("failed to save index file {}: {err}", file.display());
                 return false;
             }
+            super::left_out::save_names(
+                &super::sight::withheld_path(&file),
+                &self.withheld_in(root),
+            );
             let bytes = std::fs::metadata(&file).map_or(0, |m| m.len());
             self.index_bytes_written.fetch_add(bytes, Ordering::Relaxed);
         }

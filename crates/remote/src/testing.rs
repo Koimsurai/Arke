@@ -16,8 +16,11 @@ use std::collections::HashMap;
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use arke_core::remote::RemoteUrl;
+use russh::client::GexParams;
+use russh::kex::dh::groups::{DH_GROUP1, DH_GROUP14, DH_GROUP16, DhGroup};
 use russh::keys::PrivateKey;
 use russh::server::{Auth, ChannelOpenHandle, Msg, Session};
 use russh::{Channel, ChannelId};
@@ -33,10 +36,39 @@ pub const PASSWORD: &str = "correct horse";
 struct Ssh {
     root: PathBuf,
     channels: HashMap<ChannelId, Channel<Msg>>,
+    /// The only prime it has for a group exchange; russh's own choice when there is none.
+    group: Option<DhGroup>,
+    limits: Limits,
+}
+
+/// What the server doesn't do as asked.
+#[derive(Clone)]
+struct Limits {
+    /// Files read and written end after this many bytes, as if nothing was wrong.
+    ends_at: Arc<AtomicU64>,
+    /// Files there can be written, but none can be added, renamed or deleted: the folders belong
+    /// to someone else.
+    closed: bool,
 }
 
 impl russh::server::Handler for Ssh {
     type Error = russh::Error;
+
+    async fn lookup_dh_gex_group(
+        &mut self,
+        asked: &GexParams,
+    ) -> Result<Option<DhGroup>, Self::Error> {
+        let fits = |group: &&DhGroup| {
+            (asked.min_group_size()..=asked.max_group_size()).contains(&group.bit_size())
+        };
+        Ok(Some(self.group.clone().unwrap_or_else(|| {
+            [&DH_GROUP14, &DH_GROUP16]
+                .into_iter()
+                .find(fits)
+                .unwrap_or(&DH_GROUP14)
+                .clone()
+        })))
+    }
 
     async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
         Ok(if user == USER && password == PASSWORD {
@@ -70,11 +102,71 @@ impl russh::server::Handler for Ssh {
                     root: self.root.clone(),
                     handles: HashMap::new(),
                     next: 0,
+                    limits: self.limits.clone(),
                 };
                 russh_sftp::server::run(channel.into_stream(), sftp).await;
             }
             _ => session.channel_failure(id)?,
         }
+        Ok(())
+    }
+
+    /// `git-upload-pack 'path'` and `git-receive-pack 'path'`, done by the `git` of this PC on a
+    /// repository in the served folder. Nothing else is run.
+    async fn exec_request(
+        &mut self,
+        id: ChannelId,
+        command: &[u8],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        let command = String::from_utf8_lossy(command).into_owned();
+        let asked = (command.strip_prefix("git-")).and_then(|rest| rest.split_once(" '"));
+        let (Some((what, path)), Some(mut channel)) = (asked, self.channels.remove(&id)) else {
+            return session.channel_failure(id);
+        };
+        assert!(matches!(what, "upload-pack" | "receive-pack"), "{what}");
+        let path = self.root.join(path.trim_matches(['/', '\'']));
+        session.channel_success(id)?;
+        let mut program = std::process::Command::new("git")
+            .arg(what)
+            .arg(path)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = program.stdin.take();
+        tokio::spawn(async move {
+            while let Some(message) = channel.wait().await {
+                match message {
+                    russh::ChannelMsg::Data { data } => {
+                        let written = input.as_mut().map(|input| input.write_all(&data));
+                        // It has ended.
+                        if !matches!(written, Some(Ok(()))) {
+                            break;
+                        }
+                    }
+                    russh::ChannelMsg::Eof => input = None,
+                    _ => {}
+                }
+            }
+        });
+        let answers = session.handle();
+        let rt = tokio::runtime::Handle::current();
+        std::thread::spawn(move || {
+            let (mut out, mut said) = (program.stdout.take().unwrap(), Vec::new());
+            let mut part = vec![0; 32 * 1024];
+            while let Ok(len @ 1..) = out.read(&mut part) {
+                let _ = rt.block_on(answers.data(id, part[..len].to_vec()));
+            }
+            let _ = program.stderr.take().unwrap().read_to_end(&mut said);
+            let _ = program.wait();
+            if !said.is_empty() {
+                let _ = rt.block_on(answers.extended_data(id, 1, said));
+            }
+            let _ = rt.block_on(answers.eof(id));
+            let _ = rt.block_on(answers.close(id));
+        });
         Ok(())
     }
 }
@@ -88,6 +180,7 @@ struct Sftp {
     root: PathBuf,
     handles: HashMap<String, Open>,
     next: u32,
+    limits: Limits,
 }
 
 fn ok(id: u32) -> Status {
@@ -114,6 +207,20 @@ impl Sftp {
             out.push(part);
         }
         out
+    }
+
+    /// How many of `len` bytes at `offset` are before the place where files end.
+    fn before_end(&self, offset: u64, len: usize) -> usize {
+        let left = (self.limits.ends_at.load(Ordering::SeqCst)).saturating_sub(offset);
+        usize::try_from(left).map_or(len, |left| left.min(len))
+    }
+
+    /// Refuses what changes which files there are ([`Limits::closed`]).
+    const fn changes_names(&self) -> Result<(), StatusCode> {
+        if self.limits.closed {
+            return Err(StatusCode::PermissionDenied);
+        }
+        Ok(())
     }
 
     fn handle(&mut self, open: Open) -> String {
@@ -148,6 +255,9 @@ impl russh_sftp::server::Handler for Sftp {
         _: FileAttributes,
     ) -> Result<Handle, Self::Error> {
         let path = self.local(&filename);
+        if flags.contains(OpenFlags::CREATE) && !path.exists() {
+            self.changes_names()?;
+        }
         let file = std::fs::File::options()
             .read(flags.contains(OpenFlags::READ))
             .write(flags.contains(OpenFlags::WRITE))
@@ -173,11 +283,12 @@ impl russh_sftp::server::Handler for Sftp {
         offset: u64,
         len: u32,
     ) -> Result<Data, Self::Error> {
+        let len = self.before_end(offset, len as usize);
         let Some(Open::File(file)) = self.handles.get_mut(&handle) else {
             return Err(StatusCode::Failure);
         };
         file.seek(SeekFrom::Start(offset)).map_err(|e| code(&e))?;
-        let mut data = vec![0; len as usize];
+        let mut data = vec![0; len];
         let n = file.read(&mut data).map_err(|e| code(&e))?;
         if n == 0 {
             return Err(StatusCode::Eof);
@@ -191,8 +302,9 @@ impl russh_sftp::server::Handler for Sftp {
         id: u32,
         handle: String,
         offset: u64,
-        data: Vec<u8>,
+        mut data: Vec<u8>,
     ) -> Result<Status, Self::Error> {
+        data.truncate(self.before_end(offset, data.len()));
         let Some(Open::File(file)) = self.handles.get_mut(&handle) else {
             return Err(StatusCode::Failure);
         };
@@ -263,6 +375,7 @@ impl russh_sftp::server::Handler for Sftp {
     }
 
     async fn remove(&mut self, id: u32, filename: String) -> Result<Status, Self::Error> {
+        self.changes_names()?;
         std::fs::remove_file(self.local(&filename)).map_err(|e| code(&e))?;
         Ok(ok(id))
     }
@@ -296,6 +409,7 @@ impl russh_sftp::server::Handler for Sftp {
         oldpath: String,
         newpath: String,
     ) -> Result<Status, Self::Error> {
+        self.changes_names()?;
         std::fs::rename(self.local(&oldpath), self.local(&newpath)).map_err(|e| code(&e))?;
         Ok(ok(id))
     }
@@ -305,7 +419,57 @@ impl russh_sftp::server::Handler for Sftp {
 /// host key comes from `seed`.
 pub fn serve_sftp(root: PathBuf, seed: u8) -> u16 {
     let key = russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&[seed; 32]);
-    serve_with(root, key.into(), russh::Preferred::DEFAULT)
+    serve_with(
+        root,
+        key.into(),
+        russh::Preferred::DEFAULT,
+        None,
+        no_limits(),
+    )
+}
+
+/// [`serve_sftp`] whose files, read and written, end after `ends_at` bytes, as if nothing was
+/// wrong; their sizes are given as they are. The number may be changed at any time.
+pub fn serve_sftp_ending(root: PathBuf, ends_at: Arc<AtomicU64>) -> u16 {
+    let key = russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&[11; 32]);
+    let offered = russh::Preferred::DEFAULT;
+    let limits = Limits {
+        ends_at,
+        closed: false,
+    };
+    serve_with(root, key.into(), offered, None, limits)
+}
+
+/// [`serve_sftp`] that lets the files there be written, and no other be put beside them.
+pub fn serve_sftp_closed(root: PathBuf) -> u16 {
+    let key = russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&[12; 32]);
+    let limits = Limits {
+        closed: true,
+        ..no_limits()
+    };
+    let offered = russh::Preferred::DEFAULT;
+    serve_with(root, key.into(), offered, None, limits)
+}
+
+/// Files are whole, and it does all it is asked to.
+fn no_limits() -> Limits {
+    Limits {
+        ends_at: Arc::new(AtomicU64::new(u64::MAX)),
+        closed: false,
+    }
+}
+
+/// [`serve_sftp`] with the key exchanges `kex` alone, in its order. In a "group exchange", where
+/// the server picks the prime, it has just the one of 1024 bits (`small`) or 2048, whatever is
+/// asked for.
+pub fn serve_sftp_kex(root: PathBuf, kex: &'static [russh::kex::Name], small: bool) -> u16 {
+    let key = russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&[8; 32]);
+    let offered = russh::Preferred {
+        kex: kex.into(),
+        ..russh::Preferred::DEFAULT
+    };
+    let group = if small { DH_GROUP1 } else { DH_GROUP14 };
+    serve_with(root, key.into(), offered, Some(group), no_limits())
 }
 
 /// [`serve_sftp`] with an RSA host key alone, made for the test; with `sha1`, one it signs with in
@@ -317,10 +481,16 @@ pub fn serve_sftp_rsa(root: PathBuf, sha1: bool) -> u16 {
     if sha1 {
         offered.key = vec![rsa(None)].into();
     }
-    serve_with(root, key, offered)
+    serve_with(root, key, offered, None, no_limits())
 }
 
-fn serve_with(root: PathBuf, key: PrivateKey, preferred: russh::Preferred) -> u16 {
+fn serve_with(
+    root: PathBuf,
+    key: PrivateKey,
+    preferred: russh::Preferred,
+    group: Option<DhGroup>,
+    limits: Limits,
+) -> u16 {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let rt = tokio::runtime::Runtime::new().unwrap();
@@ -339,6 +509,8 @@ fn serve_with(root: PathBuf, key: PrivateKey, preferred: russh::Preferred) -> u1
                 let handler = Ssh {
                     root: root.clone(),
                     channels: HashMap::new(),
+                    group: group.clone(),
+                    limits: limits.clone(),
                 };
                 let config = Arc::clone(&config);
                 tokio::spawn(async move {

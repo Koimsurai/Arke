@@ -18,6 +18,7 @@ use std::borrow::Cow;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use arke_core::path::JoinName as _;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, SharedString, WeakEntity, Window, div,
     prelude::*, svg,
@@ -79,9 +80,10 @@ impl Workspace {
                     .into_owned(),
                     None => t!("backup.file_stem").into_owned(),
                 };
-                let name =
-                    arke_core::path::unique_file_name(&stem, "json", |n| folder.join(n).exists());
-                let path = folder.join(name);
+                let name = arke_core::path::unique_file_name(&stem, "json", |n| {
+                    folder.join_name(n).exists()
+                });
+                let path = folder.join_name(name);
                 std::fs::write(&path, bytes).map_err(|source| BackupError::Write {
                     path: path.clone(),
                     source,

@@ -79,6 +79,13 @@ on_off_row!(
     show_extensions
 );
 on_off_line!(
+    list_thumbnails,
+    t!("settings.list_thumbnails"),
+    None,
+    "list-thumbnails",
+    list_thumbnails
+);
+on_off_line!(
     network_thumbnails,
     t!("settings.network_thumbnails"),
     Some(t!("settings.network_thumbnails_desc")),
@@ -110,7 +117,7 @@ on_off_row!(
     folder_sizes
 );
 
-/// "Show thumbnails"; network locations have a line of their own under it.
+/// "Show thumbnails"; rows and network locations have a line of their own under it.
 pub(super) fn thumbnails(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::Image,
@@ -132,7 +139,7 @@ fn thumbnail_controls(s: &Settings, cx: &mut Context<SettingsPanel>) -> AnyEleme
     else {
         return toggle;
     };
-    let size = arke_core::format::format_size_base(bytes, s.decimal_sizes);
+    let size = arke_core::format::format_size_in(bytes, s.size_units());
     let clear = text_button(
         "clear-thumbnail-cache",
         t!("settings.clear_thumbnail_cache", size = size),

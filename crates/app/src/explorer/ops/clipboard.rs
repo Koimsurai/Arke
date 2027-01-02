@@ -9,17 +9,19 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::archive_path::in_archive;
+use arke_core::path::JoinName as _;
 use arke_core::site::off_disk;
 use gpui::{App, Context, Global, Window};
 
 use super::{
-    CopyFiles, CutFiles, JobEnv, OpFollowUp, PasteFiles, job_crashed, made_item,
+    CopyFiles, CutFiles, JobEnv, OpFollowUp, PasteFiles, PasteIntoSelected, job_crashed, made_item,
     stage_and_move_virtual,
 };
+use crate::explorer::copying::PasteTo;
 use crate::explorer::restore_undo::Restoring;
 use crate::explorer::{AppEvent, Explorer, spawn_thread};
 use crate::finish_first::deliver;
-use crate::shell::{ClipboardFiles, FileOp, OpOutcome, OpProgress, ShellError, Undo};
+use crate::shell::{ClipboardFiles, FileOp, OpOutcome, OpProgress, RecycledItem, ShellError, Undo};
 
 /// Cut items, shared by all tabs. Invalid once the clipboard sequence number changes (something
 /// else was copied, or it was pasted).
@@ -38,7 +40,7 @@ impl CutMarks {
             let marks = cx.global_mut::<Self>();
             marks.seq = seq;
             let Self { parent, names, .. } = marks;
-            names.retain(|name| left.contains(&parent.join(&**name)));
+            names.retain(|name| left.contains(&parent.join_name(&**name)));
         }
     }
 }
@@ -207,40 +209,88 @@ impl Explorer {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.picking().is_some() {
+            self.pick_pasted(cx);
+            return;
+        }
         let Some(dest) = self.current_path().map(PathBuf::from) else {
             return;
         };
         self.paste_into(dest, cx);
     }
 
-    /// Pastes the clipboard's files (or a picture or text, as a new file) into `dest`: the folder
+    /// Ctrl+Shift+V: pastes into the folder selected, as "Paste" in its menu does. With nothing
+    /// selected, or that folder itself on the clipboard (just copied, it is still selected), into
+    /// the folder shown, as Ctrl+V.
+    pub(in crate::explorer) fn paste_into_selected(
+        &mut self,
+        _: &PasteIntoSelected,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(here) = self.current_path().map(PathBuf::from) else {
+            return;
+        };
+        let mut picked = self.selected_items(|path, entry| (path, entry.is_dir_like()));
+        match picked.pop() {
+            None => self.paste_into(here, cx),
+            Some((folder, true)) if picked.is_empty() => {
+                let to = PasteTo {
+                    folder,
+                    unless_copied: Some(here),
+                };
+                self.paste_to(to, cx);
+            }
+            Some(_) => {
+                self.notice.explain(t!("ops.paste_into_one").into_owned());
+                cx.notify();
+            }
+        }
+    }
+
+    /// Pastes the clipboard's files (or a picture or text, as a new file) into `folder`: the one
     /// shown, or one of its folders from that folder's menu (#1087).
-    pub(crate) fn paste_into(&mut self, dest: PathBuf, cx: &mut Context<Self>) {
-        if self.refused_in_archive(&dest, cx) {
-            return;
-        }
-        if Self::paste_after_copying(&dest, cx) {
-            return;
-        }
-        // Items cut on the Recycle Bin page, still what the clipboard holds: moved out of the
-        // bin into this folder, which restores them here (#739). A server's folder takes none.
-        let cut = cx
-            .try_global::<crate::recycle_bin::BinCut>()
+    pub(crate) fn paste_into(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        let to = PasteTo {
+            folder,
+            unless_copied: None,
+        };
+        self.paste_to(to, cx);
+    }
+
+    /// Items cut on the Recycle Bin page, still what the clipboard holds: moved out of the bin into
+    /// `dest`, which restores them there (#739). A server's folder takes none.
+    fn cut_in_the_bin(&self, dest: &Path, cx: &App) -> Option<Arc<Vec<RecycledItem>>> {
+        cx.try_global::<crate::recycle_bin::BinCut>()
             .filter(|cut| cut.seq == self.services.shell.clipboard_seq())
-            .filter(|_| !off_disk(&dest))
-            .map(|cut| Arc::clone(&cut.items));
-        if let Some(items) = cut {
-            self.paste_recycled(items, dest, cx);
+            .filter(|_| !off_disk(dest))
+            .map(|cut| Arc::clone(&cut.items))
+    }
+
+    /// [`Self::paste_into`], with another folder to go to when the first can't take it.
+    pub(in crate::explorer) fn paste_to(&mut self, to: PasteTo, cx: &mut Context<Self>) {
+        if self.refused_in_archive(&to.folder, cx) {
+            return;
+        }
+        if Self::paste_after_copying(&to, cx) {
+            return;
+        }
+        let dest = &to.folder;
+        if let Some(items) = self.cut_in_the_bin(dest, cx) {
+            self.paste_recycled(items, to.folder, cx);
             return;
         }
         // No files, but a picture or text: it becomes a new file here (#675). Only format checks
         // decide it; a server's folder is left out (it can't be filled in).
         if !self.services.shell.clipboard_has_files()
             && self.services.shell.clipboard_has_data()
-            && (!off_disk(&dest) || in_archive(&dest))
+            && (!off_disk(dest) || in_archive(dest))
         {
-            self.paste_data_as_file(&dest, cx);
+            self.paste_data_as_file(dest, cx);
             return;
+        }
+        if self.services.shell.clipboard_has_files() {
+            Self::remember_put_in(dest, cx);
         }
         let shell = Arc::clone(&self.services.shell);
         let env = self.job_env(true, cx);
@@ -248,13 +298,16 @@ impl Explorer {
         self.running.start();
         let (job, progress) = self.track_op("op.paste", None, true, cx);
         spawn_thread("paste", move || {
+            let clipboard = shell.clipboard_files();
+            let copied = clipboard.as_ref().ok().and_then(Option::as_ref);
+            let dest = to.with_copied(copied.map_or(&[], |(files, _)| &files.paths));
             let mut follow = OpFollowUp {
                 dest: Some(dest.clone()),
                 job,
                 ..OpFollowUp::default()
             };
             let mut verb = "op.paste";
-            let result = match shell.clipboard_files() {
+            let result = match clipboard {
                 Err(e) => Err(e),
                 // No files on disk: it may still hold virtual ones (a Remote Desktop copy, an
                 // Outlook attachment), which are saved here like a drop (#221).
@@ -264,6 +317,13 @@ impl Explorer {
                     if files.cut && files.paths.iter().all(|p| p.parent() == Some(&*dest)) =>
                 {
                     Ok(OpOutcome::Done)
+                }
+                // Some there, maybe from an earlier copy (#3399): see `paste_the_newest`.
+                Ok(Some((files, _)))
+                    if may_be_old(&files, || shell.clipboard_files_may_come_later(), &*env.fs) =>
+                {
+                    verb = "op.copy";
+                    paste_the_newest(&files.paths, &dest, &env, &progress, &mut follow)
                 }
                 // Copied files not there, a virtual machine's (#678): see `paste_not_there`.
                 Ok(Some((files, _)))
@@ -421,7 +481,7 @@ impl Explorer {
                 let (result, undo) = new_file_in_zip(&dest, &name, &bytes, &env, &progress);
                 (result, OpFollowUp { undo, ..follow })
             } else {
-                let made = dest.join(&name);
+                let made = dest.join_name(&name);
                 let op = FileOp::NewFile { parent: dest, name };
                 let (result, undo, _, _, reruns) = env.run(&op, &progress);
                 // The new file is empty until its bytes are in; if they can't be written, say so
@@ -621,7 +681,7 @@ fn new_file_in_zip(
         Ok(stage) => stage,
         Err(error) => return (Err(error.into()), None),
     };
-    let file = stage.join(name);
+    let file = stage.join_name(name);
     let made = match std::fs::write(&file, bytes) {
         Ok(()) => {
             let op = FileOp::Move {
@@ -697,26 +757,130 @@ fn paste_not_there(
                 sources.len(),
                 started.elapsed()
             );
-            // The bytes brought over were shown as they came; the copy counts its own, and its
-            // speed and time left are its own too.
-            progress
-                .bytes
-                .store(0, std::sync::atomic::Ordering::Relaxed);
-            progress
-                .restart
-                .store(true, std::sync::atomic::Ordering::Relaxed);
-            let op = FileOp::Copy {
-                sources,
-                dest: dest.to_path_buf(),
-            };
-            run_pasted(op, env, progress, follow)
+            copy_brought(sources, dest, env, progress, follow)
         }
     }
+}
+
+/// Copies `sources`, which have just been brought over, into `dest`. The bytes brought over were
+/// shown as they came; the copy counts its own, and its speed and time left are its own too.
+fn copy_brought(
+    sources: Vec<PathBuf>,
+    dest: &Path,
+    env: &JobEnv,
+    progress: &Arc<OpProgress>,
+    follow: &mut OpFollowUp,
+) -> Result<OpOutcome, ShellError> {
+    progress
+        .bytes
+        .store(0, std::sync::atomic::Ordering::Relaxed);
+    progress
+        .restart
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let op = FileOp::Copy {
+        sources,
+        dest: dest.to_path_buf(),
+    };
+    run_pasted(op, env, progress, follow)
+}
+
+/// Whether `files`, on the clipboard, may be those of an earlier copy (#3399): in the temp folder,
+/// one of them there, listed by a program that brings its files over only once they are pasted
+/// (`come_later`, [`crate::shell::Shell::clipboard_files_may_come_later`]). Background thread.
+fn may_be_old(
+    files: &ClipboardFiles,
+    come_later: impl FnOnce() -> bool,
+    fs: &dyn arke_core::Fs,
+) -> bool {
+    !files.cut
+        && crate::explorer::dnd::in_temp_folder(&files.paths)
+        && come_later()
+        && files.paths.iter().any(|p| !absent(fs, p))
+}
+
+/// Pastes files that [`may_be_old`] into `dest` (#3399). A virtual machine's tools list a new copy
+/// where they brought the last one to until the shell copies it, so a file of the same name found
+/// there is the old one. They are asked to bring over what is new first
+/// ([`crate::platform::sys::bring_over_files`]), and what they list then is copied: the same files
+/// for a program that has nothing newer. The shell drops them on a folder of Arke's own, never on
+/// `dest`, which may be a server's. When it can't be asked, the listed files are copied as they
+/// are. Background thread.
+fn paste_the_newest(
+    listed: &[PathBuf],
+    dest: &Path,
+    env: &JobEnv,
+    progress: &Arc<OpProgress>,
+    follow: &mut OpFollowUp,
+) -> Result<OpOutcome, ShellError> {
+    follow.pasting(listed);
+    let started = std::time::Instant::now();
+    let stage = crate::explorer::new_drop_folder();
+    let brought = match &stage {
+        Ok(stage) => crate::platform::sys::bring_over_files(listed, stage, progress),
+        Err(error) => Err(std::io::Error::from(error.kind()).into()),
+    };
+    let (sources, how) = match brought {
+        Ok(crate::shell::BroughtOver::Here(now)) if now == listed => {
+            (Some(now), "still the same".to_owned())
+        }
+        Ok(crate::shell::BroughtOver::Here(now)) => (Some(now), "newer ones came".to_owned()),
+        Ok(crate::shell::BroughtOver::Copied) => {
+            let items = stage
+                .iter()
+                .filter_map(|stage| std::fs::read_dir(stage).ok());
+            let items = items.flatten().flatten().map(|item| item.path()).collect();
+            (Some(items), "copied by the shell".to_owned())
+        }
+        Ok(crate::shell::BroughtOver::Cancelled) => (None, "cancelled".to_owned()),
+        Err(error) => (
+            Some(listed.to_vec()),
+            format!("copied as listed, since that failed: {error}"),
+        ),
+    };
+    log::info!(
+        "paste: files in the temp folder asked for anew in {:?}: {how}",
+        started.elapsed()
+    );
+    let result = sources.map_or(Ok(OpOutcome::Cancelled), |sources| {
+        // Kept until they are copied.
+        let _late = crate::explorer::late_files::fetch(&sources, &progress.cancel);
+        copy_brought(sources, dest, env, progress, follow)
+    });
+    if let Ok(stage) = stage {
+        let _ = std::fs::remove_dir_all(stage);
+    }
+    result
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #3399: only copied files in the temp folder, one of them there, listed by a program that
+    /// brings its files over when they are pasted, are asked for anew. Everything else is pasted as
+    /// before, and the clipboard isn't even looked at again for files elsewhere.
+    #[test]
+    fn only_files_a_program_may_bring_over_anew_may_be_old() {
+        let fs = arke_core::fs::RealFs;
+        let dir = tempfile::tempdir().unwrap();
+        let (here, gone) = (dir.path().join("a.txt"), dir.path().join("b.txt"));
+        std::fs::write(&here, "of the last copy").unwrap();
+        let files = |paths: &[&Path], cut| ClipboardFiles {
+            paths: paths.iter().map(|p| p.to_path_buf()).collect(),
+            cut,
+        };
+        assert!(may_be_old(&files(&[&here], false), || true, &fs));
+        assert!(may_be_old(&files(&[&gone, &here], false), || true, &fs));
+        assert!(!may_be_old(&files(&[&gone], false), || true, &fs), "none");
+        assert!(!may_be_old(&files(&[&here], false), || false, &fs));
+        assert!(!may_be_old(&files(&[&here], true), || true, &fs), "cut");
+        let elsewhere = Path::new(env!("CARGO_MANIFEST_DIR"));
+        assert!(!may_be_old(
+            &files(&[elsewhere], false),
+            || unreachable!("not in the temp folder"),
+            &fs
+        ));
+    }
 
     /// #678: a bare name, or a path to nothing, is a file not there; a file that is there isn't.
     #[test]

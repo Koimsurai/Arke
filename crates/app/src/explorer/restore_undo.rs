@@ -11,6 +11,7 @@ use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use arke_core::path::JoinName as _;
 use gpui::App;
 
 use super::ops::{UndoHistory, split_by_recycle_bin};
@@ -48,7 +49,7 @@ impl Restoring {
             .iter()
             .map(|item| {
                 let folder = to.unwrap_or(item.from.as_path());
-                (PathBuf::from(&item.now), folder.join(&item.name))
+                (PathBuf::from(&item.now), folder.join_name(&item.name))
             })
             .collect();
         let mut places = HashSet::new();

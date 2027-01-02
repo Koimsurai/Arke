@@ -19,16 +19,17 @@
 
 use std::path::{Path, PathBuf};
 
-use windows::Win32::Foundation::{HWND, POINTL};
+use windows::Win32::Foundation::{CLIPBRD_E_CANT_OPEN, HWND, POINTL};
 use windows::Win32::System::Com::Marshal::{
     CoMarshalInterface, CoReleaseMarshalData, CoUnmarshalInterface,
 };
 use windows::Win32::System::Com::{
-    IDataObject, IStream, MSHCTX_LOCAL, MSHLFLAGS_NORMAL, STREAM_SEEK_CUR, STREAM_SEEK_SET,
+    DVASPECT_CONTENT, FORMATETC, IDataObject, IStream, MSHCTX_LOCAL, MSHLFLAGS_NORMAL,
+    STREAM_SEEK_CUR, STREAM_SEEK_SET, TYMED_HGLOBAL,
 };
 use windows::Win32::System::Ole::{
-    DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_MOVE, DROPEFFECT_NONE, IDropTarget,
-    MK_ALT, OleGetClipboard, OleInitialize,
+    CF_HDROP, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_MOVE, DROPEFFECT_NONE,
+    IDropTarget, MK_ALT, OleGetClipboard, OleInitialize, ReleaseStgMedium,
 };
 use windows::Win32::System::SystemServices::{
     MK_CONTROL, MK_LBUTTON, MK_SHIFT, MODIFIERKEYS_FLAGS,
@@ -41,6 +42,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{Interface, PCWSTR};
 
+use super::fileops::clipboard::{OpenedClipboard, retry_while_held};
 use crate::error::PlatformError;
 use arke_core::wide;
 
@@ -196,8 +198,10 @@ fn drop_data(
 /// clipboard's data object makes the tools do it, not even the `GetData(CF_HDROP)` that does
 /// within the shell's copy; the shell's copy always does. So the clipboard is dropped on
 /// `folder`'s drop target, wrapped in a [`PasteData`] that gives the shell's copy up as soon as
-/// the files are there (VMware brings them over within that one call). `None` if the shell
-/// copied them itself all the same (no window of its own; a taken name gets a new one).
+/// the files are there (VMware brings them over within that one call). Files listed that are there
+/// from the start, maybe those of an earlier copy (#3399), get the same chance to be brought over
+/// anew, and are returned as they are when nothing new comes. `None` if the shell copied them
+/// itself all the same (no window of its own; a taken name gets a new one).
 ///
 /// Runs on a thread of its own, which keeps pumping messages afterwards, as [`drop_on_folder`]
 /// does: run it in the menu host. Returns once the files are brought over, however long that
@@ -214,8 +218,7 @@ pub fn bring_over_clipboard(folder: PathBuf) -> Result<Option<Vec<PathBuf>>, Pla
                 let _ = done.send(Err(err.into()));
                 return;
             }
-            // SAFETY: plain call; OLE is up on this thread.
-            let brought = unsafe { OleGetClipboard() }
+            let brought = live_clipboard()
                 .map_err(PlatformError::from)
                 .and_then(|inner| bring_over(inner, &folder));
             let _ = done.send(brought);
@@ -226,20 +229,62 @@ pub fn bring_over_clipboard(folder: PathBuf) -> Result<Option<Vec<PathBuf>>, Pla
         .map_err(|_hung_up| PlatformError::MenuThreadNoReply)?
 }
 
+/// The clipboard's data object, one that asks the program the files are from. While other programs
+/// use the clipboard, it may be one that doesn't: it goes on answering with what was asked for
+/// before, where the last files were brought to (#3399), and nothing tells. Each reads the
+/// clipboard for its first answer; after that only the ones that don't ask the program do. So Arke
+/// asks a second time while holding the clipboard itself, which those can't answer. Two of those in
+/// a row are no coincidence: this clipboard has no other, as after a program couldn't give a format
+/// it lists, and the object is used as it is. On a thread with OLE.
+fn live_clipboard() -> windows::core::Result<IDataObject> {
+    let files = FORMATETC {
+        cfFormat: CF_HDROP.0,
+        ptd: std::ptr::null_mut(),
+        dwAspect: DVASPECT_CONTENT.0,
+        lindex: -1,
+        tymed: TYMED_HGLOBAL.0 as u32,
+    };
+    let ask = |object: &IDataObject| {
+        // SAFETY: a valid FORMATETC, for this call.
+        let mut medium = unsafe { object.GetData(&raw const files) }?;
+        // SAFETY: the medium came from GetData and isn't used after this.
+        unsafe { ReleaseStgMedium(&raw mut medium) };
+        windows::core::Result::Ok(())
+    };
+    let mut one_before = false;
+    retry_while_held(|| {
+        // SAFETY: plain call; OLE is up on this thread.
+        let object = unsafe { OleGetClipboard() }?;
+        match ask(&object) {
+            Err(held) if held.code() == CLIPBRD_E_CANT_OPEN => return Err(held),
+            // No files to ask for: the shell's copy finds that out too.
+            Err(_) => return Ok(object),
+            Ok(()) => {}
+        }
+        let held = OpenedClipboard::try_open()?;
+        let asked = ask(&object);
+        drop(held);
+        match asked {
+            Err(error) if !std::mem::replace(&mut one_before, true) => Err(error),
+            Err(error) => {
+                log::info!("paste: the clipboard's program can't be asked: {error}");
+                Ok(object)
+            }
+            Ok(()) => Ok(object),
+        }
+    })
+}
+
 /// [`bring_over_clipboard`]'s drop of `inner` on `folder`, on an STA thread with OLE.
 fn bring_over(inner: IDataObject, folder: &Path) -> Result<Option<Vec<PathBuf>>, PlatformError> {
     let started = std::time::Instant::now();
-    let data: IDataObject = PasteData {
-        inner,
-        brought: parking_lot::Mutex::new(None),
-    }
-    .into();
+    let data: IDataObject = PasteData::new(inner).into();
     let dropped = drop_data(&data, folder, 0, DROPEFFECT_COPY.0);
     // SAFETY: `data` is the PasteData made above, on this thread.
     let paste = unsafe { windows::core::AsImpl::<PasteData>::as_impl(&data) };
-    let brought = paste.brought.lock().take();
+    let brought = paste.take_brought();
     log::info!(
-        "paste: the shell's drop of the clipboard on {} over in {:?}: {}",
+        "paste: the shell's drop of the clipboard on \"{}\" over in {:?}: {}",
         folder.display(),
         started.elapsed(),
         match (&brought, &dropped) {
@@ -383,13 +428,30 @@ mod tests {
     /// copy into.
     #[test]
     fn files_a_vm_brings_over_in_the_shells_copy_are_found_and_left_to_copy() {
+        // The batch folder of an earlier copy is there; the files are never in it.
+        files_come_to_a_new_batch(&[]);
+    }
+
+    /// #3399: files copied in the machine again after they changed are listed where the last copy
+    /// of them was brought to, and that one still is there. The new ones are found all the same.
+    #[test]
+    fn a_file_copied_in_a_vm_again_is_not_the_one_of_the_last_copy() {
+        files_come_to_a_new_batch(&["a.bin", "b.txt"]);
+        files_come_to_a_new_batch(&["b.txt"]);
+    }
+
+    /// Has the tools of a [`fake_vm::FakeVm`] bring two files over, listed in the batch folder of
+    /// an earlier copy, which holds old files by the names `old`: the new ones are what is found.
+    fn files_come_to_a_new_batch(old: &[&str]) {
         let dir = tempfile::tempdir().unwrap();
         let dest = dir.path().join("dest");
         std::fs::create_dir_all(&dest).unwrap();
-        // The batch folder of an earlier copy is there; the files are never in it.
         let staging = dir.path().join("VMwareDnD");
         let earlier = staging.join("2bb06846");
         std::fs::create_dir_all(&earlier).unwrap();
+        for name in old {
+            std::fs::write(earlier.join(name), "of the last copy").unwrap();
+        }
         let written_to = staging.join("ed4e6011");
         let files = vec![
             ("a.bin".to_owned(), vec![7u8; 300_000]),
@@ -414,30 +476,23 @@ mod tests {
         );
     }
 
-    /// Files the clipboard lists that are there from the start: given up at once too, with them,
-    /// and nothing is written by the shell.
+    /// Files another program keeps in the temp folder and lists there, with nothing to bring over:
+    /// found where they are, and nothing is written by the shell.
     #[test]
     fn files_already_there_are_found_without_the_shell_copying() {
         let dir = tempfile::tempdir().unwrap();
-        let dest = dir.path().join("dest");
+        let (dest, kept) = (dir.path().join("dest"), dir.path().join("kept"));
         std::fs::create_dir_all(&dest).unwrap();
-        let file = dir.path().join("a.txt");
-        std::fs::write(&file, "hello").unwrap();
-        let name = wide(file.as_os_str());
-        let brought = bring_over_on_thread(
-            move || {
-                // SAFETY: name is NUL-terminated.
-                let item: IShellItem =
-                    unsafe { SHCreateItemFromParsingName(PCWSTR(name.as_ptr()), None) }.unwrap();
-                // SAFETY: plain COM call.
-                unsafe { item.BindToHandler(None, &BHID_DataObject) }.unwrap()
-            },
-            &dest,
+        std::fs::create_dir_all(&kept).unwrap();
+        std::fs::write(kept.join("a.txt"), "hello").unwrap();
+        let program = fake_vm::FakeVm::new(
+            vec![("a.txt".to_owned(), b"hello".to_vec())],
+            kept.clone(),
+            kept.clone(),
+            std::time::Duration::ZERO,
         );
-        // The shell may spell the temp folder its own way (long names).
-        let brought = brought.unwrap();
-        assert_eq!(brought.len(), 1);
-        assert_eq!(brought[0].file_name(), file.file_name());
+        let brought = bring_over_on_thread(move || program.into(), &dest);
+        assert_eq!(brought, Some(vec![kept.join("a.txt")]));
         assert!(names_in(&dest).is_empty());
     }
 

@@ -45,7 +45,7 @@ pub(crate) fn home_on(cx: &App) -> bool {
 /// a name of its own first (#259), otherwise the place's (mapped drives keep their custom name) or
 /// the folder's; same icons.
 /// None while Home doesn't show them (#1551): nothing is built, nor are their icons asked for.
-fn sidebar_favorites(places: &[crate::shell::Place], cx: &mut App) -> Vec<Favorite> {
+pub(crate) fn sidebar_favorites(places: &[crate::shell::Place], cx: &mut App) -> Vec<Favorite> {
     let shown = SettingsStore::global(cx)
         .read(cx)
         .settings
@@ -64,8 +64,9 @@ impl super::sidebar::Sidebar {
     pub(super) fn render_home_button(
         &self,
         in_list: bool,
-        cx: &App,
+        cx: &mut Context<Self>,
     ) -> Option<gpui::Stateful<gpui::Div>> {
+        use super::sidebar_keys::{NavRow, Open};
         use crate::settings::SidebarSection;
         if super::sidebar::section_hidden(SidebarSection::Home, cx) {
             return None;
@@ -114,12 +115,10 @@ impl super::sidebar::Sidebar {
                 Icon::KfHome,
                 t!("home.title").into_owned(),
             ))
-            .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
-                // Home while it is shown stays: closing it would close the tab that was
-                // opened for it (#581), and File Explorer's Home doesn't toggle either.
-                if !this.ctrl_clicked_page(super::pages::PageKind::Home, e.modifiers(), window, cx) {
-                    this.open_home(false, window, cx);
-                }
+            .on_click(cx.listener(|_, e: &ClickEvent, _, cx| {
+                cx.emit(super::sidebar::SidebarEvent::OpenHome {
+                    modifiers: e.modifiers(),
+                });
             }))
             // Middle click opens it in a new tab behind.
             .on_mouse_down(
@@ -135,7 +134,20 @@ impl super::sidebar::Sidebar {
                     this.open_sidebar_menu(e.position, items, cx);
                 }),
             );
-        Some(row)
+        if self.pick.is_none() {
+            return Some(row);
+        }
+        // In a window with tabs a key of its own goes Home.
+        Some(self.nav_row(row, "open-home".into(), open, || NavRow {
+            name: Some(t!("home.title").into_owned().into()),
+            depth: 0,
+            expanded: None,
+            open: Open::Home,
+            expand: None,
+            menu: None,
+            pin: None,
+            section: None,
+        }))
     }
 }
 
@@ -143,6 +155,13 @@ impl Workspace {
     /// The Home page the active tab shows. Each tab that shows Home has its own page (#530).
     fn home_here(&self) -> Option<&HomeView> {
         self.pages.homes.iter().find(|p| self.shows(&p.owner))
+    }
+
+    /// The Home pages on screen: with two sides, both can show one (#3106).
+    fn homes_shown(&self) -> impl Iterator<Item = &HomeView> {
+        self.shown()
+            .spots()
+            .filter_map(|spot| self.home_of(self.view_at(spot).entity_id()))
     }
 
     /// Whether the active tab is showing Home.
@@ -434,18 +453,18 @@ impl Workspace {
         match event {
             HomeEvent::Menu {
                 of,
-                path,
                 position,
                 by_key,
             } => {
                 use super::sidebar::MenuFor;
                 let items = match of {
-                    MenuOf::Place => self.tree_menu(path, 0, cx),
-                    MenuOf::Favorite => self.folder_menu(path, MenuFor::HomeFavorite, cx),
-                    MenuOf::File => {
+                    MenuOf::Place(path) => self.tree_menu(path, 0, cx),
+                    MenuOf::Favorite(path) => self.folder_menu(path, MenuFor::HomeFavorite, cx),
+                    MenuOf::File(path) => {
                         let settings = &SettingsStore::global(cx).read(cx).settings;
                         super::sidebar::file_menu(path, None, settings)
                     }
+                    MenuOf::RecycleBin => super::sidebar::bin_commands(),
                 };
                 self.open_folder_menu(*position, items, *by_key, window, cx);
                 return;
@@ -568,10 +587,10 @@ impl Workspace {
         }
     }
 
-    /// A folder picked on Home that doesn't open under it: in a pinned tab, which keeps Home, it
-    /// opens in a new tab; with one tab per folder, a tab already showing it comes forward and
-    /// Home gives way (a Home tab of its own, from Ctrl+T or "+", closes). Returns whether it was
-    /// handled.
+    /// A folder or the Recycle Bin picked on Home that doesn't open under it: in a pinned tab,
+    /// which keeps Home, it opens in a new tab; with one tab per folder, a tab already showing a
+    /// folder comes forward and Home gives way (a Home tab of its own, from Ctrl+T or "+",
+    /// closes). Returns whether it was handled.
     fn home_opens_elsewhere(
         &mut self,
         event: &HomeEvent,
@@ -584,6 +603,11 @@ impl Workspace {
                 Some((parent, name)) => (parent, vec![std::sync::Arc::from(name)]),
                 None => return false,
             },
+            // Asked while Home still shows: a pinned tab keeps it (#3210).
+            HomeEvent::OpenRecycle if self.active_keeps_folder(cx) => {
+                self.open_recycle(false, window, cx);
+                return true;
+            }
             HomeEvent::OpenRecycle
             | HomeEvent::OpenInNewTab { .. }
             | HomeEvent::Menu { .. }
@@ -632,7 +656,8 @@ impl Workspace {
     }
 
     /// Called before paint: closes each Home once its tab is gone or has navigated elsewhere.
-    /// Also follows drive changes of the one shown (the others catch up when their tab shows).
+    /// Also follows drive changes on those shown, one on each side at most (the others catch up
+    /// when their tab shows).
     pub(super) fn home_follow_navigation(&mut self, cx: &mut App) {
         let off = !home_on(cx);
         if off != std::mem::replace(&mut self.pages.home_off, off) && off {
@@ -653,38 +678,46 @@ impl Workspace {
                 .filter(|p| self.owner_alive(&p.owner, cx))
                 .collect();
         }
-        let Some(page) = self.home_here() else {
+        let mut homes = self.homes_shown().peekable();
+        if homes.peek().is_none() {
             return;
-        };
+        }
         let places = Arc::clone(&self.active_view().read(cx).places);
-        let rename = self
-            .sidebar
-            .read(cx)
-            .place_rename
-            .as_ref()
-            .map(|r| (r.path.clone(), r.input.clone()));
         let favorites = sidebar_favorites(&places, cx);
-        // This runs on every frame Home is shown: the settings are lent, not copied.
-        page.view.update(cx, |home, cx| {
-            let store = SettingsStore::global(cx).read(cx);
-            home.set_locations(places, &store.state.get().net_places);
-            home.set_favorites(favorites);
-            home.set_names(&store.settings.place_names, rename);
-        });
+        for page in homes {
+            // The name is typed in one place: with Home on both sides, in the one in use.
+            let rename = self
+                .sidebar
+                .read(cx)
+                .place_rename
+                .as_ref()
+                .filter(|_| self.shows(&page.owner))
+                .map(|r| (r.path.clone(), r.input.clone()));
+            // This runs on every frame Home is shown: the settings are lent, not copied.
+            page.view.update(cx, |home, cx| {
+                let store = SettingsStore::global(cx).read(cx);
+                home.set_locations(Arc::clone(&places), &store.state.get().net_places);
+                home.set_favorites(favorites.clone());
+                home.set_names(&store.settings.place_names, rename);
+            });
+        }
     }
 
-    /// Gives the Home page shown the custom icons of the favorites that have one (#274), at the
+    /// Gives each Home page shown the custom icons of the favorites that have one (#274), at the
     /// size its cards draw them, asked of the media cache each frame it is drawn (so it keeps
     /// them) as the sidebar's tiles ask for theirs. None while the favorites are hidden.
     pub(super) fn home_sync_favorite_images(&self, window: &Window, cx: &mut Context<Self>) {
-        let Some(page) = self.home_here() else {
+        let mut homes = self.homes_shown().peekable();
+        if homes.peek().is_none() {
             return;
-        };
+        }
         let places = Arc::clone(&self.active_view().read(cx).places);
         let favorites = sidebar_favorites(&places, cx);
         let images = self.home_favorite_images(&favorites, window.scale_factor(), cx);
-        page.view
-            .update(cx, |home, cx| home.set_favorite_images(images, cx));
+        for page in homes {
+            page.view
+                .update(cx, |home, cx| home.set_favorite_images(images.clone(), cx));
+        }
     }
 
     fn home_favorite_images(
@@ -714,16 +747,38 @@ impl Workspace {
             .collect()
     }
 
-    /// "Remove from recent files" (#696): the row goes at once, the shortcut after it.
+    /// "Remove from recent files" (#696): the row goes at once from every Home, and the file's
+    /// shortcut in the Recent folder in the background; the list is read again after, to bring in
+    /// the next file.
     pub(in crate::workspace) fn remove_recent_on_home(
         &self,
         path: &std::path::Path,
         cx: &mut Context<Self>,
     ) {
-        if let Some(page) = self.home_here() {
+        for page in &self.pages.homes {
             page.view
-                .update(cx, |home, cx| home.remove_recent(path, cx));
+                .update(cx, |home, cx| home.forget_recent(path, cx));
         }
+        let shell = Arc::clone(&self.services.shell);
+        let path = path.to_path_buf();
+        let removed = crate::ask::on_thread("home-recent-remove", move || {
+            if let Err(err) = shell.remove_recent_file(&path) {
+                log::info!(
+                    "cannot remove {} from the recent files: {err}",
+                    path.display()
+                );
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            if removed.await.is_some() {
+                let _ = this.update(cx, |this, cx| {
+                    for page in &this.pages.homes {
+                        page.view.update(cx, HomePage::reload);
+                    }
+                });
+            }
+        })
+        .detach();
     }
 
     /// On window activation: the recent files are read again where they changed since the page
@@ -852,7 +907,7 @@ impl Workspace {
         let middle = Self::page_title_middle(
             t!("home.title").into_owned(),
             Icon::KfHome,
-            search.map(IntoElement::into_any_element),
+            search.and_then(|s| crate::page_filter::in_title(&s, window, cx)),
             ["home-drag", "home-drag-end"],
             &cx.entity().downgrade(),
             window,
@@ -898,7 +953,7 @@ impl Workspace {
         });
         // The pane's notices, which Home covers: one about a drive ejected from its card, a
         // favorite taken off, or anything else done from here shows on Home too.
-        let toasts = view.update(cx, |e, cx| e.render_toast_stack(cx));
+        let toasts = view.update(cx, |e, cx| e.render_toast_stack(false, cx));
         div()
             .relative()
             .flex()

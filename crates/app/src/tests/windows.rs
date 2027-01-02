@@ -33,6 +33,19 @@ fn a_window_fills_the_size_it_is_shown_with(cx: &mut TestAppContext) {
     assert_eq!(cx.update(|window, _| window.viewport_size()), shown);
 }
 
+/// A window that another program resizes, or moves to another display, in the middle of Arke's own
+/// work takes that in right after: it kept the layout of the old size until it was clicked.
+#[gpui::test]
+fn a_window_resized_while_arke_is_busy_takes_the_new_size(cx: &mut TestAppContext) {
+    let (_ws, cx) = setup_workspace(cx, fake_fs(), r"C:\a");
+    cx.run_until_parked();
+    let handle = cx.update(|window, _| window.window_handle());
+    let size = gpui::size(gpui::px(900.), gpui::px(700.));
+    cx.change_window_while_in_use(handle, size, gpui::DisplayId::new(7));
+    cx.run_until_parked();
+    assert_eq!(cx.update(|window, _| window.viewport_size()), size);
+}
+
 fn fake_fs() -> Arc<FakeFs> {
     let fs = FakeFs::new();
     for dir in [r"C:\a", r"C:\b", r"C:\c", r"C:\d"] {
@@ -1178,6 +1191,26 @@ fn nothing_is_written_before_the_settings_file_is_read(cx: &mut TestAppContext) 
     assert!(!crate::session_state::path_beside(&path).exists());
 }
 
+/// #3250: "Treat items starting with a dot as hidden" holds after Arke is started again, on Home
+/// too: the settings are read before there is a window, and no pane hears of a change. The folder
+/// opened from there first goes by them.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn dotfiles_stay_hidden_after_a_start_on_home(cx: &mut TestAppContext) {
+    let saved = r#"{"hide_dotfiles": true, "start_location": "home_page"}"#;
+    let (path, _guard) = settings_file("dots", saved);
+    let store = cx.update(|cx| SettingsStore::reading_slowly(path.clone(), cx));
+    store.update(cx, |s, cx| s.finish_reading(&path, cx));
+    let fs = fake_fs();
+    fs.insert_dir(r"C:\dots", vec![dir(".config"), dir("sub")]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    open_home(cx, false);
+    view.update(cx, |v, cx| v.navigate(p(r"C:\dots"), NavKind::New, cx));
+    wait_until(cx, &view, "the folder", loaded(r"C:\dots"));
+    assert_eq!(view.update(cx, |v, _| view_names(v)), ["sub"]);
+}
+
 /// An older version's settings file read late: its recent folders move to the session file with
 /// the folders visited before it was read in front, written even when Arke quits right after, and
 /// the settings file keeps its settings without them.
@@ -1435,6 +1468,59 @@ fn pinned_tabs_come_back_when_last_tabs_is_off(cx: &mut TestAppContext) {
         assert_eq!(pinned_tabs(ws, cx), [true, true, false]);
         assert_eq!(ws.active, 2, "the start tab is the active one");
     });
+}
+
+/// The last Arke window is closed while a Properties window is still open, and another is opened:
+/// the tabs of the last session come back as with nothing open, and stay in the saved one. The
+/// Properties window counted as a window the session was already in, so a window opened on a folder
+/// had that folder alone, and was saved over the others.
+#[gpui::test]
+fn the_last_tabs_come_back_while_a_properties_window_is_open(cx: &mut TestAppContext) {
+    let fs = fake_fs();
+    no_window_yet(cx);
+    let services = services(&fs);
+    let shell = Arc::new(FakeShell::default());
+    let (_props, _) = properties_window::props(cx, &fs, &shell, &[(r"C:\a", true)]);
+    let [a, b, c, d] = [r"C:\a", r"C:\b", r"C:\c", r"C:\d"].map(|path| Some(p(path)));
+    let cases = [
+        (
+            StartLocation::LastSession,
+            None,
+            vec![a.clone(), b.clone(), c.clone()],
+        ),
+        (
+            StartLocation::LastSession,
+            Some(r"C:\d"),
+            vec![a.clone(), b, c.clone(), d.clone()],
+        ),
+        (StartLocation::Home, Some(r"C:\d"), vec![a.clone(), d]),
+        (StartLocation::LastFolder, None, vec![a, c]),
+    ];
+    for (start, asked, tabs) in cases {
+        last_session(cx, |s| {
+            s.recent = vec![p(r"C:\c")];
+            s.session_windows = vec![saved_window_with_pins(
+                &[r"C:\a", r"C:\b", r"C:\c"],
+                &[r"C:\a"],
+            )];
+        });
+        settings(cx, |s| s.start_location = start);
+        let opened = cx.update(|cx| {
+            crate::app_windows::open_explorer(cx, &services, asked.map(p), None, Instant::now())
+        });
+        assert!(opened);
+        settle(cx);
+        let windows = workspaces(cx);
+        assert_eq!(windows.len(), 1);
+        assert_eq!(tabs_of(windows[0], cx), tabs, "{start:?} {asked:?}");
+        let first_pinned = cx.update(|cx| pinned_tabs(windows[0].read(cx).unwrap(), cx)[0]);
+        assert!(first_pinned, "{start:?} {asked:?}");
+        window_close(cx);
+        assert_eq!(cx.windows().len(), 1, "the Properties window stays");
+        let saved = saved_windows(cx);
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].session.tabs.len(), tabs.len(), "saved as it was");
+    }
 }
 
 /// Opened on a folder (Win+E with Arke as the default, "Open in Arke"), the pinned tabs come back
@@ -1747,8 +1833,8 @@ fn a_taken_over_folder_asked_for_again_and_again_always_opens(cx: &mut TestAppCo
 /// #1336: Arke busy for longer than the watcher waits. The watcher showed File Explorer's window
 /// again and said so (`explorer_kept`): the request that comes through afterwards opens nothing,
 /// or the folder would show in Arke and in File Explorer, whose window stays once Arke's closes.
-/// The early path never says so: its launcher was ended, so its folder opens however late, even
-/// when nobody waits for the answer any more. A window still waited for opens as usual.
+/// So does the early path, which has File Explorer open the folder then (#3319). A window still
+/// waited for opens as usual.
 #[gpui::test]
 fn a_takeover_file_explorer_kept_does_not_open_in_arke_as_well(cx: &mut TestAppContext) {
     let fs = fake_fs();
@@ -1763,24 +1849,18 @@ fn a_takeover_file_explorer_kept_does_not_open_in_arke_as_well(cx: &mut TestAppC
         settle(cx);
     };
 
-    // The watcher gave up first: it dropped its receiver and marked the request.
-    let kept = taken_over(r"C:\b", &["file_000000.txt"], false);
-    kept.explorer_kept
-        .store(true, std::sync::atomic::Ordering::SeqCst);
-    ask(cx, kept);
-    assert_eq!(
-        workspaces(cx).len(),
-        1,
-        "File Explorer shows it: nothing here"
-    );
-
-    // From the early path, with nobody waiting any more (`taken_over` drops the receiver).
-    let before = window_ids(cx);
-    let window = opened_window(cx, &before, |cx| {
-        ask(cx, taken_over(r"C:\c", &[], true));
-        true
-    });
-    let _ = loaded_view(cx, window, r"C:\c");
+    // The takeover gave up first: it dropped its receiver and marked the request.
+    for early in [false, true] {
+        let kept = taken_over(r"C:\b", &["file_000000.txt"], early);
+        kept.explorer_kept
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        ask(cx, kept);
+        assert_eq!(
+            workspaces(cx).len(),
+            1,
+            "File Explorer shows it: nothing here (early: {early})"
+        );
+    }
 
     // A window the watcher still waits for.
     let (reply, answered) = flume::bounded(1);
@@ -1793,5 +1873,5 @@ fn a_takeover_file_explorer_kept_does_not_open_in_arke_as_well(cx: &mut TestAppC
     assert!(answer(cx, &answered), "opened and answered");
     let window = opened_window(cx, &before, |_| true);
     let _ = loaded_view(cx, window, r"C:\d");
-    assert_eq!(workspaces(cx).len(), 3);
+    assert_eq!(workspaces(cx).len(), 2);
 }

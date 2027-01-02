@@ -23,6 +23,7 @@ use gpui::{
 };
 
 use crate::custom_commands::CustomCommand;
+use crate::platform::hotkey::DOUBLE_CTRL;
 use crate::settings::SettingsStore;
 
 /// Where each kind of command is bound.
@@ -415,7 +416,7 @@ pub(crate) static COMMANDS: &[Command] = &[
     // From any program: no key by default, registered with the system (`global_hotkey.rs`, #293).
     // Run from the palette it does what Ctrl+K does.
     Command {
-        id: crate::global_hotkey::COMMAND_ID,
+        id: crate::global_hotkey::SEARCH,
         name: "cmd.global_search",
         contexts: &[],
         keys: &[],
@@ -424,6 +425,20 @@ pub(crate) static COMMANDS: &[Command] = &[
         changes_files: false,
         global: true,
         make: Make::Action(|| Box::new(crate::explorer::FocusComputerSearch)),
+    },
+    // From any program too (#1740). Run from the palette it does the same, with the Open or Save
+    // window behind Arke. Only Windows has such windows Arke can reach.
+    #[cfg(windows)]
+    Command {
+        id: crate::global_hotkey::FILE_DIALOG,
+        name: "cmd.file_dialog_folder",
+        contexts: &[],
+        keys: &[],
+        default_contexts: &[],
+        also: &[],
+        changes_files: false,
+        global: true,
+        make: Make::Action(|| Box::new(crate::workspace::FolderToFileDialog)),
     },
     command!(
         "refresh",
@@ -497,6 +512,13 @@ pub(crate) static COMMANDS: &[Command] = &[
         ["ctrl-v", "shift-insert"],
         crate::explorer::ops::PasteFiles
     ),
+    // In a text box it pastes the text there, as Ctrl+V does (#428).
+    command!(
+        files "paste_into",
+        EXPLORER,
+        ["ctrl-shift-v"],
+        crate::explorer::ops::PasteIntoSelected
+    ),
     command!(
         files "paste_shortcut",
         EXPLORER,
@@ -517,6 +539,12 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::explorer::ops::DeletePermanently
     ),
     command!("rename", EXPLORER, ["f2"], crate::explorer::ops::RenameFile),
+    command!(
+        "batch_rename",
+        EXPLORER,
+        ["ctrl-m"],
+        crate::explorer::ops::BatchRenameFiles
+    ),
     command!(
         "properties",
         LIST,
@@ -729,23 +757,28 @@ pub(crate) fn key_now(id: &str, cx: &App) -> Option<String> {
     }
 }
 
-/// [`key_now`] as a text that lives for good, for the rows of a menu (their shortcut column holds
-/// `&'static str`). Each distinct key is kept once, so what leaks is the few keys a user ever gave.
+/// [`key_now`] for the rows of a menu ([`kept`]).
 pub(crate) fn key_static(id: &str, cx: &App) -> Option<&'static str> {
+    key_now(id, cx).map(|shown| kept(&shown))
+}
+
+/// [`localized`] for the rows of a menu, for a key that is always the same.
+pub(crate) fn fixed_key(keys: &str) -> &'static str {
+    kept(&localized(keys))
+}
+
+/// `text` for as long as Arke runs: the shortcut column of a menu holds `&'static str`. Each
+/// distinct key is kept once, so what leaks is the few keys a user ever gave.
+pub(crate) fn kept(text: &str) -> &'static str {
     static KEPT: parking_lot::Mutex<std::collections::BTreeSet<&'static str>> =
         parking_lot::Mutex::new(std::collections::BTreeSet::new());
-    let shown = key_now(id, cx)?;
-    let text = {
-        let mut kept = KEPT.lock();
-        if let Some(text) = kept.get(shown.as_str()) {
-            *text
-        } else {
-            let text: &'static str = Box::leak(shown.into_boxed_str());
-            kept.insert(text);
-            text
-        }
-    };
-    Some(text)
+    let mut kept = KEPT.lock();
+    if let Some(have) = kept.get(text) {
+        return have;
+    }
+    let new: &'static str = Box::leak(text.to_owned().into_boxed_str());
+    kept.insert(new);
+    new
 }
 
 /// `label` followed by the key command `id` has now, in the brackets the language uses ("Back
@@ -779,10 +812,32 @@ pub(crate) fn with_key_in(
 /// is what recording Ctrl+Shift+- stores and what older settings hold) is shown as the keys
 /// pressed, `Ctrl+Shift+-`, using the current keyboard layout (#883).
 pub(crate) fn display(chord: &str, cx: &App) -> String {
+    if chord == DOUBLE_CTRL {
+        return t!("key.twice", key = localized("Ctrl")).into_owned();
+    }
     let mapper = cx.keyboard_mapper();
-    display_with(chord, |key| {
+    localized(&display_with(chord, |key| {
         KeybindingKeystroke::new_with_mapper(key, false, mapper.as_ref())
-    })
+    }))
+}
+
+/// `keys` ("Ctrl+Shift+Enter") with the names the keys have in Arke's language, as its keyboards
+/// have them and Windows writes them ("Strg+Umschalt+Eingabe", #3114). A key without a name of its
+/// own there keeps the English one.
+pub(crate) fn localized(keys: &str) -> String {
+    let names = t!("key.names");
+    let name = |key: &str| {
+        names
+            .split(',')
+            .filter_map(|one| one.split_once('='))
+            .find(|(english, _)| english.eq_ignore_ascii_case(key))
+            .map(|(_, name)| name)
+    };
+    let parts: Vec<&str> = keys
+        .split('+')
+        .map(|key| name(key).unwrap_or(key))
+        .collect();
+    parts.join("+")
 }
 
 /// [`display`] with `map` standing for the keyboard layout.
@@ -813,8 +868,11 @@ fn display_with(chord: &str, map: impl FnOnce(Keystroke) -> KeybindingKeystroke)
 }
 
 /// A key written the one way every key is stored in (modifier order, spelling), or `None` when it
-/// is not a single keystroke.
+/// is neither a single keystroke nor [`DOUBLE_CTRL`].
 pub(crate) fn canonical(chord: &str) -> Option<String> {
+    if chord == DOUBLE_CTRL {
+        return Some(chord.to_owned());
+    }
     let mut parts = chord.split_whitespace();
     let (Some(one), None) = (parts.next(), parts.next()) else {
         return None;
@@ -852,8 +910,14 @@ pub(crate) fn assignable_to(command: &Command, key: &Keystroke) -> bool {
     assignable(key)
         && (!command.global
             || chord_of(key)
-                .and_then(|c| crate::platform::hotkey::Chord::parse(&c))
-                .is_some_and(|c| c.has_command_modifier()))
+                .and_then(|c| crate::platform::hotkey::GlobalKey::parse(&c))
+                .is_some())
+}
+
+/// Whether Ctrl pressed twice ([`DOUBLE_CTRL`]) can be the key of `command` (#799): only of one
+/// that works in every program, and where the system lets Arke look for it.
+pub(crate) fn takes_double_ctrl(command: &Command) -> bool {
+    command.global && crate::platform::hotkey::HAS_DOUBLE_CTRL
 }
 
 /// The command whose keys include `chord`, other than `except`.
@@ -1154,10 +1218,12 @@ mod global_tests {
     }
 
     #[test]
-    fn the_global_command_has_no_key_and_needs_a_modifier() {
+    fn the_global_commands_have_no_key_and_need_a_modifier() {
         let global = find("global_search").unwrap();
-        assert!(global.global && global.keys.is_empty());
-        assert_eq!(COMMANDS.iter().filter(|c| c.global).count(), 1);
+        assert!(global.global);
+        for command in COMMANDS.iter().filter(|c| c.global) {
+            assert!(command.keys.is_empty(), "{} has a key", command.id);
+        }
         // A function key is a fine shortcut in Arke, but not for every program.
         let refresh = find("refresh").unwrap();
         assert!(assignable_to(refresh, &key("f9")));
@@ -1267,5 +1333,27 @@ mod shifted_symbol_tests {
         assert_eq!(shown("ctrl--"), "Ctrl+-");
         assert_eq!(shown("ctrl-2"), "Ctrl+2");
         assert_eq!(shown("f5"), "F5");
+    }
+
+    /// #3114: keys have the names of the language, and a key already named so keeps it.
+    #[test]
+    fn keys_have_the_names_of_the_language() {
+        rust_i18n::set_locale("en");
+        assert_eq!(localized("Ctrl+Shift+Delete"), "Ctrl+Shift+Delete");
+        rust_i18n::set_locale("de");
+        for (english, german) in [
+            ("Ctrl+Shift+N", "Strg+Umschalt+N"),
+            ("Alt+Enter", "Alt+Eingabe"),
+            ("Delete", "Entf"),
+            ("Alt+Left", "Alt+Nach links"),
+            ("Ctrl+Pageup", "Strg+Bild auf"),
+            ("Ctrl++", "Strg++"),
+            ("Ctrl+=", "Strg+="),
+            ("F5", "F5"),
+            ("", ""),
+        ] {
+            assert_eq!(localized(english), german);
+            assert_eq!(localized(german), german);
+        }
     }
 }

@@ -128,6 +128,11 @@ pub trait EntityInputHandler: 'static + Sized {
         true
     }
 
+    /// See [`InputHandler::takes_input_method`] for details
+    fn takes_input_method(&self, _window: &mut Window, _cx: &mut Context<Self>) -> bool {
+        true
+    }
+
     /// See [`InputHandler::text_input_configuration`] for details
     fn text_input_configuration(
         &mut self,
@@ -294,6 +299,11 @@ impl<V: EntityInputHandler> InputHandler for ElementInputHandler<V> {
             .update(cx, |view, cx| view.accepts_text_input(window, cx))
     }
 
+    fn takes_input_method(&mut self, window: &mut Window, cx: &mut App) -> bool {
+        self.view
+            .update(cx, |view, cx| view.takes_input_method(window, cx))
+    }
+
     fn prefers_ime_for_printable_keys(&mut self, window: &mut Window, cx: &mut App) -> bool {
         self.view
             .update(cx, |view, cx| view.accepts_text_input(window, cx))
@@ -340,6 +350,7 @@ mod tests {
                 focus_handle: cx.focus_handle(),
                 configuration: custom,
                 accepts_text_input: true,
+                takes_input_method: true,
                 painted: true,
             }
         });
@@ -424,6 +435,7 @@ mod tests {
             focus_handle: cx.focus_handle(),
             configuration: TextInputConfiguration::default(),
             accepts_text_input: true,
+            takes_input_method: true,
             painted: true,
         });
         let view = window.root(cx).unwrap();
@@ -513,6 +525,7 @@ mod tests {
             focus_handle: cx.focus_handle(),
             configuration: TextInputConfiguration::default(),
             accepts_text_input: true,
+            takes_input_method: true,
             painted: true,
         });
         let view = window.root(cx).unwrap();
@@ -556,10 +569,45 @@ mod tests {
         assert!(test_window.take_input_handler().is_none());
     }
 
+    /// Arke: a field that takes no input method has it off, and still takes text itself.
+    #[gpui::test]
+    fn a_field_without_an_input_method_still_takes_text(cx: &mut TestAppContext) {
+        let window = cx.add_window(|_, cx| ConfigurationTestView {
+            focus_handle: cx.focus_handle(),
+            configuration: TextInputConfiguration::default(),
+            accepts_text_input: true,
+            takes_input_method: false,
+            painted: true,
+        });
+        let view = window.root(cx).unwrap();
+        let mut test_window = cx.test_window(window.into());
+        let window = AnyWindowHandle::from(window);
+        let focus = view.read_with(cx, |view, _| view.focus_handle.clone());
+        cx.update_window(window, |_, window, cx| {
+            window.focus(&focus, cx);
+            window.draw(cx).clear(cx);
+        })
+        .unwrap();
+
+        use crate::PlatformWindow as _;
+        let mut handler = test_window.take_input_handler().unwrap();
+        assert!(!handler.query_accepts_text_input());
+        assert!(!handler.query_accepts_focused_text_input());
+        cx.update_window(window, |_, window, cx| {
+            assert!(handler.accepts_text_input(window, cx));
+        })
+        .unwrap();
+        view.update(cx, |view, _| view.takes_input_method = true);
+        assert!(handler.query_accepts_text_input());
+        assert!(handler.query_accepts_focused_text_input());
+    }
+
     struct ConfigurationTestView {
         focus_handle: FocusHandle,
         configuration: TextInputConfiguration,
         accepts_text_input: bool,
+        /// Arke: whether the input method is on in the field.
+        takes_input_method: bool,
         /// Arke: whether the field registers its input handler when painted.
         painted: bool,
     }
@@ -590,6 +638,10 @@ mod tests {
     impl EntityInputHandler for ConfigurationTestView {
         fn accepts_text_input(&self, _window: &mut Window, _cx: &mut Context<Self>) -> bool {
             self.accepts_text_input
+        }
+
+        fn takes_input_method(&self, _window: &mut Window, _cx: &mut Context<Self>) -> bool {
+            self.takes_input_method
         }
 
         fn text_for_range(

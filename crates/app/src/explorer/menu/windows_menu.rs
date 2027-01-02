@@ -21,7 +21,7 @@ use super::{
 };
 use crate::assets::Icon;
 use crate::explorer::{AppEvent, Explorer, spawn_thread};
-use crate::menu_entries::command_def;
+use crate::menu_entries::{COMMAND_DEFS, command_def};
 use crate::settings::SettingsStore;
 use crate::shell::{MenuHandler, ShellMenu, ShellMenuEntry};
 
@@ -65,20 +65,27 @@ impl ContextMenu {
         find_pinned_as(rows, key, self.pin_verbs.get(key).map(String::as_str))
     }
 
-    /// Tells what was read apart where only the type of file it makes differs ([`tell_apart`]).
-    pub(super) fn tell_apart(&mut self, pinned: &[String]) {
+    /// Tells what was read apart where only the type of file it makes differs ([`tell_apart`]), and
+    /// knows a pinned command by another name of its. Returns such names not known before, each
+    /// with the pin key.
+    pub(super) fn tell_apart(&mut self, pinned: &[String]) -> Vec<(String, String)> {
         let verbs = &self.pin_verbs;
+        let hidden = |name: &str| self.hidden_items.iter().any(|hidden| hidden == name);
+        let mut learned = Vec::new();
         if let Some(rows) = shell_rows_mut(
             self.expanded,
             self.shell_slot,
             &mut self.entries,
             &mut self.source,
         ) {
+            learned.extend(self.pin_names.apply(rows, hidden));
             tell_apart(rows, pinned, verbs);
         }
         for (_, rows) in &mut self.parts {
+            learned.extend(self.pin_names.apply(rows, hidden));
             tell_apart(rows, pinned, verbs);
         }
+        learned
     }
 
     /// The submenu that `row`, a plain item in the whole Windows menu, is where its program was
@@ -111,7 +118,8 @@ impl ContextMenu {
         let pinned = |key: &str| self.pinned_keys.iter().any(|k| k == key);
         let Some(key) = entry_pin(entry) else {
             // One pinned and not there this time is greyed at the top, not here as well.
-            return self.gone_item(ix).is_some_and(pinned);
+            let gone = self.gone_item(ix);
+            return gone.is_some_and(|name| pinned(self.pin_names.key_of(name)));
         };
         if !pinned(key) {
             return false;
@@ -425,16 +433,20 @@ impl ContextMenu {
         }
         self.shell_children()?;
         if let Some(entry) = self.read_pin(key) {
-            remember_pin(key, entry);
+            // The access key it has under another name is in that kind of item's own rows.
+            remember_pin(key, entry, !self.pin_names.is_other(entry, key));
             return Some(entry.clone());
         }
         if let Some(ix) = self.coming.iter().position(|k| k == key) {
-            return coming_row(key, ix);
+            let mut row = coming_row(key, ix)?;
+            self.call_as_here(&mut row, key);
+            return Some(row);
         }
         if !self.gone_pins.contains(key) {
             return None;
         }
         let mut row = coming_row(key, 0)?;
+        self.call_as_here(&mut row, key);
         grey(&mut row);
         Some(row)
     }
@@ -453,13 +465,17 @@ impl ContextMenu {
             Some(_) => return None,
             None if self.absent.contains(key) => return None,
             None => {
-                let label = pin_label_of(key).to_owned();
+                let (label, access) = self.name_here(key).unwrap_or_else(|| {
+                    let label = pin_label_of(key);
+                    (label, crate::menu_pin_looks::access(key, label))
+                });
                 // Just pinned, it has the icon it had as an item.
                 let icon = crate::menu_pin_looks::icon(key).or_else(|| crate::menu_rows::icon(key));
+                let label = label.to_owned().into();
                 MenuItem {
-                    access: crate::menu_pin_looks::access(key, &label),
+                    access,
                     icon,
-                    ..text_row(label.into(), None, MenuCommand::MoreOptions, false)
+                    ..text_row(label, None, MenuCommand::MoreOptions, false)
                 }
             }
         };
@@ -1045,6 +1061,17 @@ fn is_class_id(verb: Option<&str>) -> bool {
     verb.is_some_and(|v| v.len() == 38 && v.starts_with('{') && v.ends_with('}'))
 }
 
+/// Whether `verb` is one of Windows' own commands that Arke has too (Copy, Delete, ...), not
+/// something another program added.
+fn is_windows_own(verb: Option<&str>) -> bool {
+    verb.is_some_and(|verb| {
+        COMMAND_DEFS
+            .iter()
+            .flat_map(|def| def.verbs)
+            .any(|own| own.eq_ignore_ascii_case(verb))
+    })
+}
+
 /// Drops items from "Show more options" that Arke's menu already has (open, cut, copy, delete,
 /// ...), matched by standard Windows verbs like Files does, and the ones only File Explorer may
 /// run. Only the top level is filtered. Windows' "New" and "Open with" go where Arke's menu has
@@ -1057,18 +1084,24 @@ pub(super) fn without_duplicates(
     pinned: &[String],
 ) -> Vec<ShellMenuEntry> {
     let verbs = covered_verbs(ours);
-    let classic: Vec<String> = shell
-        .iter()
-        .filter_map(|e| match e {
-            ShellMenuEntry::Item {
-                label,
-                verb,
-                enabled: true,
-                ..
-            } if !is_class_id(verb.as_deref()) => Some(label.clone()),
-            _ => None,
-        })
-        .collect();
+    let classic_rows = |counts: fn(Option<&str>) -> bool| -> Vec<String> {
+        shell
+            .iter()
+            .filter_map(|e| match e {
+                ShellMenuEntry::Item {
+                    label,
+                    verb,
+                    enabled: true,
+                    ..
+                } if !is_class_id(verb.as_deref()) && counts(verb.as_deref()) => {
+                    Some(label.clone())
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let classic = classic_rows(|_| true);
+    let of_programs = classic_rows(|verb| !is_windows_own(verb));
     let kept = shell
         .into_iter()
         .filter(|e| match e {
@@ -1085,7 +1118,7 @@ pub(super) fn without_duplicates(
                 label, children, ..
             } => {
                 !is_duplicate_submenu(label, children, ours, pinned)
-                    && !repeats_rows(label, children, &classic, pinned)
+                    && !repeats_rows(label, children, &of_programs, pinned)
             }
             _ => true,
         })
@@ -1143,7 +1176,9 @@ fn merge_twin_submenus(entries: Vec<ShellMenuEntry>) -> Vec<ShellMenuEntry> {
 }
 
 /// Whether a submenu only repeats rows that are beside it, as Bandizip adds its commands both ways
-/// (#941): then the rows are enough. Not when something in it is pinned, which is read from it.
+/// (#941): then the rows are enough. `rows` are the ones programs added, not Windows' own: a
+/// program's "Copy" and "Delete" in its submenu do what the program does (#3127). Not when
+/// something in it is pinned, which is read from it.
 pub(super) fn repeats_rows(
     label: &str,
     children: &[ShellMenuEntry],
@@ -1373,12 +1408,14 @@ fn has_classic_row(rows: &[MenuEntry], label: &str) -> bool {
     })
 }
 
-/// The labels of the classic rows among the Windows menu's `rows`, which [`repeats_rows`] looks
-/// for in a submenu filled after the menu came.
+/// The labels of the classic rows programs added among the Windows menu's `rows`, which
+/// [`repeats_rows`] looks for in a submenu that came after the menu.
 pub(super) fn classic_labels(rows: &[MenuEntry]) -> Vec<String> {
     rows.iter()
         .filter_map(|row| match row {
-            MenuEntry::Item(i) if is_classic(row) => Some(i.label.to_string()),
+            MenuEntry::Item(i) if is_classic(row) && !is_windows_own(i.verb.as_deref()) => {
+                Some(i.label.to_string())
+            }
             _ => None,
         })
         .collect()
@@ -1389,11 +1426,12 @@ pub(super) fn classic_labels(rows: &[MenuEntry]) -> Vec<String> {
 /// first menu after Arke starts reads on its own, came at the bottom beside its own rows (#941).
 /// One still to be filled, or with a submenu inside, isn't.
 fn repeats_classic_rows(submenu: &[MenuEntry], rows: &[MenuEntry]) -> bool {
+    let rows = classic_labels(rows);
     let mut items = 0;
     let repeated = submenu.iter().all(|child| match child {
         MenuEntry::Item(item) => {
             items += 1;
-            has_classic_row(rows, &item.label)
+            rows.iter().any(|row| same_label(row, &item.label))
         }
         MenuEntry::Separator => true,
         MenuEntry::Submenu { .. } | MenuEntry::Actions(_) => false,
@@ -1642,15 +1680,18 @@ pub(super) fn tell_apart(
     }
 }
 
-/// Remembers how pinned row `key` looked, for drawing it ahead next time (`menu_pin_looks`).
-fn remember_pin(key: &str, entry: &MenuEntry) {
+/// Remembers how pinned row `key` looked, for drawing it ahead next time (`menu_pin_looks`), with
+/// its access key where `keeps_access`.
+fn remember_pin(key: &str, entry: &MenuEntry, keeps_access: bool) {
     let (icon, access, submenu) = match entry {
         MenuEntry::Item(MenuItem { icon, access, .. }) => (icon, access, false),
         MenuEntry::Submenu { icon, access, .. } => (icon, access, true),
         MenuEntry::Actions(_) | MenuEntry::Separator => return,
     };
     crate::menu_pin_looks::remember(key, icon.as_ref(), submenu);
-    crate::menu_pin_looks::remember_access(key, *access);
+    if keeps_access {
+        crate::menu_pin_looks::remember_access(key, *access);
+    }
 }
 
 /// Whether pinned row `key` was last seen as a whole submenu: drawn ahead as one
@@ -1699,6 +1740,7 @@ fn coming_row(key: &str, ix: usize) -> Option<MenuEntry> {
         checked: false,
         bold: false,
         danger: false,
+        heading: false,
         pin: Some(key.to_string()),
         verb: None,
         tag: None,
@@ -1976,6 +2018,37 @@ mod duplicate_tests {
         let pinned = ["Bandizip › Extract here".to_owned()];
         let kept = without_duplicates(menu(&[]), &[], &pinned);
         assert!(labels(&kept).contains(&"Bandizip"));
+    }
+
+    /// A submenu whose commands have the names of Windows' own, as FastCopy's "Copy" and "Delete"
+    /// (#3127), stays: only a row a program added counts as beside it. So it does when it comes
+    /// after the menu, or is read on its own.
+    #[test]
+    fn a_submenu_named_like_windows_commands_stays() {
+        let inside = || vec![shell_item("Copy", None), shell_item("Delete", None)];
+        let menu = |verbs: [Option<&str>; 2]| {
+            vec![
+                shell_item("Copy", verbs[0]),
+                shell_item("Delete", verbs[1]),
+                shell_submenu("FastCopy", inside()),
+            ]
+        };
+        let windows = [Some("copy"), Some("Delete")];
+        let kept = without_duplicates(menu(windows), &[], &[]);
+        assert_eq!(labels(&kept), ["Copy", "Delete", "FastCopy"]);
+        // The rows of a program are repeated, whatever they are called.
+        let kept = without_duplicates(menu([None, None]), &[], &[]);
+        assert_eq!(labels(&kept), ["Copy", "Delete"]);
+
+        let as_rows = |entries: Vec<ShellMenuEntry>| -> Vec<MenuEntry> {
+            let row = |entry| MenuEntry::from_shell_in(entry, &[], None);
+            entries.into_iter().map(row).collect()
+        };
+        let rows = |verbs| as_rows(menu(verbs));
+        let own = as_rows(inside());
+        assert!(!repeats_classic_rows(&own, &rows(windows)));
+        assert!(repeats_classic_rows(&own, &rows([None, None])));
+        assert!(classic_labels(&rows(windows)).is_empty());
     }
 
     /// A program listed twice by Windows' menu, as a submenu with the same name and rows (#1284):

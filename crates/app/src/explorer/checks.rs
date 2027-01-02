@@ -175,36 +175,23 @@ pub(crate) fn on_tile(check: Stateful<Div>) -> Stateful<Div> {
 
 impl CheckList for Explorer {
     fn any_checked(&self) -> bool {
-        if self.search.mode {
-            self.search_picked_some()
-        } else {
-            !self.selection.is_empty()
-        }
+        // A hit that only counts as selected until the user selects one shows its own box alone.
+        self.chosen().is_some_and(|chosen| !chosen.is_empty())
     }
 
     fn checked(&self) -> (usize, usize) {
-        if self.search.mode {
-            let hits = self.search.results.as_ref().map_or(0, |r| r.hits.len());
-            (self.search_selected_count(), hits)
-        } else {
-            (self.selection.len(), self.view().map_or(0, |v| v.len()))
-        }
+        (self.selected_count(), self.list_len())
     }
 
     fn check_all(&mut self, all: bool, cx: &mut Context<Self>) {
-        if self.search.mode {
-            self.search_check_all(all);
-            cx.notify();
-        } else if let Some(view) = self.view() {
-            if all {
-                self.selection.select_all(&view);
-                self.drop_hidden_selection();
-            } else {
-                self.selection.clear();
-                self.cursor = None;
-            }
-            cx.notify();
+        if all {
+            self.pick_everything(cx);
+        } else {
+            self.chosen_mut().clear();
+            self.set_current_cursor(None);
         }
+        self.similar.unfocus();
+        cx.notify();
     }
 }
 
@@ -223,14 +210,8 @@ impl Explorer {
     }
 
     fn toggle_checked(&mut self, ix: usize, cx: &mut Context<Self>) {
-        if self.search.mode {
-            self.search_check(ix);
-            cx.notify();
-        } else if let Some(view) = self.view() {
-            self.selection.toggle(&view, ix);
-            self.cursor = Some(ix);
-            self.press.on_release = None;
-            cx.notify();
-        }
+        self.pick(ix, |selection, rows| selection.toggle(rows, ix));
+        self.press.on_release = None;
+        cx.notify();
     }
 }

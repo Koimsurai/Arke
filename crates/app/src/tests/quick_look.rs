@@ -106,6 +106,48 @@ fn ctrl() -> Modifiers {
     }
 }
 
+/// #3394: a picture bigger than the preview is read again for the zoom, once: not for each notch
+/// of the wheel, which read and decoded the whole file as many times side by side, nor when it is
+/// zoomed out and in again.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn zooming_a_big_picture_reads_it_once(cx: &mut TestAppContext) {
+    let path = Path::new(r"C:\q\big.png");
+    let mut png = Vec::new();
+    image::GrayImage::new(2400, 1600)
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\q", vec![file("big.png", png.len() as u64)]);
+    fs.set_content(path, png);
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::new(FakeShell::default()), r"C:\q");
+    wait_until(cx, &view, "load", loaded(r"C:\q"));
+    cx.simulate_resize(gpui::size(px(1200.), px(800.)));
+    cx.simulate_keystrokes("down space");
+    wait_until_app(cx, &view, "previewed", |v, cx| {
+        let shown = v.preview.read(cx).shown();
+        shown.is_some_and(|p| matches!(p.body, PreviewBody::Image { .. }))
+    });
+    cx.run_until_parked();
+    let sharp = |v: &Explorer, cx: &App| v.preview.read(cx).zoomed_sharp();
+    let before = fs.read_paths().len();
+
+    // The wheel turns faster than the file is read.
+    fs.hang(path);
+    for _ in 0..6 {
+        wheel(cx, 3., Modifiers::none());
+    }
+    fs.release(path);
+    wait_until_app(cx, &view, "the file's own pixels", sharp);
+    assert_eq!(fs.read_paths().len(), before + 1, "read once");
+
+    cx.simulate_keystrokes("ctrl-0");
+    assert!(!view.update(cx, |v, cx| sharp(v, cx)), "it fits again");
+    wheel(cx, 3., Modifiers::none());
+    assert!(view.update(cx, |v, cx| sharp(v, cx)), "still there");
+    assert_eq!(fs.read_paths().len(), before + 1);
+}
+
 /// The wheel over a text file scrolls it, and only it: the list behind stays put.
 #[gpui::test]
 fn wheel_scrolls_text_in_quick_look(cx: &mut TestAppContext) {

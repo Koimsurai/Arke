@@ -16,11 +16,12 @@ use arke_core::{
 };
 use gpui::{Context, ScrollStrategy};
 
+use super::place::Arriving;
 use super::{
     AppEvent, DeltaMerge, ErrorAction, Explorer, ExplorerEvent, FailedNav, PendingNav, StartClock,
     cloud, short_path, spawn_thread,
 };
-use crate::shell::{Place, PlaceKind};
+use crate::shell::Place;
 
 /// Why `path` couldn't be opened, for the message over the folder that stays on screen.
 fn refused_text(path: &Path, error: String, kind: FailKind) -> String {
@@ -49,27 +50,22 @@ impl Explorer {
                 // The first places of a window: Quick Access pins from File Explorer (#45).
                 crate::quick_access::refresh(&self.services.shell, places.clone(), cx);
                 crate::quick_access::note_default_folders(&places, cx);
-                // The list never asks a network drive how full it is: the space read before stays
-                // until it is read again, so the bar doesn't blink out on every reload (#939).
+                // The list never asks a network drive or a phone how full it is: the space read
+                // before stays until it is read again, so the bar doesn't blink out on every
+                // reload (#939).
                 for place in &mut places {
-                    if !matches!(
-                        place.kind,
-                        PlaceKind::Drive {
-                            remote: true,
-                            space: None
-                        }
-                    ) {
+                    if !crate::net_space::asked_here(place.kind) || place.kind.space().is_some() {
                         continue;
                     }
-                    let known = self.places.iter().find_map(|old| match old.kind {
-                        PlaceKind::Drive {
-                            remote: true,
-                            space: Some(known),
-                        } if old.path == place.path => Some(known),
-                        _ => None,
-                    });
-                    if let PlaceKind::Drive { space, .. } = &mut place.kind {
-                        *space = known;
+                    let known = self
+                        .places
+                        .iter()
+                        .find(|old| {
+                            old.path == place.path && crate::net_space::asked_here(old.kind)
+                        })
+                        .and_then(|old| old.kind.space());
+                    if let Some(space) = known {
+                        place.kind.set_space(space);
                     }
                 }
                 self.set_places(places.into());
@@ -84,21 +80,18 @@ impl Explorer {
             }
             AppEvent::DiskSpace(spaces) => {
                 // A drive's new space, where it changed.
-                let news = |place: &Place| match place.kind {
-                    crate::shell::PlaceKind::Drive { space, .. } => spaces
+                let news = |place: &Place| {
+                    spaces
                         .iter()
                         .find(|(root, _)| *root == place.path)
                         .map(|(_, now)| *now)
-                        .filter(|now| space != Some(*now)),
-                    _ => None,
+                        .filter(|now| place.kind.space() != Some(*now))
                 };
                 // The list is shared with what drew it last: copied only when a space changed.
                 if self.places.iter().any(|p| news(p).is_some()) {
                     for place in Arc::make_mut(&mut self.places) {
-                        if let Some(now) = news(place)
-                            && let crate::shell::PlaceKind::Drive { space, .. } = &mut place.kind
-                        {
-                            *space = Some(now);
+                        if let Some(now) = news(place) {
+                            place.kind.set_space(now);
                         }
                     }
                     cx.notify();
@@ -132,6 +125,13 @@ impl Explorer {
             } => {
                 // Asked at the next frame, which has the window the dialog needs.
                 self.redirect_ask = Some((path, server));
+                cx.notify();
+            }
+            AppEvent::OpenFailed {
+                path,
+                error: crate::shell::ShellError::AsksToRun,
+            } => {
+                self.run_asks.push(path);
                 cx.notify();
             }
             AppEvent::OpenFailed { path, error } => {
@@ -231,8 +231,18 @@ impl Explorer {
             } => self.handle_op_finished(verb, result, *follow, cx),
             AppEvent::ConflictAsk(ask) => self.handle_conflict_ask(ask, cx),
             AppEvent::BinAsk(ask) => self.handle_bin_ask(ask, cx),
+            AppEvent::NotSavedBack { text, sign_in } => {
+                self.error = Some(text);
+                // Signing in sends it, too.
+                self.error_action = Some(sign_in.map_or(ErrorAction::SaveBack, ErrorAction::Login));
+                cx.notify();
+            }
             AppEvent::Notice(Ok(msg)) => {
                 self.notice.text = Some(msg);
+                cx.notify();
+            }
+            AppEvent::Explain(msg) => {
+                self.notice.explain(msg);
                 cx.notify();
             }
             AppEvent::Made { verb, items } => {
@@ -287,12 +297,13 @@ impl Explorer {
             event @ (AppEvent::Preview { .. }
             | AppEvent::PreviewUnpacked { .. }
             | AppEvent::PanePdfPage(_)
+            | AppEvent::PreviewPdfText { .. }
             | AppEvent::PreviewText { .. }
             | AppEvent::PreviewCreated { .. }
             | AppEvent::PreviewMedia { .. }
             | AppEvent::PreviewProgram { .. }
             | AppEvent::PreviewPicture { .. }
-            | AppEvent::PreviewMarkdown { .. }
+            | AppEvent::PreviewMore { .. }
             | AppEvent::PreviewFolderTotal { .. }
             | AppEvent::ZoomImage { .. }
             | AppEvent::ZoomSvg { .. }) => self.preview_result(event, cx),
@@ -325,6 +336,14 @@ impl Explorer {
                 timing,
                 cached,
             } if generation == current => {
+                if !complete
+                    && !cached
+                    && let Some(pending) = &self.pending
+                    && pending.generation == generation
+                    && self.holds_back(pending, &path, &entries)
+                {
+                    return;
+                }
                 if let Some(pending) = self.pending.take_if(|p| p.generation == generation) {
                     let folder_view = pending.folder_view;
                     let kind = pending.kind;
@@ -340,6 +359,9 @@ impl Explorer {
                     return;
                 };
                 let outcome = model.set_snapshot(entries, sorted_by, complete);
+                if complete && !cached {
+                    self.listed_anew(&path);
+                }
                 self.hidden_count = hidden_count;
                 self.showing_cached = cached;
                 if complete {
@@ -359,7 +381,7 @@ impl Explorer {
                     if let Some(view) = self.view() {
                         // A selection that came with the navigation may name entries in another
                         // case (#7): take their spelling before dropping what isn't there.
-                        if self.scroll_to_cursor.is_some() {
+                        if self.placing_selection() {
                             self.selection.adopt_case(&view);
                         }
                         self.selection.retain_existing(&view);
@@ -394,7 +416,7 @@ impl Explorer {
             IoEvent::IsFile { generation, path } if generation == current => {
                 self.arrived_at_file(path, cx);
             }
-            IoEvent::InArchive { generation, place } if generation == current => {
+            IoEvent::LeadsTo { generation, place } if generation == current => {
                 self.go_on_to(place, cx);
             }
             IoEvent::FolderShortcut { generation, path } if generation == current => {
@@ -440,6 +462,7 @@ impl Explorer {
             return;
         }
         let removed = delta.removed.clone();
+        self.new_names.heard(&model.path, &delta);
         if model.apply_delta(delta) == DeltaOutcome::NeedsRescan {
             self.announce_rescan(cx);
             self.reload(cx);
@@ -574,6 +597,7 @@ impl Explorer {
             self.reload(cx);
             return;
         }
+        self.new_names.listed(&model.path);
         self.selection.remove_names(removed);
         self.after_content_change(cx);
         self.restore_scroll_anchor(anchor);
@@ -864,10 +888,10 @@ impl Explorer {
         action: ErrorAction,
         cx: &mut Context<Self>,
     ) {
-        let from = self.here();
+        let (from, left) = (self.here(), self.left_at());
         let to = Location::Folder(path.to_path_buf());
         let stepped = from.as_ref().is_some_and(|from| *from != to);
-        self.history.commit(NavKind::New, from, &to);
+        self.history.commit_leaving(NavKind::New, from, left, &to);
         self.page = None;
         self.model = None;
         self.selection = Selection::default();
@@ -889,6 +913,16 @@ impl Explorer {
         cx.notify();
     }
 
+    /// The folder `path` was just listed whole, from where it is.
+    fn listed_anew(&mut self, path: &Path) {
+        self.new_names.listed(path);
+        // A phone tells how full it is only once its screen is unlocked, and nothing says when
+        // that was: its storages being listed does (#2637).
+        if crate::remote_shell::phone_name(path).is_some() {
+            self.refresh_network_space();
+        }
+    }
+
     /// The location opened was a file (a full path typed or pasted in the path bar, a command line
     /// argument...). An archive may be one to go into.
     fn arrived_at_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -897,7 +931,9 @@ impl Explorer {
             .as_ref()
             .is_some_and(|p| p.kind == NavKind::Refresh);
         match super::enter::as_folder(&path) {
-            Some(folder) if !refresh => self.arrived_at_archive(path, folder),
+            Some(folder) if !refresh && self.picking.is_none() => {
+                self.arrived_at_archive(path, folder);
+            }
             _ => self.arrived_at_plain_file(path, cx),
         }
     }
@@ -922,6 +958,7 @@ impl Explorer {
         match (arke_core::path::parent(&path), path.file_name()) {
             (Some(parent), Some(name)) => {
                 let name: Arc<str> = name.to_string_lossy().into();
+                self.list_picked(&name);
                 self.navigate_selecting(parent, kind, Some(name), cx);
             }
             // No folder to show (can't happen for a file); restore watching the current one.
@@ -952,7 +989,7 @@ impl Explorer {
         let lnk = path.join("target.lnk");
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
-        let token = self.retry_token;
+        let (token, owner) = (self.retry_token, self.owner);
         spawn_thread("folder-shortcut", move || {
             if let Some((target, _)) = shell.shortcut_target(&lnk) {
                 let _ = tx.send(AppEvent::ShortcutTarget {
@@ -960,7 +997,7 @@ impl Explorer {
                     target,
                     token,
                 });
-            } else if let Err(error) = shell.open(&lnk, None) {
+            } else if let Err(error) = shell.open(&lnk, None, owner) {
                 let _ = tx.send(AppEvent::OpenFailed { path: lnk, error });
             }
         });
@@ -980,9 +1017,9 @@ impl Explorer {
     /// Returns whether the history recorded a step (a new folder, not back, forward or refresh).
     fn commit_navigation(&mut self, pending: PendingNav, path: &Path, sorted_by: SortSpec) -> bool {
         self.failed = None;
-        let previous = self.model.as_ref().map(|m| m.path.clone());
-        // A page over the pane (Home) is what is left, not the folder under it.
-        let from_page = self.page.is_some();
+        // Both asked while the folder left, or the page over it, is still what is shown.
+        let came_from = self.came_up_from(path);
+        let place = self.place_to_return(&pending, path).cloned();
         // Where the pane was: the page over it, else the folder.
         let from = self.here();
         let to = Location::Folder(path.to_path_buf());
@@ -992,32 +1029,31 @@ impl Explorer {
         if pending.fresh {
             self.history = History::default();
         } else {
-            self.history.commit(pending.kind, from, &to);
+            self.history
+                .commit_leaving(pending.kind, from, pending.left, &to);
             // A folder opened takes the place of the page over the pane. (The first folder
             // listed under a page that opened first, and a refresh, leave it.)
-            if pending.kind != NavKind::Refresh && previous.is_some() {
+            if pending.kind != NavKind::Refresh && self.model.is_some() {
                 self.page = None;
             }
         }
         if pending.kind != NavKind::Refresh {
-            // Going up selects the folder we came from (not from a page, Home: the folder under
-            // it was not entered from); "Open file location" selects the given item. Going up by a
-            // click in a column of the column view leaves the folder clicked the one picked.
+            // Going up selects the folder we came from; "Open file location" selects the given
+            // item.
             let mut keep = pending.select;
-            if keep.is_empty()
-                && !self.has_level_pick()
-                && let Some(came_from) = previous
-                    .as_deref()
-                    .filter(|_| !from_page)
-                    .and_then(|prev| child_toward(path, prev))
-            {
-                keep.push(came_from);
+            if keep.is_empty() {
+                keep.extend(came_from);
             }
+            // The list of the folder left was at another place, which isn't one in this.
+            self.start_of_list();
             self.scroll_to_top();
-            // The folder we came from goes to the middle, as in Explorer.
+            // It goes to the middle, unless the list goes back to where it was left (`place.rs`).
+            // Explorer does neither: there the folder we came from ends up at the bottom edge.
             self.scroll_to_cursor = (!keep.is_empty()).then_some(ScrollStrategy::Center);
             self.selection = Selection::default();
-            self.arrival_focus = keep.first().cloned();
+            self.arrival_focus = keep.first().filter(|_| place.is_none()).cloned();
+            let going_up = pending.kind == NavKind::New;
+            self.arriving = place.map(|place| Arriving::new(place, going_up));
             if !keep.is_empty() {
                 let first = Arc::clone(&keep[0]);
                 self.selection.select_names(keep);
@@ -1032,6 +1068,7 @@ impl Explorer {
             let keep = pending.select;
             let first = Arc::clone(&keep[0]);
             self.scroll_to_cursor = Some(ScrollStrategy::Center);
+            self.arriving = None;
             self.selection = Selection::default();
             self.selection.select_names(keep);
             self.selection.set_cursor_name(Some(first));
@@ -1048,6 +1085,11 @@ impl Explorer {
         stepped
     }
 
+    /// The items a navigation selects are still to be found in the list.
+    const fn placing_selection(&self) -> bool {
+        self.scroll_to_cursor.is_some() || self.arriving.is_some()
+    }
+
     /// Restores the cursor by name after the contents or filter change.
     pub(super) fn resolve_cursor(&mut self) {
         let Some(view) = self.view() else {
@@ -1057,10 +1099,7 @@ impl Explorer {
         self.cursor = self.selection.cursor_index(&view, self.cursor);
         // Still placing a selection that came with a navigation: its names may come from a path in
         // another case than the folder's entries (#7).
-        if self.cursor.is_none()
-            && self.scroll_to_cursor.is_some()
-            && self.selection.adopt_case(&view)
-        {
+        if self.cursor.is_none() && self.placing_selection() && self.selection.adopt_case(&view) {
             self.cursor = self.selection.cursor_index(&view, None);
         }
         if let Some(strategy) = self.scroll_to_cursor
@@ -1075,7 +1114,7 @@ impl Explorer {
 /// The item in `dir` on the way to `inner`: going up or back to any ancestor selects the folder
 /// you came from, as in File Explorer (#7). Paths compare ignoring case, like Windows does. Out of
 /// an archive it is the archive file.
-fn child_toward(dir: &Path, inner: &Path) -> Option<Arc<str>> {
+pub(super) fn child_toward(dir: &Path, inner: &Path) -> Option<Arc<str>> {
     if inner.parent() == Some(dir) {
         return inner
             .file_name()

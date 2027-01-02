@@ -883,11 +883,11 @@ fn a_folder_changed_outside_arke_is_relisted_where_it_shows(cx: &mut TestAppCont
     });
 }
 
-/// #2920: a program gets a copy of a server's file, which is told once in a run, one file or
-/// several; for a file on the disk nothing is.
+/// #2920: a program gets a copy of a phone's file, which is told once in a run, one file or
+/// several. Nothing is for a file on the disk, or one on a server, where what is saved goes back.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn a_servers_file_is_told_to_open_as_a_copy(cx: &mut TestAppContext) {
+fn a_phones_file_is_told_to_open_as_a_copy(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 3)]);
     let shell = Arc::new(FakeShell::default());
@@ -915,12 +915,12 @@ fn a_servers_file_is_told_to_open_as_a_copy(cx: &mut TestAppContext) {
     };
     open(cx, &[r"C:\o\a.txt"]);
     not_told(cx);
-    open(
-        cx,
-        &["sftp://me@nas/notes.txt", "sftp://me@nas/more notes.txt"],
-    );
+    open(cx, &["sftp://me@nas/notes.txt"]);
+    not_told(cx);
+    let photos = ["mtp://phone/Internal/1.jpg", "mtp://phone/Internal/2.jpg"];
+    open(cx, &photos);
     wait_until(cx, &view, "told", |v| v.notice.text.as_ref() == Some(&told));
-    open(cx, &["sftp://me@nas/last.txt"]);
+    open(cx, &["mtp://phone/Internal/3.jpg"]);
     not_told(cx);
 }
 
@@ -983,6 +983,60 @@ fn server_fs(names: &[&str]) -> Arc<FakeFs> {
     let fs = FakeFs::new();
     fs.insert_dir(SERVER, names.iter().map(|n| file(n, 1)).collect());
     fs
+}
+
+/// A Windows server lists its drives as folders called `C:`, `D:` (#3225). Opening one goes into
+/// the server's folder, not to this PC's drive of that letter, and so does what is done there.
+#[gpui::test]
+fn a_folder_named_like_a_drive_stays_on_its_server(cx: &mut TestAppContext) {
+    const ROOT: &str = "sftp://u@h";
+    const DRIVE: &str = "sftp://u@h/D:";
+    let fs = FakeFs::new();
+    fs.insert_dir(DRIVE, vec![file("a.txt", 1), file("b.txt", 1)]);
+    fs.insert_dir(r"D:\", vec![file("mine.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    apply_to_fake_fs(&fs, &shell);
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), ROOT);
+    wait_until(cx, &view, "load", loaded(ROOT));
+    assert_eq!(view.update(cx, |v, _| names(v)), ["D:"]);
+
+    view.update(cx, |v, cx| v.select_index(0, cx));
+    cx.simulate_keystrokes("enter");
+    wait_until(cx, &view, "the server's folder", loaded(DRIVE));
+    assert_eq!(view.update(cx, |v, _| names(v)), ["a.txt", "b.txt"]);
+    cx.simulate_keystrokes("alt-up");
+    wait_until(cx, &view, "up to the server", loaded(ROOT));
+    cx.simulate_keystrokes("alt-left");
+    wait_until(cx, &view, "back in the folder", loaded(DRIVE));
+
+    let on_server = |name: &str| PathBuf::from(format!("{DRIVE}/{name}"));
+    view.update(cx, |v, cx| v.select_index(0, cx));
+    cx.simulate_keystrokes("ctrl-c");
+    wait_shell_in(cx, "copied", || shell.clipboard().is_some());
+    assert_eq!(shell.clipboard().unwrap().paths, [on_server("a.txt")]);
+
+    cx.simulate_keystrokes("f2");
+    cx.simulate_input("c");
+    cx.simulate_keystrokes("enter");
+    wait_until(cx, &view, "renamed", |v| names(v) == ["b.txt", "c.txt"]);
+    view.update(cx, |v, cx| v.select_index(0, cx));
+    cx.dispatch_action(DeleteFiles);
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    wait_until(cx, &view, "deleted", |v| names(v) == ["c.txt"]);
+    assert_eq!(
+        shell.ops(),
+        [
+            FileOp::Rename {
+                path: on_server("a.txt"),
+                new_name: "c.txt".to_owned(),
+            },
+            FileOp::Delete {
+                paths: vec![on_server("b.txt")],
+                recycle: false,
+            },
+        ]
+    );
 }
 
 /// Thumbnails are never made on a server (they would download every picture), so the photo view

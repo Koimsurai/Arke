@@ -9,8 +9,8 @@ use std::sync::{Arc, Weak};
 
 use super::IndexService;
 use crate::frecency::FrecencySnapshot;
-use crate::index::{Delta, Index, IndexHit, Search, is_indexable, merge_hits};
-use crate::index_query::{Clock, NameMatch, Query, Wanted};
+use crate::index::{Delta, Index, IndexHit, Search, best_hits, is_indexable};
+use crate::index_query::{BestBy, Clock, NameMatch, Query, Wanted};
 use crate::rank::Stat;
 
 /// The matches of a query kept to search within for the next one.
@@ -65,11 +65,37 @@ pub(super) struct Narrows {
     fuzzy: Option<Narrow>,
 }
 
+/// What a query found ([`IndexService::search_until`]).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct IndexFound {
+    /// The first hits, as many as were asked for.
+    pub hits: Vec<IndexHit>,
+    /// How many match in all; `None` when more may than are in `hits` and it can't be told how
+    /// many ([`crate::index::SearchResult::count`]).
+    pub count: Option<usize>,
+}
+
+impl IndexFound {
+    /// What several searches found, picked by `best` each, as one: the first `limit` of them all.
+    pub fn joined(found: impl IntoIterator<Item = Self>, best: BestBy, limit: usize) -> Self {
+        let mut hits = Vec::new();
+        let mut count = Some(0);
+        for one in found {
+            hits.extend(one.hits);
+            count = count.zip(one.count).map(|(a, b)| a + b);
+        }
+        Self {
+            hits: best_hits(hits, best, limit),
+            count,
+        }
+    }
+}
+
 /// Plain name query (no filters, folders, exclusions or other syntax): can search within the
 /// previous results.
 pub(super) fn can_narrow(input: &str) -> bool {
     !input.trim().is_empty()
-        && !input.contains(['!', '^', '$', '\'', '\\', '/', ':', '*', '?', '|'])
+        && !input.contains(['!', '^', '$', '\'', '"', '\\', '/', ':', '*', '?', '|'])
 }
 
 /// Whether results can be kept for narrowing: every alphanumeric term has at least 3 chars
@@ -111,6 +137,7 @@ impl IndexService {
             &AtomicBool::new(false),
         )
         .unwrap_or_default()
+        .hits
     }
 
     /// What a query of `input` can search within, from the matches kept of an earlier one it
@@ -158,7 +185,7 @@ impl IndexService {
         limit: usize,
         show_hidden: bool,
         cancel: &AtomicBool,
-    ) -> Option<Vec<IndexHit>> {
+    ) -> Option<IndexFound> {
         let Wanted { names, best } = wanted.into();
         // Merges wait for a quiet moment: not while someone is searching.
         *self.shared.last_query.lock() = Some(std::time::Instant::now());
@@ -167,7 +194,7 @@ impl IndexService {
         let delta = self.shared.delta.read().clone();
         let index = delta.as_ref().map(|d| Arc::clone(d.main()));
         let Some(index) = index.or_else(|| self.shared.progress.partial.lock().clone()) else {
-            return Some(Vec::new());
+            return Some(IndexFound::joined([], best, limit));
         };
         let query = Query {
             names,
@@ -243,51 +270,20 @@ impl IndexService {
                 narrows.fuzzy = kept;
             }
         }
+        let main = IndexFound {
+            hits: result.hits,
+            count: result.count,
+        };
         Some(match fresh {
-            Some(found) => merge_hits(result.hits, found.hits, limit),
-            None => result.hits,
+            Some(found) => {
+                let fresh = IndexFound {
+                    hits: found.hits,
+                    count: found.count,
+                };
+                IndexFound::joined([main, fresh], best, limit)
+            }
+            None => main,
         })
-    }
-
-    /// How many items [`Self::search_until`] would find without a limit; `None` once `cancel` is
-    /// set, and for a query with a folder condition, which isn't counted
-    /// ([`crate::index::SearchResult::count`]).
-    pub fn count_until(
-        &self,
-        input: &str,
-        clock: Clock,
-        names: NameMatch,
-        show_hidden: bool,
-        cancel: &AtomicBool,
-    ) -> Option<usize> {
-        let delta = self.shared.delta.read().clone();
-        let index = delta.as_ref().map(|d| Arc::clone(d.main()));
-        let Some(index) = index.or_else(|| self.shared.progress.partial.lock().clone()) else {
-            return Some(0);
-        };
-        let query = Query {
-            names,
-            ..Query::parse(input, clock)
-        };
-        let search = Search {
-            query: &query,
-            limit: 1,
-            show_hidden,
-            threads: std::thread::available_parallelism().map_or(4, std::num::NonZero::get),
-            within: None,
-            collect_matched: false,
-            cancel: Some(cancel),
-        };
-        let mut count = 0;
-        let main = index.search_with(&search, delta.as_deref());
-        let fresh = delta
-            .as_deref()
-            .filter(|d| !d.is_empty())
-            .map(|delta| delta.search(&search));
-        for result in std::iter::once(main).chain(fresh) {
-            count += result.count.filter(|_| !result.cancelled)?;
-        }
-        Some(count)
     }
 
     /// Visited items matching `input` that this index covers, read from disk: the index's top hits

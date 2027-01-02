@@ -6,7 +6,8 @@
 //! slides of `.pptx` presentations, read straight from the package (a zip of XML parts).
 //!
 //! Only what a preview needs is read, and every part is decompressed up to a cap, so a zip bomb
-//! or a huge part ends in a truncated preview instead of unbounded memory or time. XML is read
+//! or a huge part ends in a truncated preview instead of unbounded memory or time. How much that
+//! is goes by a [`Reach`]: the first look reads the start, a further one more of it. XML is read
 //! with a streaming parser that never expands DTD entities. The old binary formats (`.doc`,
 //! `.xls`, `.ppt`) aren't read at all. A password-protected OOXML file is an OLE compound file
 //! wrapping the encrypted package, reported as [`OfficeError::Protected`].
@@ -21,38 +22,84 @@ use quick_xml::{Reader, XmlVersion};
 
 /// Largest file previewed.
 pub const MAX_FILE: u64 = 50 * 1024 * 1024;
-/// Decompressed bytes read from a main part (document body, sheet, shared strings).
+/// Decompressed bytes the first look reads from a main part (document body, sheet, shared
+/// strings).
 const MAX_PART: u64 = 4 * 1024 * 1024;
+/// Decompressed bytes any look reads from a main part, and from all slides together. The XML of a
+/// document packs to about a tenth of its size, so the parts of a file no larger than [`MAX_FILE`]
+/// stay below this: what goes past it was made to unpack without end.
+const MAX_UNPACKED: u64 = MAX_FILE * 16;
+/// Memory a part's content takes while it is parsed and laid out, for each byte of its XML: a
+/// paragraph as short as `<w:p/>` is a row of its own on the page.
+const PARSED_COST: u64 = 40;
 /// Decompressed bytes read from relationship, workbook and presentation parts.
 const MAX_META: u64 = 1024 * 1024;
 /// Decompressed bytes read from style parts.
 const MAX_STYLES: u64 = 2 * 1024 * 1024;
 /// Decompressed bytes read from one slide.
 const MAX_SLIDE: u64 = 1024 * 1024;
-/// Decompressed bytes read from all slides together.
+/// Decompressed bytes the first look reads from all slides together.
 const MAX_SLIDES_TOTAL: u64 = 16 * 1024 * 1024;
 /// Largest embedded thumbnail read.
 const MAX_THUMBNAIL: u64 = 4 * 1024 * 1024;
 /// More parts than this isn't an Office document worth listing.
 const MAX_PARTS: usize = 50_000;
-/// Blocks kept from a document.
+/// Blocks the first look keeps from a document.
 pub const MAX_BLOCKS: usize = 800;
-/// Characters of text kept from a document.
+/// Bytes of text the first look keeps from a document.
 const MAX_TEXT: usize = 200_000;
-/// Rows kept from a document table.
+/// Rows the first look keeps from a document table.
 const MAX_TABLE_ROWS: usize = 300;
 /// Characters kept per table or sheet cell.
 const MAX_CELL: usize = 500;
-/// Rows of a sheet shown.
+/// Rows of a sheet in the first look.
 pub const SHEET_ROWS: u32 = 200;
-/// Columns of a sheet shown.
+/// Columns of a sheet in the first look.
 pub const SHEET_COLS: u32 = 40;
-/// Slides read from a presentation.
+/// Slides the first look reads from a presentation.
 pub const MAX_SLIDES: usize = 300;
 /// Text lines kept per slide.
 const MAX_SLIDE_LINES: usize = 60;
 /// Signature of an OLE compound file (old binary formats and encrypted OOXML).
 const OLE_MAGIC: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+
+/// How far into a document a preview reads. The first look is quick; each one further reads from
+/// the start again, four times as far, so reading on to the end costs at most a third more than
+/// reading to the end at once.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Reach(u8);
+
+impl Reach {
+    /// The first look: what a preview shows before it is scrolled.
+    pub const FIRST: Self = Self(0);
+    /// The furthest: past the rows a sheet can have (1,048,576) and the bytes of [`MAX_UNPACKED`].
+    pub const FURTHEST: Self = Self(7);
+
+    /// The next look further in; `None` after the furthest.
+    pub fn further(self) -> Option<Self> {
+        (self != Self::FURTHEST).then(|| Self(self.0 + 1))
+    }
+
+    /// How many times as far as the first look it reads.
+    const fn times(self) -> u32 {
+        4_u32.pow(self.0 as u32)
+    }
+
+    /// `first` of the first look, this far.
+    pub const fn count(self, first: usize) -> usize {
+        first.saturating_mul(self.times() as usize)
+    }
+
+    /// `first` bytes of the first look, this far.
+    fn bytes(self, first: u64) -> u64 {
+        (first * u64::from(self.times())).min(MAX_UNPACKED)
+    }
+
+    /// Rows and columns of a sheet read.
+    const fn cells(self) -> (u32, u32) {
+        (SHEET_ROWS * self.times(), SHEET_COLS * self.times())
+    }
+}
 
 /// Kind of Office Open XML file, by extension.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,7 +127,7 @@ pub fn office_kind(name: &str) -> Option<OfficeKind> {
 /// Why an Office file can't be previewed.
 #[derive(Debug, thiserror::Error)]
 pub enum OfficeError {
-    /// Larger than [`MAX_FILE`].
+    /// Larger than [`MAX_FILE`], or more than there is memory for.
     #[error("the file is too large to preview")]
     TooLarge,
     /// An encrypted package (an OLE compound file instead of a zip).
@@ -157,7 +204,7 @@ impl<R: Read + Seek> Package<R> {
     }
 
     /// A part decompressed up to `cap` bytes, or `None` if the package doesn't have it.
-    fn read(&mut self, name: &str, cap: u64) -> Result<Option<Part>, OfficeError> {
+    fn read(&mut self, name: &str, mut cap: u64) -> Result<Option<Part>, OfficeError> {
         let Some(ix) = self.find(name) else {
             return Ok(None);
         };
@@ -165,6 +212,14 @@ impl<R: Read + Seek> Package<R> {
             log::debug!("office: part {ix} unreadable: {e}");
             OfficeError::Malformed
         })?;
+        // Running out of memory would end the program, so a large part is read only with room
+        // for it, and no further than the size it says it has.
+        if cap > MAX_PART {
+            cap = cap.min(file.size().max(MAX_PART));
+            if !crate::can_hold(cap.saturating_mul(PARSED_COST)) {
+                return Err(OfficeError::TooLarge);
+            }
+        }
         let mut bytes = Vec::new();
         file.take(cap + 1).read_to_end(&mut bytes).map_err(|e| {
             log::debug!("office: part {ix} unreadable: {e}");
@@ -375,7 +430,7 @@ pub enum Block {
 pub struct Document {
     /// The blocks in order
     pub blocks: Vec<Block>,
-    /// The body was longer than the preview reads
+    /// The body goes on past what was read
     pub truncated: bool,
 }
 
@@ -517,6 +572,7 @@ struct TableBuild {
 )]
 struct DocParser<'s> {
     styles: &'s HashMap<String, ParaStyle>,
+    reach: Reach,
     blocks: Vec<Block>,
     text_len: usize,
     full: bool,
@@ -635,7 +691,7 @@ impl DocParser<'_> {
                 if let Some(table) = self.tables.last_mut()
                     && let Some(row) = table.row.take()
                 {
-                    if table.rows.len() < MAX_TABLE_ROWS {
+                    if table.rows.len() < self.reach.count(MAX_TABLE_ROWS) {
                         table.rows.push(row);
                     } else {
                         self.full = true;
@@ -663,10 +719,24 @@ impl DocParser<'_> {
     }
 
     fn push(&mut self, block: Block) {
-        if self.blocks.len() >= MAX_BLOCKS {
+        if self.blocks.len() >= self.reach.count(MAX_BLOCKS) {
             self.full = true;
         } else {
             self.blocks.push(block);
+        }
+    }
+
+    /// Reading stops in the middle: a table keeps the rows there are, a paragraph the text up to
+    /// the limit.
+    fn cut(&mut self) {
+        // Those after the first are in one of its cells.
+        if let Some(table) = std::mem::take(&mut self.tables).into_iter().next() {
+            self.para = None;
+            if !table.rows.is_empty() {
+                self.push(Block::Table(table.rows));
+            }
+        } else if self.full {
+            self.finish_para();
         }
     }
 
@@ -674,11 +744,10 @@ impl DocParser<'_> {
         let Some(para) = self.para.as_mut() else {
             return;
         };
+        let room = self.reach.count(MAX_TEXT).saturating_sub(self.text_len);
+        self.full |= text.len() > room;
+        let text = &text[..text.floor_char_boundary(room)];
         self.text_len += text.len();
-        if self.text_len > MAX_TEXT {
-            self.full = true;
-            return;
-        }
         let (bold, italic) = (self.bold, self.italic);
         match para.spans.last_mut() {
             Some(last) if last.bold == bold && last.italic == italic => last.text.push_str(text),
@@ -766,8 +835,8 @@ impl DocParser<'_> {
     }
 }
 
-/// Reads the body of a `.docx` (or `.docm`, `.dotx`).
-pub fn read_document(reader: impl Read + Seek) -> Result<Document, OfficeError> {
+/// Reads the body of a `.docx` (or `.docm`, `.dotx`), as far as `reach` goes.
+pub fn read_document(reader: impl Read + Seek, reach: Reach) -> Result<Document, OfficeError> {
     let mut pkg = Package::open(reader)?;
     let main = pkg.main_part("word/document.xml")?;
     let rels = pkg.rels(&main)?;
@@ -777,8 +846,10 @@ pub fn read_document(reader: impl Read + Seek) -> Result<Document, OfficeError> 
         .read(&styles_part, MAX_STYLES)?
         .and_then(|part| parse_styles(&part).ok())
         .unwrap_or_default();
-    let part = pkg.read(&main, MAX_PART)?.ok_or(OfficeError::Malformed)?;
-    let mut doc = parse_document(&part, &styles)?;
+    let part = pkg
+        .read(&main, reach.bytes(MAX_PART))?
+        .ok_or(OfficeError::Malformed)?;
+    let mut doc = parse_document(&part, &styles, reach)?;
     doc.truncated |= part.truncated;
     Ok(doc)
 }
@@ -786,9 +857,11 @@ pub fn read_document(reader: impl Read + Seek) -> Result<Document, OfficeError> 
 fn parse_document(
     part: &Part,
     styles: &HashMap<String, ParaStyle>,
+    reach: Reach,
 ) -> Result<Document, OfficeError> {
     let mut p = DocParser {
         styles,
+        reach,
         blocks: Vec::new(),
         text_len: 0,
         full: false,
@@ -829,6 +902,9 @@ fn parse_document(
             }
             _ => {}
         }
+    }
+    if p.full || part.truncated {
+        p.cut();
     }
     while matches!(p.blocks.last(), Some(Block::Paragraph(s)) if s.is_empty()) {
         p.blocks.pop();
@@ -1015,34 +1091,35 @@ pub struct Merge {
     pub cols: u32,
 }
 
-/// Most merged ranges kept from a sheet, so a corrupt list can't grow without bound.
+/// Most merged ranges the first look keeps from a sheet, so a corrupt list can't grow without
+/// bound.
 const MAX_MERGES: usize = 4_000;
 
-/// The top-left part of a sheet.
+/// The top-left part of a sheet, as far as its [`Reach`] went.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "What the sheet has past the part read, and how it is drawn: unrelated yes/no facts"
 )]
 pub struct Sheet {
-    /// Rows from row 1, each with cells from column A, up to the last used row and column
-    /// (at most [`SHEET_ROWS`] × [`SHEET_COLS`])
+    /// Rows from row 1 up to the last used one, each with cells from column A up to its last used
+    /// one
     pub rows: Vec<Vec<Cell>>,
-    /// The sheet has rows past [`SHEET_ROWS`]
+    /// The sheet has rows past the ones read
     pub more_rows: bool,
-    /// The sheet has columns past [`SHEET_COLS`]
+    /// The sheet has columns past the ones read
     pub more_cols: bool,
     /// Rows in the sheet per its stored dimension, when known
     pub total_rows: Option<u32>,
-    /// A part was larger than the preview reads (cells may be missing)
+    /// A part was larger than what was read of it (cells may be missing)
     pub truncated: bool,
     /// Widths the sheet sets for its columns from A, in hundredths of a character (0: not set;
-    /// at most [`SHEET_COLS`] entries)
+    /// empty when it sets none)
     pub col_widths: Vec<u32>,
     /// The width of the columns it sets none for, in hundredths of a character (0: not set)
     pub default_col_width: u32,
-    /// Heights the sheet sets for its rows from 1, in hundredths of a point (0: not set; at most
-    /// one per row shown)
+    /// Heights the sheet sets for its rows from 1, in hundredths of a point (0: not set; empty
+    /// when it sets none)
     pub row_heights: Vec<u32>,
     /// The height of the rows it sets none for, in hundredths of a point (0: not set)
     pub default_row_height: u32,
@@ -1056,10 +1133,11 @@ pub struct Sheet {
 }
 
 /// The ranges a sheet part merges (`<mergeCells>`, which follows the cells), as 0-based
-/// [`Merge`]s cut to [`SHEET_ROWS`] × [`SHEET_COLS`]; one outside them, or of a single cell, is
-/// left out. The list is found from the end of the part, where it is, so a sheet whose cells
+/// [`Merge`]s cut to the rows and columns within `reach`; one outside them, or of a single cell,
+/// is left out. The list is found from the end of the part, where it is, so a sheet whose cells
 /// weren't all read (more rows than shown) isn't read through again for it.
-fn parse_merges(bytes: &[u8]) -> Vec<Merge> {
+fn parse_merges(bytes: &[u8], reach: Reach) -> Vec<Merge> {
+    let (max_rows, max_cols) = reach.cells();
     let rfind = |hay: &[u8], needle: &[u8]| hay.windows(needle.len()).rposition(|w| w == needle);
     let Some(last) = rfind(bytes, b"mergeCells") else {
         return Vec::new();
@@ -1087,12 +1165,12 @@ fn parse_merges(bytes: &[u8]) -> Vec<Merge> {
                 let (Some(end_col), Some(end_row)) = parse_ref(end) else {
                     continue;
                 };
-                if row == 0 || col == 0 || row > SHEET_ROWS || col > SHEET_COLS {
+                if row == 0 || col == 0 || row > max_rows || col > max_cols {
                     continue;
                 }
-                let rows = end_row.min(SHEET_ROWS).saturating_sub(row) + 1;
-                let cols = end_col.min(SHEET_COLS).saturating_sub(col) + 1;
-                if rows * cols > 1 && merges.len() < MAX_MERGES {
+                let rows = end_row.min(max_rows).saturating_sub(row) + 1;
+                let cols = end_col.min(max_cols).saturating_sub(col) + 1;
+                if (rows > 1 || cols > 1) && merges.len() < reach.count(MAX_MERGES) {
                     merges.push(Merge {
                         row: row - 1,
                         col: col - 1,
@@ -1110,9 +1188,14 @@ fn parse_merges(bytes: &[u8]) -> Vec<Merge> {
 }
 
 impl Sheet {
-    /// Columns shown (the widest row).
+    /// Columns read (the longest row's).
     pub fn columns(&self) -> usize {
         self.rows.iter().map(Vec::len).max().unwrap_or(0)
+    }
+
+    /// The sheet goes on past what was read of it.
+    pub const fn goes_on(&self) -> bool {
+        self.more_rows || self.more_cols || self.truncated
     }
 
     /// Width of 0-based column `col` in hundredths of a character, as the sheet sets it. `None`
@@ -1121,12 +1204,7 @@ impl Sheet {
     pub fn col_width(&self, col: usize) -> Option<u32> {
         let set = self.col_widths.get(col).copied().filter(|&w| w > 0);
         set.or_else(|| (self.default_col_width > 0).then_some(self.default_col_width))
-            .or_else(|| {
-                self.col_widths
-                    .iter()
-                    .any(|&w| w > 0)
-                    .then_some(DEFAULT_COL_WIDTH)
-            })
+            .or_else(|| (!self.col_widths.is_empty()).then_some(DEFAULT_COL_WIDTH))
     }
 
     /// Height of 0-based row `row` in hundredths of a point, as the sheet sets it. `None` when
@@ -1134,12 +1212,7 @@ impl Sheet {
     pub fn row_height(&self, row: usize) -> Option<u32> {
         let set = self.row_heights.get(row).copied().filter(|&h| h > 0);
         set.or_else(|| (self.default_row_height > 0).then_some(self.default_row_height))
-            .or_else(|| {
-                self.row_heights
-                    .iter()
-                    .any(|&h| h > 0)
-                    .then_some(DEFAULT_ROW_HEIGHT)
-            })
+            .or_else(|| (!self.row_heights.is_empty()).then_some(DEFAULT_ROW_HEIGHT))
     }
 
     /// How a cell is drawn.
@@ -1160,7 +1233,7 @@ impl Sheet {
 /// positive number.
 fn hundredths(value: &str, max: u32) -> Option<u32> {
     let v: f64 = value.trim().parse().ok()?;
-    (v.is_finite() && v > 0.).then(|| ((v * 100.).round() as u32).min(max))
+    (v.is_finite() && v > 0.).then(|| ((v * 100.).round() as u32).clamp(1, max))
 }
 
 /// A workbook's sheet names and one sheet's cells.
@@ -1216,16 +1289,47 @@ enum Format {
         time: bool,
         seconds: bool,
     },
+    /// A length of time in all ("[h]:mm": 26:30), where a time of day starts over at midnight:
+    /// from the largest unit, with at least this many digits, to the smallest
+    Elapsed {
+        largest: Unit,
+        digits: usize,
+        smallest: Unit,
+    },
     /// Fixed decimals, thousands separators and text around the number; the second section,
     /// when the code has one, shows negative numbers (without their minus sign)
     Number(Box<(NumberFormat, Option<NumberFormat>)>),
 }
 
+/// A part of a length of time, largest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Unit {
+    Hours,
+    Minutes,
+    Seconds,
+}
+
+impl Unit {
+    const ALL: [Self; 3] = [Self::Hours, Self::Minutes, Self::Seconds];
+
+    const fn seconds(self) -> i64 {
+        match self {
+            Self::Hours => 3600,
+            Self::Minutes => 60,
+            Self::Seconds => 1,
+        }
+    }
+}
+
 /// One section of a number format ("#,##0.00", "\"¥\"0.0", "(#,##0)").
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct NumberFormat {
+    /// Digits before the decimal point at least ("00000": 00712)
+    whole: u8,
     /// Digits after the decimal point
     decimals: u8,
+    /// How many of `decimals` are left out where they are zeros at the end ("0.0#")
+    optional: u8,
     /// Thousands separators in the whole part
     thousands: bool,
     /// Commas after the last digit, each dividing by 1000
@@ -1235,9 +1339,13 @@ struct NumberFormat {
     suffix: String,
 }
 
+/// Most digits a format puts before the point, so a corrupt one can't ask for endless zeros.
+const MOST_DIGITS: u8 = 30;
+
 /// A number format without text around it.
 fn plain_number(decimals: u8, thousands: bool, parens: bool) -> Format {
     let number = NumberFormat {
+        whole: 1,
         decimals,
         thousands,
         ..NumberFormat::default()
@@ -1278,10 +1386,16 @@ fn builtin_format(id: u32) -> Format {
             time: true,
             seconds: false,
         },
-        19 | 21 | 34 | 35 | 45..=47 => Format::Date {
+        19 | 21 | 34 | 35 | 45 | 47 => Format::Date {
             date: false,
             time: true,
             seconds: true,
+        },
+        // [h]:mm:ss
+        46 => Format::Elapsed {
+            largest: Unit::Hours,
+            digits: 1,
+            smallest: Unit::Seconds,
         },
         _ => Format::General,
     }
@@ -1291,6 +1405,8 @@ fn builtin_format(id: u32) -> Format {
 fn classify_format(code: &str) -> Format {
     // First section only; drop quoted text, escapes, fills and [color]/[$-locale] brackets.
     let mut plain = String::new();
+    // The unit an elapsed time counts in all ("[h]:mm"), and its digits.
+    let mut largest: Option<(Unit, usize)> = None;
     let mut chars = code.chars();
     while let Some(c) = chars.next() {
         match c {
@@ -1307,13 +1423,15 @@ fn classify_format(code: &str) -> Format {
             }
             '[' => {
                 let inner: String = chars.by_ref().take_while(|&b| b != ']').collect();
-                // Elapsed time ([h]:mm) keeps its letter.
-                if inner
-                    .chars()
-                    .all(|c| matches!(c.to_ascii_lowercase(), 'h' | 'm' | 's'))
-                {
-                    plain.push_str(&inner);
-                }
+                let inner = inner.to_ascii_lowercase();
+                let unit = match inner.trim_start_matches(inner.chars().next().unwrap_or(' ')) {
+                    "" if inner.starts_with('h') => Unit::Hours,
+                    "" if inner.starts_with('m') => Unit::Minutes,
+                    "" if inner.starts_with('s') => Unit::Seconds,
+                    _ => continue,
+                };
+                let digits = inner.len().min(usize::from(MOST_DIGITS));
+                largest = largest.or(Some((unit, digits)));
             }
             c => plain.push(c.to_ascii_lowercase()),
         }
@@ -1322,6 +1440,18 @@ fn classify_format(code: &str) -> Format {
         return Format::General;
     }
     let has = |c: char| plain.contains(c);
+    if let Some((largest, digits)) = largest.filter(|_| !has('y') && !has('d')) {
+        let smallest = match (has('m'), has('s')) {
+            (_, true) => Unit::Seconds,
+            (true, false) => Unit::Minutes,
+            (false, false) => largest,
+        };
+        return Format::Elapsed {
+            largest,
+            digits,
+            smallest: smallest.max(largest),
+        };
+    }
     let digits = has('0') || has('#') || has('?');
     let date = has('y') || has('d') || (has('m') && !has('h') && !has('s') && !digits);
     let time = has('h') || has('s');
@@ -1397,7 +1527,14 @@ fn number_section(section: &str) -> Option<NumberFormat> {
                 }
                 commas = 0;
                 if after_point {
-                    out.decimals = (out.decimals + 1).min(15);
+                    if out.decimals < 15 {
+                        out.decimals += 1;
+                        // A `0` after it is always shown, and so is what comes before that.
+                        out.optional = if c == '0' { 0 } else { out.optional + 1 };
+                    }
+                } else if c == '0' || out.whole > 0 {
+                    // From the first `0` on, a digit is always there ("0#" too).
+                    out.whole = (out.whole + 1).min(MOST_DIGITS);
                 }
             }
             '.' if !after_point => {
@@ -1435,17 +1572,26 @@ fn number_section(section: &str) -> Option<NumberFormat> {
 /// A number shown with one section of its format; `signed` puts a minus sign before a negative
 /// one (the first section; a negative section has its own text instead).
 fn show_number(value: f64, format: &NumberFormat, signed: bool) -> String {
-    let scaled = value / 1000_f64.powi(i32::from(format.scale));
-    let decimals = usize::from(format.decimals);
-    let digits = format!("{:.decimals$}", scaled.abs());
+    let digits = rounded(
+        value,
+        -3 * i32::from(format.scale),
+        usize::from(format.decimals),
+    );
     let (whole, fraction) = digits.split_once('.').unwrap_or((digits.as_str(), ""));
     let zero = digits.bytes().all(|b| matches!(b, b'0' | b'.'));
     let mut out =
         String::with_capacity(digits.len() + format.prefix.len() + format.suffix.len() + 8);
-    if signed && scaled < 0. && !zero {
+    if signed && value < 0. && !zero {
         out.push('-');
     }
     out.push_str(&format.prefix);
+    let whole = format!(
+        "{:0>1$}",
+        whole.trim_start_matches('0'),
+        usize::from(format.whole)
+    );
+    let always = usize::from(format.decimals - format.optional);
+    let shown = fraction.trim_end_matches('0').len().max(always);
     if format.thousands {
         let len = whole.len();
         for (i, digit) in whole.chars().enumerate() {
@@ -1455,13 +1601,50 @@ fn show_number(value: f64, format: &NumberFormat, signed: bool) -> String {
             out.push(digit);
         }
     } else {
-        out.push_str(whole);
+        out.push_str(&whole);
     }
     if !fraction.is_empty() {
+        // Shown without digits after it too, as in Excel ("0.#": 12.).
         out.push('.');
-        out.push_str(fraction);
+        out.push_str(&fraction[..shown]);
     }
     out.push_str(&format.suffix);
+    out
+}
+
+/// `value` without its sign, times ten to the `shift`, with this many decimals. A half is rounded
+/// up, and a number counts with its first 15 digits, both as in Excel: 0.075 is a half of a
+/// hundredth there, though the number stored is slightly less.
+fn rounded(value: f64, shift: i32, decimals: usize) -> String {
+    let text = format!("{:.14e}", value.abs());
+    let (mantissa, exponent) = text.split_once('e').unwrap_or((text.as_str(), "0"));
+    let mut digits: Vec<u8> = mantissa.bytes().filter(u8::is_ascii_digit).collect();
+    // How many of the digits come before the point; zero has no place to shift.
+    let shift = if value == 0. { 0 } else { shift };
+    let power = exponent.parse().unwrap_or(0) + shift;
+    let mut whole = usize::try_from(power).unwrap_or(0) + 1;
+    let zeros = usize::try_from(-power).unwrap_or(0);
+    digits.splice(0..0, std::iter::repeat_n(b'0', zeros));
+    let shown = whole + decimals;
+    let up = digits.get(shown).is_some_and(|&d| d >= b'5');
+    digits.resize(shown, b'0');
+    if up {
+        let nines = digits.iter().rev().take_while(|&&d| d == b'9').count();
+        let kept = shown - nines;
+        digits[kept..].fill(b'0');
+        if let Some(last) = digits[..kept].last_mut() {
+            *last += 1;
+        } else {
+            digits.insert(0, b'1');
+            whole += 1;
+        }
+    }
+    let mut out = String::with_capacity(digits.len() + 1);
+    out.extend(digits[..whole].iter().map(|&d| char::from(d)));
+    if decimals > 0 {
+        out.push('.');
+        out.extend(digits[whole..].iter().map(|&d| char::from(d)));
+    }
     out
 }
 
@@ -2064,13 +2247,56 @@ fn format_date(
     Some(out)
 }
 
+/// A serial as a length of time ("26:30"), counting its days in. Negative ones are only shown with
+/// the 1904 date system, as in Excel.
+fn format_elapsed(
+    value: f64,
+    date1904: bool,
+    (largest, digits, smallest): (Unit, usize, Unit),
+) -> Option<String> {
+    if !value.is_finite() || value.abs() >= 2_958_466.0 || (value < 0. && !date1904) {
+        return None;
+    }
+    let mut left = (value.abs() * 86_400.0).round() as i64;
+    let mut out = String::new();
+    let mut nothing = true;
+    for unit in Unit::ALL {
+        if unit < largest || unit > smallest {
+            continue;
+        }
+        let count = left / unit.seconds();
+        left %= unit.seconds();
+        nothing &= count == 0;
+        let _ = if unit == largest {
+            write!(out, "{count:0digits$}")
+        } else {
+            write!(out, ":{count:02}")
+        };
+    }
+    if value < 0. && !nothing {
+        out.insert(0, '-');
+    }
+    Some(out)
+}
+
 /// A stored number shown with its cell's format.
 fn format_number(raw: &str, format: &Format, date1904: bool) -> String {
     let Ok(value) = raw.trim().parse::<f64>() else {
         return raw.to_owned();
     };
     match format {
-        Format::Percent(decimals) => format!("{:.*}%", *decimals, value * 100.0),
+        Format::Percent(decimals) if value.is_finite() => {
+            let digits = rounded(value, 2, *decimals);
+            let zero = digits.bytes().all(|b| matches!(b, b'0' | b'.'));
+            let sign = if value < 0. && !zero { "-" } else { "" };
+            format!("{sign}{digits}%")
+        }
+        Format::Elapsed {
+            largest,
+            digits,
+            smallest,
+        } => format_elapsed(value, date1904, (*largest, *digits, *smallest))
+            .unwrap_or_else(|| raw.to_owned()),
         Format::Date {
             date,
             time,
@@ -2082,7 +2308,7 @@ fn format_number(raw: &str, format: &Format, date1904: bool) -> String {
             (_, Some(negative)) if value < 0. => show_number(-value, negative, false),
             (positive, _) => show_number(value, positive, true),
         },
-        Format::General | Format::Number(_) => raw.to_owned(),
+        Format::General | Format::Number(_) | Format::Percent(_) => raw.to_owned(),
     }
 }
 
@@ -2102,9 +2328,9 @@ struct RawCell {
     style: usize,
 }
 
-/// Cells of a sheet part in the first [`SHEET_ROWS`] × [`SHEET_COLS`].
+/// Cells of a sheet part in the rows and columns within `reach`.
 #[expect(clippy::too_many_lines, reason = "one pass over the sheet XML")]
-fn parse_sheet(part: &Part, sheet: &mut Sheet) -> Result<Vec<RawCell>, OfficeError> {
+fn parse_sheet(part: &Part, sheet: &mut Sheet, reach: Reach) -> Result<Vec<RawCell>, OfficeError> {
     struct Pending {
         row: u32,
         col: u32,
@@ -2113,6 +2339,7 @@ fn parse_sheet(part: &Part, sheet: &mut Sheet) -> Result<Vec<RawCell>, OfficeErr
         value: String,
         inline: String,
     }
+    let (max_rows, max_cols) = reach.cells();
     let mut cells = Vec::new();
     let mut row = 0_u32;
     let mut col = 0_u32;
@@ -2196,7 +2423,7 @@ fn parse_sheet(part: &Part, sheet: &mut Sheet) -> Result<Vec<RawCell>, OfficeErr
                             first.filter(|&c| c >= 1),
                             attr(e, "width").and_then(|w| hundredths(&w, MAX_COL_WIDTH)),
                         ) {
-                            let last = last.unwrap_or(first).min(SHEET_COLS);
+                            let last = last.unwrap_or(first).min(max_cols);
                             if sheet.col_widths.len() < last as usize {
                                 sheet.col_widths.resize(last as usize, 0);
                             }
@@ -2208,7 +2435,7 @@ fn parse_sheet(part: &Part, sheet: &mut Sheet) -> Result<Vec<RawCell>, OfficeErr
                     "row" => {
                         row = attr(e, "r").and_then(|r| r.parse().ok()).unwrap_or(row + 1);
                         col = 0;
-                        if row > SHEET_ROWS {
+                        if row > max_rows {
                             sheet.more_rows = true;
                             break;
                         }
@@ -2226,10 +2453,10 @@ fn parse_sheet(part: &Part, sheet: &mut Sheet) -> Result<Vec<RawCell>, OfficeErr
                         let (c, r) = attr(e, "r").map_or((None, None), |r| parse_ref(&r));
                         col = c.unwrap_or(col + 1);
                         let at_row = r.unwrap_or(row);
-                        if col > SHEET_COLS {
+                        if col > max_cols {
                             sheet.more_cols = true;
                             cell = None;
-                        } else if at_row <= SHEET_ROWS && at_row > 0 {
+                        } else if at_row <= max_rows && at_row > 0 {
                             let pending = Pending {
                                 row: at_row,
                                 col,
@@ -2348,13 +2575,17 @@ struct SheetRef {
     hidden: bool,
 }
 
-/// Reads a workbook's sheet names and the cells of visible sheet `index` (the first if out of
-/// range).
+/// Reads a workbook's sheet names and, as far as `reach` goes, the cells of visible sheet `index`
+/// (the first if out of range).
 #[expect(
     clippy::too_many_lines,
     reason = "One pass: sheet list, the sheet's cells, then only the styles and shared strings it uses"
 )]
-pub fn read_workbook(reader: impl Read + Seek, index: usize) -> Result<Workbook, OfficeError> {
+pub fn read_workbook(
+    reader: impl Read + Seek,
+    index: usize,
+    reach: Reach,
+) -> Result<Workbook, OfficeError> {
     let mut pkg = Package::open(reader)?;
     let main = pkg.main_part("xl/workbook.xml")?;
     let part = pkg.read(&main, MAX_META)?.ok_or(OfficeError::Malformed)?;
@@ -2394,15 +2625,15 @@ pub fn read_workbook(reader: impl Read + Seek, index: usize) -> Result<Workbook,
         return Ok(book);
     };
     let target = target.target.clone();
-    let Some(part) = pkg.read(&target, MAX_PART)? else {
+    let Some(part) = pkg.read(&target, reach.bytes(MAX_PART))? else {
         return Ok(book);
     };
     let mut sheet = Sheet {
         truncated: part.truncated,
         ..Sheet::default()
     };
-    let cells = parse_sheet(&part, &mut sheet)?;
-    sheet.merges = parse_merges(&part.bytes);
+    let cells = parse_sheet(&part, &mut sheet, reach)?;
+    sheet.merges = parse_merges(&part.bytes, reach);
     drop(part);
     let styles = match rel_of(&rels, "/styles") {
         Some(styles) => pkg
@@ -2432,7 +2663,7 @@ pub fn read_workbook(reader: impl Read + Seek, index: usize) -> Result<Workbook,
     let mut shared = HashMap::new();
     if !wanted.is_empty()
         && let Some(sst) = rel_of(&rels, "/sharedStrings")
-        && let Some(part) = pkg.read(&sst, MAX_PART)?
+        && let Some(part) = pkg.read(&sst, reach.bytes(MAX_PART))?
     {
         sheet.truncated |= part.truncated;
         shared = parse_shared_strings(&part, &wanted)?;
@@ -2440,7 +2671,6 @@ pub fn read_workbook(reader: impl Read + Seek, index: usize) -> Result<Workbook,
     // Each style the cells use is worked out once, and its look kept once (0: the plain look).
     let mut looks = vec![CellLook::default()];
     let mut worked_out: HashMap<usize, (Format, u16)> = HashMap::new();
-    // Dense grid up to the last used row and column.
     let mut grid: BTreeMap<u32, BTreeMap<u32, Cell>> = BTreeMap::new();
     for cell in cells {
         let (format, look_ix) = worked_out.entry(cell.style).or_insert_with(|| {
@@ -2486,30 +2716,26 @@ pub fn read_workbook(reader: impl Read + Seek, index: usize) -> Result<Workbook,
         sheet.looks = looks;
     }
     let last_row = grid.keys().next_back().copied().unwrap_or(0);
-    let last_col = grid
-        .values()
-        .filter_map(|r| r.keys().next_back().copied())
-        .max()
-        .unwrap_or(0);
-    let width = usize::try_from(last_col).unwrap_or(0);
     sheet.rows = (1..=last_row)
         .map(|r| {
-            let mut row = vec![Cell::default(); width];
-            if let Some(cells) = grid.remove(&r) {
-                for (c, cell) in cells {
-                    if let Some(slot) = usize::try_from(c - 1).ok().and_then(|c| row.get_mut(c)) {
-                        *slot = cell;
-                    }
+            let cells = grid.remove(&r).unwrap_or_default();
+            let width = cells.keys().next_back().copied().unwrap_or(0);
+            let mut row = vec![Cell::default(); usize::try_from(width).unwrap_or(0)];
+            for (c, cell) in cells {
+                if let Some(slot) = usize::try_from(c - 1).ok().and_then(|c| row.get_mut(c)) {
+                    *slot = cell;
                 }
             }
             row
         })
         .collect();
-    sheet.row_heights.resize(sheet.rows.len(), 0);
+    if !sheet.row_heights.is_empty() {
+        sheet.row_heights.resize(sheet.rows.len(), 0);
+    }
     // A merge reaches no further than the cells there are to draw.
     let shown = (
         u32::try_from(sheet.rows.len()).unwrap_or(0),
-        u32::try_from(width).unwrap_or(0),
+        u32::try_from(sheet.columns()).unwrap_or(0),
     );
     sheet.merges.retain_mut(|m| {
         if m.row >= shown.0 || m.col >= shown.1 {
@@ -2517,7 +2743,7 @@ pub fn read_workbook(reader: impl Read + Seek, index: usize) -> Result<Workbook,
         }
         m.rows = m.rows.min(shown.0 - m.row);
         m.cols = m.cols.min(shown.1 - m.col);
-        m.rows * m.cols > 1
+        m.rows > 1 || m.cols > 1
     });
     book.sheet = sheet;
     Ok(book)
@@ -2537,7 +2763,7 @@ pub struct Slide {
 /// What a presentation preview shows.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Presentation {
-    /// Slides in show order (at most [`MAX_SLIDES`])
+    /// Slides in show order, as far as they were read
     pub slides: Vec<Slide>,
     /// Slides in the presentation
     pub count: usize,
@@ -2545,6 +2771,8 @@ pub struct Presentation {
     pub thumbnail: Option<Vec<u8>>,
     /// Some slides or text weren't read (caps)
     pub truncated: bool,
+    /// It has slides past the ones read, or past the bytes read of them
+    pub more: bool,
 }
 
 /// Text of one slide part.
@@ -2649,8 +2877,12 @@ fn parse_slide(part: &Part) -> Result<(Slide, bool), OfficeError> {
     Ok((slide, full))
 }
 
-/// Reads a presentation's slide text (in show order) and its embedded thumbnail.
-pub fn read_presentation(reader: impl Read + Seek) -> Result<Presentation, OfficeError> {
+/// Reads a presentation's slide text (in show order), as far as `reach` goes, and its embedded
+/// thumbnail.
+pub fn read_presentation(
+    reader: impl Read + Seek,
+    reach: Reach,
+) -> Result<Presentation, OfficeError> {
     let mut pkg = Package::open(reader)?;
     let root = pkg.rels("")?;
     let main = rel_of(&root, "/officeDocument").unwrap_or_else(|| "ppt/presentation.xml".into());
@@ -2671,20 +2903,26 @@ pub fn read_presentation(reader: impl Read + Seek) -> Result<Presentation, Offic
         }
     }
     let rels = pkg.rels(&main)?;
+    let targets: HashMap<&str, &str> = rels
+        .iter()
+        .map(|r| (r.id.as_str(), r.target.as_str()))
+        .collect();
+    let most = reach.count(MAX_SLIDES);
+    let more = ids.len() > most;
     let mut deck = Presentation {
         count: ids.len(),
         thumbnail,
-        truncated: part.truncated || ids.len() > MAX_SLIDES,
+        truncated: part.truncated || more,
+        more,
         ..Presentation::default()
     };
-    let mut budget = MAX_SLIDES_TOTAL;
-    for id in ids.iter().take(MAX_SLIDES) {
-        let Some(target) = rels.iter().find(|r| r.id == *id) else {
+    let mut budget = reach.bytes(MAX_SLIDES_TOTAL);
+    for id in ids.iter().take(most) {
+        let Some(target) = targets.get(id.as_str()) else {
             deck.slides.push(Slide::default());
             continue;
         };
-        let target = target.target.clone();
-        let Some(part) = pkg.read(&target, MAX_SLIDE.min(budget))? else {
+        let Some(part) = pkg.read(target, MAX_SLIDE.min(budget))? else {
             deck.slides.push(Slide::default());
             continue;
         };
@@ -2694,6 +2932,7 @@ pub fn read_presentation(reader: impl Read + Seek) -> Result<Presentation, Offic
         deck.slides.push(slide);
         if budget == 0 {
             deck.truncated = true;
+            deck.more = true;
             break;
         }
     }
@@ -3233,6 +3472,19 @@ mod tests {
 
     use super::*;
 
+    // The first look; what reaches further says so (`super::read_document`).
+    fn read_document(reader: impl Read + Seek) -> Result<Document, OfficeError> {
+        super::read_document(reader, Reach::FIRST)
+    }
+
+    fn read_workbook(reader: impl Read + Seek, index: usize) -> Result<Workbook, OfficeError> {
+        super::read_workbook(reader, index, Reach::FIRST)
+    }
+
+    fn read_presentation(reader: impl Read + Seek) -> Result<Presentation, OfficeError> {
+        super::read_presentation(reader, Reach::FIRST)
+    }
+
     fn doc(body: &str) -> Document {
         read_document(Cursor::new(fixtures::docx(body))).unwrap()
     }
@@ -3351,7 +3603,7 @@ mod tests {
             truncated: false,
         };
         assert!(matches!(
-            parse_document(&part, &HashMap::new()),
+            parse_document(&part, &HashMap::new(), Reach::FIRST),
             Err(OfficeError::Malformed)
         ));
     }
@@ -3365,7 +3617,7 @@ mod tests {
             bytes: xml.as_bytes()[..cut].to_vec(),
             truncated: true,
         };
-        let doc = parse_document(&part, &HashMap::new()).unwrap();
+        let doc = parse_document(&part, &HashMap::new(), Reach::FIRST).unwrap();
         assert_eq!(doc.blocks.len(), 1);
         assert!(matches!(&doc.blocks[0], Block::Paragraph(spans) if text(spans) == "first"));
     }
@@ -3420,6 +3672,53 @@ mod tests {
         let doc = doc(&body);
         assert_eq!(doc.blocks.len(), MAX_BLOCKS);
         assert!(doc.truncated);
+        // One look further has the rest.
+        let further = Reach::FIRST.further().unwrap();
+        let doc = super::read_document(Cursor::new(fixtures::docx(&body)), further).unwrap();
+        assert_eq!(doc.blocks.len(), MAX_BLOCKS + 10);
+        assert!(!doc.truncated);
+    }
+
+    #[test]
+    fn a_table_or_paragraph_past_the_limit_keeps_its_start() {
+        let row = format!("<w:tr><w:tc><w:p>{}</w:p></w:tc></w:tr>", run("cell"));
+        let body = format!("<w:tbl>{}</w:tbl>", row.repeat(MAX_TABLE_ROWS + 5));
+        let rows = |doc: &Document| match doc.blocks.as_slice() {
+            [Block::Table(rows)] => rows.len(),
+            other => panic!("one table expected, got {} blocks", other.len()),
+        };
+        let first = doc(&body);
+        assert_eq!(rows(&first), MAX_TABLE_ROWS);
+        assert!(first.truncated);
+        let further = Reach::FIRST.further().unwrap();
+        let whole = super::read_document(Cursor::new(fixtures::docx(&body)), further).unwrap();
+        assert_eq!(rows(&whole), MAX_TABLE_ROWS + 5);
+        assert!(!whole.truncated);
+
+        // Text longer than the limit, in characters of three bytes.
+        let long = "字".repeat(MAX_TEXT);
+        let first = doc(&para("Normal", &run(&long)));
+        let Block::Paragraph(spans) = &first.blocks[0] else {
+            panic!("a paragraph expected");
+        };
+        assert_eq!(text(spans), "字".repeat(MAX_TEXT / 3));
+        assert!(first.truncated);
+    }
+
+    #[test]
+    fn a_look_goes_further_until_the_furthest() {
+        let mut reach = Reach::FIRST;
+        assert_eq!(reach.cells(), (SHEET_ROWS, SHEET_COLS));
+        assert_eq!(reach.bytes(MAX_PART), MAX_PART);
+        while let Some(further) = reach.further() {
+            assert!(further.cells().0 > reach.cells().0);
+            assert!(further.bytes(MAX_PART) >= reach.bytes(MAX_PART));
+            reach = further;
+        }
+        // Every row and column a sheet can have, and no more bytes than the cap.
+        assert!(reach.cells().0 >= 1_048_576 && reach.cells().1 >= 16_384);
+        assert_eq!(reach.bytes(MAX_PART), MAX_UNPACKED);
+        assert_eq!(reach.bytes(MAX_SLIDES_TOTAL), MAX_UNPACKED);
     }
 
     #[test]
@@ -3496,9 +3795,9 @@ mod tests {
         assert_eq!(
             rows,
             [
-                vec!["hello", "", "inline", "", "", ""],
-                vec!["2024-03-15", "12.5%", "$1,234.50", "50%", "", ""],
-                vec![""; 6],
+                vec!["hello", "", "inline"],
+                vec!["2024-03-15", "12.5%", "$1,234.50", "50%"],
+                vec![],
                 vec![
                     "1900-02-29",
                     "2024-03-15 12:00",
@@ -3789,6 +4088,76 @@ mod tests {
         assert_eq!(number("@", "12"), "12");
     }
 
+    /// #3107: a length of time counts its days in; a time of day starts over at midnight.
+    #[test]
+    fn elapsed_time_counts_whole_days() {
+        let show = |code: &str, hours: f64| {
+            format_number(&(hours / 24.).to_string(), &classify_format(code), false)
+        };
+        assert_eq!(show("[h]:mm", 26.5), "26:30");
+        assert_eq!(show("[h]:mm", 168.5), "168:30");
+        assert_eq!(show("[h]:mm;@", 26.5), "26:30");
+        assert_eq!(show("[$-407][h]:mm", 26.5), "26:30");
+        assert_eq!(show("[h]:mm", 2.5), "2:30");
+        assert_eq!(show("[HH]:MM", 2.5), "02:30");
+        assert_eq!(show("[h]:mm:ss", 26.502_5), "26:30:09");
+        assert_eq!(show("[mm]:ss", 1.502_5), "90:09");
+        assert_eq!(show("[h]", 26.5), "26");
+        assert_eq!(show("[m]", 1.5), "90");
+        assert_eq!(show("[s]", 1.), "3600");
+        assert_eq!(show("h:mm", 26.5), "02:30");
+        assert_eq!(show("[Red]0.0", 24.), "1.0");
+        assert_eq!(
+            format_number("1.10416666666667", &builtin_format(46), false),
+            "26:30:00"
+        );
+        // Below zero: only the 1904 date system shows it.
+        let below = |date1904| format_number("-1.5", &classify_format("[h]:mm"), date1904);
+        assert_eq!(below(true), "-36:00");
+        assert_eq!(below(false), "-1.5");
+    }
+
+    /// #3108: `0` stands for a digit that is always there, `#` and `?` for one only as needed.
+    #[test]
+    fn zeros_in_a_format_are_always_shown() {
+        let number = |code: &str, value: &str| format_number(value, &classify_format(code), false);
+        assert_eq!(number("00000", "712"), "00712");
+        assert_eq!(number("00000", "-712"), "-00712");
+        assert_eq!(number("00000", "1234567"), "1234567");
+        assert_eq!(number("0,000", "12"), "0,012");
+        assert_eq!(number("00.0", "3.14"), "03.1");
+        assert_eq!(number("0", "0"), "0");
+        assert_eq!(number("#,##0", "0"), "0");
+        assert_eq!(number("#.00", "0.5"), ".50");
+        assert_eq!(number("#", "0"), "");
+        assert_eq!(number("0.0#", "1.5"), "1.5");
+        assert_eq!(number("0.0#", "1.25"), "1.25");
+    }
+
+    /// #3108: halves round up, by the digits a person sees.
+    #[test]
+    fn halves_round_as_in_excel() {
+        let number = |code: &str, value: &str| format_number(value, &classify_format(code), false);
+        assert_eq!(number("0.00", "0.075"), "0.08");
+        assert_eq!(number("0.00", "0.0749999999999"), "0.07");
+        assert_eq!(number("0", "2.5"), "3");
+        assert_eq!(number("0", "-2.5"), "-3");
+        assert_eq!(number("0", "0.5"), "1");
+        assert_eq!(number("0", "0.4"), "0");
+        assert_eq!(number("0.00", "1.005"), "1.01");
+        assert_eq!(number("0.0", "9.95"), "10.0");
+        assert_eq!(number("0.00", "0.004"), "0.00");
+        assert_eq!(number("0.00", "0.005"), "0.01");
+        assert_eq!(number("0.00", "1e-9"), "0.00");
+        assert_eq!(number("0", "1e20"), "100000000000000000000");
+        assert_eq!(number("0,", "2500"), "3");
+        assert_eq!(number("0%", "0.285"), "29%");
+        assert_eq!(number("0%", "-0.285"), "-29%");
+        assert_eq!(number("0.0%", "0.12345"), "12.3%");
+        assert_eq!(number("0%", "-0.001"), "0%");
+        assert_eq!(number("0%", "0"), "0%");
+    }
+
     /// #1402: an empty cell with a border or a fill is kept (a form's empty box), one with only
     /// a font isn't, and the sheet's rows reach the last kept cell.
     #[test]
@@ -3868,6 +4237,38 @@ mod tests {
         assert_eq!(book.sheet.columns(), 1);
         assert!(book.sheet.more_rows);
         assert!(book.sheet.more_cols);
+        assert!(book.sheet.goes_on());
+
+        // One look further has the last rows, and the column past the first ones; a row is as
+        // long as its cells.
+        data.push_str(r#"<row r="300"><c r="B300"><v>9</v></c></row>"#);
+        let further = Reach::FIRST.further().unwrap();
+        let bytes = fixtures::xlsx(&[("S", &data)], &[], "");
+        let sheet = super::read_workbook(Cursor::new(bytes), 0, further)
+            .unwrap()
+            .sheet;
+        assert_eq!(sheet.rows.len(), 300);
+        assert_eq!(sheet.columns(), 52);
+        assert_eq!(sheet.rows[0].len(), 52);
+        assert!(sheet.rows[250].is_empty());
+        assert_eq!(sheet.rows[299].len(), 2);
+        assert!(!sheet.goes_on());
+    }
+
+    #[test]
+    fn a_long_deck_is_read_further() {
+        let slides: Vec<(&str, &[&str])> = vec![("Slide", &["text"]); MAX_SLIDES + 3];
+        let bytes = fixtures::pptx(&slides, None);
+        let first = read_presentation(Cursor::new(bytes.clone())).unwrap();
+        assert_eq!(
+            (first.slides.len(), first.count),
+            (MAX_SLIDES, MAX_SLIDES + 3)
+        );
+        assert!(first.more && first.truncated);
+        let further = Reach::FIRST.further().unwrap();
+        let whole = super::read_presentation(Cursor::new(bytes), further).unwrap();
+        assert_eq!(whole.slides.len(), MAX_SLIDES + 3);
+        assert!(!whole.more && !whole.truncated);
     }
 
     #[test]
@@ -3897,6 +4298,7 @@ mod tests {
         assert_eq!(classify_format("[Red]0%;-0%"), Format::Percent(0));
         assert_eq!(classify_format("0.00E+00"), Format::General);
         let days = NumberFormat {
+            whole: 1,
             prefix: "days ".into(),
             ..NumberFormat::default()
         };

@@ -165,6 +165,12 @@ and `wayland` features, unchanged except for:
   meanwhile and a GPU recovery its next tick). Expose events still draw directly; hiding a parked
   window makes it `Hidden` as before. Without a ping the loop never parks. Replace this with
   upstream's once merged.
+- A window can stay above one of another program (`src/linux/wayland/client.rs`
+  `Globals::importer`; `src/linux/wayland/window.rs` `WaylandXdgSurfaceState::foreign_parent`;
+  `src/linux/x11/window.rs` `X11WindowState::new`): `WindowOptions::foreign_parent` of the patched
+  `gpui-pre`, as the desktop portals name the window that asks for files (#2109). On Wayland it is
+  imported with xdg-foreign v2 for as long as the window is open; a compositor without it shows the
+  window on its own. On X11 it is the window's `WM_TRANSIENT_FOR`.
 
 ## gpui-pre-wgpu 0.3.14
 
@@ -1066,6 +1072,9 @@ Zed's GPUI (Apache-2.0), unchanged except for:
   picture drawn), so a zoomed-in drawing is sharp by its visible part and not bound by the picture's
   size; `MAX_SVG_SIDE` is the 8192 the renderer already capped a picture at, now exported.
   `render_parsed` and the part share `image_of`.
+- `src/svg_renderer.rs` `SvgRenderer::new`: an SVG is drawn with the pictures it has in it
+  (`data:`) and without those it only names; upstream takes such a name for a path and reads it.
+  Tests: `svg_thumbnail_tests` in Arke's `crates/app/src/media.rs`. Worth offering upstream.
 - `src/text_system/line_layout.rs` `LineLayout::split_at` (and a test in `line.rs`): from
   zed-industries/zed#67281, with the right-to-left glyph runs in gpui-pre-windows. It assumed
   glyph byte indices ascend, but a right-to-left run is in visual order, so splitting such a
@@ -1208,6 +1217,12 @@ Zed's GPUI (Apache-2.0), unchanged except for:
 - `src/window.rs` `Window::new`: the window's size and scale are read once it is shown too. Showing
   it can change its size, and the resize callback is only set later: a window that opened behind
   another kept the smaller layout until it was clicked. (#1756)
+- `src/app/async_context.rs` `AsyncApp::update_when_free`, used in `src/window.rs` `Window::new` by
+  the callbacks for a new size, place and display: when the app is in use as the system tells of
+  one, which a call into Windows can let through, the window takes it in once the app is free.
+  Upstream loses the size and place, and panics on the display. Test:
+  `crates/app/src/tests/windows.rs` `a_window_resized_while_arke_is_busy_takes_the_new_size`.
+  Worth offering upstream.
 - `src/window.rs` `Window::new` (`on_input`): input Windows still delivers to a window that was
   just closed (the release of the middle click that closed its last tab) is dropped with a debug
   line instead of logged as an error. (#1283)
@@ -1283,6 +1298,12 @@ With them, tests read what a screen reader is given through `Window::debug_a11y_
   `PlatformWindow::text_is_alt_code` (default `false`; gpui-pre-windows answers it): text made by
   letting go of Alt after keys of the number pad (#2719). In tests,
   `VisualTestContext::simulate_alt_code_text` hands such text over.
+- `src/platform.rs` and `src/input.rs` `takes_input_method` (default `true`), which
+  `query_accepts_text_input` and `query_accepts_focused_text_input`, what the platforms turn the
+  input method on and off by, ask too: a password field takes text without one, whose candidate
+  window shows what is typed (#2686). `accepts_text_input` as `false` turned it off as well, but
+  a character typed with AltGr then ran a key binding of the same keys instead. Test:
+  `src/input.rs` `a_field_without_an_input_method_still_takes_text`. Worth offering upstream.
 - `src/window.rs` `Window::draw` and `take_unpainted_focused_input_handler`: a text field that
   still has the focus but registered no input handler on a frame (it wasn't painted on it)
   keeps the handler it had. Upstream left the platform with none for that frame, and Windows
@@ -1298,6 +1319,17 @@ With them, tests read what a screen reader is given through `Window::debug_a11y_
   `src/elements/list.rs`): a mouse wheel set in Windows to scroll one screen at a time sends
   `u32::MAX` lines a notch, which upstream takes as that many lines, so a notch jumped to the end.
   It is a page of what is scrolled, less a line (#2660). Worth offering upstream.
+- `src/elements/wheel_glide.rs` (new; used by `src/elements/div.rs`, and stopped by
+  `src/elements/uniform_list.rs`), `App::set_smooth_wheel`, `ScrollSource::Wheel` with
+  `ScrollSource::of_notches` (`src/interactive.rs`), `ScrollHandle::correct_offset` and
+  `ScrollHandle::is_gliding`: a notch of a mouse wheel glides to where it scrolls to, drawn each
+  frame, instead of jumping there (#826). Off unless set. Only whole notches do; the Windows and
+  Linux halves report those as `ScrollSource::Wheel` (`gpui-pre-windows/src/events.rs`,
+  `gpui-pre-linux/src/linux/{wayland,x11}/client.rs`), and trackpads, touch and wheels without
+  notches as before. `ScrollHandle::set_offset` and scrolling to an item stop it;
+  `correct_offset` is `set_offset` for content that changed its length above the screen, from
+  where it goes on. A `list` still jumps. Tests: `crates/ui/src/scrollbar/wheel_tests.rs`. Worth
+  offering upstream.
 - `src/window.rs` `Window::is_touch_scroll`: whether the scroll being dispatched is a finger's on a
   touch screen. Its events look like a precision touchpad's, whose sideways swipe goes back or
   forward in Arke (#2409).
@@ -1306,6 +1338,9 @@ With them, tests read what a screen reader is given through `Window::debug_a11y_
   (nothing by default; gpui-pre-windows keeps the size in a `Cell` and answers
   `WM_GETMINMAXINFO` with it): the smallest size follows the interface's scale, which is read
   after the first window opened and can change later (#480). Worth offering upstream.
+- `src/platform.rs` `ForeignParent`, `WindowOptions::foreign_parent` and
+  `WindowParams::foreign_parent` (`src/window.rs` `Window::new` hands it on): another program's
+  window that this one stays above (#2109). Only gpui-pre-linux takes it.
 
 The `examples`, `tests` and `benches` folders and their
 `Cargo.toml` entries are left out. Offered upstream; drop this copy once a gpui-pre has it.

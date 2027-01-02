@@ -1618,7 +1618,7 @@ mod tests {
     fn quotes_in_name_text() {
         let text = |input: &str| Query::parse(input, tw()).text;
         assert_eq!(text(r#""offene Rechnung" mai"#), r#""offene Rechnung" mai"#);
-        assert_eq!(text(r#""offene Rech"#), r#""offene Rech""#, "still typed");
+        assert_eq!(text(r#""offene R"#), r#""offene R""#, "still typed");
         assert_eq!(text(r#"a "" b"#), "a b");
         assert_eq!(text("\""), "");
         assert_eq!(text(r#""docs\my report""#), r#""docs"\"my report""#);

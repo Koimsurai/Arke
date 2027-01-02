@@ -11,7 +11,9 @@
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(windows)]
+use std::path::PathBuf;
 #[cfg(windows)]
 use std::sync::Arc;
 
@@ -52,6 +54,10 @@ impl Folders {
     }
 
     /// Makes the folder `path` with those above it, unless they are there.
+    #[cfg_attr(
+        not(windows),
+        expect(clippy::unused_self, reason = "only Windows keeps folders open")
+    )]
     pub(super) fn make(&self, path: &Path) -> io::Result<()> {
         #[cfg(windows)]
         {

@@ -149,14 +149,14 @@ impl Matrix {
 
     /// This one first, then `next`.
     fn then(self, next: Self) -> Self {
-        let ([a, b, c, d, e, f], [na, nb, nc, nd, ne, nf]) = (self.0, next.0);
+        let ([a, b, c, d, e, f], [a2, b2, c2, d2, e2, f2]) = (self.0, next.0);
         Self([
-            a.mul_add(na, b * nc),
-            a.mul_add(nb, b * nd),
-            c.mul_add(na, d * nc),
-            c.mul_add(nb, d * nd),
-            e.mul_add(na, f * nc) + ne,
-            e.mul_add(nb, f * nd) + nf,
+            a.mul_add(a2, b * c2),
+            a.mul_add(b2, b * d2),
+            c.mul_add(a2, d * c2),
+            c.mul_add(b2, d * d2),
+            e.mul_add(a2, f * c2) + e2,
+            e.mul_add(b2, f * d2) + f2,
         ])
     }
 

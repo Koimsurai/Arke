@@ -354,7 +354,7 @@ fn where_a_result_is_is_told_in_every_view(cx: &mut TestAppContext) {
 /// the searches'.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn the_shelfs_tab_has_a_view_of_its_own(cx: &mut TestAppContext) {
+fn the_tab_of_the_shelf_has_a_view_of_its_own(cx: &mut TestAppContext) {
     let (ws, cx) = setup_workspace(cx, pictures(), r"C:\s");
     let folder = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &folder, "load", loaded(r"C:\s"));

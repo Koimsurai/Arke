@@ -73,6 +73,8 @@ pub(crate) struct Marks {
     pub(in crate::explorer) known: Vec<Option<KnownFolder>>,
     /// Which of them are cut and not pasted yet.
     pub(in crate::explorer) cut: Vec<bool>,
+    /// The files among them can't be chosen (a picker of folders).
+    pub(in crate::explorer) no_files: bool,
     pub(in crate::explorer) cloud: CloudMarks,
     /// What Git or Subversion says of the items of the folder shown (`version_marks.rs`).
     pub(in crate::explorer) versions: Statuses,
@@ -198,6 +200,8 @@ pub(crate) struct Decoration {
     locked: bool,
     hidden: bool,
     cut: bool,
+    /// Can't be chosen ([`Marks::no_files`]).
+    greyed: bool,
     tags: ItemTags,
     /// Told whether the name was drawn whole ([`NameText::telling`]).
     whole: Option<Rc<Cell<bool>>>,
@@ -238,6 +242,7 @@ impl Explorer {
             known: self.known_folders(here, entries, items, cx),
             programs: self.program_marks_of(names),
             cut: self.cut_flags(names, cx),
+            no_files: self.greys_files(),
             cloud: CloudMarks::Listed(
                 here.is_some_and(|p| self.in_cloud(p)),
                 self.cloud.snapshot(),
@@ -305,6 +310,7 @@ impl Explorer {
             targets: self.link_targets(Some(root), hits, 0..hits.len(), cx),
             known: self.known_folders(Some(root), hits, 0..hits.len(), cx),
             cut: self.hits_cut(root, hits, cx),
+            no_files: self.greys_files(),
             cloud: CloudMarks::Found(here && self.in_cloud(root), self.cloud.snapshot()),
             versions: if here {
                 self.version_marks.snapshot()
@@ -496,6 +502,7 @@ impl Decoration {
             locked: marks.locked.get(k).copied().unwrap_or(false),
             hidden: entry.dimmed(),
             cut: marks.cut.get(k).copied().unwrap_or(false),
+            greyed: marks.no_files && !entry.is_dir_like(),
             whole: None,
             tags,
         }
@@ -565,7 +572,7 @@ impl Decoration {
     }
 
     /// `el`, the item's row or tile, in a hidden item's color if it is one, translucent while it
-    /// is cut, and faded while tags it doesn't have are lit.
+    /// is cut or can't be chosen, and faded while tags it doesn't have are lit.
     pub(crate) fn dress<E: Styled>(&self, el: E) -> E {
         #[cfg(test)]
         {
@@ -574,6 +581,9 @@ impl Decoration {
             }
             if self.cut {
                 self.drew("cut");
+            }
+            if self.greyed {
+                self.drew("greyed");
             }
             if self.tags.shows.is_some() {
                 self.drew("faded for tags");
@@ -584,7 +594,7 @@ impl Decoration {
         } else {
             theme::text()
         });
-        let cut = self.cut.then_some(FADED);
+        let cut = (self.cut || self.greyed).then_some(FADED);
         match (cut, self.tags.shows) {
             (None, None) => el,
             (Some(shows), None) | (None, Some(shows)) => el.opacity(shows),
@@ -596,7 +606,7 @@ impl Decoration {
     /// only shows under the pointer there, so its color says nothing. One that is cut too is faded
     /// with its whole tile already.
     pub(super) fn fade_hidden<E: Styled>(&self, picture: E) -> E {
-        if !self.hidden || self.cut {
+        if !self.hidden || self.cut || self.greyed {
             return picture;
         }
         #[cfg(test)]

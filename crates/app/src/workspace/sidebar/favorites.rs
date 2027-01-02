@@ -131,8 +131,10 @@ impl Sidebar {
                 }),
             )
             .with_pin_drops(&self.workspace)
-            .on_drag(dragged, move |dragged, grab, _, cx| {
-                start_pin_drag(&workspace, dragged, grab, cx)
+            .when(self.pick.is_none(), |d| {
+                d.on_drag(dragged, move |dragged, grab, _, cx| {
+                    start_pin_drag(&workspace, dragged, grab, cx)
+                })
             })
             .on_drop(self.on_window(move |this, dragged: &DraggedPin, window, cx| {
                 this.drop_pin_in_list(dragged, slot, window, cx);
@@ -222,7 +224,7 @@ impl Sidebar {
         let ungrouped = groups.first().map_or(pinned.len(), |g| g.rows.start);
         // Collapsed, Favorites keeps only its heading: the tiles go with the list (#648). While a
         // favorite is renamed it is drawn open, so the box shows (Rename from Home, #795).
-        let collapsed = settings.is_collapsed(SidebarSection::Favorites) && !renaming;
+        let collapsed = self.is_collapsed(SidebarSection::Favorites, settings) && !renaming;
         // Hidden (#323, #463): Favorites takes its tiles and its list with it; hiding Home only
         // removes the Home row. The Recycle Bin and the Shelf are sections of their own (#1026).
         let list_hidden = settings.is_hidden(SidebarSection::Favorites);
@@ -591,23 +593,21 @@ impl Sidebar {
                     this.open_sidebar_menu(e.position, menu.clone(), cx);
                 }),
             );
-        self.nav_row(
-            row,
-            gpui::SharedString::from("recycle"),
-            open,
-            move || super::super::sidebar_keys::NavRow {
+        self.nav_row(row, gpui::SharedString::from("recycle"), open, move || {
+            super::super::sidebar_keys::NavRow {
                 name: Some(t!("recycle.title").into_owned().into()),
                 depth: 0,
                 expanded: None,
-                open: std::rc::Rc::new(|this, window, cx| this.open_recycle(false, window, cx)),
+                open: super::super::sidebar_keys::Open::window(|this, window, cx| {
+                    this.open_recycle(false, window, cx);
+                }),
                 expand: None,
                 menu: Some(std::rc::Rc::new(move |_, _| row_menu.clone())),
                 pin: None,
                 // A section of its own: Shift+Alt with the arrows moves it among the others.
                 section: Some(crate::layout::Item::RecycleBin),
-            },
-            self.workspace.clone(),
-        )
+            }
+        })
         .into_any_element()
     }
 

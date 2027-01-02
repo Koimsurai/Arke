@@ -38,6 +38,7 @@ pub(super) mod list;
 pub(super) mod name_text;
 mod photo_scrubber;
 mod photos;
+mod picker;
 pub(super) mod shells;
 pub(super) mod tag_marks;
 pub(super) mod toasts;
@@ -228,6 +229,7 @@ impl Explorer {
     /// needed (preview, parent, folder sizes).
     fn before_render(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.on_frame(window, cx);
+        self.keep_pickable();
         self.follow_tag_drag(cx);
         // Before the columns are laid out: a zip has two of its own.
         self.sync_archive_facts();
@@ -246,7 +248,7 @@ impl Explorer {
         let window_w = window.viewport_size().width;
         // A split tab's shared preview takes its room first; the panes share the rest.
         self.measured.paper_width =
-            (window_w - theme::sidebar_width() - self.pane.reserve) * self.pane.share;
+            (window_w - self.side_width() - self.pane.reserve) * self.pane.share;
         self.measured.bar_width = self.measured.paper_width
             + if self.pane.trailing {
                 self.pane.reserve
@@ -334,6 +336,7 @@ impl Render for Explorer {
                 this.preview.update(cx, |p, cx| p.pressed_at(e.position, cx));
             }))
             .map(|d| Self::mouse_navigation(d, cx))
+            .when(self.picking.is_some(), |d| Self::takes_dropped_paths(d, cx))
             // The layout editor arranges the active pane's bar; the other side of a split tab
             // draws the same arrangement, faded (`workspace/edit_layout.rs`).
             .when(!self.marks_here() && crate::layout::marks::on(), |d| {
@@ -350,11 +353,14 @@ impl Render for Explorer {
                     .flex_col()
                     .flex_1()
                     .min_h_0()
-                    .mr(self.paper_margin_right())
-                    .mb(theme::paper_gap())
-                    .rounded(theme::r_paper())
-                    .bg(theme::paper())
-                    .shadow(theme::elev_2())
+                    // A picker's sheet holds its strip too, so the window draws it.
+                    .when(self.picking.is_none(), |d| {
+                        d.mr(self.paper_margin_right())
+                            .mb(theme::paper_gap())
+                            .rounded(theme::r_paper())
+                            .bg(theme::paper())
+                            .shadow(theme::elev_2())
+                    })
                     .children(super::backdrop::layer(window, cx))
                     // Split view: the active side's paper is faintly tinted too, under its rows,
                     // beside its accent edge (D779).
@@ -383,7 +389,7 @@ impl Explorer {
         run: fn(&mut Self, &A, &mut Window, &mut Context<Self>),
     ) -> impl Fn(&mut Self, &A, &mut Window, &mut Context<Self>) + 'static {
         move |this, action, window, cx| {
-            if !this.confirm_dialog.is_open() && !this.renaming_many() {
+            if !this.confirm_dialog.is_open() && !this.renaming_many() && this.allows::<A>() {
                 run(this, action, window, cx);
             }
         }
@@ -395,7 +401,7 @@ impl Explorer {
         run: fn(&mut Self, &A, &mut Window, &mut Context<Self>),
     ) -> impl Fn(&mut Self, &A, &mut Window, &mut Context<Self>) + 'static {
         move |this, action, window, cx| {
-            if !this.confirm_dialog.is_open() {
+            if !this.confirm_dialog.is_open() && this.allows::<A>() {
                 run(this, action, window, cx);
             }
         }
@@ -407,7 +413,7 @@ impl Explorer {
         if let Some(page) = self.render_batch_rename(window, cx) {
             return [gpui::Empty.into_any_element(), page];
         }
-        let bar = self.render_pane_bar(window, cx).into_any_element();
+        let bar = self.render_bar(window, cx);
         let list = div()
             .flex()
             .flex_1()
@@ -430,7 +436,12 @@ impl Explorer {
                     .child(self.render_list_appearing(window, cx))
                     // The status row under the list (`status_chip.rs`, #528): the preview pane
                     // beside it runs to the paper's bottom, its divider and details with it.
-                    .children(self.render_status_row(window, cx)),
+                    // A picker says it in its strip.
+                    .children(
+                        (self.picking.is_none())
+                            .then(|| self.render_status_row(window, cx))
+                            .flatten(),
+                    ),
             )
             .children(self.render_preview_appearing(window, cx))
             .into_any_element();

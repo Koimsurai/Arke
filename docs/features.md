@@ -623,6 +623,12 @@ package manager ([packages and distributions](../packaging/linux/README.md)). No
 page is there yet: what works so far is tracked in
 [#65](https://github.com/Koimsurai/Arke/issues/65).
 
+- Choose files in Arke: with this setting on (Settings › Integration, off by default), programs that
+  ask the desktop for a file, a folder or where to save show a window of Arke's, with your sidebar,
+  views, search and preview. It works with no Arke running. Only programs that go through the
+  desktop's portal do so: browsers, Flatpak and Snap apps and many others, but not those that draw
+  their own dialog ([what the setting changes](system-changes.md#choose-files-in-arke-linux)).
+
 ## Accessibility
 
 Arke works with Windows screen readers through UI Automation, the interface Narrator and NVDA use;

@@ -25,8 +25,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use gpui::App;
 use parking_lot::{Mutex, MutexGuard};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 use crate::json_store::{self, Parsed};
 use crate::settings::{
@@ -81,9 +81,35 @@ pub(crate) struct SessionState {
     pub(crate) window: Option<WindowPlace>,
     /// Where the last Properties window was, and its size.
     pub(crate) properties_window: Option<PropertiesPlace>,
+    /// Where files were last chosen for other programs (`crate::picker`), newest first, once for
+    /// each program and folder, at most [`RECENT_MAX`]: the picker's "Recently chosen", and the
+    /// folder a program's next one starts in.
+    pub(crate) picks: Vec<Pick>,
+    /// How big the last picker was, and whether its preview was open.
+    pub(crate) picker_window: Option<PickerPlace>,
     /// How often a drag was told of the shelf (`workspace/shelf_hint.rs`); at
     /// [`SHELF_HINTS_MAX`] it is told no more, which using the shelf makes it at once.
     pub(crate) shelf_hints: u8,
+    /// Keys this version doesn't know, such as a later version's: kept and written back as they
+    /// were.
+    #[serde(flatten)]
+    pub(crate) other: serde_json::Map<String, serde_json::Value>,
+}
+
+/// A folder something was chosen from in a picker.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Pick {
+    /// The program it was chosen for, as the program names itself.
+    pub(crate) app: String,
+    pub(crate) folder: PathBuf,
+}
+
+/// The last picker's size in logical pixels, and what of its look is kept.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct PickerPlace {
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    pub(crate) preview: bool,
     /// Keys this version doesn't know, such as a later version's: kept and written back as they
     /// were.
     #[serde(flatten)]
@@ -135,6 +161,8 @@ impl SessionState {
         take(&mut keys, "session_windows", &mut state.session_windows);
         take(&mut keys, "window", &mut state.window);
         take(&mut keys, "properties_window", &mut state.properties_window);
+        take(&mut keys, "picks", &mut state.picks);
+        take(&mut keys, "picker_window", &mut state.picker_window);
         take(&mut keys, "shelf_hints", &mut state.shelf_hints);
         state.other = keys;
         state.drop_empty_places();
@@ -232,6 +260,28 @@ impl SessionState {
         on && put_first(&mut self.put_in, path)
     }
 
+    /// Puts the `folder` something was chosen from for `app` first in [`Self::picks`], unless
+    /// remembering folders is off (`on`, the setting). Returns whether that changed them.
+    pub(crate) fn remember_pick(&mut self, app: &str, folder: &Path, on: bool) -> bool {
+        let pick = Pick {
+            app: app.to_owned(),
+            folder: folder.to_path_buf(),
+        };
+        if !on || self.picks.first() == Some(&pick) {
+            return false;
+        }
+        self.picks.retain(|p| *p != pick);
+        self.picks.insert(0, pick);
+        self.picks.truncate(RECENT_MAX);
+        true
+    }
+
+    /// The folder something was last chosen from for `app`.
+    pub(crate) fn last_pick(&self, app: &str) -> Option<&Path> {
+        let pick = self.picks.iter().find(|pick| pick.app == app)?;
+        Some(&pick.folder)
+    }
+
     /// Arke renamed items: the recent folders that are one of them, or inside one, go on to the
     /// new path (#3045), once each. Returns whether that changed them.
     pub(crate) fn follow_renames(&mut self, renames: &crate::workspace::Renames) -> bool {
@@ -248,6 +298,12 @@ impl SessionState {
                 keep_once(folders);
             }
             any |= followed;
+        }
+        for pick in &mut self.picks {
+            if let Some(new) = renames.rebased(&pick.folder) {
+                pick.folder = new;
+                any = true;
+            }
         }
         any
     }
@@ -661,25 +717,24 @@ pub(crate) fn save_soon(cx: &mut App) {
 /// "Clear history" (the path bar's list and its menu): the recent folders are forgotten, and
 /// written so at once, as any choice the user makes, the jump list's too.
 pub(crate) fn clear_recent_folders(cx: &mut App) {
-    change_recent(Vec::clear, cx);
+    forget_recent(|_| true, cx);
 }
 
 /// Takes `path` out of the recent folders, however it is spelled there, as [`clear_recent_folders`]
 /// takes them all.
 pub(crate) fn forget_recent_folder(path: &Path, cx: &mut App) {
-    change_recent(
-        |recent| recent.retain(|p| !arke_core::path::same(p, path)),
-        cx,
-    );
+    forget_recent(|p| arke_core::path::same(p, path), cx);
 }
 
-/// The user changed the recent folders, the ones things were put into with them: written at once,
-/// and the sidebars that list them draw again.
-fn change_recent(f: impl Fn(&mut Vec<PathBuf>), cx: &mut App) {
+/// The user took the folders `gone` tells out of the recent ones, and with them out of those
+/// things were put into or chosen from: written at once, and the sidebars that list them draw
+/// again.
+fn forget_recent(gone: impl Fn(&Path) -> bool, cx: &mut App) {
     SettingsStore::global(cx).update(cx, |s, cx| {
         s.state.change(|st| {
-            f(&mut st.recent);
-            f(&mut st.put_in);
+            st.recent.retain(|p| !gone(p));
+            st.put_in.retain(|p| !gone(p));
+            st.picks.retain(|pick| !gone(&pick.folder));
         });
         cx.notify();
     });
@@ -782,6 +837,24 @@ mod tests {
         let moved = loaded.moved_out_of_settings;
         keeper.set_loaded(loaded, true);
         (keeper, moved)
+    }
+
+    #[test]
+    fn a_program_has_the_folder_last_chosen_from_for_it() {
+        let mut s = SessionState::default();
+        assert!(s.remember_pick("mail", &p("/a"), true));
+        assert!(s.remember_pick("mail", &p("/b"), true));
+        assert!(s.remember_pick("editor", &p("/c"), true));
+        assert!(s.remember_pick("mail", &p("/a"), true));
+        assert!(!s.remember_pick("mail", &p("/a"), true), "nothing new");
+        assert!(!s.remember_pick("mail", &p("/d"), false), "not remembered");
+        assert_eq!(s.last_pick("mail"), Some(Path::new("/a")));
+        assert_eq!(s.last_pick("editor"), Some(Path::new("/c")));
+        assert_eq!(s.last_pick("other"), None);
+        let folders: Vec<_> = s.picks.iter().map(|pick| pick.folder.clone()).collect();
+        assert_eq!(folders, [p("/a"), p("/c"), p("/b")], "once each");
+        let kept = SessionState::parse(&serde_json::to_vec(&s).unwrap()).unwrap();
+        assert_eq!(kept.picks, s.picks);
     }
 
     #[test]

@@ -45,7 +45,7 @@ pub(crate) fn home_on(cx: &App) -> bool {
 /// a name of its own first (#259), otherwise the place's (mapped drives keep their custom name) or
 /// the folder's; same icons.
 /// None while Home doesn't show them (#1551): nothing is built, nor are their icons asked for.
-fn sidebar_favorites(places: &[crate::shell::Place], cx: &mut App) -> Vec<Favorite> {
+pub(crate) fn sidebar_favorites(places: &[crate::shell::Place], cx: &mut App) -> Vec<Favorite> {
     let shown = SettingsStore::global(cx)
         .read(cx)
         .settings
@@ -64,8 +64,9 @@ impl super::sidebar::Sidebar {
     pub(super) fn render_home_button(
         &self,
         in_list: bool,
-        cx: &App,
+        cx: &mut Context<Self>,
     ) -> Option<gpui::Stateful<gpui::Div>> {
+        use super::sidebar_keys::{NavRow, Open};
         use crate::settings::SidebarSection;
         if super::sidebar::section_hidden(SidebarSection::Home, cx) {
             return None;
@@ -114,12 +115,10 @@ impl super::sidebar::Sidebar {
                 Icon::KfHome,
                 t!("home.title").into_owned(),
             ))
-            .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
-                // Home while it is shown stays: closing it would close the tab that was
-                // opened for it (#581), and File Explorer's Home doesn't toggle either.
-                if !this.ctrl_clicked_page(super::pages::PageKind::Home, e.modifiers(), window, cx) {
-                    this.open_home(false, window, cx);
-                }
+            .on_click(cx.listener(|_, e: &ClickEvent, _, cx| {
+                cx.emit(super::sidebar::SidebarEvent::OpenHome {
+                    modifiers: e.modifiers(),
+                });
             }))
             // Middle click opens it in a new tab behind.
             .on_mouse_down(
@@ -135,7 +134,20 @@ impl super::sidebar::Sidebar {
                     this.open_sidebar_menu(e.position, items, cx);
                 }),
             );
-        Some(row)
+        if self.pick.is_none() {
+            return Some(row);
+        }
+        // In a window with tabs a key of its own goes Home.
+        Some(self.nav_row(row, "open-home".into(), open, || NavRow {
+            name: Some(t!("home.title").into_owned().into()),
+            depth: 0,
+            expanded: None,
+            open: Open::Home,
+            expand: None,
+            menu: None,
+            pin: None,
+            section: None,
+        }))
     }
 }
 

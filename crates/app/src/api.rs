@@ -35,6 +35,7 @@ use serde_json::{Map, Value, json};
 
 use crate::explorer::Explorer;
 use crate::explorer::scope::Scope;
+use crate::picker;
 use crate::text_input::TextInput;
 
 /// `arke.exe --api <json>`.
@@ -129,9 +130,18 @@ pub(crate) enum Request {
         /// Where the caret goes, in UTF-16 units; `None` for the end
         caret: Option<usize>,
     },
+    /// Files, folders or a name to save under, for the user to choose (#2109)
+    Pick(Box<Pick>),
     /// Tests only, and only with `ARKE_TEST_COMMANDS` set: every window draws again from nothing
     /// (`fresh_redraw.rs`). Not in `docs/integration.md`.
     FreshRedraw,
+}
+
+/// A `pick`, as read and as it came: it goes on to the resident Arke unchanged.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Pick {
+    pub(crate) wish: picker::Request,
+    json: Map<String, Value>,
 }
 
 /// A search of the whole computer's index, as the This PC search runs it, or of one folder and what
@@ -190,7 +200,9 @@ pub(crate) enum ErrorCode {
     /// `rename_text` with no rename box open
     NotRenaming,
     /// `arke.exe --api`: Arke is running but didn't answer in time, or isn't running for a
-    /// request that needs it (`search`); `search`: the computer index is off or not built yet
+    /// request that needs it (`search`); `search`: the computer index is off or not built yet;
+    /// `pick`: no window could be shown, Arke ended first, or it was asked over `WM_COPYDATA` or
+    /// on Windows
     Unavailable,
 }
 
@@ -273,6 +285,10 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Request, ApiError> {
         },
         "search" => parse_search(object),
         "rename_text" => parse_rename_text(object),
+        "pick" => Ok(Request::Pick(Box::new(Pick {
+            wish: parse_pick(object)?,
+            json: object.clone(),
+        }))),
         "fresh_redraw" if crate::fresh_redraw::enabled() => Ok(Request::FreshRedraw),
         other => Err(ApiError::new(
             ErrorCode::UnknownCommand,
@@ -366,6 +382,174 @@ fn parse_rename_text(object: &Map<String, Value>) -> Result<Request, ApiError> {
     Ok(Request::RenameText { text, caret })
 }
 
+/// A field that may be left out, `null` or a string.
+fn text(object: &Map<String, Value>, key: &str) -> Result<Option<String>, ApiError> {
+    match object.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(text)) => Ok(Some(text.clone())),
+        Some(_) => Err(bad(format!("\"{key}\" is not a string"))),
+    }
+}
+
+/// A field that may be left out, `null`, `true` or `false`.
+fn yes_or_no(object: &Map<String, Value>, key: &str, unsaid: bool) -> Result<bool, ApiError> {
+    match object.get(key) {
+        None | Some(Value::Null) => Ok(unsaid),
+        Some(Value::Bool(yes)) => Ok(*yes),
+        Some(_) => Err(bad(format!("\"{key}\" is not true or false"))),
+    }
+}
+
+/// The items of a field that may be left out, `null` or an array.
+fn items<'a>(object: &'a Map<String, Value>, key: &str) -> Result<&'a [Value], ApiError> {
+    match object.get(key) {
+        None | Some(Value::Null) => Ok(&[]),
+        Some(Value::Array(items)) => Ok(items),
+        Some(_) => Err(bad(format!("\"{key}\" is not an array"))),
+    }
+}
+
+/// [`items`] that are strings.
+fn texts(object: &Map<String, Value>, key: &str) -> Result<Vec<String>, ApiError> {
+    (items(object, key)?.iter())
+        .map(|item| item.as_str().map(str::to_owned))
+        .collect::<Option<_>>()
+        .ok_or_else(|| bad(format!("\"{key}\" holds something other than strings")))
+}
+
+/// [`items`] that are objects.
+fn objects<'a>(
+    object: &'a Map<String, Value>,
+    key: &str,
+) -> Result<Vec<&'a Map<String, Value>>, ApiError> {
+    (items(object, key)?.iter())
+        .map(Value::as_object)
+        .collect::<Option<_>>()
+        .ok_or_else(|| bad(format!("\"{key}\" holds something other than objects")))
+}
+
+fn needed(text: Option<String>, key: &str) -> Result<String, ApiError> {
+    text.ok_or_else(|| bad(format!("\"{key}\" is missing")))
+}
+
+/// What a `pick` asks for.
+fn parse_pick(object: &Map<String, Value>) -> Result<picker::Request, ApiError> {
+    let several = yes_or_no(object, "multiple", false)?;
+    let only_name = |name: String, key: &str| {
+        if picker::is_name(Path::new(&name)) {
+            Ok(name)
+        } else {
+            Err(bad(format!("\"{key}\" takes names, not \"{name}\"")))
+        }
+    };
+    let mode = match needed(text(object, "mode")?, "mode")?.as_str() {
+        "open" => picker::Mode::Open { several },
+        "folder" => picker::Mode::Folder {
+            several,
+            names: (texts(object, "names")?.into_iter())
+                .map(|name| only_name(name, "names").map(PathBuf::from))
+                .collect::<Result<_, _>>()?,
+        },
+        "save" => picker::Mode::Save {
+            name: match text(object, "name")? {
+                Some(name) if !name.is_empty() => only_name(name, "name")?,
+                _ => String::new(),
+            },
+            extension: text(object, "extension")?
+                .map(|ext| ext.trim_start_matches('.').to_owned())
+                .filter(|ext| !ext.is_empty()),
+            confirm_replace: yes_or_no(object, "confirm_replace", true)?,
+        },
+        other => {
+            return Err(bad(format!(
+                "\"mode\" is \"{other}\", not \"open\", \"save\" or \"folder\""
+            )));
+        }
+    };
+    let folder = text(object, "folder")?.map(PathBuf::from);
+    if folder.as_ref().is_some_and(|folder| !folder.is_absolute()) {
+        return Err(bad("\"folder\" is not a full path"));
+    }
+    let filters = (objects(object, "filters")?.into_iter())
+        .map(|filter| {
+            Ok(picker::Filter {
+                name: needed(text(filter, "name")?, "name")?,
+                patterns: texts(filter, "patterns")?,
+                mime: texts(filter, "mime")?,
+            })
+        })
+        .collect::<Result<Vec<_>, ApiError>>()?;
+    let filter = match object.get("filter") {
+        None | Some(Value::Null) => 0,
+        Some(at) => (at.as_u64())
+            .and_then(|at| usize::try_from(at).ok())
+            .filter(|&at| at < filters.len())
+            .ok_or_else(|| bad("\"filter\" is not the number of one of \"filters\", from 0"))?,
+    };
+    let choices = (objects(object, "choices")?.into_iter())
+        .map(|choice| {
+            let options = (objects(choice, "options")?.into_iter())
+                .map(|option| {
+                    let id = needed(text(option, "id")?, "id")?;
+                    Ok((id, needed(text(option, "label")?, "label")?))
+                })
+                .collect::<Result<_, ApiError>>()?;
+            Ok(picker::Choice::new(
+                needed(text(choice, "id")?, "id")?,
+                needed(text(choice, "label")?, "label")?,
+                text(choice, "value")?.unwrap_or_default(),
+                options,
+            ))
+        })
+        .collect::<Result<_, ApiError>>()?;
+    Ok(picker::Request {
+        mode,
+        app: text(object, "app")?.unwrap_or_default(),
+        title: text(object, "title")?,
+        parent: text(object, "parent")?.and_then(|parent| picker::parent_window(&parent)),
+        folder,
+        filters,
+        filter,
+        choices,
+        accept: text(object, "accept")?,
+    })
+}
+
+/// The reply to a `pick` that ended as `outcome`.
+#[cfg_attr(
+    not(any(test, target_os = "linux")),
+    expect(dead_code, reason = "only Linux lets programs ask for files yet")
+)]
+pub(crate) fn pick_reply(outcome: &picker::Outcome) -> Vec<u8> {
+    let answer = match outcome {
+        picker::Outcome::Chosen(answer) => answer,
+        picker::Outcome::Cancelled => return reply_bytes(&json!({ "v": VERSION, "paths": [] })),
+        picker::Outcome::Failed => {
+            return error_reply(&ApiError::new(
+                ErrorCode::Unavailable,
+                "Arke could not show its window",
+            ));
+        }
+    };
+    let paths: Vec<_> = answer
+        .paths
+        .iter()
+        .map(|path| path.to_string_lossy())
+        .collect();
+    let mut reply = json!({ "v": VERSION, "paths": paths });
+    if let Some(filter) = answer.filter {
+        reply["filter"] = filter.into();
+    }
+    if !answer.choices.is_empty() {
+        let choices = answer.choices.iter();
+        reply["choices"] = choices
+            .map(|(id, value)| (id.clone(), Value::from(value.as_str())))
+            .collect::<Map<_, _>>()
+            .into();
+    }
+    reply_bytes(&reply)
+}
+
 fn parse_open(object: &Map<String, Value>) -> Result<Request, ApiError> {
     let path = match object.get("path") {
         Some(Value::String(path)) if !path.trim().is_empty() => {
@@ -435,6 +619,7 @@ pub(crate) fn encode_request(request: &Request) -> String {
         Request::RenameText { text, caret } => {
             json!({ "v": VERSION, "cmd": "rename_text", "text": text, "caret": caret })
         }
+        Request::Pick(pick) => Value::Object(pick.json.clone()),
         Request::FreshRedraw => json!({ "v": VERSION, "cmd": "fresh_redraw" }),
     };
     value.to_string()
@@ -698,6 +883,12 @@ fn respond(
         Request::State { selection } => Ok((state_json(&env.snapshot(), selection), None)),
         Request::Commands => Ok((commands_json(), None)),
         Request::FreshRedraw => Ok((ok_json(), Some(Action::FreshRedraw))),
+        // The user takes their time, which a window procedure and the Windows pipe don't have.
+        // `api_host.rs` answers it where Arke does.
+        Request::Pick(_) => Err(ApiError::new(
+            ErrorCode::Unavailable,
+            "choosing files is not available this way",
+        )),
         Request::Search(search) => {
             // A `WM_COPYDATA` is answered in the window procedure, on the UI thread, which a
             // query must never hold: only the pipe (`arke.exe --api`) searches.
@@ -1517,6 +1708,181 @@ pub(crate) fn print_reply(reply: &[u8]) -> std::process::ExitCode {
 
 #[cfg(test)]
 mod tests {
+
+    fn wish(json: Value) -> Result<picker::Request, ApiError> {
+        let mut json = json;
+        json["v"] = 1.into();
+        json["cmd"] = "pick".into();
+        match parse(json.to_string().as_bytes())? {
+            Request::Pick(pick) => Ok(pick.wish),
+            other => panic!("read as {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_pick_is_read_whole() {
+        let folder = std::env::temp_dir();
+        let wish = wish(json!({
+            "mode": "save",
+            "app": "org.example.Editor",
+            "title": "Save a copy",
+            "parent": "x11:1a2B3c",
+            "folder": folder,
+            "name": "notes.txt",
+            "extension": ".txt",
+            "filters": [
+                { "name": "Text", "patterns": ["*.txt", "*.md"] },
+                { "name": "Images", "mime": ["image/*"], "later": 1 },
+            ],
+            "filter": 1,
+            "choices": [
+                { "id": "encoding", "label": "Encoding", "value": "gone",
+                  "options": [{ "id": "utf8", "label": "UTF-8" }] },
+                { "id": "backup", "label": "Keep a backup" },
+            ],
+            "accept": "Save copy",
+            "confirm_replace": false,
+        }))
+        .unwrap();
+        let filter = |name: &str, patterns: &[&str], mime: &[&str]| picker::Filter {
+            name: name.into(),
+            patterns: patterns.iter().map(|&p| p.into()).collect(),
+            mime: mime.iter().map(|&m| m.into()).collect(),
+        };
+        let choice = |id: &str, label: &str, value: &str, options| picker::Choice {
+            id: id.into(),
+            label: label.into(),
+            value: value.into(),
+            options,
+        };
+        assert_eq!(
+            wish,
+            picker::Request {
+                mode: picker::Mode::Save {
+                    name: "notes.txt".into(),
+                    extension: Some("txt".into()),
+                    confirm_replace: false,
+                },
+                app: "org.example.Editor".into(),
+                title: Some("Save a copy".into()),
+                parent: Some(gpui::ForeignParent::X11(0x1a_2b3c)),
+                folder: Some(folder),
+                filters: vec![
+                    filter("Text", &["*.txt", "*.md"], &[]),
+                    filter("Images", &[], &["image/*"]),
+                ],
+                filter: 1,
+                choices: vec![
+                    // A value it doesn't have: the first one.
+                    choice(
+                        "encoding",
+                        "Encoding",
+                        "utf8",
+                        vec![("utf8".into(), "UTF-8".into())]
+                    ),
+                    choice("backup", "Keep a backup", "false", vec![]),
+                ],
+                accept: Some("Save copy".into()),
+            }
+        );
+    }
+
+    #[test]
+    fn a_pick_that_says_little_has_defaults() {
+        let open = wish(json!({ "mode": "open", "folder": null })).unwrap();
+        assert_eq!(open.mode, picker::Mode::Open { several: false });
+        assert_eq!((open.app.as_str(), open.folder), ("", None));
+        let save = wish(json!({ "mode": "save" })).unwrap();
+        let picker::Mode::Save {
+            name,
+            extension,
+            confirm_replace,
+        } = save.mode
+        else {
+            panic!("no save");
+        };
+        assert_eq!(
+            (name.as_str(), extension, confirm_replace),
+            ("", None, true)
+        );
+        let folder = wish(json!({ "mode": "folder", "multiple": true, "names": ["a", "b.txt"] }));
+        let names = vec!["a".into(), "b.txt".into()];
+        assert_eq!(
+            folder.unwrap().mode,
+            picker::Mode::Folder {
+                several: true,
+                names
+            }
+        );
+    }
+
+    #[test]
+    fn a_pick_that_makes_no_sense_is_refused() {
+        for json in [
+            json!({}),
+            json!({ "mode": "delete" }),
+            json!({ "mode": "open", "multiple": "yes" }),
+            json!({ "mode": "open", "folder": "some/where" }),
+            json!({ "mode": "save", "name": "../notes.txt" }),
+            json!({ "mode": "save", "name": ".." }),
+            json!({ "mode": "save", "name": "a/" }),
+            json!({ "mode": "folder", "names": ["a", "/b"] }),
+            json!({ "mode": "folder", "names": [""] }),
+            json!({ "mode": "open", "filter": 0, "filters": [] }),
+            json!({ "mode": "open", "filter": 1, "filters": [{ "name": "a" }] }),
+            json!({ "mode": "open", "filters": ["*.txt"] }),
+            json!({ "mode": "open", "choices": [{ "id": "a" }] }),
+        ] {
+            let error = wish(json.clone()).expect_err(&json.to_string());
+            assert_eq!(error.code, ErrorCode::BadRequest, "{json}");
+        }
+    }
+
+    /// Newer fields reach the Arke that is running, which may know them.
+    #[test]
+    fn a_pick_goes_on_unchanged() {
+        let json = json!({ "v": 1, "cmd": "pick", "mode": "open", "later": [1] });
+        let request = absolute(parse(json.to_string().as_bytes()).unwrap());
+        let sent: Value = serde_json::from_str(&encode_request(&request)).unwrap();
+        assert_eq!(sent, json);
+    }
+
+    /// `WM_COPYDATA` and the Windows pipe can't wait for the user.
+    #[test]
+    fn a_pick_is_not_answered_at_once() {
+        let json = br#"{"v":1,"cmd":"pick","mode":"open"}"#;
+        for target in [Target::Window(1), Target::LastUsed] {
+            let answer = answer(json, target, &NotRunning);
+            assert!(answer.action.is_none());
+            let reply: Value = serde_json::from_slice(&answer.reply).unwrap();
+            assert_eq!(reply["error"]["code"], "unavailable");
+        }
+    }
+
+    #[test]
+    fn a_picks_reply_says_what_was_asked() {
+        let reply = |outcome| serde_json::from_slice::<Value>(&pick_reply(&outcome)).unwrap();
+        let chosen = |filter, choices| {
+            picker::Outcome::Chosen(picker::Answer {
+                paths: vec!["/w/a.txt".into()],
+                filter,
+                choices,
+            })
+        };
+        assert_eq!(
+            reply(chosen(None, vec![])),
+            json!({ "v": 1, "paths": ["/w/a.txt"] })
+        );
+        assert_eq!(
+            reply(chosen(Some(0), vec![("enc".into(), "utf8".into())])),
+            json!({ "v": 1, "paths": ["/w/a.txt"], "filter": 0, "choices": { "enc": "utf8" } })
+        );
+        assert_eq!(
+            reply(picker::Outcome::Cancelled),
+            json!({ "v": 1, "paths": [] })
+        );
+        assert!(is_error(&pick_reply(&picker::Outcome::Failed)));
+    }
 
     #[test]
     fn a_request_mangled_by_windows_powershell_is_read_from_the_raw_command_line() {

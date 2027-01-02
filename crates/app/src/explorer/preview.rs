@@ -454,7 +454,7 @@ impl Explorer {
     /// nothing to preview, even though the keyboard cursor still rests on an item; showing it
     /// would contradict the status line. Quick Look follows the cursor regardless, since Space on
     /// the cursor item asks for it explicitly.
-    fn preview_target(&self) -> Option<(PathBuf, Entry)> {
+    pub(super) fn preview_target(&self) -> Option<(PathBuf, Entry)> {
         self.item_target(self.quick_look.open)
     }
 
@@ -503,6 +503,7 @@ impl Explorer {
             sort: self.sort,
             position: (self.current_cursor(), self.list_len()),
             side_by_side: self.side_by_side(),
+            picking: self.picking.is_some(),
             icon: PreviewIcon::default(),
         }
     }
@@ -579,6 +580,7 @@ impl Explorer {
         if !(self.quick_look.open || self.preview_shown() || self.hosts_shared_preview()) {
             return;
         }
+        self.sync_pick_preview(cx);
         let Some((path, entry)) = self.preview_target() else {
             // A delete in Quick Look has cleared the selection and waits for the list to lose the
             // item, which then selects the next one: Quick Look stays open for it (it closes by
@@ -614,10 +616,12 @@ impl Explorer {
                 }
                 if *is_dir {
                     self.navigate(path.clone(), arke_core::NavKind::New, cx);
-                } else {
+                } else if !self.accept_pick(cx) {
                     self.open_file(path.clone(), cx);
                 }
             }
+            // A picker's file goes to the program that asked.
+            PreviewEvent::OpenWith(_) if self.picking.is_some() => {}
             PreviewEvent::OpenWith(path) => self.choose_app(path.clone(), window, cx),
             PreviewEvent::GivePassword(path) => self.give_password(path.clone()),
             PreviewEvent::CopyPath { path, is_dir } => {
@@ -1170,6 +1174,12 @@ impl Explorer {
         if self.shows_summary() {
             return self.selection_summary(frame());
         }
+        if self.picking.is_some()
+            && self.preview_target().is_none()
+            && let Some(folder) = self.current_path()
+        {
+            return self.pick_folder_preview(folder, frame());
+        }
         self.preview.clone().into_any_element()
     }
 
@@ -1198,7 +1208,7 @@ impl Explorer {
                 .text_color(theme::text_subtle())
                 .child(text)
         };
-        let pane = pane.child(
+        let pane = pane.children(self.pick_stack()).child(
             div()
                 .font_weight(theme::FW_STRONG)
                 .text_size(theme::fs_15())

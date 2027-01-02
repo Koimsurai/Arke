@@ -332,6 +332,7 @@ impl Explorer {
     /// Downloads, which is newest first like in File Explorer.
     fn unremembered_view(&self, path: &Path) -> (SortSpec, ViewMode) {
         let (sort, view, _) = self.folder_view.defaults;
+        let view = self.pick_view(view);
         if self.is_downloads(path) {
             return (
                 SortSpec::by(SortColumn::Modified, false, sort.mixed)
@@ -426,7 +427,7 @@ impl Explorer {
 
     /// The user picked a view or sort: remember it for the folder shown.
     pub(super) fn remember_folder_view(&mut self, cx: &mut Context<Self>) {
-        if !self.folder_view.enabled || self.search.mode {
+        if !self.folder_view.enabled || self.search.mode || self.picking.is_some() {
             return;
         }
         // Picked while a folder is still opening: it's meant for that folder
@@ -456,7 +457,7 @@ impl Explorer {
     /// Whether "Also apply to subfolders" is checked for the folder shown (#2078, #2116). `None`
     /// where it has nothing to say: the memory is off, or this isn't a folder.
     pub(crate) fn for_subfolders(&self, cx: &App) -> Option<bool> {
-        if !self.folder_view.enabled || self.search.mode {
+        if !self.folder_view.enabled || self.search.mode || self.picking.is_some() {
             return None;
         }
         let path = self.current_path()?;

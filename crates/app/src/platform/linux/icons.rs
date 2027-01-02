@@ -152,6 +152,11 @@ pub(crate) fn open_with_icon(icon: &str, px: u32) -> Option<Thumbnail> {
     if px > 0 {
         MENU_ICON_PX.store(px, Ordering::Relaxed);
     }
+    program_icon(icon, px)
+}
+
+/// An app's icon as in [`open_with_icon`], for one of its own windows' title.
+pub(crate) fn program_icon(icon: &str, px: u32) -> Option<Thumbnail> {
     fitted(Icons::system().named(icon, px, false)?, px)
 }
 

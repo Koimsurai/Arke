@@ -45,6 +45,7 @@ use crate::net::{FailKind, NetProbe};
 use crate::pace::Pace;
 use crate::path::JoinName as _;
 use crate::sort::SortSpec;
+use crate::wildcard::NameFilter;
 
 /// Request generation; bumped by every navigation so stale results can be dropped.
 pub type Gen = u64;
@@ -161,6 +162,8 @@ pub struct DirService {
     watch_stop: Arc<Mutex<Option<watch_hub::WatchId>>>,
     /// The listing this service came with, if it began as a [`ListAhead`].
     ahead: Mutex<ahead::Ahead>,
+    /// See [`Self::show_only`].
+    only: Mutex<Option<Arc<NameFilter>>>,
     /// How often watch and recheck threads woke up (tests check they don't poll).
     #[cfg(test)]
     wakeups: Arc<std::sync::atomic::AtomicUsize>,
@@ -262,8 +265,19 @@ impl DirService {
             recheck: Arc::default(),
             watch_stop: Arc::default(),
             ahead: Mutex::default(),
+            only: Mutex::default(),
             #[cfg(test)]
             wakeups: Arc::default(),
+        }
+    }
+
+    /// Lists only the files `only` takes from the next [`Self::navigate`] on, and every folder.
+    /// What it leaves out isn't counted as hidden.
+    pub fn show_only(&self, only: Option<Arc<NameFilter>>) {
+        let before = std::mem::replace(&mut *self.only.lock(), only.clone());
+        if before != only {
+            // Remembered under the other filter.
+            self.cache.lock().forget();
         }
     }
 
@@ -306,6 +320,7 @@ impl DirService {
             cache: Arc::clone(&self.cache),
             recheck: Arc::clone(&self.recheck),
             watch_stop: Arc::clone(&self.watch_stop),
+            only: self.only.lock().clone(),
             #[cfg(test)]
             wakeups: Arc::clone(&self.wakeups),
             outcome: Arc::new(AtomicU8::new(OUTCOME_PENDING)),
@@ -391,6 +406,8 @@ struct Job {
     cache: Arc<Mutex<NetCache>>,
     recheck: Arc<Mutex<Option<flume::Sender<()>>>>,
     watch_stop: Arc<Mutex<Option<watch_hub::WatchId>>>,
+    /// The files the list is limited to ([`DirService::show_only`]).
+    only: Option<Arc<NameFilter>>,
     #[cfg(test)]
     wakeups: Arc<std::sync::atomic::AtomicUsize>,
     /// Whether probe or listing decided first; if the probe found the server down, the listing is
@@ -401,6 +418,11 @@ struct Job {
 impl Job {
     fn is_stale(&self) -> bool {
         self.current.load(Ordering::Acquire) != self.generation
+    }
+
+    /// Whether the list is limited to other files than `entry`.
+    fn filtered(&self, entry: &Entry) -> bool {
+        (self.only.as_ref()).is_some_and(|only| !entry.is_dir_like() && !only.is_match(&entry.name))
     }
 
     fn send(&self, event: IoEvent) {
@@ -705,6 +727,9 @@ impl Job {
                 hidden_count += 1;
                 continue;
             }
+            if self.filtered(&entry) {
+                continue;
+            }
             make_room(&mut entries);
             entries.push(entry);
 
@@ -934,7 +959,7 @@ impl Job {
                     broken = true;
                     break;
                 };
-                if entry.concealed(show_hidden) {
+                if entry.concealed(show_hidden) || self.filtered(&entry) {
                     continue;
                 }
                 let fp = fingerprint(&entry);
@@ -975,7 +1000,9 @@ impl Job {
         let mut unnamed = false;
         for change in changes {
             match change {
-                Change::Present(_, entry) if entry.concealed(show_hidden) => {
+                Change::Present(_, entry)
+                    if entry.concealed(show_hidden) || self.filtered(&entry) =>
+                {
                     delta.removed.push(Arc::clone(&entry.name));
                 }
                 Change::Present(_, entry) => delta.upserts.push(entry),
@@ -1008,7 +1035,7 @@ impl Job {
             .file_name()
             .map_or_default(|n| n.to_string_lossy().into_owned());
         match self.fs.stat(full) {
-            Ok(entry) if !entry.concealed(show_hidden) => {
+            Ok(entry) if !entry.concealed(show_hidden) && !self.filtered(&entry) => {
                 // Found under another spelling (the case changed, or a short 8.3 name): the
                 // item goes in under the name it has, and nothing stays under this one (#310).
                 match self.fs.listed_name(full) {
@@ -1952,6 +1979,53 @@ mod tests {
             )
         });
         answer("notes", &|e| matches!(e, IoEvent::IsFile { .. }));
+    }
+
+    /// A list limited to some files has them and every folder, also as the folder changes; what
+    /// it leaves out isn't "hidden".
+    #[test]
+    fn a_name_filter_limits_the_list_and_its_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let here = dir.path().to_path_buf();
+        std::fs::create_dir(here.join("sub.txt")).unwrap();
+        for name in ["a.png", "b.txt"] {
+            std::fs::write(here.join(name), "x").unwrap();
+        }
+        let (svc, events) = service(Arc::new(RealFs));
+        svc.show_only(crate::wildcard::NameFilter::new(["*.PNG"]).map(Arc::new));
+        svc.navigate(here.clone(), opts(true));
+        let listed = |names: &[&str]| {
+            let names: Vec<String> = names.iter().map(|n| (*n).to_owned()).collect();
+            move |e: &IoEvent| {
+                matches!(e, IoEvent::Listing { complete: true, entries, hidden_count: 0, .. }
+                    if entries.iter().map(|e| e.name.to_string()).collect::<Vec<_>>() == names)
+            }
+        };
+        assert!(wait_for(
+            &events,
+            Duration::from_secs(5),
+            listed(&["sub.txt", "a.png"])
+        ));
+        for name in ["c.txt", "d.png"] {
+            std::fs::write(here.join(name), "x").unwrap();
+        }
+        assert!(wait_for(&events, Duration::from_secs(5), |e| {
+            matches!(e, IoEvent::Delta { delta, .. }
+                if delta.upserts.iter().any(|e| &*e.name == "d.png"))
+        }));
+        let told = events.lock().iter().any(|e| {
+            matches!(e, IoEvent::Delta { delta, .. }
+                if delta.upserts.iter().any(|e| &*e.name == "c.txt"))
+        });
+        assert!(!told, "a file of another type arrived unseen");
+        // Without it, everything is there again.
+        svc.show_only(None);
+        svc.navigate(here, opts(false));
+        assert!(wait_for(
+            &events,
+            Duration::from_secs(5),
+            listed(&["sub.txt", "a.png", "b.txt", "c.txt", "d.png"])
+        ));
     }
 
     /// `\\server` lists the server's disk shares as folders; `$` shares count as hidden.

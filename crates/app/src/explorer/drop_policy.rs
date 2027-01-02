@@ -84,6 +84,11 @@
 //! - Files let go on a tag in the list of tags get it ([`Op::AddTag`]) and stay where they are, so
 //!   the keys don't matter there either. Only what is on the disk to stay can have one.
 //!
+//! # A picker
+//!
+//! - In the window another program asked for files through, letting go anywhere goes to what is
+//!   dragged and selects it ([`Op::Pick`]): it stays where it is, and nothing is copied there.
+//!
 //! # Folders
 //!
 //! Every place that shows a folder takes the same drags in the same way: Arke's files, the shelf's,
@@ -371,6 +376,8 @@ pub(crate) enum Target {
     Workspace,
     /// A pane's split button.
     Split,
+    /// The pane of a picker, all of it.
+    Picker,
     /// Where folders are added to the favorites and nothing else: a gap between favorites, the
     /// Favorites heading, the "Add to favorites" slot.
     FavoritesGap,
@@ -605,6 +612,8 @@ pub(crate) enum Op {
     SetIcon,
     /// The dragged folders open side by side, or the one beside the folder shown.
     OpenBeside,
+    /// The picker goes to the items and selects them.
+    Pick,
     /// The program dropped on starts with the files.
     OpenWith,
     /// The drop waits until it is known where the shortcut leads, and is then decided again.
@@ -660,6 +669,8 @@ pub(crate) enum Label {
     Recycle,
     DeletePermanently,
     OpenBeside,
+    /// Chosen in a picker.
+    Pick,
     /// "Open with" the program.
     OpenWith,
     /// Over an archive nothing can be put into.
@@ -688,6 +699,7 @@ impl Label {
             Self::Recycle => "op.recycle",
             Self::DeletePermanently => "recycle.purge",
             Self::OpenBeside => "dnd.open_beside",
+            Self::Pick => "picker.choose_this",
             Self::OpenWith => "dnd.open_with",
             Self::FixedArchive => "dnd.archive_fixed",
             Self::FixedPhone => "dnd.phone_fixed",
@@ -766,6 +778,7 @@ impl DropDecision {
             | Op::AddTag
             | Op::SetIcon
             | Op::OpenBeside
+            | Op::Pick
             | Op::OpenWith
             | Op::WaitForShortcut
             | Op::AddFavorite
@@ -836,6 +849,7 @@ fn files(input: &DropInput<'_>) -> DropDecision {
         Target::Tag => add_tag(input),
         Target::Workspace => set_icon(input),
         Target::Split => open_beside(input),
+        Target::Picker => pick(input),
         Target::Back => refused(Some(Label::NoTarget), Some(spring(SpringAction::Back))),
         Target::MoreLevels => refused(Some(Label::NoTarget), Some(spring(SpringAction::Levels))),
         Target::TabPage { active } => {
@@ -1170,6 +1184,24 @@ fn set_icon(input: &DropInput<'_>) -> DropDecision {
     }
 }
 
+/// Files let go in a picker: they are gone to where they are, and selected.
+fn pick(input: &DropInput<'_>) -> DropDecision {
+    let takes = matches!(input.source, Source::Files | Source::External);
+    // They are only pointed at, as a shortcut to them would.
+    let Some(shown) = input.allowed.pick(Transfer::Link).filter(|_| takes) else {
+        return refused(Some(Label::NoTarget), None);
+    };
+    DropDecision {
+        op: Op::Pick,
+        accepts: true,
+        ole_effect: Some(shown.effect()),
+        highlight: Highlight::Off,
+        label: Some(Label::Pick),
+        keys_matter: false,
+        spring: None,
+    }
+}
+
 /// Folders let go on a pane's split button: as many as there are sides.
 fn open_beside(input: &DropInput<'_>) -> DropDecision {
     let opens = can_pin(input)
@@ -1258,6 +1290,7 @@ fn favorite(target: Target) -> DropDecision {
         | Target::Tag
         | Target::Workspace
         | Target::Split
+        | Target::Picker
         | Target::Back
         | Target::MoreLevels
         | Target::TabPage { .. }
@@ -1289,7 +1322,7 @@ fn tab(input: &DropInput<'_>, folder: bool) -> DropDecision {
 }
 
 /// Letting go here does nothing.
-const fn refused(label: Option<Label>, spring: Option<Spring>) -> DropDecision {
+pub(super) const fn refused(label: Option<Label>, spring: Option<Spring>) -> DropDecision {
     DropDecision {
         op: Op::Nothing,
         accepts: false,
@@ -2170,6 +2203,22 @@ mod tests {
             (
                 "bin items can't be an icon",
                 drag(Recycled, Target::Workspace),
+                refuses(Some(NO_TARGET)),
+            ),
+            // A picker.
+            (
+                "a picker goes to what another program drags in, whatever the keys",
+                drag(External, Target::Picker).ctrl(),
+                takes(Op::Pick, Highlight::Off, "picker.choose_this"),
+            ),
+            (
+                "and to Arke's own files",
+                drag(Files, Target::Picker),
+                takes(Op::Pick, Highlight::Off, "picker.choose_this"),
+            ),
+            (
+                "virtual files are nowhere to go to",
+                drag(Virtual, Target::Picker),
                 refuses(Some(NO_TARGET)),
             ),
             // The split button.

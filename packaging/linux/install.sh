@@ -294,6 +294,11 @@ install_package() {
 }
 
 uninstall() {
+    # Folders and file dialogs go back to the desktop's own programs, while there is an Arke to
+    # do it. One that can't leaves it to the scripts that would have started it.
+    if [ -x "$app/bin/arke" ]; then
+        "$app/bin/arke" --restore-explorer >/dev/null 2>&1 || true
+    fi
     if [ -L "$bin_dir/arke" ] && [ "$(readlink "$bin_dir/arke")" = "$app/bin/arke" ]; then
         rm -f "$bin_dir/arke"
     fi

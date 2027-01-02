@@ -180,3 +180,40 @@ fn write_bmp(path: &Path, pixmap: &tiny_skia::Pixmap) {
     }
     std::fs::write(path, bytes).expect("write BMP");
 }
+
+#[cfg(test)]
+mod tests {
+    /// The large logo is installed as it is on Linux, where the desktop draws it. An older librsvg
+    /// draws nothing at all of what a filter it doesn't know is on (#3254): only the ones every
+    /// version has, which SVG 1.1 names.
+    #[test]
+    fn the_logo_has_only_filters_every_desktop_draws() {
+        const KNOWN: [&str; 6] = [
+            "feGaussianBlur",
+            "feOffset",
+            "feFlood",
+            "feComposite",
+            "feMerge",
+            "feMergeNode",
+        ];
+        let svg = include_str!("../../../crates/app/assets/brand/arke.svg");
+        let used: Vec<&str> = svg
+            .split("<fe")
+            .skip(1)
+            .map(|rest| {
+                rest.split(|c: char| !c.is_ascii_alphanumeric())
+                    .next()
+                    .unwrap_or_default()
+            })
+            .collect();
+        assert!(!used.is_empty(), "the logo has its shadow");
+        for name in used {
+            assert!(
+                KNOWN
+                    .iter()
+                    .any(|known| known.strip_prefix("fe") == Some(name)),
+                "fe{name} isn't in SVG 1.1's filters used so far: see that librsvg 2.52 draws it"
+            );
+        }
+    }
+}

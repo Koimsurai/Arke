@@ -161,6 +161,10 @@ impl Explorer {
         if self.path_bar.on_home() && text.trim().is_empty() {
             return;
         }
+        if self.picking.is_some() {
+            self.pick_typed(&text, cx);
+            return;
+        }
         // A shell that can't reach SMB shares says so, instead of trying a path that can't be
         // there (#1791).
         if arke_core::net::is_smb_address(&text) && !self.services.shell.connects_smb() {

@@ -151,6 +151,15 @@ pub(crate) fn caption_buttons(window: &Window) -> impl IntoElement {
 /// [`caption_buttons`] without the space before them (the title row makes that space a drag
 /// area).
 pub(in crate::explorer) fn caption_group(window: &Window) -> gpui::Div {
+    caption_row(window, false)
+}
+
+/// Close alone, for a window that isn't minimized or maximized (a dialog's).
+pub(crate) fn caption_close(window: &Window) -> impl IntoElement {
+    caption_row(window, true)
+}
+
+fn caption_row(window: &Window, close_only: bool) -> gpui::Div {
     let maximized = window.is_maximized();
     let gap = theme::s_2();
     let button = |id: &'static str, icon: Icon, area: WindowControlArea, close: bool| {
@@ -210,22 +219,24 @@ pub(in crate::explorer) fn caption_group(window: &Window) -> gpui::Div {
         .flex_none()
         .items_center()
         .gap(gap)
-        .child(button(
-            "win-min",
-            Icon::WinMin,
-            WindowControlArea::Min,
-            false,
-        ))
-        .child(button(
-            "win-max",
-            if maximized {
-                Icon::WinRestore
-            } else {
-                Icon::WinMax
-            },
-            WindowControlArea::Max,
-            false,
-        ))
+        .when(!close_only, |d| {
+            d.child(button(
+                "win-min",
+                Icon::WinMin,
+                WindowControlArea::Min,
+                false,
+            ))
+            .child(button(
+                "win-max",
+                if maximized {
+                    Icon::WinRestore
+                } else {
+                    Icon::WinMax
+                },
+                WindowControlArea::Max,
+                false,
+            ))
+        })
         .child(button(
             "win-close",
             Icon::WinClose,

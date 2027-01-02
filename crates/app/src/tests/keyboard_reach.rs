@@ -744,6 +744,10 @@ const NOT_SURFACES: &[(&str, &str)] = &[
         "the Properties window, a window of its own:          properties_window::a_screen_reader_is_in_the_properties_from_the_start",
     ),
     (
+        "dialog-role:picker/window.rs",
+        "the picker, a window of its own: picker::tab_goes_round_the_window",
+    ),
+    (
         "list:explorer/columns.rs",
         "the column view's folders above the current one: the pointer and screen readers go to \
          them, and Left goes up into each, where it is the current list",

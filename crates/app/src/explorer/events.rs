@@ -927,7 +927,9 @@ impl Explorer {
             .as_ref()
             .is_some_and(|p| p.kind == NavKind::Refresh);
         match super::enter::as_folder(&path) {
-            Some(folder) if !refresh => self.arrived_at_archive(path, folder),
+            Some(folder) if !refresh && self.picking.is_none() => {
+                self.arrived_at_archive(path, folder);
+            }
             _ => self.arrived_at_plain_file(path, cx),
         }
     }
@@ -952,6 +954,7 @@ impl Explorer {
         match (arke_core::path::parent(&path), path.file_name()) {
             (Some(parent), Some(name)) => {
                 let name: Arc<str> = name.to_string_lossy().into();
+                self.list_picked(&name);
                 self.navigate_selecting(parent, kind, Some(name), cx);
             }
             // No folder to show (can't happen for a file); restore watching the current one.

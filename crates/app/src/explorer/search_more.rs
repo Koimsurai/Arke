@@ -39,10 +39,13 @@ impl Explorer {
     /// A new query lists its first matches again.
     pub(super) fn list_first_hits(&mut self) {
         self.search.asked = Asked {
-            upto: if self.search.global {
-                rank::FIRST_HITS
-            } else {
+            upto: if !self.search.global {
                 search::FIRST_HITS
+            } else if self.listed_files().is_some() {
+                // A picker leaves out of them what isn't of its type: the first may be none.
+                usize::MAX
+            } else {
+                rank::FIRST_HITS
             },
             then: None,
         };

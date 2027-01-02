@@ -791,6 +791,12 @@ impl SettingsPanel {
         crate::components::Switch::settle();
         let settings = SettingsStore::global(cx).read(cx).settings.clone();
         let mut subscriptions = Vec::new();
+        #[cfg(target_os = "linux")]
+        {
+            use crate::platform::file_dialogs;
+            file_dialogs::look(cx);
+            subscriptions.push(cx.observe_global::<file_dialogs::Status>(|_, cx| cx.notify()));
+        }
         let accent_input = cx.new(|cx| {
             let mut input = TextInput::new("#RRGGBB", cx).key_stop();
             input.set_text(Accent::hex(appearance::accent_color(settings.accent)), cx);

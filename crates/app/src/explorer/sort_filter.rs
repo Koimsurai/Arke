@@ -491,6 +491,10 @@ impl Explorer {
                     self.enter_panel(window, cx);
                     return;
                 }
+                if self.picking.is_some() && !self.similar_focused() {
+                    self.pick_from_box(cx);
+                    return;
+                }
                 // On "Similar results": opens or closes them.
                 if self.similar_focused() {
                     self.toggle_similar(cx);

@@ -22,6 +22,7 @@ use wayland_client::{
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1;
 use wayland_protocols::wp::viewporter::client::wp_viewport;
 use wayland_protocols::xdg::decoration::zv1::client::zxdg_toplevel_decoration_v1;
+use wayland_protocols::xdg::foreign::zv2::client::zxdg_imported_v2;
 use wayland_protocols::xdg::shell::client::xdg_popup;
 use wayland_protocols::xdg::shell::client::xdg_positioner;
 use wayland_protocols::xdg::shell::client::xdg_surface;
@@ -37,6 +38,7 @@ use crate::linux::wayland::{display::WaylandDisplay, serial::SerialKind};
 use crate::linux::{Globals, Output, PendingActivation, WaylandClientStatePtr, get_window};
 use gpui::{
     AnyWindowHandle, Bounds, Capslock, Corners, Decorations, DevicePixels, ExternalDragPayload,
+    ForeignParent,
     FrameRequestSource, GpuSpecs, Modifiers, Pixels, PlatformAtlas, PlatformDisplay,
     PlatformFrameSignal, PlatformInput, PlatformInputHandler, PlatformWindow, Point, PromptButton,
     PromptLevel, RequestFrameOptions, ResizeEdge, Scene, Size, TextInputStateChange, Tiling,
@@ -261,6 +263,15 @@ impl WaylandSurfaceState {
             toplevel.set_parent(xdg_parent.as_ref());
         }
 
+        let foreign_parent = match (&params.foreign_parent, &globals.importer) {
+            (Some(ForeignParent::Wayland(handle)), Some(importer)) => {
+                let imported = importer.import_toplevel(handle.clone(), &globals.qh, ());
+                imported.set_parent_of(surface);
+                Some(imported)
+            }
+            _ => None,
+        };
+
         let dialog = if params.kind == WindowKind::Dialog {
             let dialog = globals.dialog.as_ref().map(|dialog| {
                 let xdg_dialog = dialog.get_xdg_dialog(&toplevel, &globals.qh, ());
@@ -294,6 +305,7 @@ impl WaylandSurfaceState {
             toplevel,
             decoration,
             dialog,
+            foreign_parent,
         }))
     }
 }
@@ -303,6 +315,8 @@ pub struct WaylandXdgSurfaceState {
     toplevel: xdg_toplevel::XdgToplevel,
     decoration: Option<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1>,
     dialog: Option<XdgDialogV1>,
+    /// Arke: another program's window this one stays above, for as long as this object lives.
+    foreign_parent: Option<zxdg_imported_v2::ZxdgImportedV2>,
 }
 
 pub struct WaylandLayerSurfaceState {
@@ -606,10 +620,14 @@ impl WaylandSurfaceState {
                 toplevel,
                 decoration: _decoration,
                 dialog,
+                foreign_parent,
             }) => {
                 // drop the dialog before toplevel so compositor can explicitly unapply it's effects
                 if let Some(dialog) = dialog {
                     dialog.destroy();
+                }
+                if let Some(foreign_parent) = foreign_parent {
+                    foreign_parent.destroy();
                 }
 
                 // The role object (toplevel) must always be destroyed before the xdg_surface.

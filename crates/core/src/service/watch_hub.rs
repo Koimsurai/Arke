@@ -355,6 +355,7 @@ mod tests {
             watch_stop: Arc::default(),
             wakeups: Arc::default(),
             outcome: Arc::new(AtomicU8::new(0)),
+            only: None,
         };
         (Watched::new(job, PathBuf::from(dir), true), events)
     }

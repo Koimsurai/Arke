@@ -1666,6 +1666,7 @@ impl Window {
             display_id,
             window_background,
             app_id,
+            foreign_parent,
             window_min_size,
             window_decorations,
             #[cfg_attr(
@@ -1716,6 +1717,7 @@ impl Window {
                 show,
                 maximized: matches!(window_bounds, WindowBounds::Maximized(_)),
                 display_id,
+                foreign_parent,
                 window_min_size,
                 app_id: app_id.clone(),
                 icon,

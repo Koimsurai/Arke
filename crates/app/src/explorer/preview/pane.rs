@@ -66,6 +66,8 @@ pub(crate) struct PreviewProps {
     pub(crate) sort: arke_core::SortSpec,
     /// The cursor's place in the list and the list's length, for Quick Look's bottom bar.
     pub(crate) position: (Option<usize>, usize),
+    /// The pane is a picker's: the item is chosen there, not opened.
+    pub(crate) picking: bool,
     /// The list's items sit side by side: Left and Right go to the next one, not to a page.
     pub(crate) side_by_side: bool,
     /// The item's own icon, for an item with nothing to preview (#1138).
@@ -634,21 +636,22 @@ impl PreviewPane {
                 div()
                     .debug_selector(|| "pane-actions".into())
                     .ml_auto()
-                    .child(Self::pane_actions(preview, cx)),
+                    .child(Self::pane_actions(preview, self.props.picking, cx)),
             )
             .into_any_element()
     }
 
     /// Open, Open with, Copy path, Properties: what the context menu offers most for one item. Quiet
     /// on purpose (small, with a light hover), so the preview stays the thing to look at.
-    pub(super) fn pane_actions(preview: &Preview, cx: &mut Context<Self>) -> AnyElement {
+    /// Of these a picker (`picking`) has the path alone.
+    pub(super) fn pane_actions(
+        preview: &Preview,
+        picking: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let is_dir = preview.entry.is_dir_like();
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(theme::s_2())
-            .child(quiet_button(
+        let open = (!picking).then(|| {
+            quiet_button(
                 "pane-open",
                 crate::assets::Icon::External,
                 true,
@@ -662,8 +665,15 @@ impl PreviewPane {
                         });
                     }
                 }),
-            ))
-            .when(!is_dir, |d| {
+            )
+        });
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme::s_2())
+            .children(open)
+            .when(!is_dir && !picking, |d| {
                 d.child(quiet_button(
                     "pane-open-with",
                     crate::assets::Icon::OpenWith,
@@ -690,20 +700,22 @@ impl PreviewPane {
                     }
                 }),
             ))
-            .child(quiet_button(
-                "pane-properties",
-                crate::assets::Icon::Info,
-                true,
-                t!("menu.properties"),
-                cx.listener(|this, _: &ClickEvent, _, cx| {
-                    if let Some(p) = this.preview.as_ref() {
-                        cx.emit(PreviewEvent::Properties {
-                            path: p.path.clone(),
-                            is_dir: p.entry.is_dir_like(),
-                        });
-                    }
-                }),
-            ))
+            .when(!picking, |d| {
+                d.child(quiet_button(
+                    "pane-properties",
+                    crate::assets::Icon::Info,
+                    true,
+                    t!("menu.properties"),
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        if let Some(p) = this.preview.as_ref() {
+                            cx.emit(PreviewEvent::Properties {
+                                path: p.path.clone(),
+                                is_dir: p.entry.is_dir_like(),
+                            });
+                        }
+                    }),
+                ))
+            })
             .into_any_element()
     }
 
@@ -1258,7 +1270,7 @@ impl PreviewPane {
         }
     }
 
-    pub(super) fn details_grid(rows: Vec<(String, String)>) -> impl IntoElement {
+    pub(in crate::explorer) fn details_grid(rows: Vec<(String, String)>) -> impl IntoElement {
         div()
             .flex()
             .flex_col()

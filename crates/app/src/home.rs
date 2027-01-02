@@ -549,6 +549,8 @@ pub(crate) struct HomePage {
     /// The recent file the last click launched: a later click of the same quick run on it must
     /// not launch it again (single-click mode, where every click opens).
     launched_recent: Option<PathBuf>,
+    /// The page is a picker's ([`Self::set_picks`]).
+    picks: bool,
     /// The card (favorite, drive, network location) picked with one click, by its id.
     selected_card: Option<String>,
     focus: FocusHandle,
@@ -693,6 +695,7 @@ impl HomePage {
             rename: None,
             selected_recent: None,
             launched_recent: None,
+            picks: false,
             selected_card: None,
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
@@ -732,6 +735,11 @@ impl HomePage {
         self.favorites.insert(to, card);
         cx.emit(HomeEvent::MoveFavorite { path, to });
         cx.notify();
+    }
+
+    /// The page is a picker's: a file opened is chosen there, not opened in its program.
+    pub(crate) const fn set_picks(&mut self) {
+        self.picks = true;
     }
 
     /// The tab the page covers: files dropped on a favorite card are moved or copied by its
@@ -902,6 +910,10 @@ impl HomePage {
 
     /// Opens a recent file in its program, or as a folder when it is an archive Arke goes into.
     fn open_file(&self, path: PathBuf, cx: &mut Context<Self>) {
+        if self.picks {
+            cx.emit(HomeEvent::Reveal(path));
+            return;
+        }
         crate::search_history::SearchHistory::record(&path, false, cx);
         let shell = Arc::clone(&self.shell);
         let archive = as_folder(&path);

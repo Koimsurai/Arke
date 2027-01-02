@@ -1725,6 +1725,12 @@ archive.library_missing:
   uk: Для відкриття файлів %{format} потрібна бібліотека libarchive, яку не встановлено
   sk: Otváranie súborov %{format} vyžaduje knižnicu libarchive, ktorá nie je nainštalovaná
   cs: Otevírání souborů %{format} vyžaduje knihovnu libarchive, která není nainstalovaná
+  pt-PT: Abrir ficheiros %{format} requer a biblioteca libarchive, que não está instalada
+  tr: "%{format} dosyalarını açmak için libarchive kitaplığı gerekiyor; yüklü değil"
+  hu: A(z) %{format} fájlok megnyitásához a libarchive könyvtár szükséges, amely nincs telepítve
+  da: Åbning af %{format}-filer kræver biblioteket libarchive, som ikke er installeret
+  el: Για το άνοιγμα αρχείων %{format} χρειάζεται η βιβλιοθήκη libarchive, η οποία δεν είναι εγκατεστημένη
+  sv: För att öppna %{format}-filer krävs biblioteket libarchive, som inte är installerat
 archive.system_unsupported:
   en: "This version of Windows can't read this %{format} file (%{error}). The file may be damaged, or it may need Windows 11 version 23H2 or later."
   zh-TW: "這個 Windows 版本無法讀取這個 %{format} 檔（%{error}）。檔案可能已損毀，或需要 Windows 11 23H2 以上版本。"

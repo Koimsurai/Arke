@@ -27,7 +27,7 @@ use crate::settings::{SettingsStore, SidebarSection};
 use crate::splitter::{DragEnd, Splitter};
 use crate::theme;
 use crate::workspace::Workspace;
-use crate::workspace::sidebar_keys::{NavRow, Part};
+use crate::workspace::sidebar_keys::{NavRow, Open, Part};
 use crate::workspace::tabdrag::PlaceRow;
 
 /// How much more readily the tab list shrinks than the places above it when the sidebar runs out
@@ -48,7 +48,7 @@ pub(in crate::workspace) fn scrolling(
 
 /// [`scrolling`], with `under` drawn before the list, under its rows (the highlight travelling
 /// to the current row, [`crate::motion::Glide::layer`]).
-fn scrolling_over(
+pub(super) fn scrolling_over(
     under: Option<AnyElement>,
     list: Stateful<Div>,
     items: Vec<AnyElement>,
@@ -288,7 +288,7 @@ impl Sidebar {
         clippy::too_many_lines,
         reason = "each section in turn, with its rules, its rows and its faded place when hidden"
     )]
-    fn place_rows(
+    pub(super) fn place_rows(
         &self,
         sections: &[Item],
         below_tabs: bool,
@@ -297,9 +297,9 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let settings = &SettingsStore::global(cx).read(cx).settings;
-        let this_pc_collapsed = settings.is_collapsed(SidebarSection::ThisPc);
+        let this_pc_collapsed = self.is_collapsed(SidebarSection::ThisPc, settings);
         let this_pc_hidden = settings.is_hidden(SidebarSection::ThisPc);
-        let network_collapsed = settings.is_collapsed(SidebarSection::Network);
+        let network_collapsed = self.is_collapsed(SidebarSection::Network, settings);
         let network_hidden = settings.is_hidden(SidebarSection::Network);
         let recent_hidden = settings.is_hidden(SidebarSection::RecentFolders);
         let shelf_hidden = settings.is_hidden(SidebarSection::Shelf);
@@ -307,11 +307,12 @@ impl Sidebar {
         let favorites_hidden = settings.is_hidden(SidebarSection::Favorites);
         // Whether the favorites draw a list of folder rows (not just tiles, or a heading folded).
         let favorites_listed = !favorites_hidden
-            && !settings.is_collapsed(SidebarSection::Favorites)
+            && !self.is_collapsed(SidebarSection::Favorites, settings)
             && !settings.pinned.is_empty();
         // While the layout editor is open, a hidden section keeps its place, faded, and a folded
-        // one is open: its drives are arranged there too (#1262).
-        let editing = crate::layout::marks::on();
+        // one is open: its drives are arranged there too (#1262). Not a picker's: it is no part of
+        // the window that is arranged.
+        let editing = crate::layout::marks::on() && self.pick.is_none();
         let this_pc_collapsed = this_pc_collapsed && !editing;
         let network_collapsed = network_collapsed && !editing;
         self.place_starts.borrow_mut().clear();
@@ -578,7 +579,7 @@ impl Sidebar {
                 expanded: None,
                 // The saved workspaces; without any, nothing: the tabs are the rows under it,
                 // reached with the mouse or Ctrl+Tab.
-                open: Rc::new(move |this, window, cx| {
+                open: Open::window(move |this, window, cx| {
                     if lists {
                         this.open_workspace_list(super::foot::ListAt::Heading, window, cx);
                     }
@@ -588,7 +589,6 @@ impl Sidebar {
                 pin: None,
                 section: Some(Item::Tabs),
             },
-            self.workspace.clone(),
         )
         .into_any_element()
     }
@@ -651,7 +651,7 @@ impl Sidebar {
         // After the favorites are drawn: whether the current folder is one of them is known.
         let this_pc_open = {
             let settings = &SettingsStore::global(cx).read(cx).settings;
-            !settings.is_collapsed(SidebarSection::ThisPc)
+            !self.is_collapsed(SidebarSection::ThisPc, settings)
                 && !settings.is_hidden(SidebarSection::ThisPc)
         };
         if this_pc_open {
@@ -711,10 +711,10 @@ impl Sidebar {
             .when(keys_here, |d| d.track_focus(&self.focus))
             .on_action(self.on_window(Workspace::sidebar_up))
             .on_action(self.on_window(Workspace::sidebar_down))
-            .on_action(self.on_window(Workspace::sidebar_first))
-            .on_action(self.on_window(Workspace::sidebar_last))
-            .on_action(self.on_window(Workspace::sidebar_in))
-            .on_action(self.on_window(Workspace::sidebar_out))
+            .on_action(cx.listener(Self::cursor_first))
+            .on_action(cx.listener(Self::cursor_last))
+            .on_action(cx.listener(Self::cursor_in))
+            .on_action(cx.listener(Self::cursor_out))
             .on_action(crate::press_guard::once(
                 self.on_window(Workspace::sidebar_open),
             ))

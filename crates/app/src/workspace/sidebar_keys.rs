@@ -35,12 +35,12 @@ use gpui::{
 };
 
 use super::Workspace;
-use super::sidebar::{RESTART_ROW, Run};
+use super::sidebar::{RESTART_ROW, Run, Sidebar, SidebarEvent};
 use crate::a11y::A11yExt as _;
 use crate::explorer::{ListTyping, TypedList, typed_text};
 use crate::key_reorder::KeyMove;
 use crate::keynav::step_around;
-use crate::settings::{PinSlot, SettingsStore};
+use crate::settings::{PinSlot, SettingsStore, SidebarSection};
 use crate::theme;
 
 actions!(
@@ -110,10 +110,55 @@ pub(crate) fn bind_keys(cx: &mut gpui::App) {
     ]);
 }
 
-/// Opens a row (a click on it).
-pub(super) type Open = Rc<dyn Fn(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
-/// Expands (`true`) or collapses a row.
-pub(super) type Expand = Rc<dyn Fn(&mut Workspace, bool, &mut Context<Workspace>)>;
+/// What runs on the window a row is in.
+pub(super) type OnWindow = Rc<dyn Fn(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
+/// The same for what expands (`true`) and collapses.
+type ExpandOnWindow = Rc<dyn Fn(&mut Workspace, bool, &mut Context<Workspace>)>;
+
+/// What opening a row (a click on it) does.
+#[derive(Clone)]
+pub(super) enum Open {
+    /// Goes to the folder.
+    Folder(Rc<std::path::Path>),
+    /// Goes Home.
+    Home,
+    /// Collapses the section to this heading, or expands it.
+    Section(SidebarSection),
+    /// Folds the favorites' group of this title, or opens it.
+    Group(SharedString),
+    /// Something only a window with tabs does.
+    Window(OnWindow),
+}
+
+impl Open {
+    pub(super) fn window(
+        run: impl Fn(&mut Workspace, &mut Window, &mut Context<Workspace>) + 'static,
+    ) -> Self {
+        Self::Window(Rc::new(run))
+    }
+}
+
+/// What a row expands and collapses.
+#[derive(Clone)]
+pub(super) enum Expand {
+    /// A folder of the tree under the favorites (`favorite`) or under This PC.
+    Folder {
+        path: Rc<std::path::Path>,
+        favorite: bool,
+    },
+    Section(SidebarSection),
+    Group(SharedString),
+    /// Something only a window with tabs has.
+    Window(ExpandOnWindow),
+}
+
+impl Expand {
+    pub(super) fn window(
+        run: impl Fn(&mut Workspace, bool, &mut Context<Workspace>) + 'static,
+    ) -> Self {
+        Self::Window(Rc::new(run))
+    }
+}
 /// A row's menu, as its right click lists it.
 pub(super) type RowMenu =
     Rc<dyn Fn(&Workspace, &mut Context<Workspace>) -> Vec<super::sidebar::SidebarRow>>;
@@ -687,19 +732,8 @@ impl Workspace {
         let view = self.active_view().clone();
         match region {
             Region::Sidebar => {
-                let keys = &self.sidebar.read(cx).keys;
-                let known = keys.cursor.borrow().as_ref().is_some_and(|c| {
-                    keys.rows.borrow().contains_key(c) || keys.in_run(c).is_some()
-                });
-                if !known {
-                    let start = keys.start_row();
-                    *keys.cursor.borrow_mut() = start;
-                }
-                keys.reveal.set(true);
-                let focus = self.sidebar.read(cx).focus.clone();
-                window.focus(&focus, cx);
-                // Where the rows are is known one frame later (`start_frame`).
-                crate::redraw::after_this_frame(window);
+                self.sidebar
+                    .update(cx, |sidebar, cx| sidebar.take_keys(window, cx));
                 cx.notify();
             }
             Region::PathBar => match self.home_focus(cx) {
@@ -741,26 +775,6 @@ impl Workspace {
     ) {
         self.focus_region(Region::Sidebar, window, cx);
         *self.sidebar.read(cx).keys.cursor.borrow_mut() = Some(key);
-    }
-
-    /// Moves the cursor to the row `pick` chooses from the rows in order, each with its depth, and
-    /// the cursor's place.
-    fn move_sidebar_cursor(
-        &mut self,
-        pick: impl FnOnce(&[(SharedString, usize)], Option<usize>) -> Option<usize>,
-        cx: &mut Context<Self>,
-    ) {
-        let keys = &self.sidebar.read(cx).keys;
-        let rows = keys.ordered();
-        let at = keys
-            .cursor
-            .borrow()
-            .as_ref()
-            .and_then(|c| rows.iter().position(|(k, _)| k == c));
-        if let Some(to) = pick(&rows, at).and_then(|ix| rows.get(ix)) {
-            keys.go_to(to.0.clone());
-            cx.notify();
-        }
     }
 
     /// Whether the keyboard is on the sidebar's rows, not in a box in it (a rename).
@@ -824,43 +838,23 @@ impl Workspace {
         }
         // The bottom row's buttons are side by side: up from any of them is what is above the row,
         // a waiting update's button, or the last item of the Shelf's card while it is open.
-        let foot = self.cursor_in_foot(cx);
-        let restart = self.sidebar.read(cx).keys.place_of(RESTART_ROW);
-        if let Some(restart) = restart.filter(|_| foot) {
-            self.move_sidebar_cursor(|_, _| Some(restart), cx);
+        let foot = self.sidebar.read(cx).cursor_in_foot();
+        if foot && self.sidebar.update(cx, Sidebar::cursor_to_restart) {
             return;
         }
         if foot || self.sidebar.read(cx).keys.cursor_on(RESTART_ROW) {
             if !self.to_last_on_shelf(cx) {
-                let start = restart.or_else(|| self.foot_start(cx));
-                self.move_sidebar_cursor(|_, _| start?.checked_sub(1), cx);
+                self.sidebar.update(cx, Sidebar::cursor_over_foot);
             }
             return;
         }
-        self.move_sidebar_cursor(|_, at| Some(at.map_or(0, |ix| ix.saturating_sub(1))), cx);
+        self.sidebar.update(cx, Sidebar::cursor_up);
     }
 
     pub(super) fn sidebar_down(&mut self, _: &SidebarDown, _: &mut Window, cx: &mut Context<Self>) {
-        if self.step_shelf(true, false, cx) {
-            return;
+        if !self.step_shelf(true, false, cx) {
+            self.sidebar.update(cx, Sidebar::cursor_down);
         }
-        self.move_sidebar_cursor(
-            |rows, at| Some(at.map_or(0, |ix| (ix + 1).min(rows.len().saturating_sub(1)))),
-            cx,
-        );
-    }
-
-    pub(super) fn sidebar_first(
-        &mut self,
-        _: &SidebarFirst,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.move_sidebar_cursor(|_, _| Some(0), cx);
-    }
-
-    pub(super) fn sidebar_last(&mut self, _: &SidebarLast, _: &mut Window, cx: &mut Context<Self>) {
-        self.move_sidebar_cursor(|rows, _| rows.len().checked_sub(1), cx);
     }
 
     pub(super) fn sidebar_toggle_row(
@@ -869,11 +863,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Part of the name being typed, as in a list of files.
-        if self.sidebar.read(cx).typing.under_way() {
-            let held = window.key_event_is_held();
-            self.sidebar.update(cx, |s, cx| s.type_ahead(" ", held, cx));
-        } else if !self.toggle_shelf_item(cx) {
+        if !self.sidebar.update(cx, |s, cx| s.type_space(window, cx)) && !self.toggle_shelf_item(cx)
+        {
             self.sidebar_open(&SidebarOpen, window, cx);
         }
     }
@@ -922,80 +913,18 @@ impl Workspace {
         }
     }
 
-    /// The cursor is on a button of the bottom row, where Left and Right go to the one beside it.
-    fn cursor_in_foot(&self, cx: &gpui::App) -> bool {
-        let keys = &self.sidebar.read(cx).keys;
-        let cursor = keys.cursor.borrow().clone();
-        cursor.is_some_and(|key| keys.in_bottom_row(&key))
-    }
-
-    /// Where the first button of the bottom row is among the rows in order.
-    fn foot_start(&self, cx: &gpui::App) -> Option<usize> {
-        let keys = &self.sidebar.read(cx).keys;
-        let rows = keys.ordered();
-        rows.iter().position(|(key, _)| keys.in_bottom_row(key))
-    }
-
-    pub(super) fn sidebar_in(&mut self, _: &SidebarIn, _: &mut Window, cx: &mut Context<Self>) {
-        if self.cursor_in_foot(cx) {
-            self.move_sidebar_cursor(
-                |rows, at| Some(at.map_or(0, |ix| (ix + 1).min(rows.len().saturating_sub(1)))),
-                cx,
-            );
-            return;
-        }
-        let Some(row) = self.sidebar.read(cx).cursor_row() else {
-            return;
-        };
-        match (row.expanded, row.expand) {
-            (Some(false), Some(expand)) => {
-                expand(self, true, cx);
-                cx.notify();
-            }
-            // Expanded: into its first row.
-            (Some(true), _) => {
-                self.move_sidebar_cursor(
-                    |rows, at| {
-                        let ix = at? + 1;
-                        (rows.get(ix)?.1 > row.depth).then_some(ix)
-                    },
-                    cx,
-                );
-            }
-            _ => {}
-        }
-    }
-
-    pub(super) fn sidebar_out(&mut self, _: &SidebarOut, _: &mut Window, cx: &mut Context<Self>) {
-        if self.cursor_in_foot(cx) {
-            // Not past the first one: the rows above are up, not left.
-            let start = self.foot_start(cx);
-            self.move_sidebar_cursor(|_, at| Some(at?.saturating_sub(1).max(start?)), cx);
-            return;
-        }
-        let Some(row) = self.sidebar.read(cx).cursor_row() else {
-            return;
-        };
-        if let (Some(true), Some(expand)) = (row.expanded, row.expand) {
-            expand(self, false, cx);
-            cx.notify();
-            return;
-        }
-        // Up to the row it is under.
-        self.move_sidebar_cursor(
-            |rows, at| (0..at?).rev().find(|&ix| rows[ix].1 < row.depth),
-            cx,
-        );
-    }
-
     pub(super) fn sidebar_open(
         &mut self,
         _: &SidebarOpen,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(row) = self.sidebar.read(cx).cursor_row() {
-            (row.open)(self, window, cx);
+        let Some(row) = self.sidebar.read(cx).cursor_row() else {
+            return;
+        };
+        match row.open {
+            Open::Window(run) => run(self, window, cx),
+            open => self.sidebar.update(cx, |s, cx| s.open_row(open, cx)),
         }
     }
 
@@ -1198,20 +1127,203 @@ impl Region {
     ];
 }
 
-impl super::sidebar::Sidebar {
+impl Sidebar {
+    /// The keyboard is in the sidebar.
+    pub(crate) fn has_keys(&self, window: &Window, cx: &gpui::App) -> bool {
+        self.focus.contains_focused(window, cx)
+    }
+
+    /// Puts the keyboard in the sidebar, on the row it was on last, else on the first.
+    pub(crate) fn take_keys(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let keys = &self.keys;
+        let known = (keys.cursor.borrow().as_ref())
+            .is_some_and(|c| keys.rows.borrow().contains_key(c) || keys.in_run(c).is_some());
+        if !known {
+            let start = keys.start_row();
+            *keys.cursor.borrow_mut() = start;
+        }
+        keys.reveal.set(true);
+        window.focus(&self.focus, cx);
+        // Where the rows are is known one frame later (`start_frame`).
+        crate::redraw::after_this_frame(window);
+        cx.notify();
+    }
+
+    /// Moves the cursor to the row `pick` chooses from the rows in order, each with its depth, and
+    /// the cursor's place.
+    fn move_cursor(
+        &self,
+        pick: impl FnOnce(&[(SharedString, usize)], Option<usize>) -> Option<usize>,
+        cx: &mut Context<Self>,
+    ) {
+        let keys = &self.keys;
+        let rows = keys.ordered();
+        let at = keys
+            .cursor
+            .borrow()
+            .as_ref()
+            .and_then(|c| rows.iter().position(|(k, _)| k == c));
+        if let Some(to) = pick(&rows, at).and_then(|ix| rows.get(ix)) {
+            keys.go_to(to.0.clone());
+            cx.notify();
+        }
+    }
+
+    pub(super) fn cursor_up(&mut self, cx: &mut Context<Self>) {
+        self.move_cursor(|_, at| Some(at.map_or(0, |ix| ix.saturating_sub(1))), cx);
+    }
+
+    pub(super) fn cursor_down(&mut self, cx: &mut Context<Self>) {
+        self.move_cursor(
+            |rows, at| Some(at.map_or(0, |ix| (ix + 1).min(rows.len().saturating_sub(1)))),
+            cx,
+        );
+    }
+
+    /// Home and End.
+    pub(super) fn cursor_first(
+        &mut self,
+        _: &SidebarFirst,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.move_cursor(|_, _| Some(0), cx);
+    }
+
+    pub(super) fn cursor_last(&mut self, _: &SidebarLast, _: &mut Window, cx: &mut Context<Self>) {
+        self.move_cursor(|rows, _| rows.len().checked_sub(1), cx);
+    }
+
+    /// The cursor is on a button of the bottom row, where Left and Right go to the one beside it.
+    fn cursor_in_foot(&self) -> bool {
+        let cursor = self.keys.cursor.borrow().clone();
+        cursor.is_some_and(|key| self.keys.in_bottom_row(&key))
+    }
+
+    /// Where the first button of the bottom row is among the rows in order.
+    fn foot_start(&self) -> Option<usize> {
+        let rows = self.keys.ordered();
+        rows.iter()
+            .position(|(key, _)| self.keys.in_bottom_row(key))
+    }
+
+    /// From the bottom row to a waiting update's button over it. Returns whether there is one.
+    fn cursor_to_restart(&mut self, cx: &mut Context<Self>) -> bool {
+        let restart = self.keys.place_of(RESTART_ROW);
+        self.move_cursor(|_, _| restart, cx);
+        restart.is_some()
+    }
+
+    /// From the bottom row, or a waiting update's button over it, to what is above both.
+    fn cursor_over_foot(&mut self, cx: &mut Context<Self>) {
+        let start = (self.keys.place_of(RESTART_ROW)).or_else(|| self.foot_start());
+        self.move_cursor(|_, _| start?.checked_sub(1), cx);
+    }
+
+    /// Right: expands the row, or goes into it once it is expanded.
+    pub(super) fn cursor_in(&mut self, _: &SidebarIn, _: &mut Window, cx: &mut Context<Self>) {
+        if self.cursor_in_foot() {
+            self.cursor_down(cx);
+            return;
+        }
+        let Some(row) = self.cursor_row() else {
+            return;
+        };
+        match (row.expanded, row.expand) {
+            (Some(false), Some(expand)) => self.expand_row(&expand, true, cx),
+            // Expanded: into its first row.
+            (Some(true), _) => {
+                self.move_cursor(
+                    |rows, at| {
+                        let ix = at? + 1;
+                        (rows.get(ix)?.1 > row.depth).then_some(ix)
+                    },
+                    cx,
+                );
+            }
+            _ => {}
+        }
+    }
+
+    /// Left: collapses the row, or goes up to the one it is under.
+    pub(super) fn cursor_out(&mut self, _: &SidebarOut, _: &mut Window, cx: &mut Context<Self>) {
+        if self.cursor_in_foot() {
+            // Not past the first one: the rows above are up, not left.
+            let start = self.foot_start();
+            self.move_cursor(|_, at| Some(at?.saturating_sub(1).max(start?)), cx);
+            return;
+        }
+        let Some(row) = self.cursor_row() else {
+            return;
+        };
+        if let (Some(true), Some(expand)) = (row.expanded, row.expand) {
+            self.expand_row(&expand, false, cx);
+            return;
+        }
+        // Up to the row it is under.
+        self.move_cursor(
+            |rows, at| (0..at?).rev().find(|&ix| rows[ix].1 < row.depth),
+            cx,
+        );
+    }
+
+    /// Does what opening a row does, but for what only its window can ([`Open::Window`]).
+    pub(super) fn open_row(&mut self, open: Open, cx: &mut Context<Self>) {
+        match open {
+            Open::Folder(path) => cx.emit(SidebarEvent::Open {
+                path: path.to_path_buf(),
+                modifiers: gpui::Modifiers::default(),
+            }),
+            Open::Home => cx.emit(SidebarEvent::OpenHome {
+                modifiers: gpui::Modifiers::default(),
+            }),
+            Open::Section(section) => self.toggle_section(section, cx),
+            Open::Group(name) => self.toggle_group(&name, cx),
+            Open::Window(_) => {}
+        }
+    }
+
+    /// Expands a row or (`want` false) collapses it; nothing if it is so already.
+    pub(super) fn expand_row(&mut self, row: &Expand, want: bool, cx: &mut Context<Self>) {
+        let settings = &SettingsStore::global(cx).read(cx).settings;
+        match row {
+            Expand::Folder { path, favorite } => {
+                if self.tree.is_open(path, *favorite) != want {
+                    self.toggle_expand(path.to_path_buf(), *favorite, cx);
+                }
+            }
+            Expand::Section(section) => {
+                if self.is_collapsed(*section, settings) == want {
+                    self.toggle_section(*section, cx);
+                }
+            }
+            Expand::Group(name) => {
+                if self.is_folded(name, settings) == want {
+                    self.toggle_group(name, cx);
+                }
+            }
+            Expand::Window(run) => {
+                let (run, window) = (Rc::clone(run), self.workspace.clone());
+                // It changes the sidebar, which is busy here.
+                cx.defer(move |cx| {
+                    let _ = window.update(cx, |this, cx| run(this, want, cx));
+                });
+            }
+        }
+    }
+
     /// Gives `el` (a sidebar row with an id and a role) what the keyboard and screen readers
-    /// need: the actions `row` makes, run on the window `ws`, the cursor's outline and focus
-    /// report. `here`: it is the current folder's row. `row` only runs while the keyboard is in
-    /// the sidebar or a screen reader is attached.
+    /// need: the actions `row` makes, the cursor's outline and focus report. `here`: it is the
+    /// current folder's row. `row` only runs while the keyboard is in the sidebar or a screen
+    /// reader is attached.
     pub(super) fn nav_row(
         &self,
         el: Stateful<Div>,
         key: SharedString,
         here: bool,
         row: impl FnOnce() -> NavRow,
-        ws: gpui::WeakEntity<Workspace>,
     ) -> Stateful<Div> {
-        self.nav_row_marked(el, key, here, row, ws, |d| {
+        self.nav_row_marked(el, key, here, row, |d| {
             d.child(
                 div()
                     .absolute()
@@ -1230,7 +1342,6 @@ impl super::sidebar::Sidebar {
         key: SharedString,
         here: bool,
         row: impl FnOnce() -> NavRow,
-        ws: gpui::WeakEntity<Workspace>,
         mark: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
     ) -> Stateful<Div> {
         let keys = &self.keys;
@@ -1249,14 +1360,26 @@ impl super::sidebar::Sidebar {
         }
         let focused = keys.focused.get();
         let row = row();
-        let open = Rc::clone(&row.open);
-        let expand_ws = ws.clone();
-        let mut el = el.relative().a11y_on_click(move |window, cx| {
-            let _ = ws.update(cx, |this, cx| open(this, window, cx));
-        });
+        let open = row.open.clone();
+        let this = self.me.clone();
+        let mut el = el.relative();
+        el = match open {
+            Open::Window(run) => {
+                let ws = self.workspace.clone();
+                el.a11y_on_click(move |window, cx| {
+                    let _ = ws.update(cx, |this, cx| run(this, window, cx));
+                })
+            }
+            open => {
+                let this = this.clone();
+                el.a11y_on_click(move |_, cx| {
+                    let _ = this.update(cx, |this, cx| this.open_row(open.clone(), cx));
+                })
+            }
+        };
         if let Some(expand) = row.expand.clone() {
             el = el.a11y_on_expand(move |want, _, cx| {
-                let _ = expand_ws.update(cx, |this, cx| expand(this, want, cx));
+                let _ = this.update(cx, |this, cx| this.expand_row(&expand, want, cx));
             });
         }
         let at = Rc::new(Cell::new(None));
@@ -1275,6 +1398,16 @@ impl super::sidebar::Sidebar {
         .when(cursor, |d| {
             mark(d.aria_active_descendant()).child(self.typing.cursor_probe())
         })
+    }
+
+    /// Space while a name is being typed is part of it, as in a list of files. Returns whether it
+    /// was.
+    pub(super) fn type_space(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
+        let typing = self.typing.under_way();
+        if typing {
+            self.type_ahead(" ", window.key_event_is_held(), cx);
+        }
+        typing
     }
 
     /// A key no shortcut of the sidebar's took: a letter of a name. Not one in a box in it (a

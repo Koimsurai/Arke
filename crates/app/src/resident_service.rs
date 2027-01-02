@@ -19,18 +19,29 @@ use crate::{api, instance, settings, update_quiet};
 /// Quits when the last window closes, except in `resident` mode with "Keep running in background"
 /// on.
 pub(crate) fn quit_with_last_window(resident: bool, cx: &mut App) {
-    cx.on_window_closed(move |cx, _| {
-        let keep = resident
-            && settings::SettingsStore::global(cx)
-                .read(cx)
-                .settings
-                .keep_running;
-        if !keep && cx.windows().is_empty() {
-            log::info!("last window closed, not staying in the background: quitting");
-            update_quiet::quit(update_quiet::QuitReason::User, cx);
-        }
-    })
-    .detach();
+    cx.on_window_closed(move |cx, _| quit_without_windows(resident, cx))
+        .detach();
+}
+
+fn quit_without_windows(resident: bool, cx: &mut App) {
+    let keep = resident
+        && settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .keep_running;
+    if !keep && cx.windows().is_empty() && !crate::picker::coming() {
+        log::info!("last window closed, not staying in the background: quitting");
+        update_quiet::quit(update_quiet::QuitReason::User, cx);
+    }
+}
+
+/// After something asked the resident Arke for a window: with none open, because none came of it,
+/// Arke goes back to the background, or quits where it doesn't stay there.
+pub(crate) fn no_window_came(cx: &mut App) {
+    if cx.windows().is_empty() {
+        crate::resident::enter(cx);
+        quit_without_windows(true, cx);
+    }
 }
 
 pub(crate) enum HandOff {
@@ -73,9 +84,21 @@ pub(crate) fn start_resident_service(
     api_queue: flume::Sender<api::Action>,
 ) {
     let (tx, rx) = flume::unbounded::<(Request, Instant, flume::Sender<instance::Reply>)>();
+    #[cfg(target_os = "linux")]
+    let picks = crate::picker::serve(services.clone(), cx);
+    #[cfg(target_os = "linux")]
+    crate::platform::file_dialogs::follow_setting(
+        &settings::SettingsStore::global(cx),
+        picks.clone(),
+        cx,
+    );
     instance::serve(listener, move |request| {
         // `arke.exe --api`: answered here, from the snapshot, without waiting for the UI thread.
         if let Request::Api(json) = &request {
+            #[cfg(target_os = "linux")]
+            if let Some(reply) = crate::api_host::pick(json, &picks) {
+                return reply;
+            }
             return instance::Reply::Data(api::serve(
                 json.as_bytes(),
                 api::Target::LastUsed,

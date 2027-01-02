@@ -165,6 +165,12 @@ and `wayland` features, unchanged except for:
   meanwhile and a GPU recovery its next tick). Expose events still draw directly; hiding a parked
   window makes it `Hidden` as before. Without a ping the loop never parks. Replace this with
   upstream's once merged.
+- A window can stay above one of another program (`src/linux/wayland/client.rs`
+  `Globals::importer`; `src/linux/wayland/window.rs` `WaylandXdgSurfaceState::foreign_parent`;
+  `src/linux/x11/window.rs` `X11WindowState::new`): `WindowOptions::foreign_parent` of the patched
+  `gpui-pre`, as the desktop portals name the window that asks for files (#2109). On Wayland it is
+  imported with xdg-foreign v2 for as long as the window is open; a compositor without it shows the
+  window on its own. On X11 it is the window's `WM_TRANSIENT_FOR`.
 
 ## gpui-pre-wgpu 0.3.14
 
@@ -1332,6 +1338,9 @@ With them, tests read what a screen reader is given through `Window::debug_a11y_
   (nothing by default; gpui-pre-windows keeps the size in a `Cell` and answers
   `WM_GETMINMAXINFO` with it): the smallest size follows the interface's scale, which is read
   after the first window opened and can change later (#480). Worth offering upstream.
+- `src/platform.rs` `ForeignParent`, `WindowOptions::foreign_parent` and
+  `WindowParams::foreign_parent` (`src/window.rs` `Window::new` hands it on): another program's
+  window that this one stays above (#2109). Only gpui-pre-linux takes it.
 
 The `examples`, `tests` and `benches` folders and their
 `Cargo.toml` entries are left out. Offered upstream; drop this copy once a gpui-pre has it.

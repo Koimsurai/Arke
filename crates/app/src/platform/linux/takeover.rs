@@ -26,6 +26,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use arke_platform::linux::DESKTOP_ID;
+pub(super) use arke_platform::linux::file_manager_service::reload_bus_config;
 use arke_platform::linux::file_manager_service::{self as bus, Asked, Call, Service};
 use arke_platform::linux::folder_handler::{self, Places};
 use gpui::{App, Entity};
@@ -64,7 +65,7 @@ fn touch() {
 
 /// Whether `arg` is how the session bus starts Arke to answer for the file manager.
 pub(crate) fn is_server_start_arg(arg: &str) -> bool {
-    arg == SERVICE_ARG
+    arg == SERVICE_ARG || super::file_dialogs::is_server_start_arg(arg)
 }
 
 /// Where the registration goes, with Arke's record in its settings folder (Arke's own, not a
@@ -77,7 +78,7 @@ fn places() -> Option<Places> {
 
 /// The program the activation file starts: the AppImage itself when Arke runs from one (its
 /// executable is in a folder that is gone once it quits), else this executable.
-fn own_exe() -> Option<PathBuf> {
+pub(super) fn own_exe() -> Option<PathBuf> {
     arke_platform::linux::desktop_entry::launcher().ok()
 }
 
@@ -219,6 +220,9 @@ fn own(service: &Service, passing_on: bool) -> bool {
 /// yet): takes the name, passes each call on to the resident Arke, and returns once nothing
 /// called for a while.
 pub(crate) fn forward_until_idle() {
+    if super::file_dialogs::started_for_one() {
+        return super::file_dialogs::wait_for_resident();
+    }
     let calls = start_router();
     let service = match Service::start(move |asked| {
         let _ = calls.send(asked);
@@ -386,9 +390,10 @@ pub(crate) fn describe_registration() -> Vec<String> {
     ]
 }
 
-/// `arke --restore-explorer`: puts back the app that opened folders before Arke and turns the
-/// setting off so it is not registered again at the next start. Returns whether everything
-/// worked. A portable copy may do it too: it undoes the installed Arke's, by its record.
+/// `arke --restore-explorer`: puts back the app that opened folders before Arke and the desktop's
+/// own file dialogs, and turns the settings off so they are not registered again at the next start.
+/// Returns whether everything worked. A portable copy may do it too: it undoes the installed
+/// Arke's, by its record.
 pub(crate) fn restore_cli() -> bool {
     if !env_allows() {
         return false;
@@ -410,7 +415,8 @@ pub(crate) fn restore_cli() -> bool {
             false
         }
     };
-    crate::settings::turn_off_takeover(&dir.join("settings.json")) && restored
+    let dialogs = super::file_dialogs::restore();
+    crate::settings::turn_off_takeover(&dir.join("settings.json")) && restored && dialogs
 }
 
 #[cfg(test)]

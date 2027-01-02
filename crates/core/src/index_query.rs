@@ -34,7 +34,7 @@ use crate::sort::{SearchColumn, SearchSort};
 use std::borrow::Cow;
 
 use crate::time::{Zone, civil_from_days, days_from_civil};
-use crate::wildcard::{Wildcard, has_wildcard};
+use crate::wildcard::{NameFilter, Wildcard, has_wildcard};
 
 /// Clock for date parsing: current time and time zone (from the system in the app, fixed in tests).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -181,6 +181,9 @@ pub struct Query {
     /// Which of the matches are listed when there are more than asked for (not part of the typed
     /// text either; [`Self::parse`] gives [`BestBy::Match`]).
     pub best: BestBy,
+    /// The files looked for are only these, and every folder (not part of the typed text either).
+    /// Alone it asks for nothing: a search still needs a name or a filter.
+    pub only: Option<std::sync::Arc<NameFilter>>,
 }
 
 /// Which matches a search lists when there are more than it was asked for. Results put in the order
@@ -393,6 +396,7 @@ impl Query {
             && self.kind == other.kind
             && self.types == other.types
             && self.globs == other.globs
+            && self.only == other.only
             && self.tags == other.tags
             && self.without == other.without
             && self.content_needle() == other.content_needle()
@@ -407,6 +411,9 @@ impl Query {
             _ => {}
         }
         if !self.tags.is_empty() || !self.globs.iter().all(|g| g.is_match(name)) {
+            return false;
+        }
+        if (self.only.as_ref()).is_some_and(|only| !is_dir && !only.is_match(name)) {
             return false;
         }
         if !self.ext.is_empty() {
@@ -1366,6 +1373,26 @@ mod tests {
     }
 
     /// #1254: File Explorer wildcards are name filters, not fuzzy text.
+    #[test]
+    fn a_name_filter_limits_files_only() {
+        let q = Query {
+            only: NameFilter::new(["*.png"]).map(std::sync::Arc::new),
+            ..Query::parse("trip", tw())
+        };
+        assert!(q.accepts("trip.png", false, 1, 1));
+        assert!(!q.accepts("trip.txt", false, 1, 1));
+        assert!(
+            q.accepts("trip", true, 0, 1),
+            "a folder leads to such files"
+        );
+        assert!(!q.same_filters(&Query::parse("trip", tw())));
+        let alone = Query {
+            text: String::new(),
+            ..q
+        };
+        assert!(alone.is_empty(), "it isn't something to search for");
+    }
+
     #[test]
     fn wildcard_names_are_filters() {
         let q = Query::parse("*.*", tw());

@@ -2138,7 +2138,7 @@ impl Explorer {
     /// listed in the operation center) or in a dialog (a rename or a new item); the toast reports
     /// only what else failed, if anything did. `denied` are the items refused inside a folder being
     /// copied or moved, with where they were going ([`denied_rerun`]).
-    fn show_op_failure(
+    pub(super) fn show_op_failure(
         &mut self,
         verb: &'static str,
         error: &ShellError,

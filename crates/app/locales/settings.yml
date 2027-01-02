@@ -6561,6 +6561,222 @@ settings.takeover_admin_fix:
   da: Ret det
   el: Διόρθωση
   sv: Åtgärda
+settings.choose_files:
+  en: "Choose files in Arke"
+  zh-TW: "用 Arke 選擇檔案"
+  zh-CN: "用 Arke 选择文件"
+  de: "Dateien in Arke auswählen"
+  es: "Elegir archivos en Arke"
+  pt-BR: "Escolher arquivos no Arke"
+  ja: "ファイルを Arke で選ぶ"
+  ru: "Выбирать файлы в Arke"
+  fr: "Choisir les fichiers dans Arke"
+  ko: "Arke에서 파일 선택"
+  th: "เลือกไฟล์ใน Arke"
+  vi: "Chọn tệp bằng Arke"
+  it: "Scegli i file in Arke"
+  pl: "Wybieraj pliki w Arke"
+  uk: "Вибирати файли в Arke"
+  sk: "Vyberať súbory v Arke"
+  cs: "Vybírat soubory v Arke"
+  pt-PT: Escolher ficheiros no Arke
+  tr: "Dosyaları Arke'de seç"
+  hu: Fájlok kiválasztása az Arke programban
+  da: Vælg filer i Arke
+  el: Επιλογή αρχείων στο Arke
+  sv: Välj filer i Arke
+settings.choose_files_desc:
+  en: "Programs that use the desktop's dialogs to open and save files get Arke's instead. Changing this ends screen sharing in progress"
+  zh-TW: "用桌面視窗開檔、存檔的程式，改用 Arke 的選檔視窗。切換時，正在分享的畫面會中斷"
+  zh-CN: "用桌面窗口打开、保存文件的程序，改用 Arke 的选择窗口。切换时，正在共享的屏幕会中断"
+  de: "Programme, die Dateien über die Dialoge des Desktops öffnen und speichern, zeigen stattdessen die von Arke. Beim Umschalten endet eine laufende Bildschirmfreigabe"
+  es: "Los programas que abren y guardan archivos con los diálogos del escritorio usan los de Arke. Al cambiarlo se corta la pantalla que se esté compartiendo"
+  pt-BR: "Programas que abrem e salvam arquivos com as janelas do ambiente usam as do Arke. Mudar isto encerra um compartilhamento de tela em andamento"
+  ja: "デスクトップのダイアログでファイルを開いたり保存したりするアプリで、Arke の画面を使います。切り替えると共有中の画面は止まります"
+  ru: "Программы, которые открывают и сохраняют файлы через окна рабочего стола, используют окна Arke. При переключении прервётся текущий показ экрана"
+  fr: "Les programmes qui ouvrent et enregistrent des fichiers avec les fenêtres du bureau utilisent celles d'Arke. Modifier ce réglage arrête un partage d'écran en cours"
+  ko: "데스크톱의 창으로 파일을 열고 저장하는 프로그램이 대신 Arke의 창을 씁니다. 바꾸면 진행 중인 화면 공유가 끊깁니다"
+  th: "โปรแกรมที่ใช้หน้าต่างของเดสก์ท็อปเพื่อเปิดและบันทึกไฟล์จะใช้ของ Arke แทน การเปลี่ยนตัวเลือกนี้จะหยุดการแชร์หน้าจอที่กำลังทำอยู่"
+  vi: "Các chương trình mở và lưu tệp bằng hộp thoại của màn hình nền sẽ dùng hộp thoại của Arke. Thay đổi mục này sẽ ngắt việc chia sẻ màn hình đang diễn ra"
+  it: "I programmi che aprono e salvano file con le finestre del desktop usano quelle di Arke. La modifica interrompe la condivisione dello schermo in corso"
+  pl: "Programy, które otwierają i zapisują pliki w oknach pulpitu, użyją okien Arke. Zmiana przerywa trwające udostępnianie ekranu"
+  uk: "Програми, що відкривають і зберігають файли через вікна робочого столу, використовують вікна Arke. Зміна перерве показ екрана, що триває"
+  sk: "Programy, ktoré otvárajú a ukladajú súbory v oknách pracovnej plochy, použijú okná Arke. Zmena ukončí prebiehajúce zdieľanie obrazovky"
+  cs: "Programy, které otevírají a ukládají soubory v oknech plochy, použijí okna Arke. Změna ukončí probíhající sdílení obrazovky"
+  pt-PT: Os programas que abrem e guardam ficheiros com as janelas do ambiente de trabalho usam as do Arke. Mudar isto termina uma partilha de ecrã em curso
+  tr: "Dosyaları masaüstünün pencereleriyle açıp kaydeden programlar Arke'ninkini kullanır. Bunu değiştirmek, süren ekran paylaşımını sonlandırır"
+  hu: Azok a programok, amelyek az asztali környezet ablakaival nyitnak meg és mentenek fájlokat, az Arke ablakát kapják. Az átkapcsolás megszakítja a folyamatban lévő képernyőmegosztást
+  da: Programmer, der åbner og gemmer filer med skrivebordets vinduer, får Arkes i stedet. Når du ændrer dette, afbrydes en igangværende skærmdeling
+  el: Τα προγράμματα που ανοίγουν και αποθηκεύουν αρχεία με τα παράθυρα του περιβάλλοντος εργασίας χρησιμοποιούν αυτό του Arke. Η αλλαγή διακόπτει μια κοινή χρήση οθόνης σε εξέλιξη
+  sv: Program som öppnar och sparar filer med skrivbordets fönster får Arkes i stället. Om du ändrar detta avbryts en pågående skärmdelning
+settings.choose_files_password:
+  en: "Nothing was changed: this system needs an administrator's password once, to put Arke's file in %{folder}"
+  zh-TW: "沒有更改：這個系統需要輸入一次管理員密碼，把 Arke 的檔案放進 %{folder}"
+  zh-CN: "没有更改：这个系统需要输入一次管理员密码，把 Arke 的文件放进 %{folder}"
+  de: "Nichts wurde geändert: Dieses System braucht einmal das Passwort eines Administrators, um die Datei von Arke in %{folder} abzulegen"
+  es: "No se cambió nada: este sistema necesita una vez la contraseña de un administrador para poner el archivo de Arke en %{folder}"
+  pt-BR: "Nada foi alterado: este sistema precisa uma vez da senha de um administrador para colocar o arquivo do Arke em %{folder}"
+  ja: "変更していません。このシステムでは、Arke のファイルを %{folder} に置くために管理者のパスワードが一度必要です"
+  ru: "Ничего не изменено: чтобы поместить файл Arke в %{folder}, этой системе один раз нужен пароль администратора"
+  fr: "Rien n'a été modifié : ce système demande une fois le mot de passe d'un administrateur pour placer le fichier d'Arke dans %{folder}"
+  ko: "바뀐 것이 없습니다. 이 시스템에서는 Arke의 파일을 %{folder}에 넣으려면 관리자 암호가 한 번 필요합니다"
+  th: "ไม่มีการเปลี่ยนแปลง: ระบบนี้ต้องใช้รหัสผ่านผู้ดูแลระบบหนึ่งครั้งเพื่อวางไฟล์ของ Arke ใน %{folder}"
+  vi: "Chưa thay đổi gì: hệ thống này cần mật khẩu quản trị viên một lần để đặt tệp của Arke vào %{folder}"
+  it: "Non è cambiato nulla: questo sistema richiede una volta la password di un amministratore per mettere il file di Arke in %{folder}"
+  pl: "Nic nie zmieniono: ten system wymaga raz hasła administratora, aby umieścić plik Arke w %{folder}"
+  uk: "Нічого не змінено: щоб покласти файл Arke у %{folder}, цій системі один раз потрібен пароль адміністратора"
+  sk: "Nič sa nezmenilo: tento systém potrebuje raz heslo správcu, aby vložil súbor Arke do %{folder}"
+  cs: "Nic se nezměnilo: tento systém potřebuje jednou heslo správce, aby vložil soubor Arke do %{folder}"
+  pt-PT: "Nada foi alterado: este sistema precisa uma vez da palavra-passe de um administrador para colocar o ficheiro do Arke em %{folder}"
+  tr: "Hiçbir şey değiştirilmedi: Bu sistem, Arke'nin dosyasını %{folder} içine koymak için bir kez yönetici parolası istiyor"
+  hu: "Semmi sem változott: ez a rendszer egyszer rendszergazdai jelszót kér, hogy az Arke fájlja ide kerüljön: %{folder}"
+  da: "Intet blev ændret: Dette system kræver én gang en administrators adgangskode for at lægge Arkes fil i %{folder}"
+  el: "Δεν άλλαξε τίποτα: αυτό το σύστημα χρειάζεται μία φορά τον κωδικό πρόσβασης διαχειριστή, για να τοποθετηθεί το αρχείο του Arke στο %{folder}"
+  sv: "Inget ändrades: det här systemet behöver en administratörs lösenord en gång för att lägga Arkes fil i %{folder}"
+settings.choose_files_no_portal:
+  en: "Needs xdg-desktop-portal, which isn't installed here"
+  zh-TW: "需要 xdg-desktop-portal，這裡沒有安裝"
+  zh-CN: "需要 xdg-desktop-portal，这里没有安装"
+  de: "Benötigt xdg-desktop-portal, das hier nicht installiert ist"
+  es: "Necesita xdg-desktop-portal, que no está instalado aquí"
+  pt-BR: "Precisa do xdg-desktop-portal, que não está instalado aqui"
+  ja: "xdg-desktop-portal が必要ですが、インストールされていません"
+  ru: "Нужен xdg-desktop-portal, который здесь не установлен"
+  fr: "Nécessite xdg-desktop-portal, qui n'est pas installé ici"
+  ko: "xdg-desktop-portal이 필요하지만 설치되어 있지 않습니다"
+  th: "ต้องใช้ xdg-desktop-portal ซึ่งยังไม่ได้ติดตั้งในเครื่องนี้"
+  vi: "Cần xdg-desktop-portal, chưa được cài ở đây"
+  it: "Richiede xdg-desktop-portal, che qui non è installato"
+  pl: "Wymaga xdg-desktop-portal, którego tu nie zainstalowano"
+  uk: "Потрібен xdg-desktop-portal, якого тут не встановлено"
+  sk: "Vyžaduje xdg-desktop-portal, ktorý tu nie je nainštalovaný"
+  cs: "Vyžaduje xdg-desktop-portal, který tu není nainstalovaný"
+  pt-PT: Precisa do xdg-desktop-portal, que não está instalado aqui
+  tr: xdg-desktop-portal gerekiyor, burada yüklü değil
+  hu: Ehhez xdg-desktop-portal szükséges, amely itt nincs telepítve
+  da: Kræver xdg-desktop-portal, som ikke er installeret her
+  el: Χρειάζεται το xdg-desktop-portal, το οποίο δεν είναι εγκατεστημένο εδώ
+  sv: Kräver xdg-desktop-portal, som inte är installerat här
+settings.choose_files_old:
+  en: "Needs xdg-desktop-portal 1.17 or later; this system's is older. A newer release of the system brings it"
+  zh-TW: "需要 xdg-desktop-portal 1.17 以上，這個系統的版本較舊；升級系統後就能用"
+  zh-CN: "需要 xdg-desktop-portal 1.17 或更高版本，这个系统的版本较旧；升级系统后即可使用"
+  de: "Benötigt xdg-desktop-portal 1.17 oder neuer; das dieses Systems ist älter. Eine neuere Version des Systems bringt es mit"
+  es: "Necesita xdg-desktop-portal 1.17 o posterior; el de este sistema es anterior. Una versión más nueva del sistema lo trae"
+  pt-BR: "Precisa do xdg-desktop-portal 1.17 ou posterior; o deste sistema é mais antigo. Uma versão mais nova do sistema o traz"
+  ja: "xdg-desktop-portal 1.17 以降が必要ですが、このシステムのものは古い版です。システムを新しくすると使えます"
+  ru: "Нужен xdg-desktop-portal 1.17 или новее, а в этой системе он старше. Он есть в более новой версии системы"
+  fr: "Nécessite xdg-desktop-portal 1.17 ou plus récent ; celui de ce système est plus ancien. Une version plus récente du système l'apporte"
+  ko: "xdg-desktop-portal 1.17 이상이 필요하지만 이 시스템의 것은 더 오래된 버전입니다. 시스템을 업그레이드하면 쓸 수 있습니다"
+  th: "ต้องใช้ xdg-desktop-portal 1.17 ขึ้นไป แต่ของระบบนี้เก่ากว่า ระบบรุ่นใหม่กว่าจะมีให้"
+  vi: "Cần xdg-desktop-portal 1.17 trở lên; bản của hệ thống này cũ hơn. Phiên bản hệ thống mới hơn sẽ có"
+  it: "Richiede xdg-desktop-portal 1.17 o successivo; quello di questo sistema è più vecchio. Lo porta una versione più recente del sistema"
+  pl: "Wymaga xdg-desktop-portal 1.17 lub nowszego; w tym systemie jest starszy. Ma go nowsze wydanie systemu"
+  uk: "Потрібен xdg-desktop-portal 1.17 або новіший, а в цій системі він старіший. Він є в новішому випуску системи"
+  sk: "Vyžaduje xdg-desktop-portal 1.17 alebo novší; v tomto systéme je starší. Prinesie ho novšie vydanie systému"
+  cs: "Vyžaduje xdg-desktop-portal 1.17 nebo novější; v tomto systému je starší. Přinese ho novější vydání systému"
+  pt-PT: Precisa do xdg-desktop-portal 1.17 ou posterior; o deste sistema é mais antigo. Uma versão mais recente do sistema inclui-o
+  tr: xdg-desktop-portal 1.17 veya üzeri gerekiyor; bu sistemdeki daha eski. Sistemin daha yeni bir sürümüyle gelir
+  hu: Ehhez az xdg-desktop-portal 1.17-es vagy újabb verziója szükséges; a rendszeren lévő régebbi. A rendszer újabb kiadása tartalmazza
+  da: Kræver xdg-desktop-portal 1.17 eller nyere; dette systems er ældre. Det følger med en nyere udgave af systemet
+  el: Χρειάζεται το xdg-desktop-portal 1.17 ή νεότερο· αυτού του συστήματος είναι παλαιότερο. Περιλαμβάνεται σε νεότερη έκδοση του συστήματος
+  sv: Kräver xdg-desktop-portal 1.17 eller senare; det här systemets är äldre. Det följer med en nyare utgåva av systemet
+settings.choose_files_fixed:
+  en: "This system lists its desktop portals itself, so Arke can't add its own"
+  zh-TW: "這個系統自己指定桌面的 portal，Arke 沒辦法加入"
+  zh-CN: "这个系统自己指定桌面的 portal，Arke 无法加入"
+  de: "Dieses System legt seine Desktop-Portale selbst fest, daher kann Arke seines nicht hinzufügen"
+  es: "Este sistema define él mismo sus portales de escritorio, así que Arke no puede añadir el suyo"
+  pt-BR: "Este sistema define os próprios portais do ambiente, então o Arke não pode adicionar o dele"
+  ja: "このシステムはデスクトップのポータルを自分で決めているため、Arke は加われません"
+  ru: "Эта система сама задаёт порталы рабочего стола, поэтому Arke не может добавить свой"
+  fr: "Ce système définit lui-même ses portails de bureau, Arke ne peut donc pas ajouter le sien"
+  ko: "이 시스템은 데스크톱 포털을 직접 정하므로 Arke가 추가할 수 없습니다"
+  th: "ระบบนี้กำหนดพอร์ทัลของเดสก์ท็อปเอง Arke จึงเพิ่มของตัวเองไม่ได้"
+  vi: "Hệ thống này tự liệt kê các cổng của màn hình nền nên Arke không thể thêm cổng của mình"
+  it: "Questo sistema elenca da sé i portali del desktop, quindi Arke non può aggiungere il suo"
+  pl: "Ten system sam określa portale pulpitu, więc Arke nie może dodać swojego"
+  uk: "Ця система сама визначає портали робочого столу, тож Arke не може додати свій"
+  sk: "Tento systém si portály pracovnej plochy určuje sám, takže Arke nemôže pridať svoj"
+  cs: "Tento systém si portály plochy určuje sám, takže Arke nemůže přidat svůj"
+  pt-PT: Este sistema define os próprios portais do ambiente de trabalho, por isso o Arke não pode adicionar o seu
+  tr: Bu sistem masaüstü portallarını kendisi belirliyor, bu yüzden Arke kendininkini ekleyemiyor
+  hu: Ez a rendszer maga határozza meg az asztali portálokat, ezért az Arke nem tudja hozzáadni a sajátját
+  da: Dette system angiver selv sine skrivebordsportaler, så Arke kan ikke tilføje sin egen
+  el: Αυτό το σύστημα ορίζει το ίδιο τις πύλες του περιβάλλοντος εργασίας, οπότε το Arke δεν μπορεί να προσθέσει τη δική του
+  sv: Det här systemet anger själv sina skrivbordsportaler, så Arke kan inte lägga till sin egen
+settings.choose_files_failed:
+  en: "The desktop couldn't be told: %{why}"
+  zh-TW: "沒辦法通知桌面：%{why}"
+  zh-CN: "无法通知桌面：%{why}"
+  de: "Der Desktop konnte nicht informiert werden: %{why}"
+  es: "No se pudo avisar al escritorio: %{why}"
+  pt-BR: "Não foi possível avisar o ambiente: %{why}"
+  ja: "デスクトップに伝えられませんでした: %{why}"
+  ru: "Не удалось сообщить рабочему столу: %{why}"
+  fr: "Impossible d'en informer le bureau : %{why}"
+  ko: "데스크톱에 알리지 못했습니다: %{why}"
+  th: "แจ้งเดสก์ท็อปไม่ได้: %{why}"
+  vi: "Không thể báo cho màn hình nền: %{why}"
+  it: "Impossibile avvisare il desktop: %{why}"
+  pl: "Nie udało się powiadomić pulpitu: %{why}"
+  uk: "Не вдалося повідомити робочий стіл: %{why}"
+  sk: "Pracovnú plochu sa nepodarilo informovať: %{why}"
+  cs: "Plochu se nepodařilo informovat: %{why}"
+  pt-PT: "Não foi possível avisar o ambiente de trabalho: %{why}"
+  tr: "Masaüstüne bildirilemedi: %{why}"
+  hu: "Nem sikerült értesíteni az asztali környezetet: %{why}"
+  da: "Skrivebordet kunne ikke få besked: %{why}"
+  el: "Δεν ήταν δυνατή η ενημέρωση του περιβάλλοντος εργασίας: %{why}"
+  sv: "Det gick inte att meddela skrivbordet: %{why}"
+settings.choose_files_no_bus:
+  en: "another program answers in Arke's place"
+  zh-TW: "有其他程式占用了 Arke 的位置"
+  zh-CN: "有其他程序占用了 Arke 的位置"
+  de: "ein anderes Programm antwortet an Arkes Stelle"
+  es: "otro programa responde en lugar de Arke"
+  pt-BR: "outro programa responde no lugar do Arke"
+  ja: "ほかのプログラムが Arke の代わりに応答しています"
+  ru: "вместо Arke отвечает другая программа"
+  fr: "un autre programme répond à la place d'Arke"
+  ko: "다른 프로그램이 Arke 대신 응답하고 있습니다"
+  th: "มีโปรแกรมอื่นตอบแทน Arke"
+  vi: "một chương trình khác đang trả lời thay Arke"
+  it: "un altro programma risponde al posto di Arke"
+  pl: "inny program odpowiada zamiast Arke"
+  uk: "замість Arke відповідає інша програма"
+  sk: "namiesto Arke odpovedá iný program"
+  cs: "místo Arke odpovídá jiný program"
+  pt-PT: outro programa responde no lugar do Arke
+  tr: "Arke'nin yerine başka bir program yanıt veriyor"
+  hu: az Arke helyett egy másik program válaszol
+  da: et andet program svarer i stedet for Arke
+  el: άλλο πρόγραμμα απαντά στη θέση του Arke
+  sv: ett annat program svarar i Arkes ställe
+settings.choose_files_left:
+  en: "%{file} is still there, for want of the password. Turn this on and off again to remove it"
+  zh-TW: "沒有輸入密碼，%{file} 還留著。再開關一次就能移除"
+  zh-CN: "没有输入密码，%{file} 还留着。再开关一次即可移除"
+  de: "%{file} ist noch da, weil das Passwort fehlte. Zum Entfernen noch einmal ein- und ausschalten"
+  es: "%{file} sigue ahí porque faltó la contraseña. Actívelo y desactívelo otra vez para quitarlo"
+  pt-BR: "%{file} ainda está lá porque faltou a senha. Ative e desative de novo para removê-lo"
+  ja: "パスワードが入力されなかったため %{file} が残っています。もう一度オンとオフを切り替えると削除できます"
+  ru: "%{file} остался: не был введён пароль. Включите и выключите ещё раз, чтобы удалить его"
+  fr: "%{file} est toujours là, faute de mot de passe. Activez puis désactivez à nouveau pour le supprimer"
+  ko: "암호를 입력하지 않아 %{file}이(가) 남아 있습니다. 다시 켰다가 끄면 제거됩니다"
+  th: "%{file} ยังอยู่เพราะไม่ได้ใส่รหัสผ่าน เปิดแล้วปิดอีกครั้งเพื่อลบ"
+  vi: "%{file} vẫn còn vì chưa nhập mật khẩu. Bật rồi tắt lại để xóa"
+  it: "%{file} è ancora lì perché mancava la password. Attiva e disattiva di nuovo per rimuoverlo"
+  pl: "%{file} nadal tam jest, bo nie podano hasła. Włącz i wyłącz ponownie, aby go usunąć"
+  uk: "%{file} залишився, бо не введено пароль. Увімкніть і вимкніть ще раз, щоб видалити його"
+  sk: "%{file} tam stále je, lebo chýbalo heslo. Zapnite a vypnite znova, aby sa odstránil"
+  cs: "%{file} tam stále je, protože chybělo heslo. Zapněte a vypněte znovu, aby se odstranil"
+  pt-PT: "%{file} ainda está lá, por falta da palavra-passe. Ative e desative de novo para o remover"
+  tr: Parola girilmediği için %{file} hâlâ orada. Kaldırmak için bunu yeniden açıp kapatın
+  hu: "A jelszó hiánya miatt ez még megvan: %{file}. Az eltávolításához kapcsolja be, majd újra ki"
+  da: "%{file} er der stadig, fordi adgangskoden manglede. Slå dette til og fra igen for at fjerne den"
+  el: Το %{file} υπάρχει ακόμη, επειδή δεν δόθηκε ο κωδικός πρόσβασης. Ενεργοποιήστε και απενεργοποιήστε το ξανά για να καταργηθεί
+  sv: "%{file} finns kvar eftersom lösenordet saknades. Slå på och av detta igen för att ta bort den"
 settings.takeover_icon:
   en: "On this PC the taskbar's File Explorer icon still opens File Explorer; unpin it and pin Arke instead"
   zh-TW: "這台電腦工作列上的檔案總管圖示仍會開啟檔案總管；可取消釘選它，改把 Arke 釘選到工作列"

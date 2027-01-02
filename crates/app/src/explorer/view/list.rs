@@ -458,7 +458,7 @@ impl Explorer {
         let source = cx.entity().downgrade();
         // While a marquee drawn from this item is under way, it drags nothing. While the pointer
         // carries a tag, a press held down sticks it on what it is drawn over.
-        let drags = self.row_drags(ix) && carried(cx).is_none();
+        let drags = self.picking.is_none() && self.row_drags(ix) && carried(cx).is_none();
         let item = div()
             .id(ix)
             // Drag: the selected items (or just this one)
@@ -1916,7 +1916,7 @@ impl Explorer {
                 Some(model) if view_len == Some(0) && model.complete => Self::empty_state(
                     kind_icon(FileKind::Folder, theme::icon_empty()),
                     t!("list.empty").into_owned(),
-                    Some(super::super::facts::empty_hint(cx)),
+                    (self.picking.is_none()).then(|| super::super::facts::empty_hint(cx)),
                 ),
                 Some(_) if view_len == Some(0) => message(t!("info.loading").to_string().into()),
                 Some(_) => self.items_list(focused, window, cx),

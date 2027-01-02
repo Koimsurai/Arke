@@ -1,0 +1,75 @@
+Arke (#2109): a window can name another program's window to stay above (`WindowOptions::foreign_parent`), which gpui-pre-linux sets.
+
+diff --git a/src/platform.rs b/src/platform.rs
+index 0b695e499b70d4cb491af89e18aa6571fcead3a7..e117ef843b5258c4e69d9792df08fe85399c7379 100644
+--- a/src/platform.rs
++++ b/src/platform.rs
+@@ -2826,6 +2826,16 @@ pub enum TextInputAction {
+     Send,
+ }
+ 
++/// Arke: another program's window, as that program names it for others to stay above it (the
++/// `parent_window` of the desktop portals). Only Linux takes it.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub enum ForeignParent {
++    /// A handle from the xdg-foreign protocol
++    Wayland(String),
++    /// A window's X11 id
++    X11(u32),
++}
++
+ /// The variables that can be configured when creating a new window
+ #[derive(Debug)]
+ pub struct WindowOptions {
+@@ -2898,6 +2908,9 @@ pub struct WindowOptions {
+     /// Application identifier of the window. Can by used by desktop environments to group applications together.
+     pub app_id: Option<String>,
+ 
++    /// Arke: the window of another program this one stays above.
++    pub foreign_parent: Option<ForeignParent>,
++
+     /// Window minimum size
+     pub window_min_size: Option<Size<Pixels>>,
+ 
+@@ -2980,6 +2993,13 @@ pub struct WindowParams {
+     #[cfg_attr(feature = "wayland", allow(dead_code))]
+     pub app_id: Option<String>,
+ 
++    /// Arke: see [`WindowOptions::foreign_parent`]
++    #[cfg_attr(
++        not(any(target_os = "linux", target_os = "freebsd")),
++        allow(dead_code)
++    )]
++    pub foreign_parent: Option<ForeignParent>,
++
+     pub window_min_size: Option<Size<Pixels>>,
+ 
+     #[cfg(target_os = "macos")]
+@@ -3048,6 +3068,7 @@ impl Default for WindowOptions {
+             window_background: WindowBackgroundAppearance::default(),
+             icon: None,
+             app_id: None,
++            foreign_parent: None,
+             window_min_size: None,
+             window_decorations: None,
+             tabbing_identifier: None,
+diff --git a/src/window.rs b/src/window.rs
+index cf60404ad451a0bb92eec1731a97c7333c13a240..9563b99a6a03cde2ed331ce3adef57f024a53dda 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -1666,6 +1666,7 @@ impl Window {
+             display_id,
+             window_background,
+             app_id,
++            foreign_parent,
+             window_min_size,
+             window_decorations,
+             #[cfg_attr(
+@@ -1716,6 +1717,7 @@ impl Window {
+                 show,
+                 maximized: matches!(window_bounds, WindowBounds::Maximized(_)),
+                 display_id,
++                foreign_parent,
+                 window_min_size,
+                 app_id: app_id.clone(),
+                 icon,

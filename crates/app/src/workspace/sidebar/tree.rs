@@ -39,7 +39,7 @@ use crate::settings::{SettingsStore, SidebarSection};
 use crate::shell::{KnownFolder, Place, PlaceKind};
 use crate::text_input::TextInput;
 use crate::theme;
-use crate::workspace::sidebar_keys::{Expand, NavRow};
+use crate::workspace::sidebar_keys::{Expand, NavRow, Open};
 use crate::workspace::{Tooltip, TooltipBelowExt as _, Workspace};
 
 /// One tree indent level.
@@ -113,7 +113,7 @@ type TreeChildren = Option<Rc<[PathBuf]>>;
 struct Subfolders {
     dirs: Vec<PathBuf>,
     /// Which of them were looked into for subfolders of their own, and the ones without any. The
-    /// others are looked into once their rows come near the view (`Workspace::check_leaves`).
+    /// others are looked into once their rows come near the view (`Sidebar::check_leaves`).
     checked: Range<usize>,
     leaves: Vec<PathBuf>,
     /// They are on a local disk: only there are subfolders looked into, as it can be slow
@@ -834,16 +834,10 @@ impl Sidebar {
                 .when_some(cut_tip, |d, tip| d.tooltip(crate::workspace::tooltip(tip)));
         // Only made while the keyboard is in the sidebar or a screen reader is attached.
         let at = shared;
-        let row = self.nav_row(
-            row,
-            key.clone(),
-            here,
-            move || {
-                let expands = (!leaf).then_some(expanded);
-                tree_nav(at, called, (depth, level), favorite, expands)
-            },
-            self.workspace.clone(),
-        );
+        let row = self.nav_row(row, key.clone(), here, move || {
+            let expands = (!leaf).then_some(expanded);
+            tree_nav(at, called, (depth, level), favorite, expands)
+        });
         out.push(row.into_any_element());
         if !expanded {
             return;
@@ -1043,9 +1037,9 @@ impl Sidebar {
         if !self.tree.ask_leaves(dir, near) {
             return;
         }
-        let workspace = self.workspace.clone();
+        let this = cx.weak_entity();
         cx.defer(move |cx| {
-            let _ = workspace.update(cx, Workspace::check_leaves);
+            let _ = this.update(cx, Self::check_leaves);
         });
     }
 
@@ -1178,33 +1172,20 @@ impl Sidebar {
             )
             .when_some(tip, |d, tip| d.tooltip(crate::workspace::tooltip(tip)));
         let row = more(row, cx);
-        self.nav_row(
-            row,
-            key,
-            false,
-            move || {
-                let (open, menu) = (Rc::clone(&shared), shared);
-                NavRow {
-                    name: called,
-                    depth: level + 1,
-                    expanded: None,
-                    open: Rc::new(move |this, window, cx| {
-                        if in_list {
-                            this.open_favorite_file(&open, cx);
-                        } else {
-                            let path = open.to_path_buf();
-                            this.open_clicked(path, gpui::Modifiers::default(), window, cx);
-                        }
-                    }),
-                    expand: None,
-                    menu: Some(Rc::new(move |this, cx| this.folder_menu(&menu, at, cx))),
-                    // Given its place in the list where the list is drawn (`SidebarKeys::set_pin`).
-                    pin: None,
-                    section: None,
-                }
-            },
-            self.workspace.clone(),
-        )
+        self.nav_row(row, key, false, move || {
+            let (open, menu) = (Rc::clone(&shared), shared);
+            NavRow {
+                name: called,
+                depth: level + 1,
+                expanded: None,
+                open: Open::Folder(open),
+                expand: None,
+                menu: Some(Rc::new(move |this, cx| this.folder_menu(&menu, at, cx))),
+                // Given its place in the list where the list is drawn (`SidebarKeys::set_pin`).
+                pin: None,
+                section: None,
+            }
+        })
         .into_any_element()
     }
 
@@ -1340,7 +1321,11 @@ impl Sidebar {
             self.section_header(
                 SidebarSection::Network,
                 collapsed,
-                vec![map_drive_button(cx).into_any_element()],
+                // Not from a picker, which adds nothing to the sidebar.
+                (self.pick.is_none())
+                    .then(|| map_drive_button(cx).into_any_element())
+                    .into_iter()
+                    .collect(),
                 cx,
             )
             .into_any_element(),
@@ -1427,16 +1412,10 @@ fn tree_nav(
         name,
         depth: level + 1,
         expanded: expands,
-        open: Rc::new(move |this, window, cx| {
-            this.open_clicked(open.to_path_buf(), gpui::Modifiers::default(), window, cx);
-        }),
-        expand: expands.is_some().then(|| -> Expand {
-            Rc::new(move |this, want, cx| {
-                if this.sidebar.read(cx).tree.is_open(&path, favorite) != want {
-                    this.toggle_expand(path.to_path_buf(), favorite, cx);
-                }
-            })
-        }),
+        open: Open::Folder(open),
+        expand: expands
+            .is_some()
+            .then_some(Expand::Folder { path, favorite }),
         menu: Some(Rc::new(move |this, cx| {
             this.folder_menu(&menu, tree_menu_at(favorite, depth), cx)
         })),
@@ -1698,18 +1677,6 @@ fn loading_row(indent: Pixels) -> AnyElement {
 }
 
 impl Workspace {
-    /// The folder the sidebar marks as the current location. None while a page (Home, Settings...)
-    /// covers the active tab: the folder under it isn't where the user is (#98).
-    fn sidebar_here(&self, cx: &App) -> Option<PathBuf> {
-        if self.page_shown() {
-            return None;
-        }
-        self.active_view()
-            .read(cx)
-            .display_path()
-            .map(Path::to_path_buf)
-    }
-
     /// A drag rested on the tree row of `path` (`spring.rs`): it expands. Returns whether it was
     /// closed.
     pub(crate) fn spring_expand(
@@ -1721,30 +1688,19 @@ impl Workspace {
         if self.sidebar.read(cx).tree.is_open(path, favorite) {
             return false;
         }
-        self.toggle_expand(path.to_path_buf(), favorite, cx);
+        self.sidebar.update(cx, |s, cx| {
+            s.toggle_expand(path.to_path_buf(), favorite, cx);
+        });
         true
     }
 
     /// The drag that expanded the row of `path` ended without a drop: it closes again.
     pub(crate) fn spring_collapse(&mut self, path: &Path, favorite: bool, cx: &mut Context<Self>) {
         if self.sidebar.read(cx).tree.is_open(path, favorite) {
-            self.toggle_expand(path.to_path_buf(), favorite, cx);
+            self.sidebar.update(cx, |s, cx| {
+                s.toggle_expand(path.to_path_buf(), favorite, cx);
+            });
         }
-    }
-
-    /// Expands or collapses a folder of the tree under the favorites (`favorite`) or under This
-    /// PC. Expanding lists subfolders on a background thread. Either way the folder is the user's
-    /// now: following the current folder (#241) no longer closes it. The two trees open and
-    /// close on their own, also for the same folder (#424).
-    pub(super) fn toggle_expand(&mut self, path: PathBuf, favorite: bool, cx: &mut Context<Self>) {
-        if !self
-            .sidebar
-            .update(cx, |s, _| s.toggle_folder(&path, favorite))
-        {
-            cx.notify();
-            return;
-        }
-        self.list_tree_node(path, true, cx);
     }
 
     /// An operation, here or in another program, took `gone` away: every pane showing one of them, or a folder inside one, in
@@ -1827,17 +1783,87 @@ impl Workspace {
         // One known to have no subfolders may have its first.
         let known_empty = self.sidebar.update(cx, |s, _| s.tree.leaf.remove(dir));
         if known_empty || matches!(self.sidebar.read(cx).tree.children(dir), Some(Some(_))) {
-            self.list_tree_node(dir.to_path_buf(), false, cx);
+            self.sidebar.update(cx, |s, cx| {
+                s.list_tree_node(dir.to_path_buf(), false, cx);
+            });
         }
     }
 
+    /// Turns the tree's following of the current folder on or off (#416). Turned on, the tree
+    /// opens to the folder at once; turned off, it stays as it is.
+    pub(super) fn set_follow(&mut self, on: bool, cx: &mut Context<Self>) {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.sidebar_follow = on, cx);
+        });
+        if on {
+            // The folder was followed before: forget it, so the tree opens to it again.
+            self.sidebar.update(cx, |s, cx| {
+                s.followed = None;
+                s.follow_tree(s.here(cx), cx);
+            });
+        }
+        cx.notify();
+    }
+}
+
+impl Sidebar {
+    /// The tree follows the folder (#241). Drawing can't change the tree, so following runs right
+    /// after this frame, once per change of folder (or of This PC's places, which load later).
+    pub(super) fn schedule_follow(
+        &self,
+        current: Option<&PathBuf>,
+        places: &[Place],
+        cx: &mut Context<Self>,
+    ) {
+        let Some(here) = current else {
+            return;
+        };
+        let count = this_pc_count(places);
+        let followed = self
+            .followed
+            .as_ref()
+            .is_some_and(|(path, n)| path == here && *n == count);
+        if followed || self.follow_pending.replace(true) {
+            return;
+        }
+        let this = cx.weak_entity();
+        cx.defer(move |cx| {
+            let _ = this.update(cx, |this, cx| {
+                this.follow_pending.set(false);
+                this.follow_tree(this.here(cx), cx);
+            });
+        });
+    }
+
+    /// Expands or collapses a folder of the tree under the favorites (`favorite`) or under This
+    /// PC. Expanding lists subfolders on a background thread. Either way the folder is the user's
+    /// now: following the current folder (#241) no longer closes it. The two trees open and
+    /// close on their own, also for the same folder (#424).
+    pub(in crate::workspace) fn toggle_expand(
+        &mut self,
+        path: PathBuf,
+        favorite: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.toggle_folder(&path, favorite) {
+            cx.notify();
+            return;
+        }
+        self.list_tree_node(path, true, cx);
+    }
+
     /// Lists the subfolders of the node `path` on a background thread. When its drive can't be
-    /// connected, the active pane says why if the user expanded it (`asked`).
-    fn list_tree_node(&mut self, path: PathBuf, asked: bool, cx: &mut Context<Self>) {
+    /// connected, the pane says why if the user expanded it (`asked`).
+    pub(in crate::workspace) fn list_tree_node(
+        &mut self,
+        path: PathBuf,
+        asked: bool,
+        cx: &mut Context<Self>,
+    ) {
         let fs = Arc::clone(&self.services.fs);
         let shell = Arc::clone(&self.services.shell);
         let hiding = Hiding::of(&SettingsStore::global(cx).read(cx).settings);
-        let look = self.sidebar.read(cx).first_look(None);
+        let look = self.first_look(None);
         let (tx, rx) = flume::bounded::<Result<Subfolders, Refused>>(1);
         let dir = path.clone();
         let spawned = std::thread::Builder::new()
@@ -1869,8 +1895,8 @@ impl Workspace {
                 let _ = this.update(cx, |this, cx| {
                     if let Some((error, kind)) = this.tree_listed(&path, listed, hiding, cx)
                         && asked
+                        && let Some(view) = this.props.view.clone()
                     {
-                        let view = this.active_view().clone();
                         view.update(cx, |v, cx| v.expand_failed(&path, error, kind, cx));
                     }
                 });
@@ -1894,13 +1920,12 @@ impl Workspace {
         let listed = match listed {
             Ok(listed) => listed,
             Err(refused) => {
-                self.sidebar.update(cx, |s, _| s.tree.unlisted(dir));
+                self.tree.unlisted(dir);
                 return Some(refused);
             }
         };
         if Hiding::of(&SettingsStore::global(cx).read(cx).settings) == hiding {
-            self.sidebar
-                .update(cx, |s, _| s.tree.listed(dir.to_path_buf(), listed));
+            self.tree.listed(dir.to_path_buf(), listed);
         }
         None
     }
@@ -1910,7 +1935,7 @@ impl Workspace {
     /// folders that were checked for subfolders are checked again (#1570).
     pub(in crate::workspace) fn tree_rehide(&mut self, cx: &mut Context<Self>) {
         let hiding = Hiding::of(&SettingsStore::global(cx).read(cx).settings);
-        let Some(open) = self.sidebar.update(cx, |s, _| s.tree.rehide(hiding)) else {
+        let Some(open) = self.tree.rehide(hiding) else {
             return;
         };
         for dir in open {
@@ -1923,13 +1948,20 @@ impl Workspace {
     /// (#241). Folders opened for an earlier folder close again unless the new one needs them;
     /// folders the user opened stay. Only the folders on the way are listed, one after another on
     /// a background thread, and a newer folder stops an older listing.
-    fn follow_tree(&mut self, here: Option<PathBuf>, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn follow_tree(
+        &mut self,
+        here: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(here) = here else {
             // A page covers the folder: the tree stays as it is.
             return;
         };
         let here = marked_in_tree(&here).into_owned();
-        let places = Arc::clone(&self.active_view().read(cx).places);
+        let Some(view) = &self.props.view else {
+            return;
+        };
+        let places = Arc::clone(&view.read(cx).places);
         let settings = &SettingsStore::global(cx).read(cx).settings;
         let mapped = settings.is_hidden(SidebarSection::Network);
         // A mapped drive under Network is followed there (#1830), so that section decides.
@@ -1938,11 +1970,11 @@ impl Workspace {
         } else {
             SidebarSection::ThisPc
         };
-        let off = settings.is_collapsed(section)
+        let off = self.is_collapsed(section, settings)
             || settings.is_hidden(section)
             || !settings.sidebar_follow;
-        let look = self.sidebar.read(cx).first_look(Some(here.clone()));
-        let Some(to_list) = self.sidebar.update(cx, |s, _| s.follow(here, &places, off)) else {
+        let look = self.first_look(Some(here.clone()));
+        let Some(to_list) = self.follow(here, &places, off) else {
             return;
         };
         cx.notify();
@@ -1950,8 +1982,7 @@ impl Workspace {
             return;
         }
         let cancel = Arc::new(AtomicBool::new(false));
-        self.sidebar
-            .update(cx, |s, _| s.follow_cancel = Some(Arc::clone(&cancel)));
+        self.follow_cancel = Some(Arc::clone(&cancel));
         let fs = Arc::clone(&self.services.fs);
         let shell = Arc::clone(&self.services.shell);
         let hiding = Hiding::of(&SettingsStore::global(cx).read(cx).settings);
@@ -1991,7 +2022,7 @@ impl Workspace {
             }
             // Every folder on the way is listed: the current folder's row is drawn now.
             let _ = this.update(cx, |this, cx| {
-                this.sidebar.read(cx).reveal.set(true);
+                this.reveal.set(true);
                 cx.notify();
             });
         })
@@ -2012,11 +2043,7 @@ impl Workspace {
                 .collect();
             (pins, Hiding::of(settings))
         };
-        if pins.is_empty()
-            || !self
-                .sidebar
-                .update(cx, |s, _| s.tree.wants_pin_check(&pins, hiding))
-        {
+        if pins.is_empty() || !self.tree.wants_pin_check(&pins, hiding) {
             return;
         }
         let fs = Arc::clone(&self.services.fs);
@@ -2051,7 +2078,7 @@ impl Workspace {
     /// The check of the pinned folders came back, made under the rules `hiding`.
     fn pins_found(&mut self, found: Vec<(PathBuf, bool)>, hiding: Hiding, cx: &mut Context<Self>) {
         if Hiding::of(&SettingsStore::global(cx).read(cx).settings) == hiding {
-            self.sidebar.update(cx, |s, _| s.tree.leaves_found(found));
+            self.tree.leaves_found(found);
             cx.notify();
         }
     }
@@ -2060,7 +2087,7 @@ impl Workspace {
     /// no subfolders has no expand arrow. One lot at a time, so scrolling through a big folder
     /// looks into what is in view by then, not into all it went past.
     fn check_leaves(&mut self, cx: &mut Context<Self>) {
-        let Some(asked) = self.sidebar.update(cx, |s, _| s.tree.take_asked()) else {
+        let Some(asked) = self.tree.take_asked() else {
             return;
         };
         let hiding = Hiding::of(&SettingsStore::global(cx).read(cx).settings);
@@ -2076,63 +2103,14 @@ impl Workspace {
             let found = looked.await.unwrap_or_default();
             let _ = this.update(cx, |this, cx| {
                 let now = Hiding::of(&SettingsStore::global(cx).read(cx).settings);
-                let redraw = this.sidebar.update(cx, |s, _| {
-                    let again = s.tree.asked_done();
-                    // Under rules that changed meanwhile they are asked about anew.
-                    now != hiding || s.tree.leaves_found(found) || again
-                });
-                if redraw {
+                let again = this.tree.asked_done();
+                // Under rules that changed meanwhile they are asked about anew.
+                if now != hiding || this.tree.leaves_found(found) || again {
                     cx.notify();
                 }
             });
         })
         .detach();
-    }
-
-    /// Turns the tree's following of the current folder on or off (#416). Turned on, the tree
-    /// opens to the folder at once; turned off, it stays as it is.
-    pub(super) fn set_follow(&mut self, on: bool, cx: &mut Context<Self>) {
-        SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.sidebar_follow = on, cx);
-        });
-        if on {
-            // The folder was followed before: forget it, so the tree opens to it again.
-            self.sidebar.update(cx, |s, _| s.followed = None);
-            let here = self.sidebar_here(cx);
-            self.follow_tree(here, cx);
-        }
-        cx.notify();
-    }
-}
-
-impl Sidebar {
-    /// The tree follows the folder (#241). Drawing can't change the tree, so following runs right
-    /// after this frame, once per change of folder (or of This PC's places, which load later).
-    pub(super) fn schedule_follow(
-        &self,
-        current: Option<&PathBuf>,
-        places: &[Place],
-        cx: &mut Context<Self>,
-    ) {
-        let Some(here) = current else {
-            return;
-        };
-        let count = this_pc_count(places);
-        let followed = self
-            .followed
-            .as_ref()
-            .is_some_and(|(path, n)| path == here && *n == count);
-        if followed || self.follow_pending.replace(true) {
-            return;
-        }
-        let workspace = self.workspace.clone();
-        cx.defer(move |cx| {
-            let _ = workspace.update(cx, |this, cx| {
-                this.sidebar.read(cx).follow_pending.set(false);
-                let here = this.sidebar_here(cx);
-                this.follow_tree(here, cx);
-            });
-        });
     }
 }
 

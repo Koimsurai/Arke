@@ -1276,6 +1276,12 @@ sidebar.unmount:
   uk: "Відмонтувати"
   sk: "Odpojiť"
   cs: "Odpojit"
+  pt-PT: Desmontar
+  tr: Ayır
+  hu: Leválasztás
+  da: Afmonter
+  el: Αποπροσάρτηση
+  sv: Avmontera
 home.title:
   en: Home
   zh-TW: 首頁
@@ -2063,6 +2069,12 @@ sidebar.drive_unmounted:
   uk: "Не змонтовано, %{size}"
   sk: "Nepripojený, %{size}"
   cs: "Nepřipojeno, %{size}"
+  pt-PT: Não montado, %{size}
+  tr: Bağlı değil, %{size}
+  hu: Nincs csatlakoztatva, %{size}
+  da: Ikke monteret, %{size}
+  el: Μη προσαρτημένος, %{size}
+  sv: Inte monterad, %{size}
 sidebar.require_secure:
   en: "Require a secure connection"
   zh-TW: "改回只用加密連線"

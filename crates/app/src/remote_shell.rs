@@ -2540,6 +2540,17 @@ impl Shell for RemoteShell {
         all_on_disk(sources)?;
         self.inner.add_to_start(sources)
     }
+    fn type_globs(&self, mime: &str) -> Vec<String> {
+        self.inner.type_globs(mime)
+    }
+    fn program_look(&self, app: &str, icon_px: u32) -> Option<crate::shell::ProgramLook> {
+        self.inner.program_look(app, icon_px)
+    }
+    fn note_picked(&self, app: &str, files: &[PathBuf]) {
+        if all_on_disk(files).is_ok() {
+            self.inner.note_picked(app, files);
+        }
+    }
     fn recent_files(&self, limit: usize) -> Vec<crate::home::RecentFile> {
         self.inner.recent_files(limit)
     }

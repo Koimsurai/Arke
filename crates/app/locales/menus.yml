@@ -6362,7 +6362,7 @@ access.drop_copy:
   sk: K
   cs: K
   pt-PT: P
-  tr: K
+  tr: O
   hu: M
   da: K
   el: Α
@@ -6697,6 +6697,12 @@ access.unmount:
   uk: "В"
   sk: "J"
   cs: "J"
+  pt-PT: D
+  tr: R
+  hu: S
+  da: A
+  el: Η
+  sv: V
 access.format:
   en: "O"
   zh-TW: "O"

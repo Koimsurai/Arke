@@ -453,6 +453,11 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.picking.is_some() {
+            // Nothing is deleted for good from a picker.
+            self.pick_keeps(purge, cx);
+            return;
+        }
         let body = no_bin_text(why, &purge, recycle.len());
         self.ask(
             t!("recycle.confirm_purge_title").into_owned(),
@@ -495,6 +500,10 @@ impl Explorer {
         }
         while let Some(ask) = self.confirm_dialog.bin_asks.pop_front() {
             if ask.cancelled() {
+                ask.answer(BinAnswer::Cancel);
+                continue;
+            }
+            if self.picking.is_some() {
                 ask.answer(BinAnswer::Cancel);
                 continue;
             }

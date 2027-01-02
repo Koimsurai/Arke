@@ -114,6 +114,7 @@ mod paste_data;
 mod paste_into;
 mod phone_writes;
 mod photo_wall;
+mod picker;
 mod place_menus;
 mod place_names;
 mod popup_menus;

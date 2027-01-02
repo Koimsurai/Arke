@@ -1286,6 +1286,12 @@ pub(crate) fn legacy_text(shell: &Arc<dyn Shell>) -> LegacyText {
     LegacyText::new(move |bytes| shell.decode_ansi(bytes))
 }
 
+/// How another program looks ([`Shell::program_look`]).
+pub(crate) struct ProgramLook {
+    pub(crate) name: String,
+    pub(crate) icon: Option<arke_core::thumbs::Thumbnail>,
+}
+
 pub(crate) trait Shell: Send + Sync + 'static {
     /// Last access time and space on disk of an item. Reads attributes only: a cloud file that is
     /// not on this device is never downloaded. Background thread.
@@ -2174,6 +2180,24 @@ pub(crate) trait Shell: Send + Sync + 'static {
     fn add_to_start(&self, sources: &[PathBuf]) -> Result<Vec<PathBuf>, ShellError> {
         let _ = sources;
         Err(ShellError::Unsupported)
+    }
+    /// The patterns (`*.png`) of the names files of the MIME type `mime` have; `image/*` is every
+    /// type of images. Empty when the system doesn't know. May read the system's list of types.
+    /// Background thread.
+    fn type_globs(&self, mime: &str) -> Vec<String> {
+        let _ = mime;
+        Vec::new()
+    }
+    /// The name and the icon, for one drawn `icon_px` physical pixels wide, of the program that
+    /// calls itself `app` (a desktop entry's id, or its file). Background thread.
+    fn program_look(&self, app: &str, icon_px: u32) -> Option<ProgramLook> {
+        let _ = (app, icon_px);
+        None
+    }
+    /// Another program was given `files`, or is about to write them: they go on the system's
+    /// recent files, as those opened from Arke do. Background thread.
+    fn note_picked(&self, app: &str, files: &[PathBuf]) {
+        let _ = (app, files);
     }
     /// Whether File Explorer's "Show recently used files" is on (not `ShowRecent` = 0 and not
     /// turned off by the "no recent documents history" policy). Home hides its recent files

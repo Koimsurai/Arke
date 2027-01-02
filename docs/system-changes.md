@@ -133,6 +133,29 @@ setting on. KDE Plasma's Meta+E is a shortcut of Dolphin itself and keeps openin
 open Arke: System Settings › Keyboard › Shortcuts, find Dolphin and remove Meta+E from it, then
 Add New › Application, choose Arke, and give it Meta+E.
 
+## Choose files in Arke (Linux)
+
+The optional "Choose files in Arke" setting, off by default, shows Arke's own window when a program
+asks the desktop's portal (`xdg-desktop-portal`) for a file, a folder or where to save. It changes
+nothing about programs that draw a file dialog of their own. While it is on, your home folder has:
+
+- `~/.config/xdg-desktop-portal/<desktop>-portals.conf` with Arke as the `FileChooser`. A file of
+  yours there keeps everything else it says; without one, Arke copies what the system uses for your
+  desktop, so that screen sharing and the rest go on as before.
+- `arke.portal` and `arke-portal.sh` under `~/.local/share/xdg-desktop-portal`, and an activation
+  file under `~/.local/share/dbus-1/services`: how the desktop finds Arke, and starts it when it
+  isn't running.
+
+Versions of `xdg-desktop-portal` before 1.20.1 (Ubuntu 24.04 and Linux Mint 22 have 1.18) find
+portals in the system's folder only. There, turning the setting on asks for an administrator's password once, to put `arke.portal` in
+`/usr/share/xdg-desktop-portal/portals`, and turning it off asks again to take it away.
+
+The portal is restarted so that it reads the change, which ends screen sharing in progress; you
+needn't sign in again. Turning the setting off, or `arke --restore-explorer`, puts back what was
+there before. If Arke is deleted with the setting on, the next program to ask for a file has the
+script put it back; only the file in `/usr/share` stays, which does nothing by itself on a desktop
+that names its portals.
+
 ## Network access
 
 Arke goes online only to check GitHub for a new version (about once an hour, can be turned off in

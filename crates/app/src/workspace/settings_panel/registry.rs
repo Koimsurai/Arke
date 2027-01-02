@@ -1540,6 +1540,16 @@ pub(super) static ROWS: &[Row] = &[
     .words(&["file explorer", "default"])
     .windows()
     .holds(on_off!(open_folders_in_arke)),
+    #[cfg(target_os = "linux")]
+    Row::new(
+        (P::Integration, G::WindowsShell, 15),
+        "choose-files",
+        "settings.choose_files",
+        startup::choose_files,
+    )
+    .words(&["file chooser", "file picker", "dialog", "portal"])
+    .windows()
+    .holds(on_off!(choose_files_in_arke)),
     Row::new(
         (P::Integration, G::WindowsShell, 20),
         "win-e",
@@ -2049,6 +2059,7 @@ mod tests {
         let defaults = Settings::default();
         let s = Settings {
             open_folders_in_arke: !defaults.open_folders_in_arke,
+            choose_files_in_arke: !defaults.choose_files_in_arke,
             win_e_opens_arke: !defaults.win_e_opens_arke,
             start_menu: !defaults.start_menu,
             autostart: !defaults.autostart,
@@ -2058,10 +2069,10 @@ mod tests {
         };
         let keys = |rows: Vec<&'static Row>| rows.iter().map(|r| r.key).collect::<Vec<_>>();
         assert_eq!(keys(changed(&s, None)), ["show-hidden"]);
-        assert_eq!(
-            keys(changed(&s, Some(PageId::Integration))),
-            ["takeover", "win-e", "start-menu"]
-        );
+        // The file dialogs are Linux's alone.
+        let own = keys(changed(&s, Some(PageId::Integration)));
+        let own: Vec<_> = own.into_iter().filter(|k| *k != "choose-files").collect();
+        assert_eq!(own, ["takeover", "win-e", "start-menu"]);
     }
 
     /// "Reset all" leaves the user's own data: the favorites, the context menu, the shortcuts,

@@ -13,16 +13,17 @@ use gpui::{
     SharedString, Stateful, div, prelude::*, px, svg,
 };
 
+use super::picking::Fold;
 use super::{Sidebar, SidebarAction, SidebarEvent, SidebarRow, row};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::layout::Item;
 use crate::layout::marks::Mark;
-use crate::settings::{SettingsStore, SidebarSection};
+use crate::settings::{Settings, SettingsStore, SidebarSection};
 use crate::theme;
 use crate::workspace::Workspace;
 use crate::workspace::arrange;
-use crate::workspace::sidebar_keys::NavRow;
+use crate::workspace::sidebar_keys::{Expand, NavRow, Open};
 
 /// The buttons at a heading's right edge: a click on one isn't a click on the heading as well,
 /// which would collapse the section, or list the workspaces on the tabs' (#3393).
@@ -129,19 +130,38 @@ impl Sidebar {
             SharedString::from(format!("section-{id}")),
             false,
             move || heading_row(section, collapsed),
-            self.workspace.clone(),
         )
     }
 
     /// Collapses a section or expands it again (remembered). This PC expanded again catches up
     /// with the current folder.
-    pub(super) fn toggle_section(&mut self, section: SidebarSection, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn toggle_section(
+        &mut self,
+        section: SidebarSection,
+        cx: &mut Context<Self>,
+    ) {
         self.section_cue.0 = Some(section);
         self.section_cue.1.fire();
-        SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.toggle_collapsed(section), cx);
-        });
+        if let Some(pick) = &mut self.pick {
+            pick.folds.toggle(Fold::Section(section), cx);
+        } else {
+            SettingsStore::global(cx).update(cx, |s, cx| {
+                s.update(|st| st.toggle_collapsed(section), cx);
+            });
+        }
         cx.notify();
+    }
+
+    /// Whether a section is collapsed to its heading: as `settings` remember it, or as it was left
+    /// in this picker.
+    pub(in crate::workspace) fn is_collapsed(
+        &self,
+        section: SidebarSection,
+        settings: &Settings,
+    ) -> bool {
+        (self.pick.as_ref())
+            .and_then(|pick| pick.folds.of(&Fold::Section(section)))
+            .unwrap_or_else(|| settings.is_collapsed(section))
     }
 }
 
@@ -264,12 +284,8 @@ fn heading_row(section: SidebarSection, collapsed: bool) -> NavRow {
         name: Some(item.name().into_owned().into()),
         depth: 0,
         expanded: Some(!collapsed),
-        open: Rc::new(move |this, _, cx| this.toggle_section(section, cx)),
-        expand: Some(Rc::new(move |this, want, cx| {
-            if want == collapsed {
-                this.toggle_section(section, cx);
-            }
-        })),
+        open: Open::Section(section),
+        expand: Some(Expand::Section(section)),
         menu: Some(Rc::new(move |_, cx| section_menu(section, cx))),
         pin: None,
         section: Some(item),
@@ -343,13 +359,5 @@ impl Workspace {
             SidebarAction::ToggleFollow(follow),
         ));
         items
-    }
-
-    /// Collapses a section or expands it again. This PC expanded again catches up with the
-    /// current folder.
-    fn toggle_section(&mut self, section: SidebarSection, cx: &mut Context<Self>) {
-        self.sidebar
-            .update(cx, |sidebar, cx| sidebar.toggle_section(section, cx));
-        cx.notify();
     }
 }

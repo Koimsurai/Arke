@@ -431,6 +431,12 @@ confirm.run_title:
   uk: "Запустити цю програму?"
   sk: "Spustiť tento program?"
   cs: "Spustit tento program?"
+  pt-PT: Executar este programa?
+  tr: Bu program çalıştırılsın mı?
+  hu: Futtatja ezt a programot?
+  da: Vil du køre dette program?
+  el: Εκτέλεση αυτού του προγράμματος;
+  sv: Vill du köra det här programmet?
 confirm.run_body:
   en: "“%{name}” is on a disk that marks every file as a program. Run it only if you know where it came from."
   zh-TW: "「%{name}」所在的磁碟會把每個檔案都標成程式。確定來源可靠再執行。"
@@ -449,6 +455,12 @@ confirm.run_body:
   uk: "«%{name}» розташовано на диску, де кожен файл позначено як програму. Запускайте її, лише якщо знаєте, звідки вона."
   sk: "„%{name}“ je na disku, ktorý označuje každý súbor ako program. Spustite ho, len ak viete, odkiaľ pochádza."
   cs: "„%{name}“ je na disku, který označuje každý soubor jako program. Spusťte ho, jen pokud víte, odkud pochází."
+  pt-PT: "“%{name}” está num disco que marca todos os ficheiros como programas. Execute-o apenas se souber de onde veio."
+  tr: "“%{name}”, her dosyayı program olarak işaretleyen bir diskte. Yalnızca nereden geldiğini biliyorsanız çalıştırın."
+  hu: "„%{name}” olyan lemezen van, amely minden fájlt programként jelöl meg. Csak akkor futtassa, ha tudja, honnan származik."
+  da: "\"%{name}\" ligger på en disk, der markerer alle filer som programmer. Kør det kun, hvis du ved, hvor det kommer fra."
+  el: Το «%{name}» βρίσκεται σε δίσκο που επισημαίνει κάθε αρχείο ως πρόγραμμα. Εκτελέστε το μόνο αν γνωρίζετε από πού προέρχεται.
+  sv: "”%{name}” finns på en disk som markerar alla filer som program. Kör det bara om du vet var det kommer ifrån."
 confirm.run_ok:
   en: "Run"
   zh-TW: "執行"
@@ -467,6 +479,12 @@ confirm.run_ok:
   uk: "Запустити"
   sk: "Spustiť"
   cs: "Spustit"
+  pt-PT: Executar
+  tr: Çalıştır
+  hu: Futtatás
+  da: Kør
+  el: Εκτέλεση
+  sv: Kör
 confirm.taken_file_title:
   en: "Rename file"
   zh-TW: "重新命名檔案"
@@ -3081,6 +3099,12 @@ error.asks_to_run:
   uk: "це програма; щоб запустити її, відкрийте її у списку файлів"
   sk: "je to program; spustíte ho otvorením v zozname súborov"
   cs: "je to program; spustíte ho otevřením v seznamu souborů"
+  pt-PT: é um programa; abra-o na lista de ficheiros para o executar
+  tr: bu bir program; çalıştırmak için dosya listesinde açın
+  hu: ez egy program; a futtatásához nyissa meg a fájllistában
+  da: det er et program; åbn det på fillisten for at køre det
+  el: είναι πρόγραμμα· ανοίξτε το στη λίστα αρχείων για να εκτελεστεί
+  sv: det är ett program; öppna det i fillistan för att köra det
 error.no_app:
   en: "No app is set to open this type of file"
   zh-TW: "沒有設定開啟這類檔案的應用程式"
@@ -4518,6 +4542,12 @@ eject.unmounted:
   uk: "Диск %{name} відмонтовано"
   sk: "Disk %{name} je odpojený"
   cs: "Disk %{name} je odpojen"
+  pt-PT: "%{name} foi desmontado"
+  tr: "%{name} ayrıldı"
+  hu: "Leválasztva: %{name}"
+  da: "%{name} er afmonteret"
+  el: Το %{name} αποπροσαρτήθηκε
+  sv: "%{name} är avmonterad"
 eject.unmount_failed:
   en: "Couldn't unmount %{name}: %{error}"
   zh-TW: "無法卸載 %{name}：%{error}"
@@ -4536,6 +4566,12 @@ eject.unmount_failed:
   uk: "Не вдалося відмонтувати %{name}: %{error}"
   sk: "Nepodarilo sa odpojiť %{name}: %{error}"
   cs: "Nelze odpojit: %{name}: %{error}"
+  pt-PT: "Não foi possível desmontar %{name}: %{error}"
+  tr: "%{name} ayrılamadı: %{error}"
+  hu: "Nem sikerült a leválasztás (%{name}): %{error}"
+  da: "%{name} kunne ikke afmonteres: %{error}"
+  el: "Δεν ήταν δυνατή η αποπροσάρτηση του %{name}: %{error}"
+  sv: "Det gick inte att avmontera %{name}: %{error}"
 eject.busy:
   en: it's in use; close the programs using it and try again
   zh-TW: "裝置正在使用中，請關閉使用它的程式後再試一次"

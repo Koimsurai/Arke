@@ -678,6 +678,9 @@ impl Explorer {
 
     /// Windows' own "Open with" dialog for `path`, owned by this window.
     pub(crate) fn choose_app(&self, path: PathBuf, window: &Window, cx: &mut gpui::App) {
+        if self.picking().is_some() {
+            return;
+        }
         let owner = Self::owner_from(window);
         if in_archive(&path) {
             self.choose_app_for_packed(path, owner, cx);
@@ -741,7 +744,7 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) {
         let outside = |path: &PathBuf| off_disk(path) && !in_archive(path);
-        if targets.iter().any(|(path, _)| outside(path)) {
+        if self.picking().is_some() || targets.iter().any(|(path, _)| outside(path)) {
             return;
         }
         let services = self.services.clone();

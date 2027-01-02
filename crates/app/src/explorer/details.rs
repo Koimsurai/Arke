@@ -156,7 +156,8 @@ impl Explorer {
             .into_iter()
             .chain(Col::OF_ZIP)
             .filter(move |&col| Some(col) != last)
-            .chain(last)
+            // A picker has the room for what tells files apart and nothing to scroll to.
+            .chain(last.filter(|_| self.picking.is_none()))
             .filter(move |&col| shown[col as usize])
     }
 
@@ -165,7 +166,7 @@ impl Explorer {
     /// the size are what is seen first. Asked before each render, not while a column is resized,
     /// which would move it from under the pointer.
     pub(super) fn type_gives_way(&self) -> bool {
-        self.pane.split && self.col_shown(Col::Type) && {
+        (self.pane.split || self.picking.is_some()) && self.col_shown(Col::Type) && {
             let others = self
                 .col_order()
                 .into_iter()
@@ -212,11 +213,17 @@ impl Explorer {
         let room = self.measured.pane_width - layout::list_chrome();
         let name = self.col_user_width(Col::Name).or(held_name).or_else(|| {
             // Type behind the others takes nothing from Name: the pane is filled without it.
-            let details = !self.search.mode && self.measured.type_last;
+            let details = !self.search.mode && self.measured.type_last && self.picking.is_none();
             let (_, seen) = others.split_last().filter(|_| details)?;
             Some(layout::columns(room, None, seen).name)
         });
-        Some(layout::columns(room, name, &others))
+        let cols = layout::columns(room, name, &others);
+        if self.picking.is_none() || cols.row <= room {
+            return Some(cols);
+        }
+        // A picker is a small window: Name gives way further there before the list scrolls.
+        let name = (cols.name - (cols.row - room)).max(layout::name_min().min(cols.name));
+        Some(layout::columns(room, Some(name), &others))
     }
 
     /// Width of `col` as laid out now (Name's follows the pane until the user sizes it).

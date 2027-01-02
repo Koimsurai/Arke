@@ -40,7 +40,7 @@ use gpui::{
 
 use super::filters::PanelGeometry;
 use super::search_select::Fresh;
-use super::{Explorer, ExplorerEvent};
+use super::{Explorer, ExplorerEvent, picking};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::global_search::{Found, GlobalSearch};
@@ -805,7 +805,7 @@ impl Explorer {
         self.pc_query.cancel();
         let serial = self.pc_query.serial;
         // The index has names only: `content:` is left out (the result area says so).
-        let query = iq::without_content(&self.query).trim().to_string();
+        let query = self.pickable_text(iq::without_content(&self.query).trim().to_string());
         // Before the query looks at an index: what is recorded from here on is told.
         let back = self
             .pc_query
@@ -842,8 +842,12 @@ impl Explorer {
         self.pc_query.best = best;
         let generation = self.search.service.current_gen();
         let asked = Instant::now();
+        let only = self.listed_files();
         let search = cx.background_executor().spawn(async move {
-            let found = search.await;
+            let mut found = search.await;
+            if let Some(only) = only {
+                picking::keep_pickable_hits(&only, &mut found);
+            }
             let full = (
                 found.exact.more,
                 found.similar.as_ref().is_some_and(|similar| similar.more),

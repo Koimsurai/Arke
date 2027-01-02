@@ -316,6 +316,19 @@ pub(crate) fn open_in_other_file_manager(uri: &str) -> bool {
 /// in Recent items: GTK's file dialogs, the desktop's and Arke's Recent show them. Background
 /// thread.
 fn note_opened(entry: &DesktopEntry, files: &[PathBuf]) {
+    note_recent(&entry.exec, files);
+}
+
+/// The desktop entry of the program that calls itself `app`: a window's or a portal's app id,
+/// which is the entry's name without its ending.
+fn entry_of(app: &str) -> Option<DesktopEntry> {
+    let id = app.strip_suffix(".desktop").unwrap_or(app);
+    apps::find(&format!("{id}.desktop"))
+}
+
+/// Puts `files` on the desktop's recent files as opened with the program `exec` (its entry's
+/// command line). Background thread.
+fn note_recent(exec: &str, files: &[PathBuf]) {
     let db = MimeDb::system();
     let mut own = vec![
         crate::paths::own_temp_path(),
@@ -323,7 +336,7 @@ fn note_opened(entry: &DesktopEntry, files: &[PathBuf]) {
     ];
     own.extend(crate::paths::opened_dir());
     for path in files.iter().filter(|p| records_as_recent(p, &own)) {
-        if let Err(err) = arke_platform::linux::recent::add(path, &db.type_of(path), &entry.exec) {
+        if let Err(err) = arke_platform::linux::recent::add(path, &db.type_of(path), exec) {
             log::debug!("recent files: {} not added: {err}", path.display());
         }
     }
@@ -519,7 +532,7 @@ impl SystemShell {
             return Err(ShellError::AsksToRun);
         }
         log::info!("opened {}: it is a program", path.display());
-        self.run_with_files(path, &[])
+        self.run_with_files(path, &[], None)
     }
 }
 
@@ -754,6 +767,27 @@ impl Shell for SystemShell {
             }
         }
         failed
+    }
+
+    fn type_globs(&self, mime: &str) -> Vec<String> {
+        MimeDb::system().globs_of(mime)
+    }
+
+    fn program_look(&self, app: &str, icon_px: u32) -> Option<crate::shell::ProgramLook> {
+        let entry = entry_of(app)?;
+        let icon = (entry.icon.as_deref()).and_then(|i| super::icons::program_icon(i, icon_px));
+        Some(crate::shell::ProgramLook {
+            name: entry.name,
+            icon,
+        })
+    }
+
+    fn note_picked(&self, app: &str, files: &[PathBuf]) {
+        let entry = entry_of(app);
+        let exec = entry.map_or_else(|| app.to_owned(), |entry| entry.exec);
+        if !exec.is_empty() {
+            note_recent(&exec, files);
+        }
     }
 
     fn default_app(&self, path: &Path) -> Option<String> {

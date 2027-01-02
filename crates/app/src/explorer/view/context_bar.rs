@@ -1145,7 +1145,7 @@ fn paste_button(compact: bool, cx: &mut Context<Explorer>) -> AnyElement {
 }
 
 /// "New folder" in the pane row: the same button with and without a selection.
-fn new_folder_button(compact: bool, cx: &mut Context<Explorer>) -> AnyElement {
+pub(super) fn new_folder_button(compact: bool, cx: &mut Context<Explorer>) -> AnyElement {
     action_button(
         "new-folder",
         Icon::FolderPlus,
@@ -1350,8 +1350,7 @@ fn action_button(
 }
 
 /// Toggle the side preview pane (setting shared by all tabs).
-fn preview_button(on: bool, cx: &mut Context<Explorer>) -> impl IntoElement + use<> {
-    use crate::settings::SettingsStore;
+pub(super) fn preview_button(on: bool, cx: &mut Context<Explorer>) -> impl IntoElement + use<> {
     // Names the key of Quick Look as it is now; with none, only the pane.
     let tip = match crate::commands::key_now("quick_look", cx) {
         Some(shortcut) => t!("ctx.preview", shortcut = shortcut).into_owned(),
@@ -1361,10 +1360,7 @@ fn preview_button(on: bool, cx: &mut Context<Explorer>) -> impl IntoElement + us
         .into_div()
         .toolbar_button(
             "toggle-preview",
-            cx.listener(move |_, _: &ClickEvent, _, cx| {
-                SettingsStore::global(cx)
-                    .update(cx, |s, cx| s.update(|st| st.preview_pane = !on, cx));
-            }),
+            cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_preview_pane(cx)),
         )
         .tooltip_below(tip)
 }

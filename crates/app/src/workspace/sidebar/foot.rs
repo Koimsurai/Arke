@@ -36,7 +36,7 @@ use crate::settings::SettingsStore;
 use crate::theme;
 use crate::workspace::Workspace;
 use crate::workspace::pages::PageKind;
-use crate::workspace::sidebar_keys::{Expand, NavRow, Open, RowMenu};
+use crate::workspace::sidebar_keys::{Expand, NavRow, OnWindow, Open, RowMenu};
 use crate::workspace::workspace_card::Look;
 use crate::workspace_icon::{self, WorkspaceIcon};
 
@@ -201,26 +201,20 @@ impl Sidebar {
         if shape == Shape::Rail {
             return el.into_any_element();
         }
-        self.nav_row(
-            el,
-            SharedString::from(key.to_owned()),
-            false,
-            move || {
-                let (expanded, expand) = fold.unzip();
-                NavRow {
-                    // An icon: no name shows.
-                    name: None,
-                    depth: 0,
-                    expanded,
-                    open,
-                    expand,
-                    menu,
-                    pin: None,
-                    section: None,
-                }
-            },
-            self.workspace.clone(),
-        )
+        self.nav_row(el, SharedString::from(key.to_owned()), false, move || {
+            let (expanded, expand) = fold.unzip();
+            NavRow {
+                // An icon: no name shows.
+                name: None,
+                depth: 0,
+                expanded,
+                open,
+                expand,
+                menu,
+                pin: None,
+                section: None,
+            }
+        })
         .into_any_element()
     }
 
@@ -337,7 +331,7 @@ impl Sidebar {
             let view = this.active_view().clone();
             view.update(cx, Explorer::toggle_ops);
         };
-        let fold: Expand = Rc::new(move |this, want, cx| {
+        let fold = Expand::window(move |this, want, cx| {
             if want != open {
                 toggle(this, cx);
             }
@@ -354,7 +348,7 @@ impl Sidebar {
                 el,
                 Shape::Row,
                 "operations",
-                Rc::new(move |this, _, cx| toggle(this, cx)),
+                Open::window(move |this, _, cx| toggle(this, cx)),
                 Some(Rc::new(move |_, cx| menu(cx))),
                 Some((open, fold)),
             )
@@ -422,21 +416,16 @@ impl Sidebar {
             name: None,
             depth: 0,
             expanded: None,
-            open: Rc::new(|_, _, cx| crate::update_quiet::restart_now(cx)),
+            open: Open::window(|_, _, cx| crate::update_quiet::restart_now(cx)),
             expand: None,
             menu: None,
             pin: None,
             section: None,
         };
         // The cursor's usual outline would be lost on the button's own.
-        let button = self.nav_row_marked(
-            button,
-            RESTART_ROW.into(),
-            false,
-            row,
-            self.workspace.clone(),
-            |d| d.shadow(theme::focus_ring()),
-        );
+        let button = self.nav_row_marked(button, RESTART_ROW.into(), false, row, |d| {
+            d.shadow(theme::focus_ring())
+        });
         Some(div().flex_none().px(inset).child(button).into_any_element())
     }
 
@@ -489,7 +478,7 @@ impl Sidebar {
                     this.open_page_in_background(PageKind::Settings, ctrl, window, cx);
                 }),
             );
-        self.foot_keys(el, shape, "settings", Rc::new(toggle), None)
+        self.foot_keys(el, shape, "settings", Open::window(toggle), None)
     }
 
     /// The Recycle Bin: what is let go on it is deleted.
@@ -527,7 +516,7 @@ impl Sidebar {
             el,
             shape,
             "recycle",
-            Rc::new(|this, window, cx| this.open_recycle(false, window, cx)),
+            Open::window(|this, window, cx| this.open_recycle(false, window, cx)),
             Some(Rc::new(|_, cx| super::recycle_menu(cx))),
         )
     }
@@ -596,7 +585,7 @@ impl Sidebar {
                 Workspace::shelf_drop_place(&key, self.workspace.clone()),
                 cx,
             );
-        let fold: Expand = Rc::new(move |this, want, cx| {
+        let fold = Expand::window(move |this, want, cx| {
             if want != open {
                 show(this, cx);
             }
@@ -605,7 +594,7 @@ impl Sidebar {
             el,
             shape,
             crate::workspace::shelf_view::SHELF_ROW,
-            Rc::new(move |this, _, cx| show(this, cx)),
+            Open::window(move |this, _, cx| show(this, cx)),
             Some(Rc::new(|this, cx| this.shelf_menu(cx))),
             Some((open, fold)),
         )
@@ -725,7 +714,7 @@ impl Sidebar {
                 }
             })
         };
-        let open: Open = {
+        let open: OnWindow = {
             let name = name.clone();
             Rc::new(move |this, window, cx| {
                 if now {
@@ -758,7 +747,7 @@ impl Sidebar {
                 }),
             )
             .with_file_drop(place, cx);
-        self.foot_keys(el, shape, &key, open, Some(menu))
+        self.foot_keys(el, shape, &key, Open::Window(open), Some(menu))
     }
 
     /// The tabs that are in no workspace: this window's (`now`), or the kept ones.
@@ -770,7 +759,7 @@ impl Sidebar {
             label: label.clone(),
             lit: now,
         };
-        let open: Open = Rc::new(move |this, window, cx| {
+        let open: OnWindow = Rc::new(move |this, window, cx| {
             if now {
                 this.open_workspace_list(ListAt::Icon, window, cx);
             } else {
@@ -794,7 +783,13 @@ impl Sidebar {
                     this.open_sidebar_menu(e.position, items, cx);
                 }),
             );
-        self.foot_keys(el, shape, "workspace-unsaved", open, Some(menu))
+        self.foot_keys(
+            el,
+            shape,
+            "workspace-unsaved",
+            Open::Window(open),
+            Some(menu),
+        )
     }
 
     /// "+": opens the card that saves the tabs as a workspace, and closes it. Quiet until there is
@@ -834,7 +829,7 @@ impl Sidebar {
             el,
             shape,
             "workspace-save",
-            Rc::new(Workspace::toggle_new_workspace),
+            Open::window(Workspace::toggle_new_workspace),
             None,
         ))
     }

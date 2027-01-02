@@ -160,10 +160,10 @@ impl Explorer {
 
     /// The subfolder search's query.
     pub(super) fn search_query(&self) -> iq::Query {
-        iq::Query {
+        self.pickable(iq::Query {
             names: self.search_names(),
             ..iq::Query::parse(&self.query, crate::platform::sys::clock())
-        }
+        })
     }
 
     /// The finished exact search found nothing in the subfolders: look for similar names instead.

@@ -89,8 +89,10 @@ mod paste_data;
 mod path_bar;
 mod path_edit;
 pub(crate) mod photos;
+mod picking;
 mod place;
 mod point;
+pub(crate) use picking::{PanePart, Picking, Seen, Takes};
 pub(crate) use point::{HoverPick, PointList, stays_picked};
 mod preview;
 mod program_marks;
@@ -211,7 +213,8 @@ pub(crate) use ops::{
 #[cfg(test)]
 pub(crate) use ops::{changes_share_list, typing_problem};
 pub(crate) use view::buttons::{
-    caption_buttons, ghost_button, ghost_button_signal, vertical_divider, view_segment,
+    caption_buttons, caption_close, ghost_button, ghost_button_signal, vertical_divider,
+    view_segment,
 };
 pub(crate) use view::cells::RENAME_MAX_LINES;
 pub(crate) use view::cells::date_cell;
@@ -352,6 +355,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     view::toasts::bind_keys(cx);
     view::list::bind_failed_keys(cx);
     crate::properties::bind_keys(cx);
+    crate::picker::bind_keys(cx);
     bind_steps("FileList", cx);
     let list = Some("FileList");
     cx.bind_keys([
@@ -757,6 +761,10 @@ pub(crate) enum ViewMode {
 /// Events handled by the tab strip (`Workspace`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ExplorerEvent {
+    /// In a picker: a file was opened, or Enter pressed on what is selected. That is the answer.
+    PickAccept,
+    /// In a picker: Esc, with nothing left to close or to clear.
+    PickCancel,
     OpenInNewTab {
         path: PathBuf,
         activate: bool,
@@ -1280,6 +1288,8 @@ pub(crate) struct Explorer {
     /// are set ([`Self::set_places`]): the one map their names and icons come from (#1820).
     pub(crate) known: Arc<crate::known_places::KnownMap>,
     pub(crate) pane: PaneInfo,
+    /// The pane is in a picker, and what for (`picking.rs`). `None` in a tab.
+    picking: Option<Picking>,
     /// Dual pane folder compare: how this pane's items differ from the other side's, by name.
     /// Dropped on navigation.
     pub(crate) compare: Option<Arc<std::collections::HashMap<Arc<str>, arke_core::compare::Mark>>>,
@@ -1586,14 +1596,38 @@ pub(crate) const HISTORY_MENU_MAX: usize = 15;
 pub(crate) const MENU_NEW_TAB_IN_FRONT: bool = false;
 
 impl Explorer {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "Many fields, each needing an initial value; splitting this up would read worse"
-    )]
     pub(crate) fn new(
         services: Services,
         start_path: PathBuf,
         bench: Option<Bench>,
+        started_at: Instant,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::make(services, start_path, (bench, None), started_at, window, cx)
+    }
+
+    /// The pane of a picker, for `picking`.
+    pub(crate) fn picker(
+        services: Services,
+        start_path: PathBuf,
+        picking: Picking,
+        started_at: Instant,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let what = (None, Some(picking));
+        Self::make(services, start_path, what, started_at, window, cx)
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Many fields, each needing an initial value; splitting this up would read worse"
+    )]
+    fn make(
+        services: Services,
+        start_path: PathBuf,
+        (bench, picking): (Option<Bench>, Option<Picking>),
         started_at: Instant,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1751,6 +1785,7 @@ impl Explorer {
             places: Arc::default(),
             known: Arc::default(),
             pane: PaneInfo::default(),
+            picking,
             compare: None,
             press: Press::default(),
             preview_cue: crate::motion::Cue::default(),
@@ -1809,6 +1844,7 @@ impl Explorer {
             _event_loop: event_loop,
             _subscriptions: subscriptions,
         };
+        this.start_picking();
         this.navigate(start_path, NavKind::New, cx);
         // Whoever opens the pane because the folder was asked for says so.
         this.printers = Printers::Stay;
@@ -1885,10 +1921,12 @@ impl Explorer {
                         .set_key_file(&url, place.key_file.clone());
                 }
             }
-            if settings.preview_pane && !self.display.preview_pane {
+            let preview = self.wants_preview(settings.preview_pane);
+            if preview && !self.display.preview_pane {
                 self.preview_cue.fire();
             }
             self.display.follow(settings);
+            self.keep_pick_display();
             self.tree_setting(settings.details_tree);
             (
                 crate::layout::Bar::of(settings),

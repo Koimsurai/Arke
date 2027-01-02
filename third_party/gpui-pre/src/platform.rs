@@ -2840,6 +2840,16 @@ pub enum TextInputAction {
     Send,
 }
 
+/// Arke: another program's window, as that program names it for others to stay above it (the
+/// `parent_window` of the desktop portals). Only Linux takes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ForeignParent {
+    /// A handle from the xdg-foreign protocol
+    Wayland(String),
+    /// A window's X11 id
+    X11(u32),
+}
+
 /// The variables that can be configured when creating a new window
 #[derive(Debug)]
 pub struct WindowOptions {
@@ -2911,6 +2921,9 @@ pub struct WindowOptions {
 
     /// Application identifier of the window. Can by used by desktop environments to group applications together.
     pub app_id: Option<String>,
+
+    /// Arke: the window of another program this one stays above.
+    pub foreign_parent: Option<ForeignParent>,
 
     /// Window minimum size
     pub window_min_size: Option<Size<Pixels>>,
@@ -2994,6 +3007,13 @@ pub struct WindowParams {
     #[cfg_attr(feature = "wayland", allow(dead_code))]
     pub app_id: Option<String>,
 
+    /// Arke: see [`WindowOptions::foreign_parent`]
+    #[cfg_attr(
+        not(any(target_os = "linux", target_os = "freebsd")),
+        allow(dead_code)
+    )]
+    pub foreign_parent: Option<ForeignParent>,
+
     pub window_min_size: Option<Size<Pixels>>,
 
     #[cfg(target_os = "macos")]
@@ -3062,6 +3082,7 @@ impl Default for WindowOptions {
             window_background: WindowBackgroundAppearance::default(),
             icon: None,
             app_id: None,
+            foreign_parent: None,
             window_min_size: None,
             window_decorations: None,
             tabbing_identifier: None,

@@ -209,6 +209,10 @@ impl Explorer {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.picking().is_some() {
+            self.pick_pasted(cx);
+            return;
+        }
         let Some(dest) = self.current_path().map(PathBuf::from) else {
             return;
         };

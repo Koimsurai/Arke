@@ -229,7 +229,10 @@ impl Workspace {
             ExplorerEvent::ConflictAsked if tab_ix != self.active => {
                 self.activate_pane(tab_ix, pane_ix, window, cx);
             }
-            ExplorerEvent::ConflictAsked => {}
+            // The last two only a picker's pane says, and it is in no tab.
+            ExplorerEvent::ConflictAsked
+            | ExplorerEvent::PickAccept
+            | ExplorerEvent::PickCancel => {}
             ExplorerEvent::NetLogin(path) if arke_core::remote::is_remote(path) => {
                 self.remote_login(path, source, window, cx);
             }

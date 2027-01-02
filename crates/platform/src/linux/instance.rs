@@ -17,7 +17,8 @@
 //! left by a crashed Arke, which refuses connections, is replaced only under it.
 //!
 //! On the socket, each part is framed by its length: a request is the activation token its sender
-//! was started with (empty when none), then the message; the reply is one frame.
+//! was started with (empty when none), then the message; the reply is one frame, or two where the
+//! first says that the second takes as long as the user does.
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
@@ -112,10 +113,29 @@ fn check_private(is_dir: bool, owner: u32, mode: u32, uid: u32) -> io::Result<()
 /// The display this process's windows open on: `$WAYLAND_DISPLAY`, else `$DISPLAY`, as GPUI
 /// picks them.
 pub fn display() -> Option<OsString> {
-    ["WAYLAND_DISPLAY", "DISPLAY"]
-        .into_iter()
-        .filter_map(std::env::var_os)
-        .find(|value| !value.is_empty())
+    display_of(
+        std::env::var_os("WAYLAND_DISPLAY"),
+        std::env::var_os("DISPLAY"),
+    )
+}
+
+/// [`display`] with these values of the two variables. An X11 display is the same with and
+/// without `.0` for its first screen (`:0.0`, `:0`), and one desktop starts programs with both
+/// (#3264): it is always without. Another screen (`:0.1`) is another display. A Wayland one is a
+/// file's name, where a dot means nothing.
+fn display_of(wayland: Option<OsString>, x11: Option<OsString>) -> Option<OsString> {
+    let set = |value: &OsString| !value.is_empty();
+    wayland.filter(set).or_else(|| {
+        let x11 = x11.filter(set)?;
+        let name = x11.as_bytes();
+        // The host before the colon may be an address, with dots of its own.
+        let number = name.iter().rposition(|&b| b == b':').map(|at| at + 1);
+        let screen = number.and_then(|at| name[at..].strip_suffix(b".0").map(|n| at + n.len()));
+        Some(match screen {
+            Some(end) => OsStr::from_bytes(&name[..end]).to_owned(),
+            None => x11,
+        })
+    })
 }
 
 /// The name (without extension) of the socket of the Arke whose settings are in `config_dir`,
@@ -354,6 +374,24 @@ impl Connection {
             .ok_or_else(|| io::ErrorKind::UnexpectedEof.into())
     }
 
+    /// Lets the next [`Self::read_reply`] take any time (client).
+    pub fn wait_without_limit(&self) -> io::Result<()> {
+        self.stream.set_read_timeout(None)
+    }
+
+    /// Tells when the client hangs up, from another thread (server). Its request is read by then.
+    pub fn hang_up_watch(&self) -> io::Result<HangUp> {
+        // The timeout is the socket's, which both handles share.
+        self.stream.set_read_timeout(None)?;
+        self.stream.try_clone().map(HangUp)
+    }
+
+    /// Ends the connection, for a [`HangUp`] as well.
+    pub fn hang_up(self) {
+        // An error: it has ended already.
+        let _ = self.stream.shutdown(std::net::Shutdown::Both);
+    }
+
     /// Reads a client's request (server); `None` when it hung up without sending one, as
     /// [`Endpoint::exists`] does.
     pub fn read_request(&mut self) -> io::Result<Option<Incoming>> {
@@ -365,6 +403,17 @@ impl Connection {
         let mut out = Vec::with_capacity(4 + bytes.len());
         write_frame(&mut out, bytes)?;
         self.stream.write_all(&out)
+    }
+}
+
+/// Waits for the end of a [`Connection`].
+pub struct HangUp(UnixStream);
+
+impl HangUp {
+    /// Blocks until either end hangs up, however the process there ended.
+    pub fn wait(mut self) {
+        // A client says nothing more once it has asked; what it says all the same is ignored.
+        let _ = io::copy(&mut self.0, &mut io::sink());
     }
 }
 
@@ -629,6 +678,25 @@ mod tests {
         // Short enough for a socket path in any runtime folder.
         let path = Endpoint::in_dir(Path::new("/run/user/4294967294/arke"), &name);
         assert!(path.socket().as_os_str().len() < 100);
+    }
+
+    /// `:0` and `:0.0` are one X11 display, so one Arke serves both (#3264).
+    #[test]
+    fn the_first_screen_of_an_x11_display_is_the_display() {
+        let x11 = |name: &str| display_of(None, Some(name.into()));
+        let socket = |name: &str| socket_name(false, None, x11(name).as_deref());
+        assert_eq!(socket(":0"), socket(":0.0"));
+        assert_eq!(socket("host:10"), socket("host:10.0"));
+        assert_ne!(socket(":0"), socket(":0.1"), "another screen");
+        assert_ne!(socket(":1"), socket(":1.10"), "screen 10, not screen 0");
+        assert_eq!(x11(":10").as_deref(), Some(OsStr::new(":10")));
+        assert_eq!(x11("10.0.0.0:2").as_deref(), Some(OsStr::new("10.0.0.0:2")));
+        assert_eq!(x11(""), None);
+        // Wayland's comes first, as it is written.
+        let wayland = display_of(Some("nested.0".into()), Some(":0.0".into()));
+        assert_eq!(wayland.as_deref(), Some(OsStr::new("nested.0")));
+        let unset = display_of(Some("".into()), Some(":0.0".into()));
+        assert_eq!(unset.as_deref(), Some(OsStr::new(":0")));
     }
 
     #[test]

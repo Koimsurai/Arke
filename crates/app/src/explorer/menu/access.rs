@@ -480,8 +480,8 @@ mod access_tests {
          move_list=sidebar.move_to_list move_tiles=sidebar.move_to_tiles \
          move_group=sidebar.move_to_group \
          change_icon=sidebar.change_icon reset_icon=sidebar.reset_icon \
-         disconnect=sidebar.disconnect_drive eject=sidebar.eject unmount=sidebar.unmount format=menu.format_drive \
-         cleanup=menu.disk_cleanup search_net=sidebar.search_network \
+         disconnect=sidebar.disconnect_drive eject=sidebar.eject unmount=sidebar.unmount \
+         format=menu.format_drive cleanup=menu.disk_cleanup search_net=sidebar.search_network \
          forget=sidebar.forget_share secure=sidebar.require_secure pin_tab=sidebar.pin_tab \
          dup_tab=sidebar.duplicate_tab close_tab=sidebar.close_tab \
          close_others=sidebar.close_other_tabs close_all=sidebar.close_all_tabs \

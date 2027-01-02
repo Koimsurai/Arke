@@ -149,6 +149,11 @@ mod phone_host;
 // Where Arke keeps its files; part of the platform layer (`platform/src/paths.rs`)
 use platform::paths;
 mod pick_file;
+#[cfg_attr(
+    not(any(test, target_os = "linux")),
+    expect(dead_code, reason = "only Linux lets programs ask for files yet")
+)]
+mod picker;
 mod place_names;
 mod platform;
 mod prefs;
@@ -775,6 +780,7 @@ fn app_main(mut args: Args) {
                 platform::takeover::give_back_on_quit(update_quiet::quit_reason(), cx);
                 update_quiet::on_quit(cx);
                 platform::sys::before_quit();
+                picker::let_answers_out(Duration::from_millis(500));
                 // The process ends right after: the last lines (why it quit) go in the file first.
                 crashlog::flush(Duration::from_millis(200));
                 async {}

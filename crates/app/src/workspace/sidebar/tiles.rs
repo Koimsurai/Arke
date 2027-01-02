@@ -16,7 +16,7 @@ use gpui::{
 
 use super::pin_drag::start_pin_drag;
 use super::tree::row_look;
-use super::{DraggedPin, FileDropTarget as _, Sidebar, TileLook};
+use super::{DraggedPin, FileDropTarget as _, Sidebar, SidebarEvent, TileLook};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::Role;
@@ -24,7 +24,7 @@ use crate::explorer::{DraggedFiles, TakesDrops as _};
 use crate::settings::PinSlot;
 use crate::theme;
 use crate::workspace::pindrop::{self, PinArea, PinDrops as _};
-use crate::workspace::sidebar_keys::{Movable, NavRow, Part};
+use crate::workspace::sidebar_keys::{Movable, NavRow, Open, Part};
 use crate::workspace::{DraggedTab, Workspace};
 
 /// Where the places' top edge goes so it doesn't cut a row of favorite tiles in half, all in the
@@ -301,8 +301,10 @@ impl Sidebar {
             .child(name)
             .with_file_drop(drops, cx)
             // Drag to reorder (live, see `tile_drag_shell`) or onto the list below.
-            .on_drag(dragged, move |dragged, grab, _, cx| {
-                start_pin_drag(&workspace, dragged, grab, cx)
+            .when(self.pick.is_none(), |d| {
+                d.on_drag(dragged, move |dragged, grab, _, cx| {
+                    start_pin_drag(&workspace, dragged, grab, cx)
+                })
             })
             // Only a list entry highlights its target; tiles make room instead.
             .drag_over::<DraggedPin>(|s, dragged, _, _| {
@@ -322,8 +324,11 @@ impl Sidebar {
                     this.place_pin(&dragged.path, slot, cx);
                 }
             }))
-            .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
-                this.open_clicked(open.clone(), e.modifiers(), window, cx);
+            .on_click(cx.listener(move |_, e: &ClickEvent, _, cx| {
+                cx.emit(SidebarEvent::Open {
+                    path: open.clone(),
+                    modifiers: e.modifiers(),
+                });
             }))
             .on_mouse_down(
                 MouseButton::Middle,
@@ -340,11 +345,14 @@ impl Sidebar {
             )
             // Not over its own rename box.
             .when(!renamed, |d| {
-                d.tooltip(crate::workspace::tooltip(
-                    t!("sidebar.tile_tooltip", path = path.display()).to_string(),
-                ))
+                // A picker has no tabs.
+                let tip = match self.pick {
+                    Some(_) => path.display().to_string(),
+                    None => t!("sidebar.tile_tooltip", path = path.display()).into_owned(),
+                };
+                d.tooltip(crate::workspace::tooltip(tip))
             });
-        let open = path.to_path_buf();
+        let open = Rc::from(path);
         self.nav_row(
             tile,
             SharedString::from(format!("tile-{}", path.display())),
@@ -353,9 +361,7 @@ impl Sidebar {
                 name: called,
                 depth: 1,
                 expanded: None,
-                open: Rc::new(move |this, window, cx| {
-                    this.open_clicked(open.clone(), gpui::Modifiers::default(), window, cx);
-                }),
+                open: Open::Folder(open),
                 expand: None,
                 menu: Some(Rc::new({
                     let path = row_menu.clone();
@@ -365,7 +371,6 @@ impl Sidebar {
                 pin: Some(Movable::Favorite(row_menu, PinSlot::Tile(ix))),
                 section: None,
             },
-            self.workspace.clone(),
         )
     }
 

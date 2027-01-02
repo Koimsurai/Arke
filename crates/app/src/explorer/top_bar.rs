@@ -538,7 +538,7 @@ impl Explorer {
     }
 
     /// The search box with the pane's commands (it's drawn in the title row, outside the pane).
-    fn render_search(
+    pub(super) fn render_search(
         &mut self,
         state: SearchBox,
         width: Pixels,

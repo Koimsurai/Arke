@@ -12,6 +12,7 @@
 //!
 //! Ctrl+T opens the location palette (`palette.rs`): Enter opens a new tab, Shift+Enter opens a split.
 
+use std::cmp::Reverse;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -89,7 +90,7 @@ mod workspace_card;
 pub(crate) use follow_rename::{
     Renames, folder_gone_everywhere, follow_own_renames, follow_rename_everywhere,
 };
-pub(crate) use home_page::home_on;
+pub(crate) use home_page::{home_on, sidebar_favorites};
 pub(crate) use left_drive::{
     drive_gone_everywhere, drive_stays_everywhere, leave_drive_everywhere,
 };
@@ -105,6 +106,7 @@ pub(crate) use sidebar::{
     DraggedPin, favorite_folders, folder_of, place_icon, recent_label, reload_places_everywhere,
     reload_remote_everywhere, root_icon,
 };
+pub(crate) use sidebar::{PickPlace, Sidebar};
 pub(crate) use tabmove::MovedTab;
 pub(crate) use tooltips::{
     Tooltip, TooltipBelowExt, below_pointer, heard, tooltip, tooltip_card, tooltip_text,
@@ -420,6 +422,8 @@ pub(crate) struct Workspace {
     services: Services,
     tabs: Vec<Tab>,
     pub(crate) active: usize,
+    /// The tabs shown so far, by id, the last one last ([`Self::open_folders`]).
+    used: Vec<u64>,
     /// Tabs on top, the window split: its two sides, each with tabs of its own (`sides.rs`).
     sides: Option<sides::Sides>,
     /// The split tabs taken apart when the tabs moved to the top (`sides.rs`).
@@ -545,6 +549,37 @@ impl Workspace {
     /// Reads the places once for every pane of this window.
     pub(crate) fn reload_all_places(&self, cx: &App) {
         crate::explorer::reload_places_of(self.places_targets(cx));
+    }
+
+    /// The folders of this window's panes, the ones in use first, pages left out: what is open in
+    /// Arke, for a picker.
+    pub(crate) fn open_folders(&self, cx: &App) -> Vec<PathBuf> {
+        let folder = |pane: &Pane| {
+            let view = pane.view.read(cx);
+            let path = view.current_path().filter(|_| view.page().is_none())?;
+            Some(path.to_path_buf())
+        };
+        let mut tabs: Vec<_> = self.tabs.iter().collect();
+        // Tabs not shown since the window opened come after the others.
+        tabs.sort_by_key(|tab| Reverse(self.used.iter().position(|id| *id == tab.id)));
+        tabs.into_iter()
+            .flat_map(|tab| {
+                let active = tab.panes.get(tab.active_pane);
+                active.into_iter().chain(&tab.panes).filter_map(folder)
+            })
+            .collect()
+    }
+
+    /// Notes the tab shown as the one used last.
+    fn note_used_tab(&mut self) {
+        let Some(id) = self.tabs.get(self.active).map(|tab| tab.id) else {
+            return;
+        };
+        if self.used.last() != Some(&id) {
+            self.used
+                .retain(|used| *used != id && self.tabs.iter().any(|tab| tab.id == *used));
+            self.used.push(id);
+        }
     }
 
     /// Where each pane of this window takes a list of places.
@@ -700,8 +735,10 @@ impl Workspace {
             this.sync_look(window, cx);
             this.start_from_settings(&store, window, cx);
             this.sync_nav_buttons(cx);
-            this.tree_rehide(cx);
-            this.check_pinned_leaves(cx);
+            this.sidebar.update(cx, |sidebar, cx| {
+                sidebar.tree_rehide(cx);
+                sidebar.check_pinned_leaves(cx);
+            });
             cx.notify();
         });
         let redraw = crate::redraw::follow(
@@ -723,12 +760,13 @@ impl Workspace {
         });
         // The sidebar's state is its own; what it asks of the window comes as events.
         let this_ws = cx.entity().downgrade();
-        let sidebar = cx.new(|cx| sidebar::Sidebar::new(this_ws, cx));
+        let sidebar = cx.new(|cx| sidebar::Sidebar::new(this_ws, services.clone(), cx));
         let sidebar_events = cx.subscribe_in(&sidebar, window, Self::on_sidebar_event);
         let mut this = Self {
             closed: Vec::new(),
             services,
             tabs: Vec::new(),
+            used: Vec::new(),
             active: 0,
             sides: None,
             parted: None,
@@ -798,7 +836,10 @@ impl Workspace {
         }
         // The folders pinned to the sidebar's list are checked for subfolders (#1585), once the
         // settings are there.
-        cx.defer_in(window, |this, _, cx| this.check_pinned_leaves(cx));
+        cx.defer_in(window, |this, _, cx| {
+            this.sidebar
+                .update(cx, sidebar::Sidebar::check_pinned_leaves);
+        });
         // The first switch to another tab is a step back to this one.
         this.note_active(cx);
         this

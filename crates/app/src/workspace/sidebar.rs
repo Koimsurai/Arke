@@ -54,6 +54,7 @@ mod groups;
 mod layout;
 mod menu;
 mod menu_find;
+mod picking;
 mod pin_drag;
 mod recent;
 mod sections;
@@ -68,6 +69,7 @@ pub(super) use favorites::{bin_commands, favorite_label, home_favorites, recycle
 pub(super) use foot::{Place as DrawnAt, RESTART_ROW, Shape, noting};
 pub(super) use layout::{SectionRuns, TABS_GIVE_WAY, scrolling};
 pub(super) use menu::{MenuFor, SidebarMenu, file_menu};
+pub(crate) use picking::PickPlace;
 pub(crate) use recent::{folder_of, recent_label};
 pub(super) use sections::{section_hidden, section_label, section_menu};
 pub(super) use submenu::{OpenPlaceMenu, SubMenu};
@@ -515,8 +517,14 @@ pub(super) type SectionRow = (crate::layout::Item, u64, usize);
 pub(crate) struct Sidebar {
     /// The window this sidebar is in: drops and the rows' keyboard actions go to it.
     pub(super) workspace: gpui::WeakEntity<Workspace>,
+    /// This sidebar, for what its rows do later.
+    pub(super) me: gpui::WeakEntity<Self>,
     /// What the sidebar draws from the window's state, kept current by the window.
     pub(super) props: SidebarProps,
+    /// It is a picker's, with what only that one has (`sidebar/picking.rs`).
+    pub(super) pick: Option<picking::PickSide>,
+    /// What the folders of its trees are listed with.
+    services: crate::explorer::Services,
     /// The active pane, which the sidebar draws from (its places, its folder, Back and
     /// Forward): the sidebar redraws when it changes.
     view_watch: Option<(gpui::EntityId, Subscription)>,
@@ -660,11 +668,18 @@ pub(crate) struct Sidebar {
 }
 
 impl Sidebar {
-    pub(super) fn new(workspace: gpui::WeakEntity<Workspace>, cx: &mut Context<Self>) -> Self {
+    pub(super) fn new(
+        workspace: gpui::WeakEntity<Workspace>,
+        services: crate::explorer::Services,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let focus = cx.focus_handle();
         Self {
             workspace,
+            me: cx.weak_entity(),
             props: SidebarProps::default(),
+            pick: None,
+            services,
             view_watch: None,
             _stores_watch: crate::redraw::follow(
                 Stores::SETTINGS
@@ -957,6 +972,8 @@ pub(super) enum SidebarEvent {
         path: PathBuf,
         modifiers: gpui::Modifiers,
     },
+    /// Home's row was clicked.
+    OpenHome { modifiers: gpui::Modifiers },
     /// A row of `path` was middle clicked: it opens in a new tab, or flashes the one it is in.
     OpenMiddle {
         path: PathBuf,
@@ -1375,6 +1392,9 @@ impl Render for Sidebar {
             self.sections_flip_on.set(editing);
         }
         self.sections_flip.frame();
+        if self.pick.is_some() {
+            return self.render_pick_side(window, cx);
+        }
         let collapsed = theme::sidebar_collapsed();
         // The column takes its new width at once (see `Workspace::slide_sidebar`): only the full
         // sidebar slides, so the panes are laid out once, at their new size.
@@ -1393,7 +1413,7 @@ impl Render for Sidebar {
         if self.frame_wanted.take() {
             window.request_animation_frame();
         }
-        column
+        column.into_any_element()
     }
 }
 

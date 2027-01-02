@@ -24,7 +24,7 @@ use gpui::{
 
 use super::Workspace;
 use super::sidebar::{Sidebar, SidebarAction, section_menu};
-use super::sidebar_keys::NavRow;
+use super::sidebar_keys::{Expand, NavRow, Open};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::{DraggedFiles, DragsFiles as _, ShelfDrag, TakesDrops as _};
@@ -450,26 +450,20 @@ impl Sidebar {
                 "shelf-row",
                 self.workspace.clone(),
             ));
-        self.nav_row(
-            header,
-            SHELF_ROW.into(),
-            false,
-            || NavRow {
-                name: Some(t!("shelf.title").into_owned().into()),
-                depth: 0,
-                expanded: Some(open),
-                open: Rc::new(|this, _, cx| this.toggle_shelf(cx)),
-                expand: Some(Rc::new(move |this, want, cx| {
-                    if want != open {
-                        this.toggle_shelf(cx);
-                    }
-                })),
-                menu: Some(Rc::new(|this, cx| this.shelf_menu(cx))),
-                pin: None,
-                section: Some(crate::layout::Item::Shelf),
-            },
-            self.workspace.clone(),
-        )
+        self.nav_row(header, SHELF_ROW.into(), false, || NavRow {
+            name: Some(t!("shelf.title").into_owned().into()),
+            depth: 0,
+            expanded: Some(open),
+            open: Open::window(|this, _, cx| this.toggle_shelf(cx)),
+            expand: Some(Expand::window(move |this, want, cx| {
+                if want != open {
+                    this.toggle_shelf(cx);
+                }
+            })),
+            menu: Some(Rc::new(|this, cx| this.shelf_menu(cx))),
+            pin: None,
+            section: Some(crate::layout::Item::Shelf),
+        })
     }
 
     /// The row's name, with the chevron following it, as on a heading: seen on hover, and always

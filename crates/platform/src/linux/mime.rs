@@ -513,6 +513,28 @@ impl MimeDb {
         }
     }
 
+    /// The patterns of the names files of type `mime` have, and of the types that are a kind of it
+    /// (C sources are plain text). `image/*` is every type of images. Empty for a type the
+    /// database doesn't know, or knows no names of.
+    pub fn globs_of(&self, mime: &str) -> Vec<String> {
+        let family = mime.strip_suffix('*').filter(|f| f.ends_with('/'));
+        let wanted = self.canonical(mime);
+        // Every file is that.
+        if wanted == OCTET_STREAM || mime == "*/*" {
+            return vec!["*".to_owned()];
+        }
+        let mut known: HashMap<&str, bool> = HashMap::new();
+        (self.globs.iter())
+            .filter(|glob| {
+                *known.entry(&glob.mime).or_insert_with(|| match family {
+                    Some(family) => glob.mime.starts_with(family),
+                    None => self.lineage(&glob.mime).iter().any(|m| m == wanted),
+                })
+            })
+            .map(|glob| glob.pattern.clone())
+            .collect()
+    }
+
     /// `mime` under the name the database lists it by (an alias such as `application/x-pdf`
     /// becomes `application/pdf`).
     pub fn canonical<'a>(&'a self, mime: &'a str) -> &'a str {
@@ -828,6 +850,24 @@ mod tests {
         assert!(glob_match("*", ""));
         assert!(glob_match("[x", "[x"));
         assert!(glob_match("*.日本", "ファイル.日本"));
+    }
+
+    #[test]
+    fn a_type_has_the_names_of_its_kinds() {
+        let mut db = MimeDb::default();
+        db.add(
+            "50:image/png:*.png\n50:image/webp:*.webp\n50:text/x-csrc:*.c\n\
+             50:text/plain:*.txt\n50:application/pdf:*.pdf\n",
+            "application/x-pdf application/pdf\n",
+            "",
+        );
+        assert_eq!(db.globs_of("image/*"), ["*.png", "*.webp"]);
+        assert_eq!(db.globs_of("application/x-pdf"), ["*.pdf"], "by its alias");
+        let mut text = db.globs_of("text/plain");
+        text.sort();
+        assert_eq!(text, ["*.c", "*.txt"]);
+        assert_eq!(db.globs_of("application/octet-stream"), ["*"]);
+        assert!(db.globs_of("application/x-unheard-of").is_empty());
     }
 
     #[test]

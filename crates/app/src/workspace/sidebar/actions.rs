@@ -93,11 +93,21 @@ impl Workspace {
             SidebarEvent::Open { path, modifiers } => {
                 self.open_clicked(path.clone(), *modifiers, window, cx);
             }
+            SidebarEvent::OpenHome { modifiers } => {
+                // Home while it is shown stays: closing it would close the tab that was opened for
+                // it (#581), and File Explorer's Home doesn't toggle either.
+                let home = crate::workspace::pages::PageKind::Home;
+                if !self.ctrl_clicked_page(home, *modifiers, window, cx) {
+                    self.open_home(false, window, cx);
+                }
+            }
             SidebarEvent::OpenMiddle { path, modifiers } => {
                 self.open_middle_clicked(path.clone(), *modifiers, window, cx);
             }
             SidebarEvent::ToggleFolder { path, favorite } => {
-                self.toggle_expand(path.clone(), *favorite, cx);
+                self.sidebar.update(cx, |s, cx| {
+                    s.toggle_expand(path.clone(), *favorite, cx);
+                });
             }
             SidebarEvent::Action(action) => {
                 self.run_sidebar_action(action.clone(), window, cx);

@@ -538,7 +538,7 @@ impl PreviewPane {
                         false,
                         cx.listener(|this, _: &ClickEvent, _, cx| this.look_open(cx)),
                     ))
-                    .when(!is_dir, |d| {
+                    .when(!is_dir && !self.props.picking, |d| {
                         d.child(super::super::view::buttons::ghost_button_keyed(
                             "ql-open-with",
                             crate::assets::Icon::OpenWith,

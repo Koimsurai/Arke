@@ -348,6 +348,9 @@ impl Explorer {
             self.without_empty_more_options(entries, &targets)
         };
         self.add_folded_rows(&mut entries, !targets.is_empty());
+        if self.picking().is_some() {
+            entries = hide_entries(crate::explorer::picking::menu(entries), &[]);
+        }
         let mut menu = ContextMenu::new(position, entries, cx.focus_handle(), targets, Some(&**cx));
         menu.timeline.made = asked;
         menu.mark("Arke's rows built");
